@@ -1,6 +1,7 @@
 """Shared HTTP + SPK helpers used by both `bodies/` and `probes/`."""
 
 import asyncio
+import functools
 import logging
 import re
 import time
@@ -111,14 +112,24 @@ def spk_targets(path: Path, cell=None) -> set[int]:
     return {int(naif) for naif in ids}
 
 
+@functools.cache
+def _coverage_cell():
+    """One cell shared by every `spk_coverage` call: SPICE cells are reclaimed
+    only lazily, so a cell per call holds gigabytes across a mission's kernels
+    (Cassini). Sized for 100k intervals — SELENE's SGMI kernels can exceed 1k
+    segments.
+    """
+    return spiceypy.cell_double(200_000)
+
+
 def spk_coverage(path: Path, naif_id: int) -> list[tuple[float, float]]:
     """ET coverage intervals for `naif_id` in `path`, merged and sorted.
 
-    Returns [] on read failure or if the NAIF isn't covered. Cell sized
-    for 100k intervals — SELENE's SGMI kernels can exceed 1k segments.
+    Returns [] on read failure or if the NAIF isn't covered.
     """
+    cell = _coverage_cell()
     try:
-        cell = spiceypy.cell_double(200_000)
+        spiceypy.scard(0, cell)
         spiceypy.spkcov(str(path), naif_id, cell)
     except spiceypy.exceptions.SpiceyError as exc:
         logger.warning("spkcov failed for %s naif=%d: %s", path.name, naif_id, exc)

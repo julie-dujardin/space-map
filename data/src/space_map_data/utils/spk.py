@@ -31,10 +31,9 @@ def coverage_windows(
 ) -> list[tuple[float, float]]:
     """Merged `(start_et, end_et)` intervals covering `naif_id` across `paths`.
 
-    Takes a caller-owned cell rather than calling `spk_coverage`, which
-    allocates a 200k-double cell per call — Bennu alone matches 335 OSIRIS-REx
-    kernels, and SPICE cells are only reclaimed lazily. Paths SPICE can't read
-    as an SPK (PCKs, LSKs) contribute nothing.
+    Reuses the caller's cell across the sweep, as SPICE cells are reclaimed
+    only lazily and Bennu alone matches 335 OSIRIS-REx kernels. Paths SPICE
+    can't read as an SPK (PCKs, LSKs) contribute nothing.
     """
     raw: list[tuple[float, float]] = []
     for path in paths:
