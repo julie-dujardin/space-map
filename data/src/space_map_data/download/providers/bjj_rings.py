@@ -2,7 +2,8 @@
 
 Five 1-D radial profiles (13 177 samples, values in [0, 1], 74 510-140 390 km
 from Saturn's center): ``backscattered``, ``forwardscattered`` (~139° phase),
-``unlitside``, ``transparency``, and ``color`` (from Cassini imaging).
+``unlitside`` (from Voyager images), ``transparency`` (from Voyager stellar
+occultation data) and ``color`` (from a Cassini image).
 Attribution required per https://bjj.mmedia.is/acknow.html, recorded in
 ``ring-metadata.yaml``.
 
@@ -68,9 +69,9 @@ SOURCES = [
         "license": "Free use with attribution",
         "work": "Saturn ring profiles",
         "contribution": (
-            "back-scattered, forward-scattered and unlit-side brightness, "
-            "transparency and colour of the main rings, measured from NASA PDS "
-            "Cassini imaging"
+            "back-scattered, forward-scattered and unlit-side brightness and "
+            "transparency of the main rings, measured from Voyager images and "
+            "stellar occultation data, and their colour from a Cassini image"
         ),
     },
     {

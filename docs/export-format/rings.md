@@ -41,7 +41,7 @@ The renderer blends `backscattered`/`forwardscattered` by phase angle, swaps in 
       "organisation": "Björn Jónsson",
       "license": "Free use with attribution",
       "work": "Saturn ring profiles",
-      "contribution": "back-scattered, forward-scattered and unlit-side brightness, transparency and colour of the main rings, measured from NASA PDS Cassini imaging"
+      "contribution": "back-scattered, forward-scattered and unlit-side brightness and transparency of the main rings, measured from Voyager images and stellar occultation data, and their colour from a Cassini image"
     },
     {
       "source": "https://web.archive.org/web/20241206102306/https://nssdc.gsfc.nasa.gov/planetary/factsheet/satringfact.html",
