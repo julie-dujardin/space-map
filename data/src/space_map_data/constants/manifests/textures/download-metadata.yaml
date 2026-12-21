@@ -19,6 +19,9 @@
 # `artist_impression: true` marks a map that an artist made, not one made from
 # images of the body. The site shows a notice with it, and /about does not
 # count the body as a mapped world. Put it on each layer of the body.
+#
+# `observers` names the spacecraft whose images or measurements the map is
+# made from (`check_observers`).
 bodies:
 - body: naif-199
   body_name: mercury
@@ -32,6 +35,9 @@ bodies:
   body_name: mercury
   source: https://astrogeology.usgs.gov/search/map/mercury_messenger_mdis_basemap_loi_global_mosaic_166m
   organisation: USGS
+  observers:
+  - id: probe-89325568  # MESSENGER
+    instrument: MDIS
   license: Public domain
   file: Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_166m.tif
   type: cylindrical
@@ -40,6 +46,9 @@ bodies:
   body_name: venus
   source: https://stevealbers.net/albers/sos/sos.html#VENUS
   organisation: Steve Albers
+  observers:
+  - id: probe-66510848  # Magellan
+    instrument: SAR
   license: Personal, non-commercial use only
   distribution: site-only
   attribution: "Processed by Steve Albers from Magellan radar mosaics (NASA, compiled by Emily Lakdawalla / The Planetary Society) overlaid on a global map by Calvin Hamilton."
@@ -53,6 +62,8 @@ bodies:
   body_name: venus
   source: https://astrogeology.usgs.gov/search/map/venus_magellan_global_c3_mdir_synthetic_color_mosaic_4641m#open
   organisation: USGS
+  observers:
+  - id: probe-66510848  # Magellan
   license: Public domain
   preference: 5
   variant: usgs
@@ -67,6 +78,9 @@ bodies:
   body_name: venus
   source: https://astrogeology.usgs.gov/search/map/venus_magellan_sar_fmap_left_look_global_mosaic_75m
   organisation: Steve Albers
+  observers:
+  - id: probe-66510848  # Magellan
+    instrument: SAR
   license: Personal, non-commercial use only
   distribution: site-only
   attribution: "Colour: processed by Steve Albers from Magellan radar mosaics (NASA, compiled by Emily Lakdawalla / The Planetary Society) overlaid on a global map by Calvin Hamilton. Detail: Magellan SAR FMAP left-look global mosaic, 75 m/px (NASA/JPL, USGS Astrogeology Science Center)."
@@ -91,6 +105,9 @@ bodies:
   body_name: venus
   source: https://astrogeology.usgs.gov/search/map/venus_magellan_sar_fmap_left_look_global_mosaic_75m
   organisation: USGS
+  observers:
+  - id: probe-66510848  # Magellan
+    instrument: SAR
   license: Public domain
   attribution: "USGS Astrogeology Science Center. Colour: Magellan C3-MDIR synthetic colour mosaic, 4.6 km/px. Detail: Magellan SAR FMAP left-look global mosaic, 75 m/px (NASA/JPL)."
   file: Venus_Magellan_C3-MDIR_Colorized_Global_Mosaic_4641m.tif
@@ -116,6 +133,10 @@ bodies:
   body_name: earth
   source: https://dataspace.copernicus.eu/
   organisation: Copernicus Sentinel-2
+  observers:
+  - id: norad_satcat-40697  # SENTINEL 2A
+  - id: norad_satcat-42063  # SENTINEL 2B
+  - id: norad_satcat-60989  # SENTINEL-2C
   license: Copernicus Sentinel data legal notice, free and open
   attribution: "Contains modified Copernicus Sentinel data 2025–2026 (Sentinel-2 quarterly mosaics); NASA MODIS MCD43A4 (Schaaf and Wang 2021) north of 82.8°N; NOAA NCEI ETOPO 2022; USGS LIMA and MODIS Mosaic of Antarctica; University of Bremen AMSR2 (Spreen, Kaleschke and Heygster 2008); © OpenStreetMap contributors (ODbL) and JRC Global Surface Water."
   file: "earth-quarterly/{frame:02d}.tif"
@@ -134,6 +155,9 @@ bodies:
   body_name: moon
   source: https://svs.gsfc.nasa.gov/4720#media_group_322783
   organisation: NASA
+  observers:
+  - id: probe-96616448  # Lunar Reconnaissance Orbiter
+    instrument: LROC
   license: Public domain
   file: lroc_color_poles.tif
   type: cylindrical
@@ -145,6 +169,9 @@ bodies:
   body_name: moon
   source: https://data.lroc.im-ldi.com/lroc/view_rdr/WAC_EMP
   organisation: NASA
+  observers:
+  - id: probe-96616448  # Lunar Reconnaissance Orbiter
+    instrument: LROC WAC
   license: Public domain
   attribution: "NASA/GSFC/Arizona State University. Detail: LROC Wide Angle Camera 643 nm empirically normalised mosaic, 100 m/px. Colour: NASA's Scientific Visualization Studio, CGI Moon Kit."
   file: lroc_color_poles.tif
@@ -373,6 +400,9 @@ bodies:
   source: https://astrogeology.usgs.gov/search/map/mars_viking_global_color_mosaic_925m#open
   download_url: https://planetarymaps.usgs.gov/mosaic/Mars_Viking_ClrMosaic_global_925m.tif
   organisation: USGS
+  observers:
+  - id: probe-48336896  # Viking 1 Orbiter
+  - id: probe-47452160  # Viking 2 Orbiter
   license: Public domain
   file: Mars_Viking_ClrMosaic_global_925m.tif
   type: cylindrical
@@ -385,6 +415,13 @@ bodies:
   body_name: mars
   source: https://murray-lab.caltech.edu/CTX/
   organisation: NASA
+  observers:
+  - id: probe-90857472  # Mars Reconnaissance Orbiter
+    instrument: CTX
+  - id: probe-48336896  # Viking 1 Orbiter
+    role: partial
+  - id: probe-47452160  # Viking 2 Orbiter
+    role: partial
   license: Free use for all purposes
   attribution: "NASA/JPL/MSSS/The Murray Lab. Detail: Global CTX Mosaic of Mars V01, 5 m/px (Dickson et al. 2024, doi:10.1029/2024EA003555). Colour: USGS Astrogeology Science Center, Viking Orbiter global colour mosaic."
   file: Mars_Viking_ClrMosaic_global_925m.tif
@@ -561,6 +598,9 @@ bodies:
   body_name: phobos
   source: https://astrogeology.usgs.gov/search/map/phobos_viking_global_mosaic_5m#open
   organisation: USGS
+  observers:
+  - id: probe-48336896  # Viking 1 Orbiter
+  - id: probe-47452160  # Viking 2 Orbiter
   license: Public domain
   file: Phobos_Viking_Mosaic_40ppd_DLRcontrol.tif
   type: cylindrical
@@ -595,6 +635,12 @@ bodies:
   body_name: deimos
   source: https://sbnarchive.psi.edu/pds3/multi_mission/MULTI_SA_MULTI_6_STOOKEMAPS_V3_0/document/m2deimos/
   organisation: NASA
+  observers:
+  - id: probe-48336896  # Viking 1 Orbiter
+  - id: probe-47452160  # Viking 2 Orbiter
+  - id: probe-40374272  # Mariner 9
+  - id: probe-90857472  # Mars Reconnaissance Orbiter
+    instrument: HiRISE
   license: Public domain
   attribution: "Global photomosaic of Deimos by Philip J. Stooke from Viking, Mariner 9 and MRO HiRISE imagery (NASA/JPL). Stooke Small Bodies Maps V3.0, MULTI-SA-MULTI-6-STOOKEMAPS-V3.0, NASA PDS Small Bodies Node (PSI), 2015."
   file: deimos_cyl_viking_mro.jpg
@@ -607,6 +653,9 @@ bodies:
   body_name: ceres
   source: https://astrogeology.usgs.gov/search/map/ceres_dawn_fc_global_mosaic_140m#open
   organisation: USGS
+  observers:
+  - id: probe-101912576  # Dawn
+    instrument: Framing Camera
   license: Public domain
   file: Ceres_Dawn_FC_DLR_global_20ppd_Oct2015.tif
   type: cylindrical
@@ -617,6 +666,9 @@ bodies:
   body_name: ceres
   source: https://sbnarchive.psi.edu/pds3/dawn/fc/DWNCLCFC2_2/
   organisation: NASA
+  observers:
+  - id: probe-101912576  # Dawn
+    instrument: Framing Camera
   license: Public domain
   attribution: "NASA/JPL-Caltech/UCLA/MPS/DLR/IDA. Dawn Framing Camera global mosaics of Ceres: HAMO (USGS Astrogeology Science Center) with detail from the LAMO clear-filter mosaic, 35 m/px (PDS Small Bodies Node)."
   file: Ceres_Dawn_FC_DLR_global_20ppd_Oct2015.tif
@@ -633,6 +685,9 @@ bodies:
   body_name: vesta
   source: https://astrogeology.usgs.gov/search/map/vesta_dawn_fc_hamo_global_mosaic_60m#open
   organisation: USGS
+  observers:
+  - id: probe-101912576  # Dawn
+    instrument: Framing Camera
   license: Public domain
   file: Vesta_Dawn_FC_HAMO_Mosaic_Global_74ppd.tif
   type: cylindrical
@@ -642,6 +697,9 @@ bodies:
   body_name: vesta
   source: https://sbnarchive.psi.edu/pds3/dawn/fc/DWNVFC2_2/
   organisation: NASA
+  observers:
+  - id: probe-101912576  # Dawn
+    instrument: Framing Camera
   license: Public domain
   attribution: "NASA/JPL-Caltech/UCLA/MPS/DLR/IDA. Dawn Framing Camera global mosaics of Vesta: HAMO, 60 m/px (USGS Astrogeology Science Center) with detail from the LAMO clear-filter mosaic, 20 m/px (PDS Small Bodies Node)."
   file: Vesta_Dawn_FC_HAMO_Mosaic_Global_74ppd.tif
@@ -656,6 +714,9 @@ bodies:
   body_name: itokawa
   source: https://sbnarchive.psi.edu/pds3/multi_mission/MULTI_SA_MULTI_6_STOOKEMAPS_V3_0/document/25143itokawa/
   organisation: NASA
+  observers:
+  - id: probe-90976256  # Hayabusa
+    instrument: AMICA
   license: Public domain
   attribution: "Global mosaic map of Itokawa by Philip J. Stooke from Hayabusa AMICA imagery (JAXA). Stooke Small Bodies Maps V3.0, NASA PDS Small Bodies Node (PSI)."
   file: new_itokawa_mosaic.jpg
@@ -665,6 +726,9 @@ bodies:
   body_name: Bennu
   source: https://astrogeology.usgs.gov/search/map/bennu_osiris_rex_ocams_global_pan_mosaic_5cm#open
   organisation: USGS
+  observers:
+  - id: probe-107429888  # OSIRIS-REx
+    instrument: OCAMS
   license: Public domain
   file: Bennu_global_FB34_FB56_ShapeV28_GndControl_MinnaertPhase30_PAN_8bit.tif
   type: cylindrical
@@ -673,6 +737,9 @@ bodies:
   body_name: ryugu
   source: https://www.deviantart.com/askaniy/art/Ryugu-True-Color-Texture-Map-4K-1007073666
   organisation: Askaniy
+  observers:
+  - id: probe-112156672  # Hayabusa2
+    instrument: ONC
   license: CC BY 3.0
   attribution: "Ryugu true-colour texture map (4K) by Askaniy Anpilogov, from Hayabusa2 ONC imagery (JAXA)."
   file: ryugu_true_color_texture_map__4k__by_askaniy_dgnl30i.png
@@ -699,6 +766,8 @@ bodies:
   body_name: ida
   source: https://sbnarchive.psi.edu/pds3/multi_mission/MULTI_SA_MULTI_6_STOOKEMAPS_V3_0/document/243ida/
   organisation: NASA
+  observers:
+  - id: probe-76308480  # Galileo
   license: Public domain
   attribution: "Global photomosaic of 243 Ida by Philip J. Stooke and Maxim Nyrtsov (Univ. of Western Ontario) from Galileo imagery (NASA/JPL), on P. Thomas's shape model. Stooke Small Bodies Maps V3.0, MULTI-SA-MULTI-6-STOOKEMAPS-V3.0, NASA PDS Small Bodies Node (PSI), 2015."
   file: ida_cylindrical_rev_mosaic.jpg
@@ -708,6 +777,8 @@ bodies:
   body_name: gaspra
   source: https://sbnarchive.psi.edu/pds3/multi_mission/MULTI_SA_MULTI_6_STOOKEMAPS_V3_0/document/951gaspra/
   organisation: NASA
+  observers:
+  - id: probe-76308480  # Galileo
   license: Public domain
   attribution: "Global photomosaic of 951 Gaspra by Philip J. Stooke (Univ. of Western Ontario) from Galileo imagery (NASA/JPL), control by P. Thomas. Stooke Small Bodies Maps V3.0, MULTI-SA-MULTI-6-STOOKEMAPS-V3.0, NASA PDS Small Bodies Node (PSI), 2015."
   file: gabestmo.jpg
@@ -717,6 +788,8 @@ bodies:
   body_name: mathilde
   source: https://sbnarchive.psi.edu/pds3/multi_mission/MULTI_SA_MULTI_6_STOOKEMAPS_V3_0/document/253mathilde/
   organisation: NASA
+  observers:
+  - id: probe-77094912  # NEAR Shoemaker
   license: Public domain
   attribution: "Global photomosaic of 253 Mathilde by Philip J. Stooke and J. Pfau (Univ. of Western Ontario) from NEAR imagery (NASA/JPL), control by P. Thomas. Coverage limited to the NEAR-imaged hemisphere. Stooke Small Bodies Maps V3.0, MULTI-SA-MULTI-6-STOOKEMAPS-V3.0, NASA PDS Small Bodies Node (PSI), 2015."
   file: matcyl1.jpg
@@ -736,6 +809,9 @@ bodies:
   body_name: steins
   source: https://sbnarchive.psi.edu/pds3/multi_mission/MULTI_SA_MULTI_6_STOOKEMAPS_V3_0/document/2867steins/
   organisation: NASA
+  observers:
+  - id: probe-88698880  # Rosetta
+    instrument: OSIRIS
   license: Public domain
   attribution: "Global photomosaic of 2867 Steins by Philip J. Stooke from Rosetta OSIRIS imagery (ESA; control after Leyrat et al. 2010). Stooke Small Bodies Maps V3.0, MULTI-SA-MULTI-6-STOOKEMAPS-V3.0, NASA PDS Small Bodies Node (PSI), 2015."
   file: steins_cylindrical_mosaic.jpg
@@ -745,6 +821,8 @@ bodies:
   body_name: wild2
   source: https://sbnarchive.psi.edu/pds3/multi_mission/MULTI_SA_MULTI_6_STOOKEMAPS_V3_0/document/81pwild2/
   organisation: NASA
+  observers:
+  - id: probe-81117184  # Stardust
   license: Public domain
   attribution: "Northern-hemisphere photomosaic of comet 81P/Wild 2 by Philip J. Stooke from Stardust imagery (NASA/JPL; geometry after Duxbury et al. 2004). Stooke Small Bodies Maps V3.0, MULTI-SA-MULTI-6-STOOKEMAPS-V3.0, NASA PDS Small Bodies Node (PSI), 2015."
   file: wild2_cyl_stardust.jpg
@@ -755,6 +833,8 @@ bodies:
   body_name: borrelly
   source: https://sbnarchive.psi.edu/pds3/multi_mission/MULTI_SA_MULTI_6_STOOKEMAPS_V3_0/document/19pborrelly1/
   organisation: NASA
+  observers:
+  - id: probe-80683008  # Deep Space 1
   license: Public domain
   attribution: "Map of comet 19P/Borrelly by Philip J. Stooke from Deep Space 1 imagery (NASA/JPL; coordinate system after Howington-Kraus et al. 2002). Stooke Small Bodies Maps V3.0, MULTI-SA-MULTI-6-STOOKEMAPS-V3.0, NASA PDS Small Bodies Node (PSI), 2015."
   file: borrelly_cylindrical_map.jpg
@@ -765,6 +845,8 @@ bodies:
   body_name: hartley2
   source: https://sbnarchive.psi.edu/pds3/multi_mission/MULTI_SA_MULTI_6_STOOKEMAPS_V3_0/document/103phartley2/
   organisation: NASA
+  observers:
+  - id: probe-89989120  # Deep Impact
   license: Public domain
   attribution: "Global mosaic of comet 103P/Hartley 2 by Philip J. Stooke from EPOXI/Deep Impact imagery (NASA/JPL; control after Thomas et al. 2013). Stooke Small Bodies Maps V3.0, MULTI-SA-MULTI-6-STOOKEMAPS-V3.0, NASA PDS Small Bodies Node (PSI), 2015."
   file: hartley_cyl_mosaic.jpg
@@ -775,6 +857,11 @@ bodies:
   body_name: jupiter
   source: https://www.planetary.org/space-images/merged-cassini-and-juno
   organisation: The Planetary Society
+  observers:
+  - id: probe-88592384  # Cassini
+    instrument: ISS
+  - id: probe-107159552  # Juno
+    instrument: JunoCam
   license: Free use with attribution
   attribution: "Jupiter equirectangular map by Björn Jónsson, merging Cassini ISS and JunoCam imagery. Credits: NASA/JPL-Caltech/SSI/SwRI/MSSS/ASI/INAF/JIRAM/Björn Jónsson. Hosted by The Planetary Society."
   file: jupiter_map_css_plus_juno_bj.png
@@ -792,6 +879,10 @@ bodies:
   body_name: io
   source: https://stevealbers.net/albers/sos/sos.html#IO
   organisation: Steve Albers
+  observers:
+  - id: probe-49065984  # Voyager 1
+  - id: probe-49000448  # Voyager 2
+  - id: probe-76308480  # Galileo
   license: Personal, non-commercial use only
   distribution: site-only
   attribution: "Processed by Steve Albers from Voyager and Galileo imagery (NASA/JPL), combining mosaics from Celestia developer Laika and the USGS global Io map."
@@ -803,6 +894,9 @@ bodies:
   body_name: io
   source: https://astrogeology.usgs.gov/search/map/io_galileo_ssi_global_color_merge_mosaic_1km#open
   organisation: USGS
+  observers:
+  - id: probe-76308480  # Galileo
+    instrument: SSI
   license: Public domain
   preference: 5
   variant: usgs
@@ -814,6 +908,9 @@ bodies:
   body_name: europa
   source: https://www.planetary.org/articles/0218-mapping-europa
   organisation: The Planetary Society
+  observers:
+  - id: probe-76308480  # Galileo
+  - id: probe-49000448  # Voyager 2
   license: Free use with attribution
   attribution: "Europa global map by Björn Jónsson, mosaicked from 190 Galileo and 14 Voyager 2 images. Credits: NASA/JPL-Caltech/Björn Jónsson. Hosted by The Planetary Society."
   file: 20150218_europa_global_map_20000x10000.jpg
@@ -830,6 +927,10 @@ bodies:
   body_name: ganymede
   source: https://bjj.mmedia.is/data/ganymede/index.html
   organisation: Björn Jónsson
+  observers:
+  - id: probe-49065984  # Voyager 1
+  - id: probe-49000448  # Voyager 2
+  - id: probe-76308480  # Galileo
   license: Free use with attribution
   attribution: "Ganymede global map by Björn Jónsson, from Voyager and Galileo imagery (NASA/JPL)."
   preference: 5
@@ -842,6 +943,10 @@ bodies:
   body_name: ganymede
   source: https://stevealbers.net/albers/sos/sos.html#GANYMEDE
   organisation: Steve Albers
+  observers:
+  - id: probe-49065984  # Voyager 1
+  - id: probe-49000448  # Voyager 2
+  - id: probe-76308480  # Galileo
   license: Personal, non-commercial use only
   distribution: site-only
   attribution: "Processed by Steve Albers — modified version of a Voyager/Galileo map by Björn Jónsson, with localised blends from the USGS Ganymede map. Source imagery: NASA/JPL."
@@ -855,6 +960,10 @@ bodies:
   body_name: ganymede
   source: https://astrogeology.usgs.gov/search/map/ganymede_voyager_galileo_ssi_global_mosaic_1km
   organisation: Steve Albers
+  observers:
+  - id: probe-49065984  # Voyager 1
+  - id: probe-49000448  # Voyager 2
+  - id: probe-76308480  # Galileo
   license: Personal, non-commercial use only
   distribution: site-only
   attribution: "Colour: processed by Steve Albers — modified version of a Voyager/Galileo map by Björn Jónsson, with localised blends from the USGS Ganymede map. Detail: Voyager and Galileo SSI global mosaic, 1 km/px (NASA/JPL, USGS Astrogeology Science Center)."
@@ -871,6 +980,10 @@ bodies:
   body_name: ganymede
   source: https://astrogeology.usgs.gov/search/map/ganymede_voyager_galileo_ssi_global_mosaic_1km
   organisation: Björn Jónsson
+  observers:
+  - id: probe-49065984  # Voyager 1
+  - id: probe-49000448  # Voyager 2
+  - id: probe-76308480  # Galileo
   license: Free use with attribution
   attribution: "Colour: Ganymede global map by Björn Jónsson, from Voyager and Galileo imagery (NASA/JPL). Detail: Voyager and Galileo SSI global mosaic, 1 km/px (NASA/JPL, USGS Astrogeology Science Center)."
   file: ganymede-bjj.jpg
@@ -886,6 +999,10 @@ bodies:
   body_name: callisto
   source: https://bjj.mmedia.is/data/callisto/index.html
   organisation: Björn Jónsson
+  observers:
+  - id: probe-49065984  # Voyager 1
+  - id: probe-49000448  # Voyager 2
+  - id: probe-76308480  # Galileo
   license: Free use with attribution
   attribution: "Callisto global map by Björn Jónsson (2000), reprojected from 78 Voyager and Galileo images (NASA/JPL)."
   file: callisto.jpg
@@ -896,6 +1013,10 @@ bodies:
   body_name: callisto
   source: https://astrogeology.usgs.gov/search/map/callisto_galileo_voyager_global_mosaic_1km
   organisation: Björn Jónsson
+  observers:
+  - id: probe-49065984  # Voyager 1
+  - id: probe-49000448  # Voyager 2
+  - id: probe-76308480  # Galileo
   license: Free use with attribution
   attribution: "Colour: Callisto global map by Björn Jónsson (2000), reprojected from 78 Voyager and Galileo images (NASA/JPL). Detail: Voyager and Galileo SSI global mosaic, 1 km/px (NASA/JPL, USGS Astrogeology Science Center)."
   file: callisto.jpg
@@ -911,6 +1032,9 @@ bodies:
   body_name: amalthea
   source: https://sbnarchive.psi.edu/pds3/multi_mission/MULTI_SA_MULTI_6_STOOKEMAPS_V3_0/document/j5amalthea/
   organisation: NASA
+  observers:
+  - id: probe-49065984  # Voyager 1
+  - id: probe-49000448  # Voyager 2
   license: Public domain
   attribution: "Shaded-relief map of Amalthea by Philip J. Stooke from Voyager imagery (NASA/JPL). Stooke Small Bodies Maps V3.0, MULTI-SA-MULTI-6-STOOKEMAPS-V3.0, NASA PDS Small Bodies Node (PSI), 2015."
   file: amalcyl.jpg
@@ -921,6 +1045,9 @@ bodies:
   body_name: saturn
   source: https://bjj.mmedia.is/data/saturn/index.html
   organisation: Björn Jónsson
+  observers:
+  - id: probe-88592384  # Cassini
+  - id: probe-49000448  # Voyager 2
   license: Free use with attribution
   attribution: "Saturn global map by Björn Jónsson, combining 56 Cassini images of the southern hemisphere (Sept 2004) with a Voyager 2 northern-hemisphere map. Source imagery: NASA/JPL/Space Science Institute."
   file: saturn-voyager2-mmedia-is.jpg
@@ -930,6 +1057,9 @@ bodies:
   body_name: titan
   source: https://data.caltech.edu/records/8q9an-yt176
   organisation: Caltech
+  observers:
+  - id: probe-88592384  # Cassini
+    instrument: VIMS, ISS
   # LICENSE REVIEW: BSD-3-Clause is what the CaltechDATA record declares, but
   # that's likely a repository default for a raster map — verify with authors.
   license: BSD-3-Clause
@@ -940,6 +1070,9 @@ bodies:
   body_name: iapetus
   source: https://www.lpi.usra.edu/icy_moons/saturn/iapetus/
   organisation: LPI
+  observers:
+  - id: probe-88592384  # Cassini
+    instrument: ISS
   license: Public domain
   attribution: "Global map of Iapetus produced by Dr. Paul Schenk (Lunar and Planetary Institute, Houston TX). Image data from the Imaging Science Subsystem (ISS) on the Cassini orbiter (NASA/JPL)."
   file: Iapetus-ismap-cyl-KH.jpg
@@ -950,6 +1083,9 @@ bodies:
   body_name: rhea
   source: https://www.lpi.usra.edu/icy_moons/saturn/rhea/
   organisation: LPI
+  observers:
+  - id: probe-88592384  # Cassini
+    instrument: ISS
   license: Public domain
   attribution: "Global map of Rhea produced by Dr. Paul Schenk (Lunar and Planetary Institute, Houston TX). Image data from the Imaging Science Subsystem (ISS) on the Cassini orbiter (NASA/JPL)."
   file: Rhea-rsmap-cyl-KH.jpg
@@ -960,6 +1096,9 @@ bodies:
   body_name: tethys
   source: https://www.lpi.usra.edu/icy_moons/saturn/tethys/
   organisation: LPI
+  observers:
+  - id: probe-88592384  # Cassini
+    instrument: ISS
   license: Public domain
   attribution: "Global map of Tethys produced by Dr. Paul Schenk (Lunar and Planetary Institute, Houston TX). Image data from the Imaging Science Subsystem (ISS) on the Cassini orbiter (NASA/JPL)."
   file: tethys-tsmap-cyl-KH.jpg
@@ -970,6 +1109,9 @@ bodies:
   body_name: enceladus
   source: https://www.lpi.usra.edu/icy_moons/saturn/enceladus/
   organisation: LPI
+  observers:
+  - id: probe-88592384  # Cassini
+    instrument: ISS
   license: Public domain
   attribution: "Global map of Enceladus produced by Dr. Paul Schenk (Lunar and Planetary Institute, Houston TX). Image data from the Imaging Science Subsystem (ISS) on the Cassini orbiter (NASA/JPL)."
   preference: 5
@@ -983,6 +1125,9 @@ bodies:
   body_name: enceladus
   source: https://stevealbers.net/albers/sos/sos.html#ENCELADUS
   organisation: Steve Albers
+  observers:
+  - id: probe-88592384  # Cassini
+    instrument: ISS
   license: Personal, non-commercial use only
   distribution: site-only
   attribution: "Processed by Steve Albers from Cassini ISS imagery (NASA/JPL-Caltech/SSI)."
@@ -994,6 +1139,9 @@ bodies:
   body_name: mimas
   source: https://www.lpi.usra.edu/icy_moons/saturn/mimas/
   organisation: LPI
+  observers:
+  - id: probe-88592384  # Cassini
+    instrument: ISS
   license: Public domain
   attribution: "Global map of Mimas produced by Dr. Paul Schenk (Lunar and Planetary Institute, Houston TX). Image data from the Imaging Science Subsystem (ISS) on the Cassini orbiter (NASA/JPL)."
   file: Mimas-msmap-cyl-KH.jpg
@@ -1004,6 +1152,9 @@ bodies:
   body_name: dione
   source: https://www.lpi.usra.edu/icy_moons/saturn/dione/
   organisation: LPI
+  observers:
+  - id: probe-88592384  # Cassini
+    instrument: ISS
   license: Public domain
   attribution: "Global map of Dione produced by Dr. Paul Schenk (Lunar and Planetary Institute, Houston TX). Image data from the Imaging Science Subsystem (ISS) on the Cassini orbiter (NASA/JPL)."
   file: dione-dsmap-cyl-KH.jpg
@@ -1014,6 +1165,9 @@ bodies:
   body_name: phoebe
   source: https://science.nasa.gov/photojournal/map-of-phoebe-december-2005/
   organisation: NASA
+  observers:
+  - id: probe-88592384  # Cassini
+    instrument: ISS
   license: Public domain
   file: phoebe-PIA07775.tif
   type: cylindrical
@@ -1022,6 +1176,13 @@ bodies:
   body_name: hyperion
   source: https://sbnarchive.psi.edu/pds3/multi_mission/MULTI_SA_MULTI_6_STOOKEMAPS_V3_0/document/s7hyperion/
   organisation: NASA
+  observers:
+  - id: probe-49065984  # Voyager 1
+    role: partial
+  - id: probe-49000448  # Voyager 2
+    role: partial
+  - id: probe-88592384  # Cassini
+    role: partial
   license: Public domain
   attribution: "Shaded-relief map of Hyperion by Philip J. Stooke from Voyager and Cassini imagery (NASA/JPL). Stooke Small Bodies Maps V3.0, MULTI-SA-MULTI-6-STOOKEMAPS-V3.0, NASA PDS Small Bodies Node (PSI), 2015."
   file: hyrelcyl.jpg
@@ -1031,6 +1192,13 @@ bodies:
   body_name: epimetheus
   source: https://sbnarchive.psi.edu/pds3/multi_mission/MULTI_SA_MULTI_6_STOOKEMAPS_V3_0/document/s11epi/
   organisation: NASA
+  observers:
+  - id: probe-49065984  # Voyager 1
+    role: partial
+  - id: probe-49000448  # Voyager 2
+    role: partial
+  - id: probe-88592384  # Cassini
+    role: partial
   license: Public domain
   attribution: "Global photomosaic of Epimetheus by Philip J. Stooke from Voyager and Cassini imagery (NASA/JPL). Stooke Small Bodies Maps V3.0, MULTI-SA-MULTI-6-STOOKEMAPS-V3.0, NASA PDS Small Bodies Node (PSI), 2015."
   file: epimos.jpg
@@ -1059,6 +1227,8 @@ bodies:
   body_name: ariel
   source: https://science.nasa.gov/3d-resources/uranus-ariel/
   organisation: NASA
+  observers:
+  - id: probe-49000448  # Voyager 2
   license: Public domain
   attribution: "NASA 3D Resources — Ariel global map, from Voyager 2 imagery (NASA/JPL)."
   preference: 5
@@ -1071,6 +1241,8 @@ bodies:
   body_name: ariel
   source: https://stevealbers.net/albers/sos/sos.html#ARIEL
   organisation: Steve Albers
+  observers:
+  - id: probe-49000448  # Voyager 2
   license: Personal, non-commercial use only
   distribution: site-only
   attribution: "Processed by Steve Albers, overlaying reprojected Voyager images by Ted Stryk on the USGS Voyager base map. Source imagery: NASA/JPL (Voyager 2)."
@@ -1082,6 +1254,8 @@ bodies:
   body_name: umbriel
   source: http://www.unmannedspaceflight.com/index.php?act=Attach&type=post&id=4701
   organisation: unmannedspaceflight.com
+  observers:
+  - id: probe-49000448  # Voyager 2
   license: Public domain
   attribution: "Global map of Umbriel by Philip J. Stooke from Voyager 2 imagery (NASA/JPL). Hosted on unmannedspaceflight.com."
   file: umbriel-umcylmos.jpg
@@ -1091,6 +1265,8 @@ bodies:
   body_name: titania
   source: https://science.nasa.gov/3d-resources/uranus-titania/
   organisation: NASA
+  observers:
+  - id: probe-49000448  # Voyager 2
   license: Public domain
   attribution: "NASA 3D Resources — Titania global map, from Voyager 2 imagery (NASA/JPL)."
   preference: 5
@@ -1102,6 +1278,8 @@ bodies:
   body_name: titania
   source: https://stevealbers.net/albers/sos/sos.html#TITANIA
   organisation: Steve Albers
+  observers:
+  - id: probe-49000448  # Voyager 2
   license: Personal, non-commercial use only
   distribution: site-only
   attribution: "Processed by Steve Albers by combining three Voyager images processed by Ted Stryk, registered against the USGS Voyager map. Source imagery: NASA/JPL (Voyager 2)."
@@ -1112,6 +1290,8 @@ bodies:
   body_name: oberon
   source: https://science.nasa.gov/3d-resources/uranus-oberon/
   organisation: NASA
+  observers:
+  - id: probe-49000448  # Voyager 2
   license: Public domain
   attribution: "NASA 3D Resources — Oberon global map, from Voyager 2 imagery (NASA/JPL)."
   preference: 5
@@ -1123,6 +1303,8 @@ bodies:
   body_name: oberon
   source: https://stevealbers.net/albers/sos/sos.html#OBERON
   organisation: Steve Albers
+  observers:
+  - id: probe-49000448  # Voyager 2
   license: Personal, non-commercial use only
   distribution: site-only
   attribution: "Processed by Steve Albers by overlaying Voyager images processed by Ted Stryk onto the USGS Voyager base map. Source imagery: NASA/JPL (Voyager 2)."
@@ -1133,6 +1315,8 @@ bodies:
   body_name: miranda
   source: https://www.johnstonsarchive.net/spaceart/cylmaps.html
   organisation: Johnston's Archive
+  observers:
+  - id: probe-49000448  # Voyager 2
   # LICENSE REVIEW: no license set — Johnston's Archive terms are all-rights-
   # reserved (permission required for reuse); his colourisation is copyrighted
   # even though the JPL/Voyager base is NASA public domain. Needs permission or
@@ -1145,6 +1329,8 @@ bodies:
   body_name: puck
   source: https://www.deviantart.com/askaniy/art/Puck-Texture-Map-767284858
   organisation: Askaniy
+  observers:
+  - id: probe-49000448  # Voyager 2
   license: CC BY 3.0
   attribution: "Puck map by Askaniy Anpilogov, from Voyager 2 imagery (NASA/JPL)."
   file: puck_texture_map_by_askaniy_dcotksa.png
@@ -1155,6 +1341,8 @@ bodies:
   body_name: neptune
   source: https://bjj.mmedia.is/data/neptune/index.html
   organisation: Björn Jónsson
+  observers:
+  - id: probe-49000448  # Voyager 2
   license: Free use with attribution
   attribution: "Neptune global map by Björn Jónsson, reprojected from 27 Voyager 2 images (August 1989, orange/green/blue filters). Source imagery: NASA/JPL."
   file: neptune-voyager2-mmedia-is.jpg
@@ -1164,6 +1352,8 @@ bodies:
   body_name: triton
   source: https://www.deviantart.com/askaniy/art/Triton-Texture-Map-14K-761940736
   organisation: Askaniy
+  observers:
+  - id: probe-49000448  # Voyager 2
   license: CC BY 3.0
   attribution: "Triton global map (14K) by Askaniy Anpilogov, from Voyager 2 imagery (NASA/JPL)."
   file: triton_texture_map__14k__by_askaniy_dcln18g.png
@@ -1191,6 +1381,9 @@ bodies:
   body_name: pluto
   source: https://science.nasa.gov/photojournal/pluto-color-map/
   organisation: NASA
+  observers:
+  - id: probe-104804352  # New Horizons
+    instrument: MVIC
   license: Public domain
   file: PIA11707.tif
   type: cylindrical
@@ -1201,6 +1394,9 @@ bodies:
   body_name: pluto
   source: https://astrogeology.usgs.gov/search/map/pluto_new_horizons_lorri_mvic_global_mosaic_300m
   organisation: NASA
+  observers:
+  - id: probe-104804352  # New Horizons
+    instrument: LORRI, MVIC
   license: Public domain
   attribution: "NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute. Detail: New Horizons LORRI and MVIC global mosaic of Pluto, 300 m/px (USGS Astrogeology Science Center)."
   file: PIA11707.tif
@@ -1225,6 +1421,8 @@ bodies:
   body_name: charon
   source: https://web.archive.org/web/20250324085012/https://www.iau.org/public/images/detail/iau1803c/
   organisation: NASA
+  observers:
+  - id: probe-104804352  # New Horizons
   license: Public domain
   attribution: "Map projection of Charon from New Horizons imagery. Credit: NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute. Published by the IAU."
   file: charon-iau1803c.tif
@@ -1234,6 +1432,9 @@ bodies:
   body_name: charon
   source: https://astrogeology.usgs.gov/search/map/charon_new_horizons_lorri_mvic_global_mosaic_300m
   organisation: NASA
+  observers:
+  - id: probe-104804352  # New Horizons
+    instrument: LORRI, MVIC
   license: Public domain
   attribution: "NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute. Detail: New Horizons LORRI and MVIC global mosaic of Charon, 300 m/px (USGS Astrogeology Science Center)."
   file: charon-iau1803c.tif
@@ -1247,6 +1448,8 @@ bodies:
   body_name: nix
   source: https://www.deviantart.com/askaniy/art/Nix-False-Color-Map-926588947
   organisation: Askaniy
+  observers:
+  - id: probe-104804352  # New Horizons
   license: CC BY 3.0
   attribution: "Nix false-colour map by Askaniy Anpilogov, from New Horizons imagery (NASA/JHUAPL/SwRI)."
   file: nix_false_color_map_by_askaniy_dfbo0lv.png
@@ -1255,6 +1458,8 @@ bodies:
   body_name: hydra
   source: https://www.deviantart.com/askaniy/art/Hydra-False-Color-Map-926623163
   organisation: Askaniy
+  observers:
+  - id: probe-104804352  # New Horizons
   license: CC BY 3.0
   attribution: "Hydra false-colour map by Askaniy Anpilogov, from New Horizons imagery (NASA/JHUAPL/SwRI)."
   file: hydra_false_color_map_by_askaniy_dfbor0b.png

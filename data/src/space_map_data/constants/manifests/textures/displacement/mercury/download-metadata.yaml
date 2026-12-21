@@ -7,6 +7,9 @@ bodies:
   body_name: mercury
   source: https://astrogeology.usgs.gov/search/map/mercury_messenger_global_dem_665m
   organisation: USGS
+  observers:
+  - id: probe-89325568  # MESSENGER
+    instrument: MDIS
   license: Public domain
   attribution: "NASA/USGS — MESSENGER global DEM (665 m/px), derived from MDIS stereo and limb imaging. Reference sphere radius 2439.4 km."
   description: "Mercury topography displacement sibling — drives the renderer's vertex displacement at true physical scale."

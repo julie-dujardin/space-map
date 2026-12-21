@@ -48,6 +48,8 @@ pass through it too.
   `camcols` and its `fields` as a first and last number. They load as
   `urls`, each file in the folder `<run>/<camcol>`.
 - `refresh_days`: for a catalogue that changes. Absent means fetch once.
+- `observers`: the spacecraft whose observations the catalogue is made from
+  (`check_observers`).
 
 A file name is used once in an entry. `ReadMe` and `record.json` are taken.
 """
@@ -60,6 +62,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
+
+from space_map_data.constants.manifests import Observer, check_observers
 
 MANIFESTS_DIR = Path(__file__).parent / "catalogues"
 
@@ -152,6 +156,7 @@ _FIELDS = frozenset(
         "legacy_bricks",
         "sdss_frames",
         "refresh_days",
+        "observers",
     }
 )
 _URL_FIELDS = frozenset({"url", "name", "method", "data", "records", "attachment"})
@@ -207,6 +212,7 @@ class Catalogue:
     refresh_days: int | None = None
     makers: tuple[str, ...] = ()
     distribution_reason: str | None = None
+    observers: tuple[Observer, ...] = ()
 
 
 def load_catalogues(group: str) -> list[Catalogue]:
@@ -269,6 +275,7 @@ def _catalogue(entry: dict, manifest: str) -> Catalogue:
         refresh_days=refresh_days,
         makers=makers,
         distribution_reason=reason,
+        observers=check_observers(entry, where),
     )
     names = [remote.name for remote in urls]
     if catalogue.cds is not None:

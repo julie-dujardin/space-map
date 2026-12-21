@@ -14,6 +14,10 @@ bodies:
   body_name: io
   source: https://agupubs.onlinelibrary.wiley.com/doi/10.1002/2013JE004591
   organisation: AGU / USGS
+  observers:
+  - id: probe-49065984  # Voyager 1
+  - id: probe-49000448  # Voyager 2
+  - id: probe-76308480  # Galileo
   # LICENSE REVIEW: no license set — the published DEM is © AGU (all rights
   # reserved); the underlying Voyager/Galileo imagery is NASA public domain but
   # this derived product isn't confirmed PD-released. Needs owner confirmation.

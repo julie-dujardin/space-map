@@ -96,6 +96,9 @@ catalogues:
 - key: fermi-3pc
   title: The Third Fermi Large Area Telescope Catalog of Gamma-ray Pulsars
   reference: Smith et al. 2023, ApJ 958, 191
+  observers:
+  - id: norad_satcat-33053  # Fermi
+    instrument: LAT
   license: >-
     CC BY 4.0, the licence of the article whose electronic supplement the
     catalogue is. The data page states no other terms.
@@ -148,6 +151,8 @@ catalogues:
 - key: gentile-fusillo-2021
   title: A catalogue of white dwarfs in Gaia EDR3
   reference: Gentile Fusillo et al. 2021, MNRAS 508, 3877
+  observers:
+  - id: probe-103354368  # Gaia
   license: >-
     Credit only. CDS asks that the data sets be cited, with the CDS service
     that supplied them; the ReadMe states no licence of its own. Its P_WD and
@@ -163,6 +168,8 @@ catalogues:
 - key: obrien-2024
   title: The 40 pc sample of white dwarfs from Gaia
   reference: O'Brien et al. 2024, MNRAS 527, 8687
+  observers:
+  - id: probe-103354368  # Gaia
   license: >-
     CC BY 4.0, the licence of the article that publishes the table. The table
     carries fits to Gaia DR3 photometry and parallaxes (CC BY-NC 3.0 IGO),
@@ -177,6 +184,8 @@ catalogues:
 - key: vincent-2024
   title: Classification and parameterization of a large Gaia sample of white dwarfs using XP spectra
   reference: Vincent et al. 2024, A&A 682, A5
+  observers:
+  - id: probe-103354368  # Gaia
   license: >-
     CC BY 4.0, the licence of the article that publishes the table. Its
     classes and parameters come from Gaia DR3 XP spectra (CC BY-NC 3.0 IGO),
@@ -229,6 +238,8 @@ catalogues:
 - key: el-badry-2021
   title: "A million binaries from Gaia eDR3: sample selection and validation of Gaia parallax uncertainties"
   reference: El-Badry, Rix & Heintz 2021, MNRAS 506, 2269
+  observers:
+  - id: probe-103354368  # Gaia
   license: CC BY 4.0. Derived from Gaia EDR3 (CC BY-NC 3.0 IGO).
   terms_url: https://zenodo.org/records/4435257
   distribution: non-commercial

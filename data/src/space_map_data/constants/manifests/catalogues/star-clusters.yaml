@@ -4,6 +4,8 @@ catalogues:
 - key: hunt-reffert-2024
   title: Improving the open cluster census. III. Masses, sizes and classes
   reference: Hunt & Reffert 2024, A&A 686, A42
+  observers:
+  - id: probe-103354368  # Gaia
   license: None stated. The article is CC BY 4.0. Derived from Gaia DR3 (CC BY-NC 3.0 IGO).
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/A+A/686/A42/ReadMe
   distribution: non-commercial
@@ -15,6 +17,9 @@ catalogues:
 - key: ucc
   title: The Unified Cluster Catalogue, version 260615
   reference: Perren et al. 2023, MNRAS 526, 4107
+  observers:
+  - id: probe-103354368  # Gaia
+    role: partial
   license: CC BY 4.0. Derived from Gaia DR3 (CC BY-NC 3.0 IGO).
   terms_url: https://zenodo.org/records/20705026
   distribution: non-commercial
@@ -36,6 +41,8 @@ catalogues:
 - key: vasiliev-baumgardt-2021
   title: Gaia EDR3 view on Galactic globular clusters, membership probabilities
   reference: Vasiliev & Baumgardt 2021, MNRAS 505, 5978
+  observers:
+  - id: probe-103354368  # Gaia
   license: CC BY 4.0. Derived from Gaia EDR3 (CC BY-NC 3.0 IGO).
   terms_url: https://zenodo.org/records/4891252
   distribution: non-commercial
@@ -52,6 +59,9 @@ catalogues:
   reference: >-
     Baumgardt & Hilker 2018, MNRAS 478, 1520; Baumgardt & Vasiliev 2021,
     MNRAS 505, 5957
+  observers:
+  - id: probe-103354368  # Gaia
+    role: partial
   license: >-
     None stated. "(C) Holger Baumgardt, Antonio Sollima, Michael Hilker,
     Andrea Bellini, Eugene Vasiliev, Vincent Henault-Brunet & Nolan Dickson,
@@ -121,6 +131,9 @@ catalogues:
 - key: mocadb
   title: Montreal Open Clusters and Associations database, snapshot 20260106
   reference: Gagné et al. 2026, arXiv:2602.15695
+  observers:
+  - id: probe-103354368  # Gaia
+    role: partial
   license: CC BY 4.0. Holds Gaia DR3 data (CC BY-NC 3.0 IGO).
   terms_url: https://zenodo.org/records/18166118
   distribution: non-commercial
@@ -131,6 +144,8 @@ catalogues:
 - key: quintana-2026
   title: A new Gaia census of OB associations within 1 kpc
   reference: Quintana et al. 2026, MNRAS 549, stag853
+  observers:
+  - id: probe-103354368  # Gaia
   license: '"License: CC-BY-4.0". Derived from Gaia DR3 (CC BY-NC 3.0 IGO).'
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/MNRAS/549/G853/ReadMe
   distribution: non-commercial
@@ -159,6 +174,9 @@ catalogues:
 - key: galstreams
   title: galstreams, library of stellar stream tracks in the Milky Way, v1.2.1
   reference: Mateu 2023, MNRAS 520, 5225
+  observers:
+  - id: probe-103354368  # Gaia
+    role: partial
   license: >-
     BSD 3-Clause. 130 of the 217 tracks come from the Gaia stream members of
     Ibata et al. 2021 and 2024 (CC BY-NC 3.0 IGO).
@@ -171,6 +189,8 @@ catalogues:
 - key: ibata-2024
   title: STREAMFINDER atlas of stellar streams detected in Gaia DR3
   reference: Ibata et al. 2024, ApJ 967, 89
+  observers:
+  - id: probe-103354368  # Gaia
   license: >-
     CC BY 4.0, the licence of the article that publishes the table. Derived
     from Gaia DR3 (CC BY-NC 3.0 IGO), which keeps it non-commercial.

@@ -152,6 +152,8 @@ catalogues:
 - key: mcxc-ii
   title: "MCXC-II: second release of the Meta-Catalogue of X-ray detected Clusters of galaxies"
   reference: Sadibekova et al. 2024, A&A 688, A187
+  observers:
+  - id: norad_satcat-20638  # ROSAT
   license: >-
     Credit only. CDS: "The Data Sets must be cited in any work or product that
     uses them by including - if available - the DOI (Digital Object
@@ -170,6 +172,8 @@ catalogues:
 - key: planck-psz2
   title: Second Planck catalogue of Sunyaev-Zeldovich sources (PSZ2)
   reference: Planck Collaboration 2016, A&A 594, A27
+  observers:
+  - id: probe-96477184  # Planck
   license: >-
     Credit only. "If you use any of these results for presentations, please
     acknowledge the corresponding paper, ESA/Planck, and the Planck
@@ -184,6 +188,9 @@ catalogues:
 - key: erass1-clusters
   title: SRG/eROSITA All-Sky Survey, first catalogue of galaxy clusters and groups
   reference: Bulbul et al. 2024, A&A 685, A106
+  observers:
+  - id: probe-111677440  # SRG
+    instrument: eROSITA
   license: >-
     Credit only. "All publications based on eROSITA-DE data must include the
     following text: This work is based on data from eROSITA, the soft X-ray

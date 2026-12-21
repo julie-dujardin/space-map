@@ -8,6 +8,9 @@ bodies:
   body_name: earth
   source: https://registry.opendata.aws/copernicus-dem/
   organisation: ESA
+  observers:
+  - id: norad_satcat-36605  # TanDEM-X
+    instrument: X-band SAR
   license: Copernicus DEM licence, free of charge
   attribution: "Produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Sea from © OpenStreetMap contributors (ODbL)."
   description: "Earth topography displacement sibling — drives the renderer's vertex displacement at true physical scale."
@@ -17,6 +20,9 @@ bodies:
   body_name: earth
   source: https://registry.opendata.aws/copernicus-dem/
   organisation: ESA
+  observers:
+  - id: norad_satcat-36605  # TanDEM-X
+    instrument: X-band SAR
   license: Copernicus DEM licence, free of charge
   attribution: "Produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Sea from © OpenStreetMap contributors (ODbL)."
   description: "Earth topography tile pyramid."

@@ -81,6 +81,9 @@ catalogues:
 - key: spicy
   title: The Spitzer/IRAC Candidate YSO Catalog for the Inner Galactic Midplane (SPICY)
   reference: Kuhn et al. 2021, ApJS 254, 33, doi:10.26131/IRSA556
+  observers:
+  - id: probe-112132096  # Spitzer
+    instrument: IRAC
   license: >-
     Credit only. "If you use SPICY data, please cite both the journal article
     Kuhn et al. (2021) and the dataset Digital Object Identifier (DOI):
@@ -97,6 +100,9 @@ catalogues:
 - key: apokasc-3
   title: "APOKASC-3: the third joint spectroscopic and asteroseismic catalog for evolved stars in the Kepler fields"
   reference: Pinsonneault et al. 2025, ApJS 276, 69, doi:10.26093/cds/vizier/bb-8m-25
+  observers:
+  - id: probe-96198656  # Kepler
+    role: partial
   license: >-
     Credit only. CDS: "The Data Sets must be cited in any work or product that
     uses them by including - if available - the DOI (Digital Object

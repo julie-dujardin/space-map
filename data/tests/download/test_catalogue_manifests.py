@@ -5,7 +5,7 @@ import gzip
 import pytest
 import yaml
 
-from space_map_data.constants.manifests import catalogues
+from space_map_data.constants.manifests import catalogues, check_observers
 from space_map_data.constants.manifests.catalogues import (
     MANIFESTS_DIR,
     CdsFiles,
@@ -321,3 +321,26 @@ class TestCodeHeldTerms:
     def test_a_licence_of_none_states_none(self):
         with pytest.raises(ValueError, match="names `makers`"):
             check_makers({"license": None, "distribution": "open"}, "a map")
+
+
+class TestObservers:
+    """An observer names one craft or one constellation."""
+
+    def test_craft_and_constellation(self):
+        entry = {
+            "observers": [
+                {"id": "probe-1", "instrument": "MSI", "role": "partial"},
+                {"group": "const-goes"},
+            ]
+        }
+        craft, constellation = check_observers(entry, "x")
+        assert (craft.id, craft.instrument, craft.partial) == ("probe-1", "MSI", True)
+        assert (constellation.group, constellation.partial) == ("const-goes", False)
+
+    @pytest.mark.parametrize(
+        "item",
+        [{}, {"id": "a", "group": "b"}, {"id": "a", "role": "primary"}, {"name": "a"}],
+    )
+    def test_refused(self, item):
+        with pytest.raises(ValueError):
+            check_observers({"observers": [item]}, "x")

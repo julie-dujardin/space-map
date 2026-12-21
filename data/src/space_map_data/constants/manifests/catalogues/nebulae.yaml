@@ -199,6 +199,8 @@ catalogues:
 - key: chornay-walton-2021
   title: Gaia EDR3 planetary nebula central star distances
   reference: Chornay & Walton 2021, A&A 656, A110
+  observers:
+  - id: probe-103354368  # Gaia
   license: >-
     Credit only. CDS: "The Data Sets must be cited in any work or product that
     uses them by including - if available - the DOI (Digital Object
@@ -218,6 +220,8 @@ catalogues:
 - key: gonzalez-santamaria-2021
   title: Planetary nebulae central stars identified with Gaia EDR3
   reference: González-Santamaría, Manteiga, Manchado et al. 2021, A&A 656, A51
+  observers:
+  - id: probe-103354368  # Gaia
   license: >-
     Credit only. CDS: "The Data Sets must be cited in any work or product that
     uses them by including - if available - the DOI (Digital Object
@@ -238,6 +242,9 @@ catalogues:
 - key: deng-2026
   title: Extinction distances for planetary nebulae
   reference: Deng, Wang, Jiang & Deng 2026, A&A 708, A191
+  observers:
+  - id: probe-103354368  # Gaia
+    role: partial
   license: >-
     CC BY 4.0, the licence of the article that publishes the table. Hosted by
     VizieR, whose terms ask for a citation. Derived from Gaia DR3 (CC BY-NC 3.0
@@ -328,6 +335,8 @@ catalogues:
 - key: maggi-2019
   title: The supernova remnant population of the Small Magellanic Cloud
   reference: Maggi et al. 2019, A&A 631, A127
+  observers:
+  - id: norad_satcat-25989  # XMM-Newton
   license: >-
     CC BY 4.0, the licence of the A&A article whose tables the e-print carries.
     The e-print itself carries only the arXiv licence.
@@ -342,6 +351,8 @@ catalogues:
 - key: wise-hii
   title: The WISE Catalog of Galactic H II Regions, V3.0
   reference: Anderson et al. 2014, ApJS 212, 1
+  observers:
+  - id: norad_satcat-36119  # WISE
   license: None stated. The page asks for no credit.
   terms_url: http://astro.phys.wvu.edu/wise/
   distribution: open
@@ -355,6 +366,9 @@ catalogues:
 - key: shen-2025
   title: Parallax-based distances to Galactic H II regions
   reference: Shen, Hou, Liu & Gao 2025, A&A 696, A67
+  observers:
+  - id: probe-103354368  # Gaia
+    role: partial
   license: >-
     CC BY 4.0, the licence of the article that publishes the table. Hosted by
     VizieR, whose terms ask for a citation. Derived from Gaia DR3 (CC BY-NC 3.0
@@ -398,6 +412,11 @@ catalogues:
     A Large Catalog of Accurate Distances to Local Molecular Clouds: The Gaia
     DR2 Edition
   reference: Zucker et al. 2019, ApJ 879, 125
+  observers:
+  - id: probe-103354368  # Gaia
+    role: partial
+  - id: probe-96477184  # Planck
+    role: partial
   license: CC0 1.0. Derived from Gaia DR2 (CC BY-NC 3.0 IGO).
   terms_url: https://dataverse.harvard.edu/dataverse/cloud_distances
   distribution: non-commercial
@@ -430,6 +449,9 @@ catalogues:
     A Comprehensive All-sky Catalog of 3345 Molecular Clouds from
     Three-dimensional Dust Extinction
   reference: Wang et al. 2025, ApJS 280, 16
+  observers:
+  - id: probe-103354368  # Gaia
+    role: partial
   license: >-
     CC BY 4.0, the licence of the article that publishes the table. Hosted by
     VizieR, whose terms ask for a citation. The CDS ReadMe answers HTTP 403.
@@ -488,6 +510,9 @@ catalogues:
 - key: konietzka-2024
   title: The Radcliffe Wave is oscillating
   reference: Konietzka et al. 2024, Nature 628, 62
+  observers:
+  - id: probe-103354368  # Gaia
+    role: partial
   license: CC0 1.0. Derived from Gaia data (CC BY-NC 3.0 IGO).
   terms_url: https://dataverse.harvard.edu/dataverse/radwavemotion
   distribution: non-commercial
@@ -503,6 +528,9 @@ catalogues:
 - key: oneill-2024
   title: "The Local Bubble Is a Local Chimney: A New Model from 3D Dust Mapping"
   reference: O'Neill et al. 2024, ApJ 973, 136
+  observers:
+  - id: probe-103354368  # Gaia
+    role: partial
   license: >-
     CC0 1.0. Built on the dust map of Edenhofer et al. 2024, which is derived
     from Gaia DR3 (CC BY-NC 3.0 IGO).
@@ -519,6 +547,9 @@ catalogues:
 - key: vergely-2022
   title: "Three-dimensional extinction maps: Inverting inter-calibrated extinction catalogs"
   reference: Vergely, Lallement & Cox 2022, A&A 664, A174
+  observers:
+  - id: probe-103354368  # Gaia
+    role: partial
   license: >-
     CC BY 4.0, the licence of the article that publishes the cubes. Hosted by
     VizieR, whose terms ask for a citation. Derived from Gaia EDR3 (CC BY-NC
@@ -539,6 +570,8 @@ catalogues:
 - key: edenhofer-2024
   title: A parsec-scale Galactic 3D dust map out to 1.25 kpc from the Sun
   reference: Edenhofer et al. 2024, A&A 685, A82
+  observers:
+  - id: probe-103354368  # Gaia
   license: CC BY 4.0. Derived from Gaia DR3 (CC BY-NC 3.0 IGO).
   terms_url: https://zenodo.org/records/10658339
   distribution: non-commercial
@@ -648,6 +681,9 @@ catalogues:
 - key: monteiro-2025-ngc3132
   title: NGC 3132 3D density structure and photoionisation model inputs
   reference: Monteiro et al. 2025, MNRAS (arXiv 2503.20640)
+  observers:
+  - id: probe-115347456  # JWST
+    role: partial
   license: None stated (the repository has no licence file).
   terms_url: https://github.com/hektor-monteiro/NGC3132_model
   distribution: open
@@ -667,6 +703,10 @@ catalogues:
 - key: delaney-2010-casa
   title: Cassiopeia A 3D model (ASCII VTK surfaces)
   reference: DeLaney et al. 2010, ApJ 725, 2038
+  observers:
+  - id: probe-112132096  # Spitzer
+    instrument: IRS
+  - id: norad_satcat-25867  # Chandra
   license: >-
     None stated for the files. Chandra's image use policy: "no claim to
     copyright is being asserted" for its materials.

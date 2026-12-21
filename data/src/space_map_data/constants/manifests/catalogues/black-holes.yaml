@@ -393,6 +393,9 @@ catalogues:
     The Fourth Catalog of Active Galactic Nuclei Detected by the Fermi Large
     Area Telescope, Data Release 3
   reference: Ajello et al. 2022, ApJS 263, 24
+  observers:
+  - id: norad_satcat-33053  # Fermi
+    instrument: LAT
   license: >-
     CC BY 4.0, the licence of the article that publishes the catalogue. The
     data page states no other terms.
@@ -553,6 +556,10 @@ catalogues:
 - key: quaia
   title: "Quaia: The Gaia-unWISE Quasar Catalog"
   reference: Storey-Fisher et al. 2024, ApJ 964, 69
+  observers:
+  - id: probe-103354368  # Gaia
+  - id: norad_satcat-36119  # WISE
+    role: partial
   license: CC BY 4.0. Derived from Gaia DR3 (CC BY-NC 3.0 IGO).
   terms_url: https://zenodo.org/records/10403370
   distribution: non-commercial

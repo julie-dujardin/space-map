@@ -17,6 +17,8 @@ from pathlib import Path
 
 import yaml
 
+from space_map_data.constants.manifests import check_observers
+
 logger = logging.getLogger(__name__)
 
 MANIFESTS_DIR = Path(__file__).parent / "textures"
@@ -173,6 +175,7 @@ def load_entries(textures_dir: Path) -> list[dict]:
                 manifest.relative_to(MANIFESTS_DIR.parent),
             )
         for entry in valid:
+            check_observers(entry, f"{manifest.name}: {entry.get('body')!r}")
             entry["_source_dir"] = source_dir
         entries.extend(valid)
     return entries

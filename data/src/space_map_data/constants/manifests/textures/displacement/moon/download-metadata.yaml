@@ -6,6 +6,9 @@ bodies:
   body_name: moon
   source: https://svs.gsfc.nasa.gov/4720/#media_group_322785
   organisation: NASA
+  observers:
+  - id: probe-96616448  # Lunar Reconnaissance Orbiter
+    instrument: LOLA
   license: Public domain
   attribution: "NASA's Scientific Visualization Studio. Elevation: Lunar Orbiter Laser Altimeter (LOLA), LRO. Reference sphere radius 1737.4 km."
   description: "Lunar topography displacement sibling — drives the renderer's vertex displacement at true physical scale."
@@ -20,6 +23,12 @@ bodies:
   source: https://astrogeology.usgs.gov/search/map/moon_lro_lola_dem_118m
   download_url: https://planetarymaps.usgs.gov/mosaic/Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014.tif
   organisation: NASA
+  observers:
+  - id: probe-96616448  # Lunar Reconnaissance Orbiter
+    instrument: LOLA
+  - id: probe-94793728  # SELENE (Kaguya)
+    instrument: Terrain Camera
+    role: partial
   license: Public domain
   attribution: "NASA/GSFC/USGS. Elevation: Lunar Orbiter Laser Altimeter (LOLA), LRO, 256 px/deg; between 60°S and 60°N, SLDEM2015 (LOLA merged with SELENE Kaguya Terrain Camera stereo, 512 px/deg; Barker et al. 2016, doi:10.1016/j.icarus.2015.07.039). Reference sphere radius 1737.4 km."
   description: "Lunar topography tile pyramid."

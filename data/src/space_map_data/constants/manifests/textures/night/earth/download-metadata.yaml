@@ -6,6 +6,9 @@ bodies:
   body_name: earth
   source: https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/
   organisation: NASA
+  observers:
+  - id: norad_satcat-37849  # Suomi NPP
+    instrument: VIIRS
   license: Public domain
   attribution: "NASA Earth Observatory — Black Marble 2016 (Suomi NPP/VIIRS day-night band composite)."
   description: "Earth night-lights emissive sibling — sampled by the renderer on the unlit side of the body."
@@ -15,6 +18,9 @@ bodies:
   body_name: earth
   source: https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/
   organisation: NASA
+  observers:
+  - id: norad_satcat-37849  # Suomi NPP
+    instrument: VIIRS
   license: Public domain
   attribution: "NASA Earth Observatory — Black Marble 2016 (Suomi NPP/VIIRS day-night band composite)."
   description: "Earth night-lights emissive sibling — sampled by the renderer on the unlit side of the body."

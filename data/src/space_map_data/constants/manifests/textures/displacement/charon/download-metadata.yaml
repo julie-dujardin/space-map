@@ -6,6 +6,9 @@ bodies:
   body_name: charon
   source: https://astrogeology.usgs.gov/search/map/charon_new_horizons_lorri_mvic_global_dem_300m
   organisation: USGS
+  observers:
+  - id: probe-104804352  # New Horizons
+    instrument: LORRI/MVIC
   license: Public domain
   attribution: "NASA/JHUAPL/SwRI/USGS — Charon global DEM (300 m/px) from New Horizons LORRI/MVIC stereo. Reference sphere radius 606 km."
   description: "Charon topography displacement sibling — drives the renderer's vertex displacement at true physical scale."

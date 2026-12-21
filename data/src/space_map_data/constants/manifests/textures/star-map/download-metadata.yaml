@@ -8,6 +8,11 @@ bodies:
   body_name: stars
   source: https://svs.gsfc.nasa.gov/4851/
   organisation: NASA
+  observers:
+  - id: norad_satcat-20169  # Hipparcos
+    role: partial
+  - id: probe-103354368  # Gaia
+    role: partial
   license: Public domain
   attribution: "NASA's Goddard Space Flight Center Scientific Visualization Studio — Deep Star Maps 2020, Ernie Wright (USRA). Source catalogs: Hipparcos-2, Tycho-2, Gaia DR2 (ESA/Gaia/DPAC)."
   file: starmap_2020_64k.exr
@@ -22,6 +27,11 @@ bodies:
   body_name: stars
   source: https://svs.gsfc.nasa.gov/4851/
   organisation: NASA
+  observers:
+  - id: norad_satcat-20169  # Hipparcos
+    role: partial
+  - id: probe-103354368  # Gaia
+    role: partial
   license: Public domain
   attribution: "NASA's Goddard Space Flight Center Scientific Visualization Studio — Deep Star Maps 2020, Ernie Wright (USRA). Source catalogs: Hipparcos-2, Tycho-2, Gaia DR2 (ESA/Gaia/DPAC)."
   file: milkyway_2020_16k.exr

@@ -8,6 +8,8 @@ bodies:
   body_name: venus
   source: https://astrogeology.usgs.gov/search/map/venus_magellan_global_topography_4641m
   organisation: USGS
+  observers:
+  - id: probe-66510848  # Magellan
   license: Public domain
   attribution: "NASA/USGS — Magellan Global Topography Data Record (GTDR), 4641 m/px. Elevation relative to the 6051 km datum sphere."
   description: "Venus topography displacement sibling — drives the renderer's vertex displacement at true physical scale."

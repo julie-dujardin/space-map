@@ -63,6 +63,25 @@ catalogues:
 - key: greiner-grb
   title: GRBs localized with BSAX, RXTE, IPN, HETE, INTEGRAL, Swift, AGILE, Fermi, MAXI, LEIA, Einstein Probe, SVOM or SRG
   reference: J. Greiner, Max Planck Institute for Extraterrestrial Physics
+  observers:
+  - id: norad_satcat-23857  # BeppoSAX
+    role: partial
+  - id: norad_satcat-23757  # RXTE
+    role: partial
+  - id: norad_satcat-26561  # HETE-2
+    role: partial
+  - id: norad_satcat-27540  # INTEGRAL
+    role: partial
+  - id: norad_satcat-28485  # Swift
+    role: partial
+  - id: norad_satcat-31135  # AGILE
+    role: partial
+  - id: norad_satcat-33053  # Fermi
+    role: partial
+  - id: norad_satcat-58753  # Einstein Probe
+    role: partial
+  - id: probe-111677440  # SRG
+    role: partial
   license: >-
     Credit only. "If you make heavy use of these pages, an acknowledgement is
     appreciated."
@@ -76,6 +95,8 @@ catalogues:
 - key: swift-grb
   title: Swift Gamma Ray Burst Compilation by Burst Advocate (SWIFTGRBBA)
   reference: Gehrels et al. 2004, ApJ 611, 1005
+  observers:
+  - id: norad_satcat-28485  # Swift
   license: >-
     Credit only. "This research has made use of data and/or software provided
     by the High Energy Astrophysics Science Archive Research Center (HEASARC),
@@ -92,6 +113,9 @@ catalogues:
   reference: >-
     von Kienlin et al. 2020, ApJ 893, 46; Gruber et al. 2014, ApJS 211, 12;
     von Kienlin et al. 2014, ApJS 211, 13; Bhat et al. 2016, ApJS 223, 28
+  observers:
+  - id: norad_satcat-33053  # Fermi
+    instrument: GBM
   license: >-
     Credit only. "When referencing results from this online catalog, please
     cite von Kienlin, A. et al. 2020, Gruber, D. et al. 2014, von Kienlin, A.
