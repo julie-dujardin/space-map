@@ -18,8 +18,8 @@ thumbnail of main's document of that entry, which is not indexed on its own.
 
 A star system or a held star ("Kepler-16 A") of the systems index makes no
 document. It is in search only when main indexes its entry, which needs a
-Wikipedia extract, as a star's does. That document then takes its count of
-stars, or the ID and name of the held star's system.
+Wikipedia extract, as a star's does. The document of a held star then takes the
+ID and name of its system.
 
 The names are those of the pages (`export.names`), from the `name` and
 `names` of the system files: `name` and `name_{lang}`, and for a planet
@@ -39,7 +39,7 @@ the Planetary Systems page, a pair that a planet circles too.
 
 The root `star_count` is on a star system and `planet_count`, of the class
 planet alone, on a planetary system, so a range on one leaves that kind of
-system. `object.stars` and `object.planets` are for the client that is live.
+system.
 """
 
 import gzip
@@ -136,7 +136,6 @@ def host_document(host: dict) -> dict[str, Any]:
         "id": f"x-{host['id']}",
         "type": host["class"].replace(" ", "_"),
         "extrasolar": True,
-        "planets": len(host["planets"]),
     }
     names = [name for name in designations(host) if name != host["name"]]
     if names:
@@ -207,7 +206,6 @@ def _add_planet_facts(obj: dict[str, Any], host: dict[str, Any]) -> None:
     """Put the planet facts of the host object `host` on main's object `obj`.
     Main's type and names stay."""
     obj["extrasolar"] = True
-    obj["planets"] = host["planets"]
     found = obj.get("designations", [])
     names = [name for name in host.get("designations", []) if name not in found]
     if names:
@@ -412,7 +410,7 @@ def _read_documents(
 
 def _read_system_facts(extrasolar_dir: Path) -> dict[str, dict[str, Any]]:
     """The facts of each named system and each held star of the systems
-    index, by ID."""
+    index, by ID. Those of a system are empty: it needs only its key here."""
     root = extrasolar_dir / "v1" / "x"
     metadata_path = root / "metadata.json"
     if not metadata_path.exists():
@@ -426,7 +424,7 @@ def _read_system_facts(extrasolar_dir: Path) -> dict[str, dict[str, Any]]:
     for system in index["systems"]:
         key = extrasolar_pk(system["id"])
         if system["name"]:
-            facts[key] = {"stars": system["stars"]}
+            facts[key] = {}
         for held in system["held"]:
             facts[extrasolar_pk(held["id"])] = {
                 "system_id": key,

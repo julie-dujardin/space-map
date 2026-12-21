@@ -75,7 +75,7 @@ class TestExtrasolarDocuments:
         assert host["object"]["id"] == f"x-{built.ids[0]}"
         assert host["object"]["type"] == "star"
         assert host["object"]["extrasolar"] is True
-        assert host["object"]["planets"] == 2
+        assert host["planet_count"] == 2
         assert host["object"]["designations"] == [
             "HD 1",
             f"Gaia DR3 {built.ids[0] * 7}",
@@ -248,7 +248,7 @@ class TestHostWithAnEntry:
         assert alpha[0]["name"] == "Alpha"
         assert alpha[0]["name_ru"] == "Альфа"
         assert alpha[0]["sitelinks_count"] == 40
-        assert alpha[0]["object"]["planets"] == 2
+        assert alpha[0]["planet_count"] == 2
 
     def test_the_planet_facts_go_on_the_star_document(
         self, exported, tmp_path, monkeypatch
@@ -277,7 +277,6 @@ class TestHostWithAnEntry:
             "id": star,
             "type": "star",
             "extrasolar": True,
-            "planets": 2,
             "drawable": True,
             "designations": ["HD 1", f"Gaia DR3 {built.ids[0] * 7}"],
             "aliases_en": ["HD 1"],
@@ -286,7 +285,7 @@ class TestHostWithAnEntry:
         lit = by_key[f"x-{built.ids[1]}"]
         assert lit["name"] == "Lit B"
         assert lit["object"]["extrasolar"] is True
-        assert lit["object"]["planets"] == 1
+        assert lit["planet_count"] == 1
         assert "sitelinks_count" not in lit
 
 
@@ -385,8 +384,6 @@ class TestSystems:
             "id": point,
             "type": "binary_star",
             "extrasolar": True,
-            "planets": 1,
-            "stars": 2,
             "designations": [f"Gaia DR3 {built.ids[KEPLER_STAR] * 7}"],
         }
         # A node has no family and no size: its stars do.
@@ -426,7 +423,8 @@ class TestSystems:
         keys = [doc["id"] for doc in docs]
         assert len(keys) == len(set(keys))
         by_key = dict(zip(keys, docs))
-        assert by_key[pair]["object"]["stars"] == 2
+        assert by_key[pair]["star_count"] == 2
+        assert by_key[pair]["object"]["extrasolar"] is True
         assert by_key[pair]["object"]["type"] == "binary_star"
         point = f"x-{built.nodes[KEPLER]}"
         assert by_key[held]["object"]["system_id"] == point
