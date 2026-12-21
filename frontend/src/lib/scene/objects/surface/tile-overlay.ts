@@ -15,6 +15,7 @@ import { FIRST_TILE_LEVEL, WINDOW_TILES, neededLevel } from '#lib/scene/lod/tile
 import { currentGraphics } from '#lib/scene/graphics.ts';
 import { maxEmissiveWindows } from '#lib/scene/render-tier.ts';
 import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
+import type { GroundInView } from '#lib/scene/lod/ground-in-view.ts';
 import type { BodyObjects, TilesBlock } from '#lib/scene/types.ts';
 import {
 	MAX_DRAWN,
@@ -27,7 +28,6 @@ import {
 	disposeChain,
 	finestLevelAt,
 	horizonOf,
-	pointUnderCamera,
 	restChain,
 	updateChain
 } from './tile-chain';
@@ -271,13 +271,14 @@ export function tilesServe(bo: BodyObjects): boolean {
 }
 
 /**
- * Per-frame: keep `bo`'s tile windows on the ground under the camera, at the
- * levels the screen needs. `projScale` is in device pixels. `drawable` is
+ * Per-frame: keep `bo`'s tile windows on `inView`, the nearest ground in view,
+ * at the levels the screen needs. `projScale` is in device pixels. `drawable` is
  * false where the surface map must not be touched (hidden, replaced by a
  * host's picture). `jd` picks the frame of a map with frames.
  */
 export function updateTileOverlay(
 	bo: BodyObjects,
+	inView: GroundInView | undefined,
 	camera: PerspectiveCamera,
 	renderer: WebGLRenderer,
 	projScale: number,
@@ -285,18 +286,20 @@ export function updateTileOverlay(
 	jd: number,
 	invalidate: () => void
 ): void {
-	const mesh = bo.mesh;
-	const material = mesh?.material as MeshStandardMaterial | undefined;
+	const material = bo.mesh?.material as MeshStandardMaterial | undefined;
 	// A shape model takes the sphere's maps and no windows.
-	const over = mesh && material && !bo.model ? pointUnderCamera(mesh, camera) : undefined;
-	updateColour(bo, material, over, drawable, renderer, projScale, jd, invalidate);
-	updateEmissive(bo, camera, material, over, renderer, projScale, invalidate);
+	const ground = material && !bo.model ? inView : undefined;
+	const over = ground?.over;
+	const range = ground?.range ?? 0;
+	updateColour(bo, material, over, range, drawable, renderer, projScale, jd, invalidate);
+	updateEmissive(bo, camera, material, over, range, renderer, projScale, invalidate);
 }
 
 function updateColour(
 	bo: BodyObjects,
 	material: MeshStandardMaterial | undefined,
 	over: Vector3 | undefined,
+	range: number,
 	drawable: boolean,
 	renderer: WebGLRenderer,
 	projScale: number,
@@ -307,7 +310,7 @@ function updateColour(
 	let level = -1;
 	if (tiles && over && material?.map && drawable && tilesServe(bo)) {
 		const finest = finestLevelAt(bo.tileOverlay?.chain, tiles, over);
-		level = neededLevel(bo.radiusScene, bo.cachedDist, projScale, finest);
+		level = neededLevel(bo.radiusScene, range, projScale, finest);
 	}
 
 	if (!tiles || !over || !material || level < FIRST_TILE_LEVEL) {
@@ -343,6 +346,7 @@ function updateEmissive(
 	camera: PerspectiveCamera,
 	material: MeshStandardMaterial | undefined,
 	over: Vector3 | undefined,
+	range: number,
 	renderer: WebGLRenderer,
 	projScale: number,
 	invalidate: () => void
@@ -362,7 +366,7 @@ function updateEmissive(
 		(own.layer === 'glow' || nightInView(bo.mesh, camera, horizonOf(bo)))
 	) {
 		const finest = finestLevelAt(bo.emissiveTiles?.chain, tiles, over);
-		level = neededLevel(bo.radiusScene, bo.cachedDist, projScale, finest);
+		level = neededLevel(bo.radiusScene, range, projScale, finest);
 	}
 
 	if (!tiles || !over || !material || level < FIRST_TILE_LEVEL) {

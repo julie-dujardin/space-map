@@ -51,9 +51,9 @@ import type { TilesBlock } from '#lib/scene/types.ts';
 import { filterAnisotropic } from './anisotropy';
 
 /**
- * A chain of tile windows of one pyramid, kept on the ground under the camera.
+ * A chain of tile windows of one pyramid, kept on the nearest ground in view.
  *
- * Each window is a block of tiles around the point under the camera: the
+ * Each window is a block of tiles around that point (`groundInView`): the
  * finest at the level the screen needs there, each next one a level coarser
  * and so twice as wide, for the ground further out. A window has no mipmaps:
  * the next one is its mipmap. A slot whose tile is missing is masked off, so
@@ -643,7 +643,8 @@ export function horizonOf(bo: { radiusScene: number; cachedDist: number }): numb
 	return Math.min(bo.radiusScene / bo.cachedDist, 1);
 }
 
-/** The point straight under the camera, as a direction in the frame of `mesh`. */
+/** The point straight under the camera, as a direction in the frame of `mesh`.
+ *  Shared: read it before the next call. */
 export function pointUnderCamera(mesh: Object3D, camera: PerspectiveCamera): Vector3 {
 	return over
 		.copy(camera.position)
@@ -651,9 +652,9 @@ export function pointUnderCamera(mesh: Object3D, camera: PerspectiveCamera): Vec
 		.normalize();
 }
 
-/** The finest level that has a tile near `over`, the point under the camera:
- *  past the pyramid's own where a window of the camera's chart reaches a
- *  patch. */
+/** The finest level that has a tile near `over`, the point the windows
+ *  centre on: past the pyramid's own where a window of the camera's chart
+ *  reaches a patch. */
 export function finestLevelAt(
 	chain: TileChain | undefined,
 	tiles: TilesBlock,
@@ -677,12 +678,11 @@ export function chainLength(tiles: TilesBlock, limit: number, deep = true): numb
 }
 
 /**
- * Per-frame: keep the chain's windows on the ground under the camera. `over`
- * is the point straight under it, as a direction in the body's frame, and
- * `level` the level the screen needs there. Up to `count` windows are held,
+ * Per-frame: keep the chain's windows on the ground in view. `over` is the
+ * point they centre on (`groundInView`), as a direction in the body's frame,
+ * and `level` the level the screen needs there. Up to `count` windows are held,
  * and one layer more for a window that changes chart. `radius` is that of the
- * mesh, in its own frame, and `horizon` the cosine of the angle from `over`
- * to the horizon. `frame` is that of a map with frames, from 1, or the id of
+ * mesh, in its own frame, and `horizon` is `horizonOf` the body. `frame` is that of a map with frames, from 1, or the id of
  * a cloud snapshot.
  */
 export function updateChain(

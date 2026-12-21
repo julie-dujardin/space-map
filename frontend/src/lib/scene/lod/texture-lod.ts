@@ -21,6 +21,7 @@ import { tilesServe, updateTileOverlay } from '#lib/scene/objects/surface/tile-o
 import { sceneSettings } from '#lib/scene/settings.svelte.ts';
 import { currentGraphics } from '#lib/scene/graphics.ts';
 import type { BodyAppearances } from '#lib/scene/objects/body/appearance.ts';
+import { groundInView } from './ground-in-view';
 import { terrainSettled } from './terrain-window';
 
 /** DEM tier by altitude (in body radii from the center, like `altitudeRadii`),
@@ -123,8 +124,10 @@ export function updateTextureLOD(
 		}
 
 		const devicePx = projScale * renderer.getPixelRatio();
+		const inView = groundInView(bo, camera);
 		updateTileOverlay(
 			bo,
+			inView,
 			camera,
 			renderer,
 			devicePx,
@@ -132,7 +135,7 @@ export function updateTextureLOD(
 			jd,
 			invalidate
 		);
-		updateReliefTiles(bo, camera, renderer, devicePx, invalidate);
+		updateReliefTiles(bo, inView, renderer, devicePx, invalidate);
 
 		const dispTiers = bo.displacementMeta?.tiers;
 		if (bo.displacementMap && !bo.displacementLoading && pyramidHeightsServe(bo, renderer)) {
@@ -175,7 +178,7 @@ export function updateTextureLOD(
 			if (cloudTarget && cloudFrame) {
 				loadCloudTexture(bo.clouds, cloudTarget, cloudFrame);
 			}
-			updateCloudTiles(bo, camera, renderer, devicePx, tiled, invalidate);
+			updateCloudTiles(bo, inView, renderer, devicePx, tiled, invalidate);
 		}
 	}
 

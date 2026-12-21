@@ -1,13 +1,7 @@
-import {
-	NoColorSpace,
-	type PerspectiveCamera,
-	RedFormat,
-	Texture,
-	UnsignedByteType,
-	type WebGLRenderer
-} from 'three';
+import { NoColorSpace, RedFormat, Texture, UnsignedByteType, type WebGLRenderer } from 'three';
 import { FIRST_TILE_LEVEL, neededLevel } from '#lib/scene/lod/tile-window.ts';
 import { currentGraphics } from '#lib/scene/graphics.ts';
+import type { GroundInView } from '#lib/scene/lod/ground-in-view.ts';
 import type { BodyObjects } from '#lib/scene/types.ts';
 import type { CloudNode } from './clouds';
 import {
@@ -18,7 +12,6 @@ import {
 	disposeChain,
 	finestLevelAt,
 	horizonOf,
-	pointUnderCamera,
 	restChain,
 	updateChain
 } from './tile-chain';
@@ -116,11 +109,11 @@ function hookClouds(node: CloudNode): void {
 	node.tileChain = chain;
 }
 
-/** Per-frame: keep the tile windows of the body's clouds on the ground under
- *  the camera. `serve` is what `cloudTilesServe` gave for this frame. */
+/** Per-frame: keep the tile windows of the body's clouds on `inView`, the
+ *  nearest ground in view. `serve` is what `cloudTilesServe` gave for this frame. */
 export function updateCloudTiles(
 	bo: BodyObjects,
-	camera: PerspectiveCamera,
+	inView: GroundInView | undefined,
 	renderer: WebGLRenderer,
 	projScale: number,
 	serve: boolean,
@@ -132,11 +125,12 @@ export function updateCloudTiles(
 	// The tiles are of the tier that is drawn, which can be behind the one due.
 	const frame = node.textureFrame;
 	const ready = serve && node.mesh.visible && !!tiles && !!frame && frame >= tiles.since;
-	const over = ready && bo.mesh ? pointUnderCamera(bo.mesh, camera) : undefined;
+	const ground = ready ? inView : undefined;
+	const over = ground?.over;
 	let level = -1;
-	if (tiles && over) {
+	if (tiles && ground && over) {
 		const finest = finestLevelAt(node.tileChain, tiles, over);
-		level = neededLevel(bo.radiusScene, bo.cachedDist, projScale, finest);
+		level = neededLevel(bo.radiusScene, ground.range, projScale, finest);
 	}
 	if (!tiles || !over || level < FIRST_TILE_LEVEL) {
 		if (node.tileChain) restChain(node.tileChain, performance.now());

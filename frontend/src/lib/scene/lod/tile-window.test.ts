@@ -39,17 +39,17 @@ describe('neededLevel', () => {
 	const projScale = 935; // 1080 px tall at a 60° field of view
 
 	it('is negative far away, where two tiles already outdo the screen', () => {
-		expect(neededLevel(1, 100, projScale, 6)).toBeLessThan(1);
+		expect(neededLevel(1, 99, projScale, 6)).toBeLessThan(1);
 	});
 
-	it('rises by one each time the height above the ground halves', () => {
-		const at = (height: number) => neededLevel(1, 1 + height, projScale, 20);
+	it('rises by one each time the distance to the ground halves', () => {
+		const at = (range: number) => neededLevel(1, range, projScale, 20);
 		expect(at(0.01) - at(0.02)).toBe(1);
 		expect(at(0.005) - at(0.01)).toBe(1);
 	});
 
 	it('stops at the finest level the pyramid has', () => {
-		expect(neededLevel(1, 1.000001, projScale, 6)).toBe(6);
+		expect(neededLevel(1, 0.000001, projScale, 6)).toBe(6);
 	});
 });
 

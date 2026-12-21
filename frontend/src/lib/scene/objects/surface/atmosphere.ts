@@ -519,8 +519,11 @@ const FRAGMENT_SHADER = `
 	// component is a real intersection behind ro.
 	vec2 raySphere(vec3 ro, vec3 rd, float r) {
 		float b = dot(ro, rd);
-		float c = dot(ro, ro) - r * r;
-		float d = b * b - c;
+		// From the ray's closest approach, not as b² − (ro² − r²): from tens of
+		// radii away those two are large, and across a disc's limb their
+		// difference is float32 rounding, which shows as grain under a long lens.
+		vec3 q = ro - b * rd;
+		float d = r * r - dot(q, q);
 		if (d < 0.0) return vec2(1e9, -1e9);
 		float s = sqrt(d);
 		return vec2(-b - s, -b + s);

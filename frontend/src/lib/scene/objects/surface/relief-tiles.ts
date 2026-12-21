@@ -3,7 +3,6 @@ import {
 	FloatType,
 	type Material,
 	NoColorSpace,
-	type PerspectiveCamera,
 	RedFormat,
 	RGFormat,
 	UnsignedByteType,
@@ -21,6 +20,7 @@ import {
 import { loadHeightTile } from '#lib/scene/relief/client.ts';
 import { currentGraphics } from '#lib/scene/graphics.ts';
 import { maxReliefWindows } from '#lib/scene/render-tier.ts';
+import type { GroundInView } from '#lib/scene/lod/ground-in-view.ts';
 import type { BodyObjects, TilesBlock } from '#lib/scene/types.ts';
 import {
 	MAX_DRAWN,
@@ -33,7 +33,6 @@ import {
 	disposeChain,
 	finestLevelAt,
 	horizonOf,
-	pointUnderCamera,
 	restChain,
 	updateChain
 } from './tile-chain';
@@ -523,12 +522,12 @@ export function disposeReliefTiles(bo: BodyObjects): void {
 }
 
 /**
- * Per-frame: keep `bo`'s height windows on the ground under the camera, at
- * the levels the screen needs. `projScale` is in device pixels.
+ * Per-frame: keep `bo`'s height windows on `inView`, the nearest ground in
+ * view, at the levels the screen needs. `projScale` is in device pixels.
  */
 export function updateReliefTiles(
 	bo: BodyObjects,
-	camera: PerspectiveCamera,
+	inView: GroundInView | undefined,
 	renderer: WebGLRenderer,
 	projScale: number,
 	invalidate: () => void
@@ -542,16 +541,16 @@ export function updateReliefTiles(
 		(mesh.material as Material).needsUpdate = true;
 	}
 	const { chain, tiles } = relief;
-	const on = bo.selfShadow && reliefTilesServe(bo);
-	const over = mesh && on ? pointUnderCamera(mesh, camera) : undefined;
+	const ground = bo.selfShadow && reliefTilesServe(bo) ? inView : undefined;
+	const over = ground?.over;
 	// A device that cannot filter a window of numbers stays on the pyramid.
 	const deep = renderer.extensions.has('OES_texture_float_linear');
-	const level = over
+	const level = ground
 		? neededLevel(
 				bo.radiusScene,
-				bo.cachedDist,
+				ground.range,
 				projScale,
-				deep ? finestLevelAt(chain, tiles, over) : tiles.max_level
+				deep ? finestLevelAt(chain, tiles, ground.over) : tiles.max_level
 			)
 		: -1;
 	if (!over || level < FIRST_TILE_LEVEL) {

@@ -5,8 +5,8 @@
  *
  * A body has three charts: the equirectangular map, and a polar stereographic
  * cap over each pole, where the map's columns close in to nothing. A window is
- * a block of tiles of one level of one chart, around the point under the
- * camera. Its texture is addressed like a torus: a tile always lands in the
+ * a block of tiles of one level of one chart, around the nearest ground in
+ * view. Its texture is addressed like a torus: a tile always lands in the
  * slot its own column and row pick, so moving the window by one tile reloads
  * one line of slots and leaves the rest where they are.
  */
@@ -87,20 +87,19 @@ export function onChart(chart: Chart, level: number, x: number, y: number): bool
 }
 
 /**
- * The level whose pixels match the screen's, straight under the camera.
+ * The level whose pixels match the screen's on ground `range` away.
  *
- * One screen pixel there spans `(dist − radius) / projScale` of ground, so the
- * whole map would need `2π·radius` over that in pixels. Not clamped below: a
- * caller compares it with what the whole-globe tiers already hold.
+ * One screen pixel there spans `range / projScale` of ground, so the whole map
+ * would need `2π·radius` over that in pixels. Not clamped below: a caller
+ * compares it with what the whole-globe tiers already hold.
  */
 export function neededLevel(
 	radiusScene: number,
-	dist: number,
+	range: number,
 	projScale: number,
 	maxLevel: number
 ): number {
-	const height = Math.max(dist - radiusScene, radiusScene * 1e-6);
-	const widthPx = (2 * Math.PI * radiusScene * projScale) / height;
+	const widthPx = (2 * Math.PI * radiusScene * projScale) / Math.max(range, radiusScene * 1e-6);
 	return Math.min(Math.ceil(Math.log2(widthPx / BASE_WIDTH_PX)), maxLevel);
 }
 
