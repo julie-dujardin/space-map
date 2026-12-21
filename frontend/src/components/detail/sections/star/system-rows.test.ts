@@ -39,6 +39,10 @@ const ISOLATES = new RegExp('[\\u2066-\\u2069]', 'g');
 const NO_BREAK = new RegExp('\\u00a0', 'g');
 const plain = (s: string) => s.replace(ISOLATES, '').replace(NO_BREAK, ' ');
 
+const UNCERTAIN =
+	'Uncertain. This star has no reliable parallax, so the distance comes from another source.';
+const SUSPECT = 'Uncertain. The astrometry of this star may be spurious.';
+
 const section = (sections: StarSection[], key: string) => sections.find((s) => s.key === key);
 const entry = (rows: StarRowEntry[] | undefined, label: string) =>
 	rows?.find((r) => r.label === label);
@@ -126,6 +130,30 @@ describe('the sections of a node', () => {
 		]);
 		expect(entry(rows, 'Epoch')?.value).toBe('J2017.5');
 		expect(entry(rows, 'Distance')?.note).toBeUndefined();
+	});
+
+	it('mark the distance of a root by what it rests on', () => {
+		const record = resolvedSystemRecord(ROOT, A);
+		const tooltips = (distanceMethod: string) => {
+			const node = systemNodeOf(ROOT, { dec: -60.83, distance: 1.3459, distanceMethod });
+			const [cards] = systemStats(record, node, 0);
+			const rows = section(systemSections(record, node, null), 'position')!.rows;
+			return [cards[1].tooltip, entry(rows, 'Distance')?.tooltip];
+		};
+		expect(tooltips('system-paper')).toEqual([undefined, undefined]);
+		expect(tooltips('system-parallax')).toEqual([undefined, undefined]);
+		expect(tooltips('system-catalogue')).toEqual([undefined, undefined]);
+		expect(tooltips('system-flagged')).toEqual([SUSPECT, SUSPECT]);
+		expect(tooltips('system-estimate')).toEqual([UNCERTAIN, UNCERTAIN]);
+	});
+
+	it('name the surface model of the Cloud that places a root', () => {
+		const record = resolvedSystemRecord(ROOT, A);
+		const node = systemNodeOf(ROOT, { distance: 62_440, distanceMethod: 'surface' });
+		const [cards] = systemStats(record, node, 0);
+		expect(cards.map((c) => c.value).at(-1)).toBe('Low');
+		const rows = section(systemSections(record, node, null), 'position')!.rows;
+		expect(entry(rows, 'Distance')?.tooltip).toMatch(/Small Magellanic Cloud surface model/);
 	});
 });
 
@@ -233,6 +261,32 @@ describe('a held star', () => {
 		expect(cards[1].note).toBeUndefined();
 		const position = section(systemSections(record, held, null), 'position')?.rows;
 		expect(entry(position, 'Distance')?.note).toBe('from its star system');
+	});
+
+	describe('at a distance with no method on its node', () => {
+		const rooted = (distanceMethod: string): StarSystem => {
+			const base = threeStars();
+			const root = { ...base.root, distanceMethod };
+			return { ...base, root, nodes: new Map([...base.nodes, [ROOT, root]]) };
+		};
+		const place = (system: StarSystem) =>
+			entry(section(systemSections(record, held, system), 'position')?.rows, 'Distance')!;
+
+		it("marks it by what its root's rests on, once its system loads", () => {
+			const system = rooted('system-flagged');
+			expect(systemStats(record, held, 0, system)[0][1].tooltip).toBe(SUSPECT);
+			const { tooltip, note } = place(system);
+			expect([tooltip, note]).toEqual([SUSPECT, 'from its star system']);
+			expect(systemStats(record, held, 0)[0][1].tooltip).toBeUndefined();
+		});
+
+		it("gives it an accuracy card at the distance of its root's galaxy", () => {
+			const system = rooted('galaxy');
+			const cards = systemStats(record, held, 0, system)[0];
+			expect(cards.map((c) => c.value).at(-1)).toBe('Low');
+			expect(cards.find((c) => c.label === 'Distance')!.tooltip).toBeUndefined();
+			expect(place(system).tooltip).toMatch(/host galaxy/);
+		});
 	});
 
 	it('shows its Metadata radius, not the radius of its System row', () => {

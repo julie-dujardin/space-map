@@ -128,7 +128,7 @@ describe("a star's distance", () => {
 			distance: 9.5,
 			distance_lower: 9.4,
 			distance_upper: 9.6,
-			distance_method: 'system',
+			distance_method: 'system-parallax',
 			distance_source: 'star-systems'
 		});
 		const [card] = starStats(star).flat();
@@ -143,6 +143,27 @@ describe("a star's distance", () => {
 		expect(plain(distance.value)).toBe('30.98 ± 0.33 ly');
 		expect([distance.tooltip, distance.note]).toEqual([undefined, 'from its star system']);
 		expect(plain(rows.find((r) => r.label === 'Parallax')!.value)).toBe('100.0 ± 1.0 mas');
+	});
+
+	it("marks a system's distance uncertain by what it rests on", () => {
+		const notes = {
+			'system-paper': undefined,
+			'system-parallax': undefined,
+			'system-flagged': 'Uncertain. The astrometry of this star may be spurious.',
+			'system-estimate': UNCERTAIN
+		};
+		for (const [method, note] of Object.entries(notes)) {
+			const star = record({
+				parallax: 100,
+				parallax_error: 1,
+				distance: 9.5,
+				distance_method: method,
+				distance_source: 'star-systems'
+			});
+			expect(starStats(star)[0][0].tooltip).toBe(note);
+			const distance = position(star).find((r) => r.label === 'Distance')!;
+			expect([distance.tooltip, distance.note]).toEqual([note, 'from its star system']);
+		}
 	});
 
 	it('trusts a 5σ SIMBAD parallax without a provenance row', () => {

@@ -12,9 +12,10 @@ import {
 } from '#lib/fetch/extrasolar/__fixtures__/system-node.ts';
 import type { Planet, PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
 
-const { loadSystemNodes, fetchPageName, index, system } = vi.hoisted(() => ({
+const { loadSystemNodes, fetchPageName, fetchObjectDetail, index, system } = vi.hoisted(() => ({
 	loadSystemNodes: vi.fn(),
 	fetchPageName: vi.fn(),
+	fetchObjectDetail: vi.fn(),
 	index: vi.fn(),
 	system: vi.fn()
 }));
@@ -23,6 +24,10 @@ vi.mock('#lib/fetch/extrasolar/systems.ts', async (original) => ({
 	loadSystemNodes
 }));
 vi.mock('./page-name', () => ({ fetchPageName }));
+vi.mock('#lib/fetch/objects/object-data.ts', async (original) => ({
+	...(await original<typeof import('#lib/fetch/objects/object-data.ts')>()),
+	fetchObjectDetail
+}));
 vi.mock('#lib/fetch/extrasolar/planets.ts', () => ({ planetCatalogue: { index, system } }));
 
 import {
@@ -153,6 +158,20 @@ describe('loadStarSystem', () => {
 		const loaded = await loadStarSystem(ROOT);
 		expect(system).not.toHaveBeenCalled();
 		expect(loaded?.planets.size).toBe(0);
+	});
+
+	it('reads the papers of a shared distance from the entry of the star that has them', async () => {
+		const paper = { short: 'Bond et al. 2017', title: 'Sirius', url: 'https://doi.org/x' };
+		const [root, ...rest] = rows();
+		const shared = { ...root, distanceMethod: 'system-paper', distancePaper: A } as const;
+		loadSystemNodes.mockResolvedValue([shared, ...rest]);
+		fetchPageName.mockResolvedValue('');
+		index.mockResolvedValue({ hostsOf: () => [] });
+		fetchObjectDetail.mockResolvedValue({ global: { references: { distance: [paper] } } });
+		const loaded = await loadStarSystem(ROOT);
+		expect(fetchObjectDetail.mock.calls).toEqual([[`x-${A}`]]);
+		expect(loaded?.root.distancePapers).toEqual([paper]);
+		expect(loaded?.nodes.get(ROOT)?.distancePapers).toEqual([paper]);
 	});
 
 	it('is null when the host may not show the rows', async () => {

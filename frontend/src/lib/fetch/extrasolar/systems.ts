@@ -209,6 +209,13 @@ export interface SystemNode {
 	primary: number | null;
 	/** Pc; null when no star of the node has a distance. */
 	distance: number | null;
+	/** On a root, the catalogues that give its System row the distance, as
+	 *  `*_source` values. Empty on any other node. */
+	distanceSources: string[];
+	/** On a root at the distance of a paper, the star that cites the paper. */
+	distancePaper: number | null;
+	/** The papers of that distance, once a system's load fills them. */
+	distancePapers: ValueReference[];
 	members: SystemMember[];
 	/** Every node of the system, on the root's row; null on any other row. */
 	tree: SystemTreeNode[] | null;
@@ -224,7 +231,7 @@ export interface SystemNode {
 	xRayBinary: TableRow | null;
 	/** The `distance_method` of the distance that places the node: a point's
 	 *  group distance (a pulsar's timing distance among them), else the System
-	 *  row's. Null for a point that a parallax places. */
+	 *  row's, which only a root has. Null for a point that a parallax places. */
 	distanceMethod: string | null;
 	/** Whether its Point source row has a paper's radius, measured or from a
 	 *  relation. A held star of the point can take it. */
@@ -399,6 +406,9 @@ export function systemNode(record: ExtrasolarRecord): SystemNode | null {
 		root: row.number('root')!,
 		primary: row.number('primary'),
 		distance: row.number('distance'),
+		distanceSources: words(row, 'distance_sources'),
+		distancePaper: row.number('distance_paper'),
+		distancePapers: [],
 		members: (items(row, 'members') ?? []).map(member),
 		tree: items(row, 'tree')?.map(treeNode) ?? null,
 		orbit: orbit ? pairOrbit(orbit) : null,

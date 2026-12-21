@@ -73,7 +73,20 @@ describe('the System row', () => {
 			root: SYSTEM,
 			primary: BINARY,
 			distance: 100,
+			distanceMethod: 'system-paper',
+			distancePaper: SECOND,
+			distanceSources: ['literature'],
+			distancePapers: [],
 			star: null
+		});
+	});
+
+	it('reads null shared-distance columns as none', async () => {
+		expect(await node(syntheticLookup(), BINARY)).toMatchObject({
+			distance: 100,
+			distanceMethod: null,
+			distancePaper: null,
+			distanceSources: []
 		});
 	});
 

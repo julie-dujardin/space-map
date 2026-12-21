@@ -23,6 +23,7 @@ import {
 	type SystemMember,
 	type SystemNode
 } from '#lib/fetch/extrasolar/systems.ts';
+import { systemDepth } from '#lib/fetch/extrasolar/magellanic.ts';
 import type { EntityRef } from '#lib/fetch/objects/object-data.ts';
 import {
 	isLensClass,
@@ -80,6 +81,8 @@ import {
 	spectralType,
 	starSections,
 	distanceReason,
+	sharedUncertainty,
+	surfaceReason,
 	units,
 	withAccuracy,
 	type DistanceCard,
@@ -108,16 +111,26 @@ function distanceNote(node: SystemNode): string | undefined {
 	return node.star ? m.star_distance_system() : undefined;
 }
 
-/** The distance of a node (pc), and why it is of low accuracy. A held star
- *  shows its node's distance, where `system` has the node. */
-function nodeDistance(
-	node: SystemNode,
-	system: StarSystem | null
-): { pc: number; reason: string | undefined } | null {
+interface NodeDistance {
+	pc: number;
+	/** Why it is of low accuracy. */
+	reason: string | undefined;
+	/** Why it is uncertain. */
+	uncertainty: string | undefined;
+}
+
+/** The distance of a node. A held star shows its node's distance, where
+ *  `system` has the node. A node with no method of its own shares the
+ *  distance of its root, whose row says what it rests on. */
+function nodeDistance(node: SystemNode, system: StarSystem | null): NodeDistance | null {
 	const parent = node.star && node.parent !== null ? system?.nodes.get(node.parent) : undefined;
 	const pc = node.distance ?? parent?.distance ?? null;
 	if (pc === null) return null;
-	return { pc, reason: distanceReason((parent ?? node).distanceMethod) };
+	const method =
+		(parent ?? node).distanceMethod ?? system?.nodes.get(node.root)?.distanceMethod ?? null;
+	const depth = systemDepth(method, pc);
+	const reason = depth ? surfaceReason(depth) : distanceReason(method);
+	return { pc, reason, uncertainty: sharedUncertainty(method) };
 }
 
 /** The distance card of a node or a held star. A node takes the distance of
@@ -131,7 +144,10 @@ function distanceCard(
 	const point = ps && pointDistanceStat(ps, astrometricOrbit(record));
 	if (point?.card) return point;
 	const distance = nodeDistance(node, system);
-	return { card: distance && distanceStat(distance.pc), reason: distance?.reason };
+	return {
+		card: distance && distanceStat(distance.pc, distance.uncertainty),
+		reason: distance?.reason
+	};
 }
 
 function massCard(star: HeldStarValues): Stat | null {
@@ -327,7 +343,7 @@ function placeRows(node: SystemNode, system: StarSystem | null): StarRowEntry[] 
 					label: m.star_row_distance(),
 					value: joinParts({ value: sigFigures(distance.pc * PC_LY), unit: units().ly }),
 					note: distanceNote(node),
-					tooltip: distance.reason
+					tooltip: distance.reason ?? distance.uncertainty
 				}
 			: null
 	]);

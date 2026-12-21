@@ -7,7 +7,7 @@
 import * as m from '#lib/paraglide/messages.js';
 import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { planetCatalogue, type Planet, type PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
-import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+import { fetchObjectDetail, type GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 import { LITERATURE, RELATION, type StarRadius } from '#lib/fetch/extrasolar/lookup.ts';
 import {
 	loadSystemNodes,
@@ -147,21 +147,33 @@ async function loadPlanets(root: number, ids: ReadonlySet<number>): Promise<Map<
 	return planets;
 }
 
-async function withRadiusPapers(node: SystemNode): Promise<SystemNode> {
-	if (!node.paperRadius) return node;
-	const detail = await fetchObjectDetail(extrasolarObjectId(node.id)).catch((e: unknown) => {
-		console.warn(`[systems] no papers for ${node.id}:`, e);
+/** The papers that the entry of `id` cites. A node still shows when they do not
+ *  load. */
+async function citedPapers(id: number): Promise<GlobalObjectData['references']> {
+	const detail = await fetchObjectDetail(extrasolarObjectId(id)).catch((e: unknown) => {
+		console.warn(`[systems] no papers for ${id}:`, e);
 		return null;
 	});
-	const references = detail?.global?.references;
-	// The measurement comes first, as in the export's radius order.
-	return { ...node, radiusPapers: references?.paper_radius ?? references?.relation_radius ?? [] };
+	return detail?.global?.references;
+}
+
+async function withPapers(node: SystemNode): Promise<SystemNode> {
+	const [own, shared] = await Promise.all([
+		node.paperRadius ? citedPapers(node.id) : undefined,
+		node.distancePaper !== null ? citedPapers(node.distancePaper) : undefined
+	]);
+	return {
+		...node,
+		// The measurement comes first, as in the export's radius order.
+		radiusPapers: own?.paper_radius ?? own?.relation_radius ?? [],
+		distancePapers: shared?.distance ?? []
+	};
 }
 
 /** The system of `rootId`. Null when the host may not show its rows. The stars
  *  still show when a name or the planets do not load. */
 export async function loadStarSystem(rootId: number): Promise<StarSystem | null> {
-	const rows = await Promise.all((await loadSystemNodes(rootId)).map(withRadiusPapers));
+	const rows = await Promise.all((await loadSystemNodes(rootId)).map(withPapers));
 	const root = rows.at(0);
 	if (!root) return null;
 	const ids = new Set(

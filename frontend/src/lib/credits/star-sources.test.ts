@@ -13,6 +13,7 @@ import type { StarInterior } from '#lib/fetch/extrasolar/interior.ts';
 import {
 	BLACK_HOLE_MASS_SLUG,
 	ExtrasolarLookup,
+	SYSTEM_SLUG,
 	TableRow,
 	ULX_SLUG,
 	X_RAY_BINARY_SLUG,
@@ -31,10 +32,12 @@ import {
 import {
 	SURFACE_STARS,
 	pointSourceRecord,
+	resolvedSystemRecord,
 	tableRow,
 	valueColumns
 } from '#lib/fetch/extrasolar/__fixtures__/record.ts';
 import type { PlanetSystem } from '#lib/fetch/extrasolar/planets.ts';
+import type { SystemNode } from '#lib/fetch/extrasolar/systems.ts';
 import { STAR } from '#lib/fetch/extrasolar/__fixtures__/synthetic.ts';
 import {
 	PULSAR,
@@ -457,6 +460,94 @@ describe('star credits', () => {
 		// A paper's distance beats a 5σ parallax, so it is still cited.
 		const parallax = { ...row, parallax: 500, parallax_error: 0.1 };
 		expect(starCredits(record(parallax, null), { distance: [smith] })).toEqual(found);
+	});
+
+	describe("of a distance that is its system's", () => {
+		const ROOT = 55692301;
+		const inSystem = (method: string, distance = 2.67) => {
+			const star = record(
+				{ ...noParallax, distance, distance_source: 'star-systems', distance_method: method },
+				null
+			);
+			return { ...star, metadata: { ...star.metadata, system: ROOT } };
+		};
+		const root = (values: Partial<SystemNode>) => systemNodeOf(ROOT, values);
+
+		it('credits the catalogues its root weighs, once the root is at hand', () => {
+			const sources = root({ distanceSources: ['gaia-dr4', 'hipparcos-2007'] });
+			const star = inSystem('system-parallax');
+			expect(starCredits(star, undefined, [sources]).map((c) => c.label)).toEqual([
+				'gaia',
+				'hipparcos'
+			]);
+			expect(starCredits(star)).toEqual([]);
+		});
+
+		it("credits an orbit's parallax to Gaia, and a pulsar's to its catalogue", () => {
+			const sources = root({ distanceSources: ['atnf-psrcat', 'gaia-dr4-orbits'] });
+			const star = inSystem('system-parallax');
+			expect(starCredits(star, undefined, [sources]).map((c) => c.label)).toEqual(['gaia', 'atnf']);
+		});
+
+		it('credits the paper of a cloud by the distance', () => {
+			const clouds = root({ distance: 62_440, distanceSources: ['magellanic-clouds'] });
+			const star = inSystem('system-estimate', 62_440);
+			expect(starCredits(star, undefined, [clouds]).map((c) => c.label)).toEqual(['smc']);
+		});
+
+		it("credits the works of the Cloud's surface that places its root", () => {
+			const clouds = root({
+				distance: 49_590,
+				distanceMethod: 'surface',
+				distanceSources: ['magellanic-clouds']
+			});
+			const star = inSystem('surface', 49_590);
+			expect(starCredits(star, undefined, [clouds]).map((c) => c.label)).toEqual(
+				expect.arrayContaining(['lmc', 'jacyszynDobrzeniecka2016', 'jacyszynDobrzeniecka2017'])
+			);
+		});
+
+		it('cites the paper of the star whose paper sets it', () => {
+			// Sirius B takes Sirius A's distance.
+			const bond = {
+				short: 'Bond et al. 2017',
+				title:
+					'The Sirius System and its Astrophysical Puzzles: Hubble Space Telescope and Ground-Based Astrometry (ApJ 840, 70)',
+				url: 'https://doi.org/10.3847/1538-4357/aa6af8'
+			};
+			const sirius = root({
+				distancePaper: 22137869,
+				distanceSources: ['literature'],
+				distancePapers: [bond]
+			});
+			const siriusB = { ...inSystem('system-paper'), id: 559008781 };
+			expect(starCredits(siriusB, undefined, [sirius])).toEqual([
+				{ key: bond.url, label: bond.title, url: bond.url, note: bond.short }
+			]);
+		});
+
+		it("credits a node's and a held star's from the root", () => {
+			const sources = root({ distanceSources: ['reyle-2021'] });
+			const resolved = resolvedSystemRecord(ROOT, null);
+			const rows = new Map([
+				[SYSTEM_SLUG, tableRow(SYSTEM_SLUG, 3, valueColumns({ distance: 2.67 }))]
+			]);
+			const node = { ...resolved, rows, credits };
+			expect(starCredits(node, undefined, [sources]).map((c) => c.label)).toEqual(['reyle']);
+			const held = { ...node, id: 2, metadata: { ...node.metadata, id: 2, system: ROOT } };
+			expect(starCredits(held, undefined, [sources]).map((c) => c.label)).toEqual(['reyle']);
+			// A system with no shared distance.
+			expect(starCredits(node, undefined, [root({})])).toEqual([]);
+		});
+
+		it("leaves out the root's catalogues where a paper of the star's own gives it", () => {
+			const sources = root({ distanceSources: ['gaia-dr4'] });
+			const own = record({ ...noParallax, distance: 2.64, distance_source: 'literature' }, null);
+			const star = { ...own, metadata: { ...own.metadata, system: ROOT } };
+			expect(starCredits(star, { distance: [smith] }, [sources]).map((c) => c.label)).toEqual([
+				smith.title
+			]);
+		});
 	});
 
 	it('cites the papers of a radius and a mass from the literature table, each once', () => {

@@ -34,6 +34,24 @@ export interface CloudDepth {
 	warped: boolean;
 }
 
+/** The LMC is at 49.6 kpc and the SMC at 62.4 kpc. Every other galaxy whose
+ *  members take its distance is beyond CLOUDS_WITHIN_PC: M33 is at 850 kpc. */
+const SMC_BEYOND_PC = 56_000;
+const CLOUDS_WITHIN_PC = 100_000;
+
+/** The Cloud whose distance is `pc`, none for another galaxy. */
+export function cloudAt(pc: number): Cloud | undefined {
+	if (pc > CLOUDS_WITHIN_PC) return undefined;
+	return pc > SMC_BEYOND_PC ? 'smc' : 'lmc';
+}
+
+/** The depth of a star system of a Cloud. A System row has no column for the
+ *  population or for the shape of the surface. */
+export function systemDepth(method: string | null, pc: number | null): CloudDepth | null {
+	const cloud = method === SURFACE_METHOD && pc !== null ? cloudAt(pc) : undefined;
+	return cloud ? { cloud, population: null, floored: false, warped: false } : null;
+}
+
 export function cloudDepth(
 	row: TableRow,
 	method: 'adopted_method' | 'distance_method' = 'distance_method'

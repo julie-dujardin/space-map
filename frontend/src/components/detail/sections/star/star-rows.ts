@@ -842,8 +842,16 @@ export function meanDensityRow(mass: number | null, radius: number | null): Star
 }
 
 /** Distance group sources as sure as a 5σ parallax: a distance chosen from a
- *  paper, a 5σ SIMBAD parallax, and the shared distance of the star's system. */
-const SURE_SOURCES = new Set([LITERATURE, 'simbad-parallax', STAR_SYSTEMS]);
+ *  paper and a 5σ SIMBAD parallax. */
+const SURE_SOURCES = new Set([LITERATURE, 'simbad-parallax']);
+
+/** Why a system's distance of `method` is uncertain; undefined for a paper,
+ *  measured parallaxes or a catalogue's measure. */
+export function sharedUncertainty(method: string | null): string | undefined {
+	if (method === 'system-flagged') return m.star_distance_suspect();
+	if (method === 'system-estimate') return m.star_distance_uncertain();
+	return undefined;
+}
 
 /** Why a distance is of low accuracy, by its `distance_method`. */
 const LOW_ACCURACY: Record<string, () => string> = {
@@ -912,6 +920,7 @@ function lowAccuracy(distance: StarDistance | null, row: TableRow): string | und
 function uncertainty(distance: StarDistance | null, row: TableRow): string | undefined {
 	const reason = lowAccuracy(distance, row);
 	if (reason || measuredCompact(distance, row)) return reason;
+	if (distance?.source === STAR_SYSTEMS) return sharedUncertainty(row.text('distance_method'));
 	if (!distance || distance.from === 'parallax' || SURE_SOURCES.has(distance.source ?? '')) {
 		return undefined;
 	}

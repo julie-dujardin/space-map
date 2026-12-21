@@ -37,10 +37,21 @@ import {
 	type TableRow
 } from '#lib/fetch/extrasolar/lookup.ts';
 import type { HostDistance } from '#lib/fetch/extrasolar/galaxies.ts';
-import { cloudDepth, surfaceWorks, type CloudDepth } from '#lib/fetch/extrasolar/magellanic.ts';
+import {
+	cloudAt,
+	cloudDepth,
+	surfaceWorks,
+	systemDepth,
+	type CloudDepth
+} from '#lib/fetch/extrasolar/magellanic.ts';
 import { isStarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import type { Planet } from '#lib/fetch/extrasolar/planets.ts';
-import { citations, type SystemCitation, type SystemNode } from '#lib/fetch/extrasolar/systems.ts';
+import {
+	citations,
+	systemRoot,
+	type SystemCitation,
+	type SystemNode
+} from '#lib/fetch/extrasolar/systems.ts';
 import type { GlobalObjectData, ValueReference } from '#lib/fetch/objects/object-data.ts';
 import {
 	catalogueAge,
@@ -279,6 +290,7 @@ const SOURCE_PAGES: Partial<Record<string, CreditPage>> = {
 	'gaia-dr4-flame': 'gaia',
 	'gaia-dr4-flame-spec': 'gaia',
 	'gaia-dr4-gspphot': 'gaia',
+	'gaia-dr4-orbits': 'gaia',
 	jmdc: 'jmdc',
 	'hipparcos-2007': 'hipparcos',
 	'hipparcos-1997': 'hipparcosPhotometry',
@@ -489,7 +501,7 @@ export function hostDistanceCredits(host: HostDistance | null): StarCredit[] {
 export function showsHostDistance(record: ExtrasolarRecord, nodes: readonly SystemNode[]): boolean {
 	if (record.home === ULX_SLUG || record.home === BLACK_HOLE_MASS_SLUG) return true;
 	const beyondClouds = (method: string | null, pc: number | null) =>
-		method === GALAXY_METHOD && pc !== null && cloudPage(pc) === undefined;
+		method === GALAXY_METHOD && pc !== null && cloudAt(pc) === undefined;
 	const home = homeRow(record);
 	const method = home?.text('adopted_method');
 	if (method === 'disc' || method === 'halo') return true;
@@ -579,20 +591,10 @@ const HOST_VALUE_SOURCES = [
 	'host_age_source'
 ];
 
-/** The LMC is at 49.6 kpc and the SMC at 62.4 kpc. Every other galaxy whose
- *  members take its distance is beyond CLOUDS_WITHIN_PC: M33 is at 850 kpc. */
-const SMC_BEYOND_PC = 56_000;
-const CLOUDS_WITHIN_PC = 100_000;
 /** The `distance_method` of a member of a galaxy at the galaxy's distance. */
 const GALAXY_METHOD = 'galaxy';
 /** The catalogue of the Clouds' distances. */
 const CLOUD_CATALOGUE = 'magellanic-clouds';
-
-/** The paper of the distance of the Cloud at `pc`, none for another galaxy. */
-function cloudPage(pc: number): CreditPage | undefined {
-	if (pc > CLOUDS_WITHIN_PC) return undefined;
-	return pc > SMC_BEYOND_PC ? 'smc' : 'lmc';
-}
 
 /** The credit of the distance a panel shows from `row`, where it is from a
  *  catalogue. A Cloud's distance takes the paper of its Cloud, whichever
@@ -601,9 +603,33 @@ function distancePage(distance: StarDistance | null, row: TableRow | null): Cred
 	if (!distance?.source) return undefined;
 	const cloud =
 		distance.from === 'group' && row?.text('distance_method') === GALAXY_METHOD
-			? cloudPage(distance.pc)
+			? cloudAt(distance.pc)
 			: undefined;
 	return cloud ?? SOURCE_PAGES[distance.source];
+}
+
+/** The root among `nodes` whose distance `record` shows: a star that takes it
+ *  has the source `star-systems`, and a node or a held star has it on its
+ *  System row. */
+function sharingRoot(
+	record: ExtrasolarRecord,
+	distance: StarDistance | null,
+	nodes: readonly SystemNode[]
+): SystemNode | undefined {
+	if (distance?.source !== STAR_SYSTEMS && record.home !== SYSTEM_SLUG) return undefined;
+	const root = systemRoot(record);
+	return nodes.find(({ id }) => id === root);
+}
+
+/** The credits of the catalogues that give a root its distance. A Cloud's is
+ *  its paper, with the surveys of the surface that places the system. */
+function rootDistancePages(root: SystemNode): (CreditPage | undefined)[] {
+	const { distance, distanceMethod, distanceSources } = root;
+	const depth = systemDepth(distanceMethod, distance);
+	if (depth) return surfaceWorks(depth);
+	return distanceSources.map((source) =>
+		source === CLOUD_CATALOGUE && distance !== null ? cloudAt(distance) : SOURCE_PAGES[source]
+	);
 }
 
 /** The paper of an X-ray binary's distance, where the panel of `record` shows
@@ -650,7 +676,8 @@ export function citationCredits(citations: readonly SystemCitation[]): StarCredi
 /** The credits of the catalogues that gave this record its values and `nodes`,
  *  the System rows its panel shows, then the papers that `references` cites
  *  for its values from the literature table. `measured` is the point whose
- *  paper gives a held star its radius. */
+ *  paper gives a held star its radius. The root among `nodes` credits the
+ *  record's distance where that is its system's. */
 export function starCredits(
 	record: ExtrasolarRecord,
 	references?: GlobalObjectData['references'],
@@ -678,8 +705,10 @@ export function starCredits(
 	}
 	// A node at its Cloud's distance, as the root of a binary that no point holds.
 	for (const { distanceMethod, distance: pc } of nodes) {
-		if (distanceMethod === GALAXY_METHOD && pc !== null) pages.add(cloudPage(pc));
+		if (distanceMethod === GALAXY_METHOD && pc !== null) pages.add(cloudAt(pc));
 	}
+	const shared = sharingRoot(record, distance, nodes);
+	for (const page of shared ? rootDistancePages(shared) : []) pages.add(page);
 	if (name === 'iau-wgsn') pages.add('starNames');
 	// A Hipparcos name is a designation from XHIP.
 	else if (name === 'hipparcos-2007') pages.add('xhip');
@@ -728,6 +757,7 @@ export function starCredits(
 		...paperCredits(
 			unique([
 				...(distance?.source === LITERATURE ? (references?.distance ?? []) : []),
+				...(shared?.distancePapers ?? []),
 				...(radius?.source === LITERATURE ? (references?.paper_radius ?? []) : []),
 				...(radius?.source === RELATION ? (references?.relation_radius ?? []) : []),
 				...(oneStar && mass?.source === 'mass_literature' ? (references?.paper_mass ?? []) : []),
