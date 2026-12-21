@@ -49,7 +49,8 @@ export class CameraUpController {
 		this.needsDurationCalc = true;
 	}
 
-	update(jd: number): void {
+	/** North of the reference at `jd`, which `camera.up` stands at or turns to. */
+	north(jd: number): Readonly<Vector3> {
 		if (this.refId === GALACTIC_REF_ID) {
 			galacticNorthVector(this.targetVec);
 		} else if (this.refId?.startsWith(PLANE_REF_PREFIX)) {
@@ -65,7 +66,11 @@ export class CameraUpController {
 				this.targetVec.copy(SCENE_UP);
 			}
 		}
+		return this.targetVec;
+	}
 
+	update(jd: number): void {
+		this.north(jd);
 		if (this.needsDurationCalc) {
 			this.needsDurationCalc = false;
 			const angle = this.startVec.angleTo(this.targetVec);

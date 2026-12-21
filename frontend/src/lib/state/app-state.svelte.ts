@@ -37,6 +37,8 @@ import { serializeTripSuffix, type TripState } from '#lib/travel/trip.ts';
 // edits are discrete and infrequent.
 export const DATE_THROTTLE_MS = 2_500;
 
+type ViewCamera = Pick<MapViewState, 'latitude' | 'longitude' | 'zoom' | 'pitch' | 'bearing'>;
+
 /**
  * Single source of truth for URL-backed app state. Components call targeted
  * setters (setCamera / setDate / setFocus / setImage) instead of assembling a
@@ -87,6 +89,10 @@ export class AppState {
 
 	private popHeld = false;
 
+	/** The camera over a body that the trip in view does not open on, until
+	 *  the view names that body. */
+	private aside: { id: string; camera: ViewCamera } | null = null;
+
 	constructor(initial: MapViewState, opts?: { ownsUrl?: boolean }) {
 		this.view = initial;
 		this.ownsUrl = opts?.ownsUrl ?? true;
@@ -117,6 +123,7 @@ export class AppState {
 	}
 
 	private replaceNow() {
+		this.takeAside();
 		clearTimeout(this.dateTimer);
 		this.dateTimer = undefined;
 		if (!this.ownsUrl || this.popHeld) return;
@@ -127,6 +134,7 @@ export class AppState {
 	}
 
 	private pushNow() {
+		this.takeAside();
 		clearTimeout(this.dateTimer);
 		this.dateTimer = undefined;
 		// Navigation starts a fresh entry — search doesn't carry across it.
@@ -146,14 +154,30 @@ export class AppState {
 		this.replaceNow();
 	}
 
-	/** Where the camera orbits; a report with no angles is a level view. */
+	/** Where the camera orbits the body `id`; a report with no angles is a
+	 *  level view. A trip's link opens on the end that it names, so it takes no
+	 *  camera over another body. */
 	setCamera(
-		cam: Pick<MapViewState, 'latitude' | 'longitude' | 'zoom'> &
-			Partial<Pick<MapViewState, 'pitch' | 'bearing'>>
+		cam: Omit<ViewCamera, 'pitch' | 'bearing'> & Partial<ViewCamera>,
+		id: string = this.view.id
 	) {
-		this.view = { ...this.view, pitch: 0, bearing: 0, ...cam };
+		const camera = { pitch: 0, bearing: 0, ...cam };
+		if (this.view.type === UrlType.Nav && id !== this.view.id) {
+			this.aside = { id, camera };
+			return;
+		}
+		this.aside = null;
+		this.view = { ...this.view, ...camera };
 		this.cameraKnown = true;
 		this.replaceNow();
+	}
+
+	/** Give the view the camera held aside, once it names the body of that. */
+	private takeAside() {
+		if (this.aside?.id !== this.view.id) return;
+		this.view = { ...this.view, ...this.aside.camera };
+		this.aside = null;
+		this.cameraKnown = true;
 	}
 
 	/** `flush` is for a deliberate one-off jump (now button, date picker): it
@@ -402,6 +426,7 @@ export class AppState {
 		if (!popped) return null;
 		const view = { ...DEFAULT_VIEW, ...popped };
 		this.view = view;
+		this.aside = null;
 		return view;
 	}
 }

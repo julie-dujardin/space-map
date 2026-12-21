@@ -180,17 +180,15 @@
 				});
 			}),
 			map.on('camera', ({ lat, lon, distanceKm, pitch, bearing }) => {
+				const focused = map.focusedBody;
+				if (!focused) return;
 				// The URL carries scene units, which is what a shared link has always
 				// meant by zoom; the map reports kilometres.
-				if (map.focusedBody) {
-					appState.setCamera({
-						latitude: lat,
-						longitude: lon,
-						zoom: kmToScene(distanceKm),
-						pitch,
-						bearing
-					});
-				}
+				const zoom = kmToScene(distanceKm);
+				appState.setCamera(
+					{ latitude: lat, longitude: lon, zoom, pitch, bearing },
+					focused.data.id
+				);
 			}),
 			map.on('userpromoted', (count) => onUserPromotedChange?.(count)),
 			map.on('featureselect', ({ bodyId, featureId, lat, lon, diameterM }) =>

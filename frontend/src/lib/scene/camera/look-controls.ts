@@ -714,7 +714,7 @@ export class LookOrbitControls extends OrbitControls {
 	}
 
 	/** {@link lookToward} the point `radius` from the target along the unit `n`. */
-	private turnOnto(n: Vector3, radius: number): void {
+	private turnOnto(n: Vector3, radius: number, reports = true): void {
 		const cam = this.object;
 		// From the ground the pivot stands on, so the camera stays where it is.
 		const offset = _from.subVectors(cam.position, this.target).addScaledVector(n, -radius);
@@ -738,7 +738,7 @@ export class LookOrbitControls extends OrbitControls {
 			return;
 		}
 		this.place();
-		this.onTurnSettled();
+		if (reports) this.onTurnSettled();
 	}
 
 	/** Swing the orbit round the target until `anchor` is under the pointer. */
@@ -841,7 +841,9 @@ export class LookOrbitControls extends OrbitControls {
 		const radius = _pivotGround.length();
 		_pivotGround.divideScalar(radius);
 		this.groundRadius = this.ground.radius(_pivotGround) ?? radius;
-		this.turnOnto(_pivotGround, radius);
+		// Higher up, the body turns under the orbit: its relief changes the
+		// pivot all the time, by too little to report.
+		this.turnOnto(_pivotGround, radius, range < ground * (1 + LOOK_FULL_HEIGHT));
 		return this.looking;
 	}
 

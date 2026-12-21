@@ -49,10 +49,17 @@ function setup(
 	const { canvas, fire } = fakeCanvas();
 	/** The drawn ground, which a test can refine under the view. */
 	const ground = { radius };
-	const controls = new LookOrbitControls(camera, canvas, {
-		radius: (n) => (ground.radius === null ? null : ground.radius + relief(n)),
-		horizon: () => horizon
-	});
+	/** Times the controls reported a turn that settled. */
+	const reports = { settled: 0 };
+	const controls = new LookOrbitControls(
+		camera,
+		canvas,
+		{
+			radius: (n) => (ground.radius === null ? null : ground.radius + relief(n)),
+			horizon: () => horizon
+		},
+		() => reports.settled++
+	);
 	controls.update();
 	const middleDrag = (dx: number, dy: number) => {
 		const base = { pointerId: 1, pointerType: 'mouse', button: 1, clientX: 500, clientY: 500 };
@@ -102,7 +109,7 @@ function setup(
 			clientY: y,
 			timeStamp: t
 		});
-	return { camera, controls, ground, middleDrag, twoFingers, touch };
+	return { camera, controls, ground, reports, middleDrag, twoFingers, touch };
 }
 
 /** The ground point the untilted camera looks straight down on. */
@@ -493,11 +500,13 @@ describe('LookOrbitControls refining ground', () => {
 	});
 
 	it('keeps the camera where the reader left it, turned onto the finer ground', () => {
-		const { camera, controls, ground, middleDrag } = setup(COARSE);
+		const { camera, controls, ground, reports, middleDrag } = setup(COARSE);
 		middleDrag(0, -200);
 		const before = camera.position.clone();
+		const { settled } = reports;
 		ground.radius = RADIUS;
 		controls.update();
+		expect(reports.settled).toBe(settled + 1);
 		expect(controls.turned).toBe(true);
 		expect(camera.position.distanceTo(before)).toBeLessThan(1e-12);
 		expect(viewCentreOffset(camera, groundUnder(controls.orbitPosition))).toBeLessThan(1e-9);
@@ -554,6 +563,22 @@ describe('LookOrbitControls over relief', () => {
 		expect(viewCentreOffset(camera, ground)).toBeLessThan(1e-4);
 		middleDrag(0, 60);
 		expect(viewCentreOffset(camera, ground)).toBeLessThan(1e-4);
+	});
+
+	it('reports nothing as the body turns under an orbit high over it', () => {
+		const { camera, controls, reports, middleDrag } = setup(RADIUS, 1.7, relief);
+		middleDrag(0, -200);
+		controls.update();
+		const { settled } = reports;
+		const height = camera.position.length();
+		const slide = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 1e-4);
+		for (let i = 0; i < 60; i++) {
+			controls.carry(slide);
+			controls.update();
+		}
+		expect(reports.settled).toBe(settled);
+		expect(controls.turned).toBe(true);
+		expect(camera.position.length()).toBeCloseTo(height, 9);
 	});
 
 	it('finds the ridge in front, not the ground past it', () => {

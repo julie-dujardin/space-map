@@ -577,6 +577,48 @@ describe('AppState.setNav', () => {
 	});
 });
 
+describe('AppState.setCamera on a trip', () => {
+	const EARTH = { latitude: 1, longitude: 2, zoom: 3, pitch: 40, bearing: 5 };
+	const MARS = { latitude: 10, longitude: 20, zoom: 30, pitch: 0, bearing: 0 };
+
+	function trip() {
+		const s = new AppState({ ...initialView });
+		s.setNav('naif-399', 'naif-499');
+		s.setCamera(MARS, 'naif-499');
+		replaceStateSpy.mockClear();
+		pushStateSpy.mockClear();
+		s.setCamera(EARTH, 'naif-399');
+		return s;
+	}
+
+	it('keeps the camera of the end it opens on, on a step elsewhere', () => {
+		const s = trip();
+		expect(replaceStateSpy).not.toHaveBeenCalled();
+		s.setDate(new Date('2030-01-01T00:00:00Z'), false, true);
+		expect(replaceStateSpy.mock.lastCall![1].view).toMatchObject(MARS);
+	});
+
+	it('takes the camera over the other end once the view names it', () => {
+		for (const change of [
+			(s: AppState) => s.setNav('naif-499', 'naif-399'),
+			(s: AppState) => s.setNav('naif-399', null),
+			(s: AppState) => s.closeDetail('naif-399')
+		]) {
+			const s = trip();
+			change(s);
+			expect(s.view).toMatchObject({ id: 'naif-399', ...EARTH });
+			expect(pushStateSpy.mock.lastCall![1].view).toMatchObject(EARTH);
+		}
+	});
+
+	it('takes none of it back from history', () => {
+		const s = trip();
+		s.syncFromPopState({ ...initialView, id: 'naif-399', ...MARS });
+		s.setDate(new Date('2030-01-01T00:00:00Z'), false, true);
+		expect(s.view).toMatchObject(MARS);
+	});
+});
+
 describe('AppState.replaceNav', () => {
 	it('names the star of a star system in the same history entry, and keeps the terms', () => {
 		const s = new AppState({ ...initialView });

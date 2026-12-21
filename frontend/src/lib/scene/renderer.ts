@@ -805,6 +805,7 @@ export class SceneRenderer {
 			{
 				ctx,
 				clock,
+				sceneJd: () => this.sceneJd,
 				camera: this.camera,
 				controls: this.controls,
 				scene: this.scene,
@@ -1518,8 +1519,7 @@ export class SceneRenderer {
 			// The angles of a link are read off the ground at the view's centre.
 			this.controls.seatPivot();
 			this.pendingUrlWrite = false;
-			const { latitude, longitude, distance } = this.getCameraState();
-			this.callbacks.onCameraPosition?.(latitude, longitude, distance, this.controls.look);
+			this.focusController.reportCamera();
 		}
 
 		// Deferred system-data unload so a reversed mid-fly doesn't thrash the GPU.
@@ -3334,7 +3334,9 @@ export class SceneRenderer {
 		if (underHalfRadius(host, view.zoom)) {
 			// Links made before at= was the host's hold the camera's offset from the feature, in scene axes.
 			const offset = sphericalToCartesian([0, 0, 0], view.latitude, view.longitude, view.zoom);
-			view = viewOverSite(site, new Vector3(...offset), siteQuat(host, this.sceneJd));
+			const quat = siteQuat(host, this.sceneJd);
+			const north = this.cameraUp.north(this.sceneJd);
+			view = viewOverSite(site, new Vector3(...offset), north, quat);
 		}
 		fc.snapOntoGround(host, view);
 		return 0;

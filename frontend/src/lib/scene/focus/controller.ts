@@ -88,20 +88,20 @@ export function underHalfRadius(host: PositionedBody, distance: number): boolean
 }
 
 /** The view, held over `site`, that puts the camera at `offset` from it and
- *  turns it onto the site. `quat` gives the axes of `site`. */
+ *  turns it onto the site. `quat` gives the axes of `site`, and `north` is
+ *  the one the camera's up goes to, which a heading is read off. */
 export function viewOverSite(
 	site: SurfaceSite,
 	offset: Vector3,
+	north: Readonly<Vector3>,
 	quat?: [number, number, number, number]
 ): CameraView {
 	const { latitude, longitude } = site;
 	const up = new Vector3(...sphericalToCartesian([0, 0, 0], latitude, longitude, 1, quat));
-	const down = new Vector3(
-		...sphericalToCartesian([0, 0, 0], latitude + 90, longitude, 1, quat)
-	).negate();
+	const down = up.clone().multiplyScalar(north.dot(up)).sub(north);
 	const range = offset.length();
 	const level = offset.clone().addScaledVector(up, -offset.dot(up));
-	// The angles of LookOrbitControls.lookToward, with north up.
+	// The angles of LookOrbitControls.lookToward.
 	const tilt = Math.acos(MathUtils.clamp(offset.dot(up) / range, -1, 1));
 	const heading = Math.atan2(new Vector3().crossVectors(down, level).dot(up), down.dot(level));
 	return { latitude, longitude, zoom: site.radius + range, look: { tilt, heading } };
@@ -117,6 +117,8 @@ const _ground = new Vector3();
 export interface FocusDeps {
 	ctx: ContextManager;
 	clock: SimClock;
+	/** The date the scene shows: behind the clock while the date is held. */
+	sceneJd: () => number;
 	camera: PerspectiveCamera;
 	controls: LookOrbitControls;
 	scene: Scene;
@@ -149,6 +151,9 @@ export class FocusController {
 	 *  landed probe on the body it stands on, or a body with no place on the
 	 *  body the camera was on. */
 	private subjectBody: PositionedBody | undefined;
+	/** The body the camera's place is read from: the focused body, or the last
+	 *  one while a point is in focus. */
+	private cameraBody: PositionedBody | undefined;
 	/** The camera was turned onto a point of the focused body's ground, so it
 	 *  may come down to that ground. */
 	private onGround = false;
@@ -175,6 +180,7 @@ export class FocusController {
 		renderer: PromotionDeps['renderer']
 	) {
 		this.focusedBody = initialFocus;
+		this.cameraBody = initialFocus;
 		this.promotion = new PromotionRegistry({
 			scene: deps.scene,
 			bodyObjects: deps.bodyObjects,
@@ -209,7 +215,7 @@ export class FocusController {
 
 	/** Whether `body` is a probe on the ground at `jd`; undefined while its
 	 *  record is not in. */
-	onGroundAt(body: PositionedBody, jd = this.deps.clock.jd): boolean | undefined {
+	onGroundAt(body: PositionedBody, jd = this.deps.sceneJd()): boolean | undefined {
 		if (body.data.objectType !== ObjectType.SPACECRAFT) return false;
 		const probe = this.probeRecord(body, jd);
 		return probe && isLandedAt(probe, jd);
@@ -218,7 +224,7 @@ export class FocusController {
 	/** Where `body` stands at `jd`, if it is a landed probe then. */
 	landedSite(
 		body: PositionedBody,
-		jd = this.deps.clock.jd
+		jd = this.deps.sceneJd()
 	): { host: PositionedBody; site: SurfaceSite } | undefined {
 		const probe = this.probeRecord(body, jd);
 		if (!probe?.landed || !isLandedAt(probe, jd)) return undefined;
@@ -298,7 +304,7 @@ export class FocusController {
 			site.latitude,
 			site.longitude,
 			site.radius,
-			siteQuat(host, this.deps.clock.jd)
+			siteQuat(host, this.deps.sceneJd())
 		);
 		const cam = this.deps.camera.position;
 		const offset = cartesianToSpherical(
@@ -355,7 +361,7 @@ export class FocusController {
 		focus.aim = null;
 		focus.aimLooks = false;
 		focus.aimPose = null;
-		const quat = siteQuat(host, this.deps.clock.jd);
+		const quat = siteQuat(host, this.deps.sceneJd());
 		const ground = new Vector3(
 			...sphericalToCartesian([0, 0, 0], site.latitude, site.longitude, site.radius, quat)
 		);
@@ -393,7 +399,7 @@ export class FocusController {
 
 	/** Place of `body` at the scene date. Null when it has none. */
 	private place(body: PositionedBody): Vec3 | null {
-		return this.deps.ctx.place(body, this.deps.clock.jd);
+		return this.deps.ctx.place(body, this.deps.sceneJd());
 	}
 
 	setPendingInitialView(view: CameraView): void {
@@ -522,22 +528,8 @@ export class FocusController {
 	/** Point the camera at a place, not a body (e.g. a spot on a drawn trajectory).
 	 *  Clears the focused body — otherwise `updatePositions` re-pins the origin
 	 *  to it every frame; a moving point needs the caller to re-drive it. */
-	focusOnPoint(position: Vec3, distance?: number): void {
-		const { focus, camera, callbacks } = this.deps;
-		const camWorld = this.cameraTruePos();
-		let camPos: Vec3 | undefined;
-		if (distance !== undefined) {
-			// Arrive from the camera's current direction, so it reads as a glide not a cut.
-			const dir = this._tmpV3
-				.set(position[0] - camWorld[0], position[1] - camWorld[1], position[2] - camWorld[2])
-				.normalize()
-				.negate();
-			camPos = [
-				position[0] + dir.x * distance,
-				position[1] + dir.y * distance,
-				position[2] + dir.z * distance
-			];
-		}
+	focusOnPoint(position: Vec3): void {
+		const { focus, camera } = this.deps;
 		this.focusedBody = undefined;
 		this.subjectBody = undefined;
 		this.onGround = false;
@@ -546,12 +538,31 @@ export class FocusController {
 			focus,
 			[...position],
 			camera,
-			camWorld,
-			camPos,
+			this.cameraTruePos(),
+			undefined,
 			sceneSettings().resolvedReducedMotion
 		);
-		const spherical = cartesianToSpherical(camPos ?? camWorld, position, undefined);
-		callbacks.onCameraPosition?.(spherical.latitude, spherical.longitude, spherical.distance);
+		this.reportCamera();
+	}
+
+	/** Report where the camera orbits, in the axes of {@link cameraBody}. A
+	 *  focused point is no place that a link can name, so from there the
+	 *  camera is given as if it looked at that body. */
+	reportCamera(): void {
+		const { controls, focus, callbacks } = this.deps;
+		const body = this.cameraBody;
+		const from = focus.focusTruePos;
+		const at = this.focusedBody ? from : body && this.place(body);
+		if (!at) return;
+		const orbit = controls.orbitPosition;
+		// The origins first: their difference is exactly 0 at the focused body.
+		const { latitude, longitude, distance } = cartesianToSpherical(
+			[from[0] - at[0] + orbit.x, from[1] - at[1] + orbit.y, from[2] - at[2] + orbit.z],
+			[0, 0, 0],
+			this.focusedBodyQuat(body)
+		);
+		const look = this.focusedBody ? controls.look : LEVEL_LOOK;
+		callbacks.onCameraPosition?.(latitude, longitude, distance, look);
 	}
 
 	/**
@@ -674,6 +685,7 @@ export class FocusController {
 
 		if (body.data.id !== prev?.data.id) this.pendingInitialView = null;
 		this.focusedBody = body;
+		this.cameraBody = body;
 		ctx.visibility.setFocused(body, subject);
 		callbacks.onFocusChange(subject ?? body, body);
 		if (drawsItself) loadTexture(body);
@@ -734,11 +746,11 @@ export class FocusController {
 				camPos = [pos[0] + dir.x * zoom, pos[1] + dir.y * zoom, pos[2] + dir.z * zoom];
 			}
 		}
-		// Emit before dispatch so AppState's camera fields are fresh when
-		// onFocusChange fires inside setFocusTarget.
-		const emitFrom = camPos ?? this.cameraTruePos();
-		const spherical = cartesianToSpherical(emitFrom, pos, this.focusedBodyQuat(body));
-		callbacks.onCameraPosition?.(spherical.latitude, spherical.longitude, spherical.distance);
+		const {
+			latitude: lat,
+			longitude: lon,
+			distance
+		} = cartesianToSpherical(camPos ?? this.cameraTruePos(), pos, this.focusedBodyQuat(body));
 		if (zoom !== undefined && camPos) {
 			// The flight sets the camera: the opening view would undo it.
 			this.pendingInitialView = null;
@@ -770,6 +782,8 @@ export class FocusController {
 		} else {
 			this.setFocusTarget(body);
 		}
+		// After the focus change: the report names the focused body.
+		callbacks.onCameraPosition?.(lat, lon, distance);
 		return focus.focusDurationMs;
 	}
 
@@ -821,11 +835,11 @@ export class FocusController {
 		const { focus, callbacks } = this.deps;
 		const hostPos = this.place(host);
 		if (!hostPos) return 0;
-		const q = siteQuat(host, this.deps.clock.jd);
+		const q = siteQuat(host, this.deps.sceneJd());
 		const camPos = sphericalToCartesian([...hostPos], view.latitude, view.longitude, view.zoom, q);
-		callbacks.onCameraPosition?.(view.latitude, view.longitude, view.zoom);
 		this.pendingInitialView = null;
 		this.setFocusTarget(host, camPos, subject);
+		callbacks.onCameraPosition?.(view.latitude, view.longitude, view.zoom);
 		// The ground turns under the flight: its end turns with it.
 		const offset = focus.camTargetOffset;
 		if (q && offset) {

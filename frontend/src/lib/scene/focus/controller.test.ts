@@ -11,8 +11,10 @@ import { FocusController, viewOverSite, type FocusDeps } from './controller';
 import type { PromotionDeps } from './promotion';
 
 const landed = vi.hoisted(() => ({ now: true }));
-/** The spin the IAU angles give the host: a quarter turn about the pole. */
+/** The spin the IAU angles give the host at the date the scene is drawn at: a
+ *  quarter turn about the pole. */
 const SPIN = vi.hoisted(() => [0, Math.SQRT1_2, 0, Math.SQRT1_2] as const);
+const SCENE_JD = vi.hoisted(() => 2460000);
 
 vi.mock('./promotion', () => ({
 	PromotionRegistry: class {
@@ -41,7 +43,9 @@ vi.mock('#lib/scene/position/rendered-surface.ts', () => ({ surfaceDataEpoch: ()
 vi.mock('#lib/scene/visibility/camera-limits.ts', () => ({ minCameraDistance: () => 0.01 }));
 vi.mock('#lib/fetch/position/probes/propagate.ts', () => ({ isLandedAt: () => landed.now }));
 vi.mock('#lib/math/orientation.ts', () => ({
-	bodyQuaternion: () => new Quaternion(...SPIN)
+	// Any other date gives a half turn.
+	bodyQuaternion: (_o: unknown, jd: number) =>
+		jd === SCENE_JD ? new Quaternion(...SPIN) : new Quaternion(0, 1, 0, 0)
 }));
 
 function mkBody(data: Partial<BodyData> & Pick<BodyData, 'id'>, position: Vec3): PositionedBody {
@@ -90,7 +94,7 @@ function harness({ spun }: { spun: boolean }) {
 	);
 	const earth = mkBody({ id: 'naif-399' }, [0, 0, 0]);
 	const bodies = new Map([mars, rover, earth].map((b) => [b.data.id, b]));
-	/** Where the scene places each body; a probe that lifts off moves. */
+	/** Where the scene places each body at its date; a probe that lifts off moves. */
 	const placed = new Map(bodies.entries().map(([id, b]) => [id, b.position]));
 	const bodyObjects = new Map<string, BodyObjects>();
 	// A mesh fresh from an upgrade: no spin applied yet.
@@ -100,28 +104,34 @@ function harness({ spun }: { spun: boolean }) {
 	/** The mesh takes the spin the IAU angles give. */
 	const spinMesh = () => bodyObjects.get(mars.data.id)!.mesh!.quaternion.set(...SPIN);
 	const onFocusChange = vi.fn();
+	const onCameraPosition = vi.fn();
 	const camera = new PerspectiveCamera();
 	const deps = {
 		ctx: {
 			getBody: (id: string) => bodies.get(id),
-			place: (b: PositionedBody) => placed.get(b.data.id),
+			place: (b: PositionedBody, jd: number) => {
+				const at = placed.get(b.data.id);
+				return at && jd !== SCENE_JD ? [at[0], at[1], at[2] + 500] : at;
+			},
 			visibility: { setFocused: vi.fn() },
 			probeStore: {
 				probeWithCenter: (id: string) =>
 					id === rover.data.id ? { probe: { landed: { bodyNaifId: 499 } } } : undefined
 			}
 		},
-		clock: { jd: 2460000 },
+		clock: { jd: SCENE_JD },
+		sceneJd: () => SCENE_JD,
 		camera,
 		controls: {
-			look: LEVEL_LOOK,
+			look: { tilt: 0.5, heading: 0.1 },
+			orbitPosition: camera.position,
 			update: () => {},
 			setLook: vi.fn(),
 			looksOver: () => false,
 			groundAlong: () => false
 		},
 		bodyObjects,
-		callbacks: { onFocusChange },
+		callbacks: { onFocusChange, onCameraPosition },
 		focus: {
 			focusTruePos: [0, 0, 0],
 			focusOriginWorld: [0, 0, 0],
@@ -156,8 +166,51 @@ function harness({ spun }: { spun: boolean }) {
 			{ latitude: SITE.latitude, longitude: SITE.longitude, zoom: 1.5 },
 			rover
 		);
-	return { fc, deps, camera, mars, rover, earth, placed, onFocusChange, standOnMars, spinMesh };
+	return {
+		fc,
+		deps,
+		camera,
+		mars,
+		rover,
+		earth,
+		placed,
+		onFocusChange,
+		onCameraPosition,
+		standOnMars,
+		spinMesh
+	};
 }
+
+describe('FocusController camera reports', () => {
+	it('reads the camera from the body last in focus while a point is', () => {
+		const { fc, deps, camera, mars, onCameraPosition } = harness({ spun: false });
+		fc.setFocusTarget(mars);
+		deps.focus.focusTruePos = [...MARS_AT];
+		camera.position.set(0, 0, 3);
+		fc.focusOnPoint([MARS_AT[0], 5, 0]);
+		expect(onCameraPosition).toHaveBeenLastCalledWith(0, expect.any(Number), 3, LEVEL_LOOK);
+		// The origin goes to the point, and the camera stays.
+		deps.focus.focusTruePos = [MARS_AT[0], 5, 0];
+		camera.position.set(0, -5, 3);
+		fc.reportCamera();
+		expect(onCameraPosition).toHaveBeenLastCalledWith(0, expect.any(Number), 3, LEVEL_LOOK);
+	});
+
+	it('reports a move to a body once that body has the focus', () => {
+		const { fc, earth, onFocusChange, onCameraPosition } = harness({ spun: false });
+		fc.setFocusTarget(earth);
+		for (const [id, zoom] of [
+			['naif-499', undefined],
+			['naif-399', 3],
+			['curiosity', 3]
+		] as const) {
+			vi.clearAllMocks();
+			fc.focusOnBody(id, zoom);
+			expect(onCameraPosition).toHaveBeenCalledOnce();
+			expect(onCameraPosition).toHaveBeenCalledAfter(onFocusChange);
+		}
+	});
+});
 
 describe('FocusController with a landed probe in view', () => {
 	it('keeps the probe and the body it stands on out of a clear', () => {
@@ -223,6 +276,17 @@ describe('FocusController with a landed probe in view', () => {
 		fc.panToSurfacePoint(mars, SITE, 0.5, rover);
 		const target = new Vector3(...deps.focus.camTargetWorld!);
 		const want = new Vector3(...MARS_AT).lerp(new Vector3(...rover.position!), 1.5);
+		expect(target.distanceTo(want)).toBeLessThan(1e-9);
+	});
+
+	it('flies to where the scene shows the probe, while the clock is ahead of it', () => {
+		const { fc, deps, earth } = harness({ spun: true });
+		fc.setFocusTarget(earth);
+		deps.focus.focusTruePos = [0, 0, 0];
+		deps.clock.jd = SCENE_JD + 0.25;
+		fc.focusOnBody('curiosity', 0.2);
+		const target = new Vector3(...deps.focus.camTargetWorld!);
+		const want = new Vector3(...MARS_AT).lerp(new Vector3(...seatOf()), 1.2);
 		expect(target.distanceTo(want)).toBeLessThan(1e-9);
 	});
 
@@ -303,18 +367,21 @@ describe('viewOverSite', () => {
 		getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 1000 })
 	} as unknown as HTMLElement;
 
-	it('turns a camera held over the site back to where it stood, onto the site', () => {
+	it('turns a camera held over the site back to where it stood, whatever north is', () => {
 		const quat: [number, number, number, number] = [0, 0, 0, 1];
 		const site = { latitude: -7, longitude: 282, radius: 1 };
 		const seat = new Vector3(...sphericalToCartesian([0, 0, 0], -7, 282, 1, quat));
+		// Off the pole of the site's body, as the ecliptic's is.
+		const north = new Vector3(0.3, 1, 0.2).normalize();
 		for (const offset of [
 			new Vector3(0.01, 0.02, 0.03),
 			new Vector3(-0.03, 0.01, -0.01),
 			seat.clone().multiplyScalar(0.02)
 		]) {
 			if (offset.dot(seat) <= 0) offset.addScaledVector(seat, 0.05);
-			const view = viewOverSite(site, offset, quat);
+			const view = viewOverSite(site, offset, north, quat);
 			const camera = new PerspectiveCamera(50, 1, 1e-4, 10);
+			camera.up.copy(north);
 			camera.position.set(...sphericalToCartesian([0, 0, 0], -7, 282, view.zoom, quat));
 			const controls = new LookOrbitControls(camera, canvas, { radius: () => site.radius });
 			controls.update();
