@@ -242,6 +242,43 @@ def test_bank_cells_fade_out_of_the_sea_rule_without_steps(tmp_path, monkeypatch
     assert west.item() == 1
 
 
+def test_polar_water_joined_to_the_ocean_takes_the_sea_rule(tmp_path, monkeypatch):
+    from PIL import Image
+
+    # One ten-degree ocean cell at 80-90°N, west of the antimeridian.
+    ocean = np.zeros((18, 36), dtype=bool)
+    ocean[0, 0] = True
+    monkeypatch.setattr(
+        earth_ocean.Bathymetry, "_baseline", lambda self, cache: (ocean, ocean)
+    )
+    monkeypatch.setattr(
+        earth_ocean.Bathymetry,
+        "_centres",
+        lambda self, x, y: np.full(x.shape, -500, dtype=np.float32),
+    )
+    # One-degree water: a channel along 82.5°N from that cell east to
+    # 130°W, and from the antimeridian west to 150°E; a lake beside it; the
+    # same channel and lake along 50.5°N.
+    water = np.zeros((180, 360), dtype=np.uint8)
+    for row in (7, 39):
+        water[row, :50] = 255
+        water[row, 330:] = 255
+        water[row, 60:70] = 255
+    path = tmp_path / "water-mask.png"
+    Image.fromarray(water).save(path)
+    bathymetry = earth_ocean.Bathymetry(tmp_path, tmp_path / "masks.npy", path)
+    plain = earth_ocean.Bathymetry(tmp_path, tmp_path / "masks.npy")
+    # The channel far from the ocean cell, across the antimeridian, the
+    # lake, and the channel further south.
+    lon = np.array([-140.5, 155.5, -115.5, -140.5])
+    lat = np.array([82.5, 82.5, 82.5, 50.5])
+    reach, shallow = bathymetry.water(lon, lat)
+
+    np.testing.assert_allclose(reach, [1, 1, 0, 0])
+    np.testing.assert_array_equal(shallow, 0)
+    np.testing.assert_array_equal(plain.water(lon, lat)[0], 0)
+
+
 def test_land_share_is_bilinear_across_the_antimeridian(tmp_path):
     water = np.full((4, 8), 255, dtype=np.uint8)
     water[1, 0] = 0
@@ -450,7 +487,7 @@ def test_sea_ice_is_bilinear_between_cells():
     cells = np.array([[0, 1], [0, 1]], dtype=np.float32)
     ice = earth_quarterly.IceField(grid, cells, 1 - cells, cells / 2, 0 * cells)
     lon = np.array([0.5, 1.0, 1.25, 1.5])
-    concentration, lone, seen = ice.sample(lon, np.full(4, 1.0), np.ones(4, bool))
+    concentration, lone, seen = ice.sample(lon, np.full(4, 1.0), np.ones(4))
 
     np.testing.assert_allclose(concentration, [0, 0.5, 0.75, 1])
     np.testing.assert_allclose(lone, [1, 0.5, 0.25, 0])
@@ -494,8 +531,8 @@ def test_land_cells_take_the_sea_ice_lakes_only_near_the_sea(tmp_path, epsg, fil
     lon, lat = Transformer.from_crs(epsg, 4326, always_xy=True).transform(
         x, np.full(2, 1e6 - 1.5 * 3125)
     )
-    lake = ice.sample(lon, lat, np.zeros(2, bool))
-    sea = ice.sample(lon, lat, np.ones(2, bool))
+    lake = ice.sample(lon, lat, np.zeros(2))
+    sea = ice.sample(lon, lat, np.ones(2))
     np.testing.assert_allclose(lake[0], [0.8, 0], atol=1e-6)
     np.testing.assert_allclose(sea[0], [0.8, 0.8], atol=1e-6)
     # Sentinel-2 can deny ice no grid saw.
@@ -570,6 +607,25 @@ def test_pack_ice_over_sea_shows_only_painted_ice(colour, lone, land, alpha):
     if alpha == 153:
         assert (np.abs(out[..., :3] - [231, 243, 250]) <= 1).all()
         assert (out[..., 4] == 255).all()
+
+
+def test_pack_ice_fades_in_with_the_reach_of_the_sea():
+    class Reaching:
+        """Deep sea whose reach fades in eastward."""
+
+        def water(self, lon, lat):
+            return (lon / 0.05).clip(0, 1), np.zeros(lon.shape, dtype=np.float32)
+
+    ice = _Ice(0.6, seen=1.0)
+    earth = _earth(
+        sentinel=(_Uniform((205, 210, 214)),), bathymetry=Reaching(), ice=(ice, ice)
+    )
+    grid = _grid(lambda c: (c - 20) * 0.001, lambda r: 70 - r * 0.001)
+    alpha = earth._window(8, 96, grid, (0, 0))[..., 3].astype(int)
+
+    assert (alpha[:, :20] == 255).all()
+    assert (np.abs(alpha[:, 75:] - 153) <= 1).all()
+    assert np.abs(np.diff(alpha, axis=1)).max() <= 8
 
 
 @pytest.mark.parametrize(("seen", "alpha"), [(0.0, 255), (0.5, 13)])

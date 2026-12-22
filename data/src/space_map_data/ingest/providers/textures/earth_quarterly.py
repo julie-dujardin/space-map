@@ -465,7 +465,8 @@ class IceField:
         self, lon: np.ndarray, lat: np.ndarray, sea: np.ndarray
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Concentration, ``lone`` and ``seen``, bilinear so the 3 km cells
-        leave no steps. Off the ``sea``, concentration fades out inland."""
+        leave no steps. ``sea`` is how much the sea rule applies: off it,
+        concentration fades out inland."""
         ice = np.zeros(lon.shape, dtype=np.float32)
         lone = np.ones(lon.shape, dtype=np.float32)
         seen = np.zeros(lon.shape, dtype=np.float32)
@@ -492,7 +493,7 @@ class IceField:
             out[inside] = (cells[r, c] * (1 - a) + cells[r, c + 1] * a) * (1 - b) + (
                 cells[r + 1, c] * (1 - a) + cells[r + 1, c + 1] * a
             ) * b
-        ice *= np.where(sea, 1, 1 - inland)
+        ice *= 1 - (1 - sea) * inland
         return ice, lone, seen
 
 
@@ -529,7 +530,7 @@ class QuarterlyEarth:
         for north, field in zip((True, False), self.ice):
             region = lat >= _ICE_NORTH if north else lat <= _ICE_SOUTH
             ice[region], lone[region], seen[region] = field.sample(
-                lon[region], lat[region], reach[region] > 0
+                lon[region], lat[region], reach[region]
             )
         # Ice shows over any depth, and is checked against Sentinel-2 on rivers
         # and lakes too.
@@ -541,11 +542,15 @@ class QuarterlyEarth:
         lon, lat, reach, shallow, ice, lone, seen, feather = (a.ravel() for a in grids)
         rgba = np.zeros((lon.size, 4), dtype=np.uint8)
         # Land fades over a mask pixel on its water side, so a dropped sea
-        # meets the coast without the mask's steps.
+        # meets the coast without the mask's steps. Water takes the sea rule
+        # only as far as the sea reaches it, without a switch that would draw
+        # the reach's coarse cells.
         coast = np.ones(lon.shape)
         water = reach > 0
         if water.any():
-            coast[water] = _smoothstep(2 * self.land.share(lon[water], lat[water]))
+            coast[water] = 1 - reach[water] * (
+                1 - _smoothstep(2 * self.land.share(lon[water], lat[water]))
+            )
         eligible = (
             ((reach * (1 - shallow) < 1) | (coast > 0) | (ice > 0))
             & (lat >= -80)

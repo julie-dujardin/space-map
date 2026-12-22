@@ -1,6 +1,7 @@
 """Global deep-ocean classification for Earth colour."""
 
 import logging
+import math
 import os
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
@@ -8,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import tifffile
+from PIL import Image
 from scipy import ndimage
 
 from space_map_data.download.providers.images.earth_etopo import (
@@ -32,6 +34,12 @@ _DROP_DEPTH_M = 60
 _VISIBLE_DEPTH_M = 40
 # ETOPO tiles in use per process, each 52 MB.
 _TILE_CACHE = 8
+# ETOPO keeps ice shelves and glacier tongues that have since broken up, so its
+# ocean stops short of today's fronts. Past these latitudes, water that joins
+# it counts as sea, the rule fading in over _POLAR_FADE degrees. Nearer the
+# equator, rivers would join it too.
+_POLAR_SEA = (-60.0, 76.0)
+_POLAR_FADE = 2.0
 
 
 def _connected_ocean(deep: np.ndarray) -> np.ndarray:
@@ -48,6 +56,49 @@ def _connected_ocean(deep: np.ndarray) -> np.ndarray:
             return ocean
         seed = ocean
         seed[:, [0, -1]] |= across & deep[:, [0, -1]]
+
+
+def _joined(water: np.ndarray, seeds: np.ndarray) -> np.ndarray:
+    """``water`` joined through water to ``seeds``, columns wrapping."""
+    labels, count = ndimage.label(water)
+    joined = np.zeros(count + 1, dtype=bool)
+    joined[labels[seeds]] = True
+    joined[0] = False
+    across = np.stack((labels[:, 0], labels[:, -1]), axis=1)
+    across = across[(across > 0).all(axis=1)]
+    while True:
+        grow = joined[across[:, 0]] != joined[across[:, 1]]
+        if not grow.any():
+            return joined[labels]
+        joined[across[grow]] = True
+
+
+def _polar_sea(
+    path: Path, ocean: np.ndarray
+) -> tuple[tuple[int, int], list[tuple[int, np.ndarray]]]:
+    """The shape of the water mask at ``path``, and its rows past _POLAR_SEA:
+    a band toward each pole with its first row, 1 on water joined to
+    ``ocean`` and on the cells around it, so that sampling fades the rule out
+    on the shore."""
+    with Image.open(path) as image:
+        water = np.asarray(image.convert("L")) >= 128
+    height, width = water.shape
+    rows = np.arange(height) * ocean.shape[0] // height
+    columns = np.arange(width) * ocean.shape[1] // width
+    south, north = _POLAR_SEA
+    bands = []
+    for top, bottom in (
+        (0, math.ceil((90 - north + _POLAR_FADE) * height / 180)),
+        (math.floor((90 - south - _POLAR_FADE) * height / 180), height),
+    ):
+        part = water[top:bottom]
+        joined = _joined(part, part & ocean[np.ix_(rows[top:bottom], columns)])
+        near = ndimage.binary_dilation(
+            np.pad(joined, ((0, 0), (1, 1)), mode="wrap"),
+            structure=np.ones((3, 3), dtype=bool),
+        )[:, 1:-1]
+        bands.append((top, near.astype(np.uint8)))
+    return water.shape, bands
 
 
 def _fill_pits(values: np.ndarray, deep: np.ndarray) -> np.ndarray:
@@ -82,7 +133,9 @@ def _coarse_masks(path: Path) -> tuple[np.ndarray, np.ndarray]:
 
 
 class Bathymetry:
-    def __init__(self, folder: Path, cache: Path) -> None:
+    def __init__(self, folder: Path, cache: Path, sea: Path | None = None) -> None:
+        """``sea`` is the year's water mask (``earth_water.MASK_FILE``): with
+        it, the sea rule reaches polar water that joins the ocean."""
         self.folder = folder
         # NOAA names the 15° tiles by their northwest corner.
         self.depth = {
@@ -99,6 +152,9 @@ class Bathymetry:
             np.pad(ocean, ((0, 0), (1, 1)), mode="wrap"),
             structure=np.ones((3, 3), dtype=bool),
         )[:, 1:-1].astype(np.float32)
+        self.polar_shape, self.polar = (
+            ((0, 0), []) if sea is None else _polar_sea(sea, ocean)
+        )
 
     def _baseline(self, cache: Path) -> np.ndarray:
         cache = cache.with_stem(f"{cache.stem}-{_CONNECT_DEPTH_M}-{_DROP_DEPTH_M}m")
@@ -195,14 +251,41 @@ class Bathymetry:
         reach[deep] = 1
         shallow = np.zeros(lon.shape, dtype=np.float32)
         near = (reach > 0) & ~deep
-        if not near.any():
-            return reach, shallow
-        elevation = self.elevation(lon[near], lat[near])
-        weight = np.nan_to_num(
-            (elevation + _DROP_DEPTH_M) / (_DROP_DEPTH_M - _VISIBLE_DEPTH_M), nan=1
-        ).clip(0, 1)
-        shallow[near] = weight * weight * (3 - 2 * weight)
-        return reach, shallow
+        if near.any():
+            elevation = self.elevation(lon[near], lat[near])
+            weight = np.nan_to_num(
+                (elevation + _DROP_DEPTH_M) / (_DROP_DEPTH_M - _VISIBLE_DEPTH_M),
+                nan=1,
+            ).clip(0, 1)
+            shallow[near] = weight * weight * (3 - 2 * weight)
+        # ETOPO's depth there is the ice it keeps: the polar sea is deep.
+        return np.maximum(reach, self._polar(lon, lat)), shallow
+
+    def _polar(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+        """How much the polar sea (``_polar_sea``) holds each point, bilinear."""
+        out = np.zeros(lon.shape, dtype=np.float32)
+        south, north = _POLAR_SEA
+        fade = (
+            ((lat - north) / _POLAR_FADE + 1).clip(0, 1)
+            + ((south - lat) / _POLAR_FADE + 1).clip(0, 1)
+        ).astype(np.float32)
+        height, width = self.polar_shape
+        for top, cells in self.polar:
+            fy = (90 - lat) * height / 180 - 0.5 - top
+            inside = (fade > 0) & (fy >= -0.5) & (fy <= cells.shape[0] - 0.5)
+            if not inside.any():
+                continue
+            fy = fy[inside].clip(0, cells.shape[0] - 1)
+            fx = (lon[inside] + 180) * width / 360 - 0.5
+            y, x = np.floor(fy).astype(np.int32), np.floor(fx).astype(np.int32)
+            b, a = fy - y, fx - x
+            y1 = np.minimum(y + 1, cells.shape[0] - 1)
+            x, x1 = x % width, (x + 1) % width
+            out[inside] = fade[inside] * (
+                (cells[y, x] * (1 - a) + cells[y, x1] * a) * (1 - b)
+                + (cells[y1, x] * (1 - a) + cells[y1, x1] * a) * b
+            )
+        return out
 
 
 class LandMask:

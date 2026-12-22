@@ -16,7 +16,10 @@ from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 
-from space_map_data.download.providers.images.earth_water import QUARTER_MASK_FILE
+from space_map_data.download.providers.images.earth_water import (
+    MASK_FILE,
+    QUARTER_MASK_FILE,
+)
 from space_map_data.export.sidecar_io import mirror_path
 from space_map_data.utils.paths import CACHE_DIR, SOURCES_TEXTURES_DIR
 
@@ -246,7 +249,11 @@ def _build_frame(
     order = [(index + offset) % 4 for offset in (0, -1, 1, 2)]
     source = QuarterlyEarth(
         tuple(indexes[i] for i in order),
-        Bathymetry(surfaces / "etopo-2022", cache / "etopo-ocean-masks.npy"),
+        Bathymetry(
+            surfaces / "etopo-2022",
+            cache / "etopo-ocean-masks.npy",
+            _SPECULAR / MASK_FILE,
+        ),
         land,
         AntarcticFill(surfaces),
         ArcticFill(surfaces / "modis-arctic", [QUARTERS[i] for i in order]),
