@@ -2,6 +2,7 @@
 
 import os
 import socket
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -207,9 +208,10 @@ class TestCompose:
         for level, km in level_km.items():
             data[f"HHL_{level}"] = np.full(cells, km * 1000)
 
-        result = compose(
-            ICON.cells(lambda name: np.asarray(data[name], np.float32)), width
-        )
+        def read(name: str) -> np.ndarray:
+            return np.asarray(data[name], np.float32)
+
+        result = compose(ICON.cells(read), ICON.wind_cells(read), width)
 
         assert list(result) == list(STORED)
         assert all(
@@ -235,7 +237,7 @@ class TestStoredPicture:
     def test_round_trip_and_recipe(self, tmp_path, monkeypatch):
         fields = {name: np.full((4, 8), i, np.uint8) for i, name in enumerate(STORED)}
         path = tmp_path / "2026121918.png"
-        write_model(fields, path, GFS)
+        write_model(fields, path, (GFS.name,))
         assert is_current(path) and is_current(path, "gfs")
         assert not is_current(path, "icon")
         read = read_model(path)
@@ -248,8 +250,8 @@ class TestStoredPicture:
     def test_each_model_has_its_own_recipe(self, tmp_path, monkeypatch):
         fields = {name: np.zeros((4, 8), np.uint8) for name in STORED}
         icon, gfs = tmp_path / "icon.png", tmp_path / "gfs.png"
-        write_model(fields, icon, ICON)
-        write_model(fields, gfs, GFS)
+        write_model(fields, icon, (ICON.name,))
+        write_model(fields, gfs, (GFS.name,))
         monkeypatch.setattr(GFS, "recipe", GFS.recipe + 1)
         assert is_current(icon, "icon")
         assert not is_current(gfs)
@@ -299,7 +301,7 @@ class TestServedPicture:
             name: rng.integers(0, 256, (rows, cols), dtype=np.uint8) for name in STORED
         }
         fields["ground"] = rng.integers(0, 80, (rows, cols), dtype=np.uint8)
-        write_model(fields, earth_cloud_model.model_path(self.FRAME), ICON)
+        write_model(fields, earth_cloud_model.model_path(self.FRAME), (ICON.name,))
         coarse = rng.integers(0, 240, (rows, cols)).repeat(factor, 0).repeat(factor, 1)
         noise = rng.integers(0, 16, coarse.shape)
         satellite = (coarse + noise).astype(np.uint8)
@@ -340,11 +342,12 @@ class TestServedPicture:
             assert (served[name] == fields[name]).all()
 
 
-def _stored(frame: str, model: earth_cloud_model.Model = ICON) -> None:
+def _stored(frame: str, *models: earth_cloud_model.Model) -> None:
+    """An empty picture of ``models``, by default ICON."""
     write_model(
         {name: np.zeros((2, 4), np.uint8) for name in STORED},
         earth_cloud_model.model_path(frame),
-        model,
+        tuple(model.name for model in models or (ICON,)),
     )
 
 
@@ -538,7 +541,10 @@ class TestGfsCells:
         for field in GFS.winds:
             data[field] = np.full(cells, 5.0)
 
-        result = GFS.cells(lambda name: np.asarray(data[name], np.float32))
+        def read(name: str) -> np.ndarray:
+            return np.asarray(data[name], np.float32)
+
+        result = GFS.cells(read)
 
         assert result.lat.size == cells
         assert result.lat[0] == 90 and result.lat[-1] == -90
@@ -557,7 +563,7 @@ class TestGfsCells:
         assert result.covers["mid"] == pytest.approx(0.5)
         assert not result.covers["high"].any()
         assert result.convective.tolist() == [True, False, True, False, False, False]
-        assert list(result.winds) == ["u700", "v700", "u300", "v300"]
+        assert list(GFS.wind_cells(read).fields) == ["u700", "v700", "u300", "v300"]
 
     def test_a_field_of_another_grid_is_refused(self, monkeypatch):
         monkeypatch.setattr(GFS, "rows", 3)
@@ -610,12 +616,45 @@ class TestClearBase:
             ground=np.zeros(lat.size, np.float32),
             covers={f: np.zeros(lat.size) for f in ("low", "mid", "high")},
             convective=np.zeros(lat.size, bool),
-            winds={f: np.zeros(lat.size) for f in FIELDS[8:]},
             clear_base=np.full(lat.size, 800.0, np.float32),
         )
-        base = compose(cells, width)["base"].astype(float) * HEIGHT_KM / 255
+        winds = earth_cloud_model.Winds(
+            lat, lon, {f: np.zeros(lat.size) for f in FIELDS[8:]}
+        )
+        base = compose(cells, winds, width)["base"].astype(float) * HEIGHT_KM / 255
         assert np.allclose(base[:, : width // 2 - 1], bottom_km, atol=0.05)
         assert np.allclose(base[:, width // 2 + 1 :], clear_km, atol=0.05)
+
+
+def test_winds_on_a_grid_of_their_own():
+    """The clouds are those of one model and the winds those of the other, to
+    the byte."""
+    rng = np.random.default_rng(3)
+
+    def model(cells: int):
+        lat, lon = rng.uniform(-90, 90, cells), rng.uniform(-180, 180, cells)
+        cover = rng.uniform(0, 100, cells)
+        bottom = rng.uniform(0, 9000, cells)
+
+        def cloud() -> earth_cloud_model.Cells:
+            return earth_cloud_model.Cells(
+                lat=lat,
+                lon=lon,
+                profile=iter([(cover, bottom, bottom + 1000)]),
+                ground=np.zeros(cells),
+                covers={f: cover / 100 for f in ("low", "mid", "high")},
+                convective=cover > 50,
+            )
+
+        fields = {f: rng.uniform(-90, 90, cells) for f in FIELDS[8:]}
+        return cloud, earth_cloud_model.Winds(lat, lon, fields)
+
+    (icon, icon_winds), (gfs, gfs_winds) = model(300), model(80)
+    mixed = compose(icon(), gfs_winds, 16)
+    whole, other = compose(icon(), icon_winds, 16), compose(gfs(), gfs_winds, 16)
+    for name in STORED:
+        source = other if name in GFS.winds else whole
+        assert (mixed[name] == source[name]).all()
 
 
 def _body(part: earth_cloud_model.Part) -> bytes:
@@ -693,12 +732,16 @@ class TestGfsDownloader:
 
         monkeypatch.setattr(earth_cloud_model.Gfs, "cells", cells)
         monkeypatch.setattr(
+            earth_cloud_model.Gfs, "wind_cells", lambda self, read: None
+        )
+        monkeypatch.setattr(
             earth_cloud_model, "read_grib", lambda path: path.read_bytes()
         )
         monkeypatch.setattr(
             earth_cloud_model,
             "compose",
-            compose or (lambda cells: {n: np.zeros((2, 4), np.uint8) for n in STORED}),
+            compose
+            or (lambda cells, winds: {n: np.zeros((2, 4), np.uint8) for n in STORED}),
         )
         downloader = EarthCloudModelGfsDownloader(
             httpx.Client(transport=httpx.MockTransport(answer))
@@ -796,7 +839,7 @@ class TestGfsDownloader:
         asked = []
         answer, _ = self._server(asked)
 
-        def compose(cells):
+        def compose(cells, winds):
             _stored(self.FRAME, ICON)
             return {n: np.ones((2, 4), np.uint8) for n in STORED}
 
@@ -905,23 +948,26 @@ class TestIconArchive:
     LACKING = (f"{earth_cloud_model.ARCHIVE}/icon/p/HHL/lvt1/150/lv1/121", _run(20, 6))
     PAGE = 3
 
-    def _server(self, asked: list[str], absent: str = ""):
+    def _server(self, asked: list[str], absent: Collection[str] = ()):
         """The archive: every run of ``RUNS`` in every folder but the one of
         ``LACKING``, listed ``PAGE`` runs at a time; every file 10 bytes but
-        ``absent``."""
+        those of ``absent``. Only whole files go to ``asked``, not the byte
+        that tells whether there is one."""
 
         def answer(request: httpx.Request) -> httpx.Response:
             url = str(request.url)
-            asked.append(url)
+            if "Range" not in request.headers:
+                asked.append(url)
             if url.endswith(".grib2"):
-                return httpx.Response(404 if url == absent else 200, content=b"x" * 10)
+                return httpx.Response(404 if url in absent else 200, content=b"x" * 10)
+            assert request.url.params["delimiter"] == "/s/PT"
             prefix = request.url.params["prefix"]
             folder = f"{earth_cloud_model.ARCHIVE}/{prefix.removesuffix('/r/')}"
             runs = sorted(run for run in self.RUNS if (folder, run) != self.LACKING)
             start = int(request.url.params.get("continuation-token", "0"))
             page = runs[start : start + self.PAGE]
             body = "".join(
-                f"<CommonPrefixes><Prefix>icon/{prefix}{run:%Y-%m-%dT%H:%M}/"
+                f"<CommonPrefixes><Prefix>icon/{prefix}{run:%Y-%m-%dT%H:%M}/s/PT/"
                 "</Prefix></CommonPrefixes>"
                 for run in page
             )
@@ -935,19 +981,24 @@ class TestIconArchive:
 
         return answer
 
-    def _downloader(self, tmp_path, monkeypatch, asked, compose=None, absent=""):
+    def _downloader(self, tmp_path, monkeypatch, asked, compose=None, absent=()):
         monkeypatch.setattr(earth_cloud_model, "MODEL_DIR", tmp_path)
         monkeypatch.setattr(earth_cloud_model, "datetime", _clock(self.NOW))
         monkeypatch.setattr(
             earth_cloud_model.Icon, "cells", lambda self, read: read("CLAT")
         )
+        for model in (earth_cloud_model.Icon, earth_cloud_model.Gfs):
+            monkeypatch.setattr(
+                model, "wind_cells", lambda self, read: [read(n) for n in self.winds]
+            )
         monkeypatch.setattr(
             earth_cloud_model, "read_grib", lambda path: path.read_bytes()
         )
         monkeypatch.setattr(
             earth_cloud_model,
             "compose",
-            compose or (lambda cells: {n: np.zeros((2, 4), np.uint8) for n in STORED}),
+            compose
+            or (lambda cells, winds: {n: np.zeros((2, 4), np.uint8) for n in STORED}),
         )
         return EarthCloudModelIconArchiveDownloader(
             httpx.Client(transport=httpx.MockTransport(self._server(asked, absent)))
@@ -980,10 +1031,11 @@ class TestIconArchive:
         assert downloader._due() == due
         assert downloader._due(force=True) == due
         assert downloader._due(slots=[_run(20, 3), _run(20, 0)]) == [_run(20, 0)]
-        # Each folder listed once, page by page.
+        # Each folder of the cloud files listed once, page by page.
         folders = {
             part.url.rsplit("/r/", 1)[0]
-            for part in ICON_ARCHIVE.files(_run(20, 0)).values()
+            for name, part in ICON_ARCHIVE.files(_run(20, 0)).items()
+            if name not in ICON.winds
         }
         assert len(asked) == len(folders) * 3 - 1
         assert all(url.startswith(f"{earth_cloud_model.ARCHIVE}?") for url in asked)
@@ -1015,7 +1067,7 @@ class TestIconArchive:
         """The live collector may write the slot while the archive's composes."""
         frame = "2026122012"
 
-        def compose(cells):
+        def compose(cells, winds):
             _stored(frame, ICON)
             return {n: np.ones((2, 4), np.uint8) for n in STORED}
 
@@ -1028,7 +1080,7 @@ class TestIconArchive:
         slot = _run(20, 12)
         urls = [part.url for part in ICON_ARCHIVE.files(slot).values()]
         asked = []
-        downloader = self._downloader(tmp_path, monkeypatch, asked, absent=urls[2])
+        downloader = self._downloader(tmp_path, monkeypatch, asked, absent=urls[2:3])
         downloader.download(slots=[slot])
         files = [url for url in asked if url.endswith(".grib2")]
         assert urls[2] in files and len(files) <= 4
@@ -1036,6 +1088,97 @@ class TestIconArchive:
         # What came waits for the next run.
         folder = tmp_path / earth_cloud_model.FETCH / "icon-archive" / "2026122012"
         assert len(list(folder.glob("*.grib2"))) == len(files) - 1
+
+    def _without_winds(self, tmp_path, monkeypatch, slot, compose=None):
+        """The downloader of an archive that lacks one wind of ``slot``, with
+        the winds of GFS kept, and the files it is asked for."""
+        asked = []
+        absent = [ICON_ARCHIVE.files(slot)["v300"].url]
+        downloader = self._downloader(tmp_path, monkeypatch, asked, compose, absent)
+        kept = tmp_path / RAW / "gfs" / f"{slot:%Y%m%d%H}"
+        kept.mkdir(parents=True)
+        for field in GFS.winds:
+            (kept / f"{field}.grib2").write_bytes(f"gfs {field}".encode())
+        return downloader, asked
+
+    def test_winds_the_archive_lacks_come_from_gfs(self, tmp_path, monkeypatch):
+        slot, given = _run(20, 12), []
+
+        def compose(cells, winds):
+            given.append((cells, winds))
+            return {n: np.zeros((2, 4), np.uint8) for n in STORED}
+
+        downloader, asked = self._without_winds(tmp_path, monkeypatch, slot, compose)
+        _stored("2026122012", GFS)
+        waiting = tmp_path / earth_cloud_model.FETCH / "icon-archive"
+        for frame in ("2026122012", "2026122006"):
+            (waiting / frame).mkdir(parents=True)
+            (waiting / frame / "CLAT.grib2").write_bytes(b"waited")
+
+        downloader.download(slots=[slot])
+
+        # All four winds of GFS, and no wind of ICON fetched.
+        assert given == [(b"waited", [f"gfs {f}".encode() for f in GFS.winds])]
+        assert sorted(url for url in asked if url.endswith(".grib2")) == sorted(
+            part.url
+            for name, part in ICON_ARCHIVE.files(slot).items()
+            if name not in {*ICON.winds, "CLAT"}
+        )
+        path = earth_cloud_model.model_path("2026122012")
+        assert is_current(path, "icon", "gfs")
+        assert not is_current(path, "icon") and not is_current(path, "gfs")
+        # GFS's files stay, and so do those of a run that lacks a cloud file.
+        assert len(list((tmp_path / RAW / "gfs" / "2026122012").iterdir())) == 4
+        assert [p.name for p in waiting.iterdir()] == ["2026122006"]
+        metadata = (tmp_path / "metadata-icon-archive.json").read_text()
+        assert ICON.credit in metadata and GFS.credit in metadata
+
+    def test_a_run_without_winds_nor_gfs_is_not_due(
+        self, tmp_path, monkeypatch, caplog
+    ):
+        slot = _run(20, 12)
+        absent = [ICON_ARCHIVE.files(slot)["u700"].url]
+        downloader = self._downloader(tmp_path, monkeypatch, [], absent=absent)
+        with caplog.at_level("INFO", earth_cloud_model.logger.name):
+            assert downloader._due(slots=[slot, _run(20, 0)]) == [_run(20, 0)]
+            assert slot not in downloader._due()
+        assert [r.getMessage() for r in caplog.records] == [
+            f"{downloader.name}: 1 runs without winds, nor GFS's"
+        ]
+
+    def test_a_picture_with_gfs_winds_gives_way_to_one_all_of_icon(
+        self, tmp_path, monkeypatch
+    ):
+        slot = _run(20, 12)
+        path = earth_cloud_model.model_path
+        _ = self._without_winds(tmp_path, monkeypatch, slot)
+        _stored("2026122012", ICON, GFS)
+        # The same again, and GFS even when forced, leave it.
+        lacking, _ = self._without_winds(tmp_path / "x", monkeypatch, slot)
+        monkeypatch.setattr(earth_cloud_model, "MODEL_DIR", tmp_path)
+        assert slot not in lacking._due()
+        gfs = EarthCloudModelGfsDownloader(httpx.Client())
+        assert gfs._due(force=True, slots=[slot]) == []
+        # The live collector would replace it.
+        live = EarthCloudModelDownloader(httpx.Client())
+        assert live._due(slots=[slot]) == [slot]
+        # So does the archive once it has the winds.
+        whole = self._downloader(tmp_path, monkeypatch, [])
+        whole.download(slots=[slot])
+        assert is_current(path("2026122012"), "icon")
+        assert slot not in whole._due()
+
+    def test_never_overwrites_a_better_picture(self, tmp_path, monkeypatch):
+        """One all of ICON may come while the archive's composes."""
+
+        def compose(cells, winds):
+            _stored("2026122012", ICON)
+            return {n: np.ones((2, 4), np.uint8) for n in STORED}
+
+        slot = _run(20, 12)
+        downloader, _ = self._without_winds(tmp_path, monkeypatch, slot, compose)
+        downloader.download(slots=[slot])
+        assert is_current(earth_cloud_model.model_path("2026122012"), "icon")
 
     def test_backs_off_longer_on_each_error(self, tmp_path, monkeypatch):
         asked, waits = [], []

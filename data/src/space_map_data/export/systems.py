@@ -378,7 +378,7 @@ def _with_model_credit(meta: dict) -> dict:
     if model is None:
         return meta
     recorded = meta["stack"]["model_digests"]
-    names = {recorded[frame]["model"] for frame in model["frames"]}
+    names = {name for frame in model["frames"] for name in recorded[frame]["models"]}
     credits = [meta.get("attribution"), earth_cloud_model.credit(names)]
     meta["attribution"] = ". ".join(filter(None, credits)) or None
     organisations = meta["organisation"].split(", ")

@@ -802,8 +802,10 @@ class TestProcessClouds:
         assert older.stat().st_mtime_ns == before[1]
 
     @staticmethod
-    def _seed_model(frame: str, value: int = 50, model: str = "icon") -> None:
-        """A stored model picture of ``model``: heights and covers at
+    def _seed_model(
+        frame: str, value: int = 50, models: tuple[str, ...] = ("icon",)
+    ) -> None:
+        """A stored model picture of ``models``: heights and covers at
         ``value``, the ground at sea level."""
         fields = {
             name: np.full((8, 16), value, np.uint8) for name in earth_cloud_model.STORED
@@ -812,7 +814,7 @@ class TestProcessClouds:
         earth_cloud_model.write_model(
             fields,
             earth_cloud_model.model_path(frame),
-            earth_cloud_model.MODELS[model],
+            models,
         )
 
     @staticmethod
@@ -846,13 +848,18 @@ class TestProcessClouds:
         low = earth_cloud_model.FIELDS.index("low") * (8 + cloud_tiles.GUTTER)
         assert (picture[low : low + 8] == 90).all()
 
-    def test_records_the_model_of_each_picture(self, tmp_path, monkeypatch):
+    def test_records_the_models_of_each_picture(self, tmp_path, monkeypatch):
         proc, src_dir = self._make_processor(monkeypatch, tmp_path)
         self._seed_metadata(src_dir)
         self._seed_snapshot(src_dir, (2026, 5, 5, 0))
-        self._seed_model("2026050500", model="gfs")
+        self._seed_model("2026050500", models=("icon", "gfs"))
         proc._process_clouds()
-        assert self._meta()["stack"]["model_digests"]["2026050500"]["model"] == "gfs"
+        digest = self._meta()["stack"]["model_digests"]["2026050500"]
+        assert digest["models"] == ["icon", "gfs"]
+        assert digest["recipe"] == earth_cloud_model.ICON.recipe
+        # The digest is cached while size and mtime hold.
+        proc._process_clouds()
+        assert self._meta()["stack"]["model_digests"]["2026050500"] == digest
 
         # A new picture of the slot is read again.
         self._seed_model("2026050500", value=60)
@@ -861,10 +868,7 @@ class TestProcessClouds:
         os.utime(path, (later, later))
         proc._process_clouds()
         digest = self._meta()["stack"]["model_digests"]["2026050500"]
-        assert (digest["model"], digest["recipe"]) == (
-            "icon",
-            earth_cloud_model.ICON.recipe,
-        )
+        assert digest["models"] == ["icon"]
 
     def test_a_model_picture_after_the_frame_is_encoded(self, tmp_path, monkeypatch):
         proc, src_dir = self._make_processor(monkeypatch, tmp_path)

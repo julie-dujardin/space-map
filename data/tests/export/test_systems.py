@@ -293,17 +293,17 @@ class TestLoadCloudsMetadata:
 
     SATELLITE = "Contains modified EUMETSAT data"
 
-    def _credited(self, tmp_path, models: dict[str, str], **extra) -> dict:
+    def _credited(self, tmp_path, models: dict[str, list[str]], **extra) -> dict:
         """The loaded metadata of a bundle whose model pictures of ``frame``
-        are of ``model``, by frame, as the ingest records them."""
+        are of ``models``, by frame, as the ingest records them."""
         stack = {
             "id": "naif-399_cloudstack",
             "tiers": [],
             "frames": [],
             "height_km": 20.0,
             "model_digests": {
-                frame: {"sha256": frame, "model": model}
-                for frame, model in models.items()
+                frame: {"sha256": frame, "models": names}
+                for frame, names in models.items()
             },
             **extra,
         }
@@ -326,7 +326,7 @@ class TestLoadCloudsMetadata:
     def test_credits_the_models_of_the_exported_pictures(self, tmp_path):
         meta = self._credited(
             tmp_path,
-            {"2026050100": "gfs", "2026050103": "icon", "2026050106": "icon"},
+            {"2026050100": ["gfs"], "2026050103": ["icon"], "2026050106": ["icon"]},
             model={"frames": ["2026050100", "2026050103"]},
         )
         assert meta["attribution"] == (
@@ -336,10 +336,18 @@ class TestLoadCloudsMetadata:
         assert meta["organisation"] == "EUMETSAT, NOAA, DWD"
         assert clouds_block(meta)["attribution"] == meta["attribution"]
 
+    def test_credits_the_model_of_the_winds(self, tmp_path):
+        meta = self._credited(
+            tmp_path,
+            {"2026050100": ["icon", "gfs"]},
+            model={"frames": ["2026050100"]},
+        )
+        assert meta["attribution"].endswith("ICON, CC BY 4.0; NOAA GFS")
+
     def test_a_model_not_exported_is_not_credited(self, tmp_path):
         meta = self._credited(
             tmp_path,
-            {"2026050100": "gfs", "2026050103": "icon"},
+            {"2026050100": ["gfs"], "2026050103": ["icon"]},
             model={"frames": ["2026050100"]},
         )
         assert meta["attribution"] == (
@@ -348,7 +356,7 @@ class TestLoadCloudsMetadata:
         assert meta["organisation"] == "EUMETSAT, NOAA"
 
     def test_no_model_pictures_keeps_the_stored_credit(self, tmp_path):
-        meta = self._credited(tmp_path, {"2026050100": "icon"})
+        meta = self._credited(tmp_path, {"2026050100": ["icon"]})
         assert meta["attribution"] == self.SATELLITE
         assert meta["organisation"] == "EUMETSAT, NOAA"
 

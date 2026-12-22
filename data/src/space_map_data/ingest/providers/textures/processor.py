@@ -195,19 +195,20 @@ def _cloud_digest(mask: Path, height: Path, cached: dict | None) -> dict:
 
 def _model_digest(path: Path, height: str, cached: dict | None) -> dict:
     """Digest of a stored model picture, with the sha256 of its slot's
-    ``height``, and its model and that model's current recipe, so that a
-    recipe bump changes it."""
+    ``height``, the models it is made of and the current recipe of the first,
+    so that a recipe bump changes it."""
     source = _source_digest(path, cached)
-    model = (
-        earth_cloud_model.MODELS.get(source["model"])
+    models = (
+        source["models"]
         if source is cached
-        else earth_cloud_model.model_of(path)
+        else list(earth_cloud_model.models_of(path))
     )
+    model = earth_cloud_model.MODELS.get(models[0]) if models else None
     return {
         "signature": source["signature"],
         "sha256": source["sha256"],
         "height": height,
-        "model": model and model.name,
+        "models": models,
         "recipe": model and model.recipe,
     }
 

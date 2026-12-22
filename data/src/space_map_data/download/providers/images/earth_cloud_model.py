@@ -5,7 +5,8 @@ gives what the picture cannot see: the base, the layers under the top, and
 the type. ``ICON`` makes the slots of the runs that DWD still keeps (a day),
 each from the newest run at or before it. Older slots at the run hours come
 from their analysis: ``ICON_ARCHIVE`` (the same files, from a public copy)
-where the copy has the run, else ``GFS``. Where ICON has a slot, ICON wins.
+where the copy has the run, else ``GFS``. Some runs of the copy lack only the
+winds: those come from GFS. ``RANKS`` tells which picture of a slot wins.
 
 The model's cloud is not where the satellite's is, so each field except
 ``ceiling`` and the winds describes the nearest cloud of the model: read
@@ -65,14 +66,15 @@ matched ICON's better than the profile did.
 
 On disk, under ``MODEL_DIR``:
 
-- ``YYYYMMDDHH.png``: the stored picture, with its model and that model's
-  recipe in text chunks. The ingest exports only current ones.
+- ``YYYYMMDDHH.png``: the stored picture, with its model, that model's
+  recipe and, where they are another model's, the model of its winds in text
+  chunks. The ingest exports only current ones.
 - ``.fetch/<Model.folder>/YYYYMMDDHH/``: the files of a slot not composed
   yet, one per name of ``Model.files``, and the ``.idx`` indexes they were cut
   by. They wait there across runs.
 - ``raw/gfs/YYYYMMDDHH/``: the same for a composed GFS slot, kept, so that a
-  new GFS recipe recomposes a year with no download. ICON's files are not
-  kept: 222 MB a slot.
+  new GFS recipe recomposes a year with no download, and ICON pictures can
+  take their winds. ICON's files are not kept: 222 MB a slot.
 
 Licences: DWD open data, CC BY 4.0 (the archive copies DWD's files
 unchanged); NOAA GFS, public domain.
@@ -242,11 +244,18 @@ class Cells:
     covers: dict[str, np.ndarray]
     # Where the convection scheme is active.
     convective: np.ndarray
-    # m/s, by field.
-    winds: dict[str, np.ndarray]
     # The base, in m above sea level, where the model has no cloud and the
     # cloud around is low. None fills it from the cloud around everywhere.
     clear_base: np.ndarray | None = None
+
+
+class Winds(NamedTuple):
+    """The winds ``compose`` takes from a model, per cell of its grid."""
+
+    lat: np.ndarray
+    lon: np.ndarray
+    # m/s, by field.
+    fields: dict[str, np.ndarray]
 
 
 class Model(ABC):
@@ -264,6 +273,9 @@ class Model(ABC):
     # Of the files under ``FETCH`` and ``RAW``: one per file source, so that
     # collectors of one model never clear each other's.
     folder: str
+    # Where the model has each wind field. The keys are also the names of
+    # their files.
+    winds: ClassVar[dict]
 
     @abstractmethod
     def files(self, slot: datetime) -> dict[str, Part]:
@@ -272,6 +284,10 @@ class Model(ABC):
     @abstractmethod
     def cells(self, read: Callable[[str], np.ndarray]) -> Cells:
         """The cells, from the files that ``read`` gives by name."""
+
+    @abstractmethod
+    def wind_cells(self, read: Callable[[str], np.ndarray]) -> Winds:
+        """The winds, from the files of ``winds`` and those of the grid."""
 
 
 class Icon(Model):
@@ -332,7 +348,11 @@ class Icon(Model):
             ground=read(self.ground),
             covers={field: read(name) / 100 for field, name in self.covers.items()},
             convective=(base > 0) & (top > base),
-            winds={field: read(field) for field in self.winds},
+        )
+
+    def wind_cells(self, read: Callable[[str], np.ndarray]) -> Winds:
+        return Winds(
+            read("CLAT"), read("CLON"), {field: read(field) for field in self.winds}
         )
 
 
@@ -406,21 +426,28 @@ class Gfs(Model):
             parts[field] = Part(analysis, f"{message}:anl:")
         return parts
 
-    def cells(self, read: Callable[[str], np.ndarray]) -> Cells:
+    def _grid(self) -> tuple[np.ndarray, np.ndarray]:
         lat, lon = np.meshgrid(
             90 - np.arange(self.rows) * 180 / (self.rows - 1),
             np.arange(self.cols) * 360 / self.cols,
             indexing="ij",
         )
+        return lat.ravel(), lon.ravel()
 
-        def field(name: str) -> np.ndarray:
-            values = read(name)
-            if values.size != lat.size:
-                raise DownloadError(
-                    f"GFS {name} of {values.size} cells, {lat.size} known"
-                )
-            return values
+    def _field(self, read: Callable[[str], np.ndarray], name: str) -> np.ndarray:
+        values, known = read(name), self.rows * self.cols
+        if values.size != known:
+            raise DownloadError(f"GFS {name} of {values.size} cells, {known} known")
+        return values
 
+    def wind_cells(self, read: Callable[[str], np.ndarray]) -> Winds:
+        return Winds(
+            *self._grid(), {name: self._field(read, name) for name in self.winds}
+        )
+
+    def cells(self, read: Callable[[str], np.ndarray]) -> Cells:
+        lat, lon = self._grid()
+        field = functools.partial(self._field, read)
         ground = field("ground")
         levels = sorted((*self.levels, *self.extra_levels), reverse=True)
         heights = [field(f"HGT_{level}") for level in levels]
@@ -465,13 +492,12 @@ class Gfs(Model):
             field("cape") > self.cape
         )
         return Cells(
-            lat=lat.ravel(),
-            lon=lon.ravel(),
+            lat=lat,
+            lon=lon,
             profile=zip(covers, edges[:-1], edges[1:], strict=True),
             ground=ground,
             covers=bands,
             convective=convective,
-            winds={name: field(name) for name in self.winds},
             clear_base=condensation,
         )
 
@@ -536,8 +562,11 @@ ICON = Icon()
 ARCHIVE = "https://data.source.coop/bkr/icon"
 ICON_ARCHIVE = Icon(f"{ARCHIVE}/icon/p/", "icon-archive")
 GFS = Gfs()
-# ICON first: it wins where both have a slot.
 MODELS = {model.name: model for model in (ICON, GFS)}
+# What a picture can be made of, best first: the model of the cloud, then that
+# of the winds where it is another. A better picture replaces a worse one of
+# its slot, never the reverse.
+RANKS = ((ICON.name,), (ICON.name, GFS.name), (GFS.name,))
 
 
 def credit(names: Collection[str]) -> str | None:
@@ -588,23 +617,22 @@ class Layers:
 class Grid:
     """Sampling of the model's cells onto the picture's grid."""
 
-    # The last grid built: a model's cells are the same from slot to slot, and
-    # the tree takes seconds.
-    _last: ClassVar[tuple[np.ndarray, np.ndarray, int, Grid] | None] = None
+    # The last grids built: a model's cells are the same from slot to slot, and
+    # the tree takes seconds. Two, as the winds can be on a grid of their own.
+    _last: ClassVar[list[tuple[np.ndarray, np.ndarray, int, Grid]]] = []
 
     @classmethod
     def of(cls, lat: np.ndarray, lon: np.ndarray, width: int = WIDTH) -> Grid:
-        """The grid of these cells, the last one when they are its cells."""
-        last = cls._last
-        if (
-            last is not None
-            and last[2] == width
-            and np.array_equal(last[0], lat)
-            and np.array_equal(last[1], lon)
-        ):
-            return last[3]
+        """The grid of these cells, a last one when they are its cells."""
+        for last_lat, last_lon, last_width, grid in cls._last:
+            if (
+                last_width == width
+                and np.array_equal(last_lat, lat)
+                and np.array_equal(last_lon, lon)
+            ):
+                return grid
         grid = cls(lat, lon, width)
-        cls._last = (lat, lon, width, grid)
+        cls._last = [(lat, lon, width, grid), *cls._last[:1]]
         return grid
 
     def __init__(self, lat: np.ndarray, lon: np.ndarray, width: int = WIDTH) -> None:
@@ -719,8 +747,9 @@ def ceiling(top: np.ndarray) -> np.ndarray:
     )
 
 
-def compose(cells: Cells, width: int = WIDTH) -> dict[str, np.ndarray]:
-    """The fields of ``STORED`` in bytes, from the cells of a model."""
+def compose(cells: Cells, winds: Winds, width: int = WIDTH) -> dict[str, np.ndarray]:
+    """The fields of ``STORED`` in bytes, from the cells of a model, and the
+    ``winds`` of the same or another."""
     grid = Grid.of(cells.lat, cells.lon, width)
     layers = Layers.of(cells.profile)
     cloud = ~np.isnan(layers.base)
@@ -749,7 +778,8 @@ def compose(cells: Cells, width: int = WIDTH) -> dict[str, np.ndarray]:
     # The scheme switches on and off from cell to cell.
     share = ndimage.gaussian_filter(share, _CONVECTIVE_BLUR, mode=("nearest", "wrap"))
     result["convective"] = _share_bytes(share)
-    for field, wind in cells.winds.items():
+    grid = Grid.of(winds.lat, winds.lon, width)
+    for field, wind in winds.fields.items():
         wind = grid.mean(wind)[0] / WIND_MS
         result[field] = np.rint(WIND_ZERO * (1 + wind.clip(-1, 1))).astype(np.uint8)
     return {field: result[field] for field in STORED}
@@ -798,26 +828,31 @@ def ordered(
     }
 
 
-def model_of(path: Path) -> Model | None:
-    """The model named by the stored picture at ``path``, whatever its
-    recipe."""
-    with Image.open(path) as picture:
-        return MODELS.get(picture.info.get("model"))
-
-
-def is_current(path: Path, model: str | None = None) -> bool:
-    """Whether a stored picture of its model's recipe is at ``path``, and
-    from ``model`` when given."""
-    if not path.exists():
-        return False
+def models_of(path: Path) -> tuple[str, ...]:
+    """The names of the models that the stored picture at ``path`` is made of,
+    as in ``RANKS``, whatever the recipe. Empty when they are not known."""
     with Image.open(path) as picture:
         info = picture.info
-    known = MODELS.get(info.get("model"))
-    return (
-        known is not None
-        and info.get("recipe") == str(known.recipe)
-        and model in (None, known.name)
-    )
+    names = tuple(info[key] for key in ("model", "winds") if key in info)
+    return names if names in RANKS else ()
+
+
+def is_current(path: Path, *models: str) -> bool:
+    """Whether a stored picture of its model's recipe is at ``path``, and
+    made of exactly ``models`` when given."""
+    if not path.exists():
+        return False
+    names = models_of(path)
+    if not names or (models and models != names):
+        return False
+    with Image.open(path) as picture:
+        return picture.info.get("recipe") == str(MODELS[names[0]].recipe)
+
+
+def rank(path: Path) -> int:
+    """The place in ``RANKS`` of the current picture at ``path``; after the
+    last where there is none."""
+    return RANKS.index(models_of(path)) if is_current(path) else len(RANKS)
 
 
 def read_model(path: Path) -> dict[str, np.ndarray] | None:
@@ -845,12 +880,15 @@ def served(frame: str) -> np.ndarray | None:
     return stack(*ordered(fields, satellite).values())
 
 
-def write_model(fields: dict[str, np.ndarray], path: Path, model: Model) -> None:
-    """Store the fields of ``STORED`` stacked, with the model's name and
-    recipe in text chunks."""
+def write_model(
+    fields: dict[str, np.ndarray], path: Path, models: tuple[str, ...]
+) -> None:
+    """Store the fields of ``STORED`` stacked, with the ``models`` they are
+    made of, as in ``RANKS``, and the recipe of the first in text chunks."""
     info = PngImagePlugin.PngInfo()
-    info.add_text("recipe", str(model.recipe))
-    info.add_text("model", model.name)
+    info.add_text("recipe", str(MODELS[models[0]].recipe))
+    for key, name in zip(("model", "winds"), models, strict=False):
+        info.add_text(key, name)
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = _partial(path)
     Image.fromarray(stack(*(fields[name] for name in STORED))).save(
@@ -893,8 +931,8 @@ def _spans(index: str) -> dict[str, tuple[int, int | None]]:
 class EarthCloudModelDownloader(Downloader):
     """Fetch ICON for the slots of the last day that lack its picture.
 
-    DWD keeps a run for a day, so a slot is due only that long. A picture of
-    another model there is replaced. One pace holds the whole run to
+    DWD keeps a run for a day, so a slot is due only that long. A picture
+    not all of ICON there is replaced. One pace holds the whole run to
     ``RATE``.
     """
 
@@ -924,10 +962,16 @@ class EarthCloudModelDownloader(Downloader):
                 slots.append(slot)
                 slot -= timedelta(hours=3)
         return [
-            slot
-            for slot in slots
-            if force or not is_current(model_path(f"{slot:%Y%m%d%H}"), ICON.name)
+            slot for slot in slots if force or rank(model_path(f"{slot:%Y%m%d%H}")) > 0
         ]
+
+    def _models(self, slot: datetime) -> tuple[str, ...]:
+        """What the picture of a due slot is made of, as in ``RANKS``."""
+        return (self.model.name,)
+
+    def _waiting(self) -> list[datetime]:
+        """The slots whose fetched files are kept for a later run."""
+        return self._due()
 
     def is_complete(self, limit: int | None) -> bool:
         return not self._due()
@@ -944,12 +988,12 @@ class EarthCloudModelDownloader(Downloader):
         the model's window.
 
         A slot that fails is logged and left out; its files wait for the next
-        run, apart from one that does not read. Those of slots no longer due
-        are deleted.
+        run, apart from one that does not read. Those of slots no longer
+        waiting are deleted.
         """
         wanted = self._due(force, slots)[:limit]
         fetches = self.out_dir / FETCH / self.model.folder
-        keep = {f"{slot:%Y%m%d%H}" for slot in (*self._due(), *wanted)}
+        keep = {f"{slot:%Y%m%d%H}" for slot in (*self._waiting(), *wanted)}
         for entry in fetches.glob("*"):
             if entry.name not in keep:
                 # Another collector may be deleting it too.
@@ -958,7 +1002,7 @@ class EarthCloudModelDownloader(Downloader):
                         shutil.rmtree(entry)
                     else:
                         entry.unlink()
-        done, missing = 0, []
+        done, missing, names = 0, [], {self.model.name}
         for slot in wanted:
             frame = f"{slot:%Y%m%d%H}"
             try:
@@ -968,6 +1012,7 @@ class EarthCloudModelDownloader(Downloader):
                 composed = False
             if composed:
                 done += 1
+                names.update(self._models(slot))
             else:
                 missing.append(frame)
         logger.info(
@@ -981,18 +1026,22 @@ class EarthCloudModelDownloader(Downloader):
             self.model.source,
             done,
             complete=False,
-            attribution=credit([self.model.name]),
+            attribution=credit(names),
         )
 
     def _compose(self, slot: datetime) -> bool:
         """Fetch what ``slot`` lacks and store its picture. False when the
         model lacks a file."""
         frame = f"{slot:%Y%m%d%H}"
-        kept = self.out_dir / RAW / self.model.folder / frame
+        kept = self._raw(self.model.folder, slot)
         folder = (
             kept if kept.is_dir() else self.out_dir / FETCH / self.model.folder / frame
         )
-        paths = self._fetch(slot, folder)
+        models = self._models(slot)
+        parts = self.model.files(slot)
+        if len(models) > 1:
+            parts = {n: p for n, p in parts.items() if n not in self.model.winds}
+        paths = self._fetch(parts, folder)
         if paths is None:
             with contextlib.suppress(OSError):
                 folder.rmdir()
@@ -1005,14 +1054,22 @@ class EarthCloudModelDownloader(Downloader):
                 paths[name].unlink(missing_ok=True)
                 raise
 
-        fields = compose(self.model.cells(read))
+        def read_kept(name: str) -> np.ndarray:
+            return read_grib(self._raw(models[1], slot) / f"{name}.grib2")
+
+        winds = (
+            MODELS[models[1]].wind_cells(read_kept)
+            if len(models) > 1
+            else self.model.wind_cells(read)
+        )
+        fields = compose(self.model.cells(read), winds)
         path = model_path(frame)
-        # Only the live source replaces an ICON picture, which may have come
-        # since the slot was due.
-        if self.model is not ICON and is_current(path, ICON.name):
-            logger.info("%s: slot %s has an ICON picture", self.name, frame)
+        # A better picture may have come since the slot was due. Only the live
+        # source replaces one all of ICON.
+        if self.model is not ICON and rank(path) < max(RANKS.index(models), 1):
+            logger.info("%s: slot %s has a better picture", self.name, frame)
         else:
-            write_model(fields, path, self.model)
+            write_model(fields, path, models)
         for partial in folder.glob("*.part"):
             partial.unlink(missing_ok=True)
         if folder != kept:
@@ -1024,13 +1081,16 @@ class EarthCloudModelDownloader(Downloader):
                 shutil.rmtree(folder)
         return True
 
-    def _fetch(self, slot: datetime, folder: Path) -> dict[str, Path] | None:
-        """The slot's files in ``folder``, or None when the model lacks one. A
+    def _raw(self, folder: str, slot: datetime) -> Path:
+        """Where the files of a composed slot are kept, by ``Model.folder``."""
+        return self.out_dir / RAW / folder / f"{slot:%Y%m%d%H}"
+
+    def _fetch(self, parts: dict[str, Part], folder: Path) -> dict[str, Path] | None:
+        """The files of ``parts`` in ``folder``, or None when one is lacking. A
         file already in ``folder`` is kept. Every byte range is found before
         any message is fetched, so a slot whose index lacks a message costs
         only its indexes."""
         folder.mkdir(parents=True, exist_ok=True)
-        parts = self.model.files(slot)
         paths = {name: folder / f"{name}.grib2" for name in parts}
         todo = {name: part for name, part in parts.items() if not paths[name].exists()}
         indexes: dict[str, dict[str, tuple[int, int | None]]] = {}
@@ -1120,16 +1180,16 @@ class EarthCloudModelGfsDownloader(EarthCloudModelDownloader):
     ) -> list[datetime]:
         """The slots of ``slots``, by default those of the last ``BACKFILL``,
         that are at a run hour and that ICON neither keeps nor has a picture
-        of: those without a picture of this recipe, or all when ``force``."""
+        of, whatever its winds: those without a picture of this recipe, or all
+        when ``force``."""
         if slots is None:
             now = datetime.now(UTC)
             slots = every_run(now - BACKFILL, now)
         due = []
         for slot in slots:
-            path = model_path(f"{slot:%Y%m%d%H}")
-            if slot.hour % RUN_HOURS or _kept(slot) or is_current(path, ICON.name):
+            if slot.hour % RUN_HOURS or _kept(slot):
                 continue
-            if force or not is_current(path):
+            if rank(model_path(f"{slot:%Y%m%d%H}")) + force > RANKS.index((GFS.name,)):
                 due.append(slot)
         return due
 
@@ -1138,8 +1198,9 @@ class EarthCloudModelIconArchiveDownloader(EarthCloudModelDownloader):
     """Fetch ICON from the archive for the past slots, every 6 hours, that DWD
     no longer keeps.
 
-    Explicit only: 222 MB a slot. A slot with a current ICON picture keeps
-    it; one of GFS is replaced.
+    Explicit only: 222 MB a slot. Where the archive lacks a wind of a run, all
+    its winds come from the files kept of the GFS slot. A slot keeps a current
+    picture that is as good (see ``RANKS``).
     """
 
     name = PROVIDERS.EARTH_CLOUD_MODEL_ICON_ARCHIVE
@@ -1153,43 +1214,85 @@ class EarthCloudModelIconArchiveDownloader(EarthCloudModelDownloader):
         self, force: bool = False, slots: list[datetime] | None = None
     ) -> list[datetime]:
         """The slots of ``slots``, by default those of the last ``BACKFILL``,
-        at a run hour, that DWD no longer keeps, whose run the archive has and
-        that have no current ICON picture. ``force`` adds none: the pictures
-        would be the same."""
-        if slots is None:
-            now = datetime.now(UTC)
-            slots = every_run(now - BACKFILL, now)
+        that the archive can make a better picture of than the current one.
+        ``force`` adds none: the pictures would be the same."""
         return [
             slot
-            for slot in slots
-            if not slot.hour % RUN_HOURS
-            and not _kept(slot)
-            and slot in self._archived
-            and not is_current(model_path(f"{slot:%Y%m%d%H}"), ICON.name)
+            for slot in (self._year() if slots is None else slots)
+            if slot in self._archived
+            and rank(model_path(f"{slot:%Y%m%d%H}")) > RANKS.index(self._archived[slot])
         ]
 
+    def _models(self, slot: datetime) -> tuple[str, ...]:
+        return self._archived[slot]
+
+    def _waiting(self) -> list[datetime]:
+        """Those without an ICON picture, due or not: what the archive or GFS
+        lacks may come later."""
+        return [
+            slot for slot in self._year() if rank(model_path(f"{slot:%Y%m%d%H}")) > 1
+        ]
+
+    @staticmethod
+    def _year() -> list[datetime]:
+        now = datetime.now(UTC)
+        return every_run(now - BACKFILL, now)
+
     @functools.cached_property
-    def _archived(self) -> frozenset[datetime]:
-        """The runs of which the archive has the folder of every file of a
-        slot."""
-        # Any slot: only the folders above the run count.
-        parts = self.model.files(datetime(2000, 1, 1, tzinfo=UTC)).values()
+    def _archived(self) -> dict[datetime, tuple[str, ...]]:
+        """What the picture of each run that DWD no longer keeps can be made
+        of, for the runs of which the archive has every cloud file. Runs with a
+        picture all of ICON are left out."""
+        slot = datetime(2000, 1, 1, tzinfo=UTC)
+        parts = self.model.files(slot)
         runs: set[datetime] | None = None
-        for folder in sorted({part.url.rsplit("/r/", 1)[0] for part in parts}):
+        for folder in sorted(
+            {
+                part.url.rsplit("/r/", 1)[0]
+                for name, part in parts.items()
+                if name not in self.model.winds
+            }
+        ):
             listed = self._runs(folder)
             runs = listed if runs is None else runs & listed
             if not runs:
                 break
-        return frozenset(runs or ())
+        archived, without = {}, 0
+        for run in sorted(runs or ()):
+            if _kept(run) or not rank(model_path(f"{run:%Y%m%d%H}")):
+                continue
+            if self._has_winds(run):
+                archived[run] = (ICON.name,)
+            elif self._raw(GFS.folder, run).is_dir():
+                archived[run] = (ICON.name, GFS.name)
+            else:
+                without += 1
+        if without:
+            logger.info("%s: %d runs without winds, nor GFS's", self.name, without)
+        return archived
+
+    def _has_winds(self, run: datetime) -> bool:
+        """Whether the archive has every wind file of ``run``. Asked by file:
+        some runs have the winds of the later steps only."""
+        parts = self.model.files(run)
+        return all(
+            _get(
+                self.client, parts[name].url, headers={"Range": "bytes=0-0"}
+            ).status_code
+            != 404
+            for name in self.model.winds
+        )
 
     def _runs(self, folder: str) -> set[datetime]:
-        """The runs in ``folder``, a URL of the archive up to ``/r/``."""
+        """The runs with a file in ``folder``, a URL of the archive up to
+        ``/r/``."""
         # Relative to ``ARCHIVE``; the keys listed start one folder higher.
         prefix = f"{folder.removeprefix(f'{ARCHIVE}/')}/r/"
         runs: set[datetime] = set()
         token = None
         while True:
-            params = {"list-type": "2", "prefix": prefix, "delimiter": "/"}
+            # A run without files still has a folder, with an index page.
+            params = {"list-type": "2", "prefix": prefix, "delimiter": "/s/PT"}
             if token:
                 params["continuation-token"] = token
             response = _get(self.client, ARCHIVE, params=params)
@@ -1198,7 +1301,7 @@ class EarthCloudModelIconArchiveDownloader(EarthCloudModelDownloader):
             self._pace.take(len(response.content))
             page = ElementTree.fromstring(response.content)
             for entry in page.iterfind("{*}CommonPrefixes/{*}Prefix"):
-                run = (entry.text or "").rstrip("/").rsplit("/", 1)[1]
+                run = (entry.text or "").rsplit("/s/PT", 1)[0].rsplit("/", 1)[1]
                 runs.add(datetime.strptime(run, "%Y-%m-%dT%H:%M").replace(tzinfo=UTC))
             token = page.findtext("{*}NextContinuationToken")
             if not token:
