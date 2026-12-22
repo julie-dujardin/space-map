@@ -30,6 +30,7 @@ from space_map_data.extrasolar.galaxies.idents import (
     CLUSTER_FAMILIES,
     GALAXY_FAMILIES,
     GROUP_FAMILIES,
+    NEBULA_FAMILIES,
     SIMBAD_OID,
     Idents,
 )
@@ -88,7 +89,7 @@ def item_qids(
     items: Sequence[SimbadItem] | None = None,
     idents: Callable[[Iterable[str], pa.Array], Idents] = Idents.read,
 ) -> set[str]:
-    """The items that reach one SIMBAD galaxy, star cluster or group: those
+    """The items that reach one SIMBAD galaxy, star cluster, group or nebula: those
     that `item_rows` can put on an object, whatever the catalogues place. The
     Wikidata download fetches their entities. Empty before the first download
     of the list."""
@@ -101,7 +102,12 @@ def item_qids(
         names[item.qid].append(item.simbad)
     wanted = pa.array([item.simbad for item in items], pa.string())
     qids: set[str] = set()
-    for families in (GALAXY_FAMILIES, CLUSTER_FAMILIES, GROUP_FAMILIES):
+    for families in (
+        GALAXY_FAMILIES,
+        CLUSTER_FAMILIES,
+        GROUP_FAMILIES,
+        NEBULA_FAMILIES,
+    ):
         qids.update(_objects(names, idents(families, wanted))[0])
     return qids
 

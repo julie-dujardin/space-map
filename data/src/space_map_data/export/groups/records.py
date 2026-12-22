@@ -545,7 +545,7 @@ def _placed(
     return _values(table["id"].to_numpy(), distance, good & (distance > 0))
 
 
-def _star_distances(reader: ExportReader, ids: list[int]) -> dict[int, float]:
+def star_distances(reader: ExportReader, ids: list[int]) -> dict[int, float]:
     """The distance in pc of each star of `ids` but one of low accuracy: a
     Point source row's as `_placed` gives it, a held star's System
     `distance`."""
@@ -578,7 +578,7 @@ def _nearest_white_dwarfs(reader: ExportReader, pages: _Pages) -> dict[int, floa
         for entry in families
         if len(listed.get(entry["slug"], [])) == entry["published"]
     ]
-    out = _star_distances(
+    out = star_distances(
         reader, [star["id"] for family in whole for star in listed[family]]
     )
     walked = {slug(entry["slug"]) for entry in families if entry["slug"] not in whole}
@@ -588,7 +588,7 @@ def _nearest_white_dwarfs(reader: ExportReader, pages: _Pages) -> dict[int, floa
         lambda ids: pages.members.masks(ids, pages.column, estimated=False) != 0,
         pages,
         walked,
-        partial(_star_distances, reader),
+        partial(star_distances, reader),
     )
 
 

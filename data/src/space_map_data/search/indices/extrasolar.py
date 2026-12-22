@@ -30,8 +30,9 @@ star has the pages of its families, published and estimated. A node of a star
 system has no family: its stars do. A galaxy has the pages of its galaxy
 families, published and estimated, and the Galaxies page. A nebula has the
 pages of its families (`nebula_families` of its Extended row) and the Nebulae
-page. A star cluster and a group of galaxies are on no class page, so each has
-its type alone. A planet of the IAU class `planet` has its families. A
+page. A star cluster and a group of galaxies are on no class page: each has
+its type and `class-<class>`, the class of its Metadata row ("open cluster"
+is `class-open-cluster`), which a cluster of no known kind lacks. A planet of the IAU class `planet` has its families. A
 companion of another class gets no family from the export, but it is a brown
 dwarf or lighter, so the Stars row lists it with the brown dwarfs. A host of a
 planet of the class planet is on
@@ -40,15 +41,25 @@ the Planetary Systems page, a pair that a planet circles too.
 The root `star_count` is on a star system and `planet_count`, of the class
 planet alone, on a planetary system, so a range on one leaves that kind of
 system.
+
+The root `constellation` is the IAU abbreviation ("Ori") of the constellation
+that holds the position of the object's home row, and `distance_ly` its
+distance in light years: where the site places a star, else the adopted
+distance of its row, which is comoving. A planet has those of its host. The
+galaxy of the Sun and the groups that hold it are in every direction, so they
+have no constellation.
 """
 
 import gzip
 import json
 import logging
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+
+import numpy as np
+from astropy.coordinates import SkyCoord
 
 from space_map_data.constants.categories import (
     PLANETARY_SYSTEMS_SLUG,
@@ -58,6 +69,7 @@ from space_map_data.constants.categories import (
 from space_map_data.export.extrasolar.build import served
 from space_map_data.export.extrasolar.nebulae import FAMILY_MASKS
 from space_map_data.export.extrasolar.reader import ExportReader
+from space_map_data.export.groups.distributions import LIGHT_YEARS_PER_PC
 from space_map_data.export.groups.galaxy_family import (
     galaxy_pages,
     listed_galaxy_families,
@@ -68,6 +80,7 @@ from space_map_data.export.groups.nebula_family import (
 )
 from space_map_data.export.groups.planet_family import PAGES as PLANET_PAGES
 from space_map_data.export.groups.planet_family import measured_diameter_km
+from space_map_data.export.groups.records import star_distances
 from space_map_data.export.groups.star_family import (
     SUFFIXES,
     served_families,
@@ -83,8 +96,16 @@ from space_map_data.export.objects.stars import (
     SYSTEM_TYPES,
 )
 from space_map_data.export.objects.stars import PREFIX as STAR_PREFIX
+from space_map_data.extrasolar.clusters.rows import STAR_CLUSTER
 from space_map_data.extrasolar.exoplanets.iau import PLANET
-from space_map_data.extrasolar.tables import EXTENDED, METADATA, SYSTEM
+from space_map_data.extrasolar.ids import table_of
+from space_map_data.extrasolar.tables import (
+    EXTENDED,
+    METADATA,
+    POINT_SOURCE,
+    SYSTEM,
+    TABLES,
+)
 
 from .base import extrasolar_pk, planet_pk
 from .objects import build_object_documents
@@ -104,6 +125,8 @@ NUMBERED = {
 }
 # The types that are on no class page.
 _TYPE_ALONE = frozenset({STAR_CLUSTER_TYPE, GALAXY_GROUP_TYPE})
+# The home tables of the stars that `star_distances` places.
+_STAR_TABLES = frozenset({POINT_SOURCE.number, SYSTEM.number})
 
 
 def _read(root: Path, path: str, token: str) -> dict:
@@ -232,6 +255,7 @@ def _add_class_facts(
     systems = {}
     galaxies = {}
     nebulae = {}
+    alone = {}
     for doc in stars:
         id_ = int(doc["id"].removeprefix(STAR_PREFIX))
         if doc["object"]["type"] == GALAXY_TYPE:
@@ -239,6 +263,7 @@ def _add_class_facts(
             galaxies[id_] = doc
         elif doc["object"]["type"] in _TYPE_ALONE:
             doc["classes"] = [doc["object"]["type"]]
+            alone[id_] = doc
         elif doc["object"]["type"] == NEBULA_TYPE:
             doc["classes"] = [NEBULA_TYPE, *nebula_pages(0, [])]
             nebulae[id_] = doc
@@ -286,6 +311,13 @@ def _add_class_facts(
                         family for bit, family in enumerate(bits) if mask >> bit & 1
                     ),
                 ]
+            for id_, row in reader.rows(
+                METADATA.slug, sorted(alone), ["class"]
+            ).items():
+                if row["class"] != STAR_CLUSTER:
+                    alone[id_]["classes"].append(
+                        "class-" + row["class"].replace(" ", "-")
+                    )
             listed = listed_nebula_families(reader.metadata, root)
             column = FAMILY_MASKS.name
             rows = reader.rows(EXTENDED.slug, sorted(nebulae), [column])
@@ -355,6 +387,7 @@ def build_extrasolar_documents(
         stars.append(host)
     _add_class_facts(stars, planets, extrasolar_dir)
     _mark_drawable(stars, extrasolar_dir)
+    _add_place_facts(stars, planets, extrasolar_dir)
     yield from stars
     yield from planets.values()
 
@@ -375,6 +408,81 @@ def _mark_drawable(stars: list[dict[str, Any]], extrasolar_dir: Path) -> None:
             doc["object"]["drawable"] = True
             doc["diameter_km"] = 2 * radii[id_]
     logger.info("%d of %d stars and systems can be drawn", len(radii), len(ids))
+
+
+def _around_sun(reader: ExportReader) -> set[int]:
+    """The galaxy of the Sun and the groups that hold it."""
+    found: set[int] = set()
+    id_ = reader.metadata.get("home_galaxy")
+    while id_ is not None and id_ not in found:
+        found.add(id_)
+        id_ = reader.rows(METADATA.slug, [id_], ["parent"]).get(id_, {}).get("parent")
+    return found
+
+
+def _add_place_facts(
+    stars: list[dict[str, Any]],
+    planets: dict[str, dict[str, Any]],
+    extrasolar_dir: Path,
+) -> None:
+    """Put the `constellation` and the `distance_ly` on each star, system,
+    galaxy, star cluster, group of galaxies and nebula, and those of its host
+    on each planet."""
+    root = extrasolar_dir / "v1" / "x"
+    docs = {int(doc["id"].removeprefix(STAR_PREFIX)): doc for doc in stars}
+    by_table: dict[int, list[int]] = defaultdict(list)
+    for id_ in sorted(docs):
+        by_table[int(table_of(id_))].append(id_)
+    with served(extrasolar_dir):
+        if not stars or not (root / "metadata.json").exists():
+            return
+        reader = ExportReader(root)
+        distances = star_distances(
+            reader, [id_ for id_ in sorted(docs) if table_of(id_) in _STAR_TABLES]
+        )
+        places: dict[int, tuple[float, float]] = {}
+        for table in TABLES:
+            ids = by_table.get(table.number, [])
+            served_columns = reader.metadata["tables"][table.slug]["columns"]
+            names = {column["name"] for column in served_columns}
+            if not ids or "ra" not in names:
+                continue
+            # A star's is where `star_distances` places it.
+            column = (
+                None
+                if table.number in _STAR_TABLES
+                else next(
+                    (c for c in ("adopted_distance", "distance") if c in names), None
+                )
+            )
+            columns = ["ra", "dec", *([column] if column else [])]
+            for id_, row in reader.rows(table.slug, ids, columns).items():
+                if row["ra"] is not None and row["dec"] is not None:
+                    places[id_] = row["ra"], row["dec"]
+                if column and row[column] and np.isfinite(row[column]):
+                    distances[id_] = row[column]
+        for id_ in _around_sun(reader):
+            places.pop(id_, None)
+    if places:
+        ra, dec = np.array(list(places.values())).T
+        sky = SkyCoord(ra, dec, unit="deg")
+        for id_, name in zip(places, sky.get_constellation(short_name=True)):
+            docs[id_]["constellation"] = str(name)
+    for id_, distance in distances.items():
+        docs[id_]["distance_ly"] = distance * LIGHT_YEARS_PER_PC
+    hosts = {doc["id"]: doc for doc in stars}
+    for planet in planets.values():
+        host = hosts.get(planet["planet"]["host_id"], {})
+        for field in ("constellation", "distance_ly"):
+            if field in host:
+                planet[field] = host[field]
+    logger.info(
+        "%d of %d stars, systems, galaxies and nebulae have a constellation"
+        " and %d a distance",
+        len(places),
+        len(docs),
+        len(distances),
+    )
 
 
 def _read_documents(

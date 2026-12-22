@@ -6,7 +6,11 @@ import pytest
 
 from space_map_data.download.providers.catalogues import wikidata_simbad
 from space_map_data.download.providers.catalogues.wikidata_simbad import SimbadItem
-from space_map_data.extrasolar.galaxies.idents import Idents, spelling
+from space_map_data.extrasolar.galaxies.idents import (
+    NEBULA_FAMILIES,
+    Idents,
+    spelling,
+)
 from space_map_data.extrasolar.galaxies.items import (
     LinkedObjects,
     item_qids,
@@ -45,6 +49,16 @@ class TestItemQids:
             "Q2469",
             "Q7",
         }
+
+    def test_the_nebulae_are_among_the_families(self):
+        asked = []
+
+        def idents(families, wanted):
+            asked.append(families)
+            return fake_idents()
+
+        item_qids([item("Q13903", "M 42")], idents)
+        assert NEBULA_FAMILIES in asked
 
     def test_empty_before_the_first_download(self, tmp_path, monkeypatch):
         monkeypatch.setattr(wikidata_simbad, "OUT_DIR", tmp_path)

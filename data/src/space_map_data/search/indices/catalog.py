@@ -3,13 +3,14 @@
 A single Meili index over every searchable entity — objects, surface features,
 group/collection pages, launch pads and exoplanets — discriminated by the root
 ``kind`` field. Shared
-fields (name, descriptions, thumbnail, diameter_km, sitelinks_count, classes) live
-at the document root; per-kind fields nest under ``object`` / ``feature`` /
+fields (name, descriptions, thumbnail, diameter_km, sitelinks_count, classes,
+constellation, distance_ly) live at the document root; per-kind fields nest under ``object`` / ``feature`` /
 ``group`` (see base.py for the primary-key scheme).
 
 ``classes`` is what the class filter reads: a document's type and the star,
 galaxy (``galaxy-*`` families and ``cat-galaxies``), nebula (``nebula-*``
-families and ``cat-nebulae``), planet and system pages it is on. The planets of
+families and ``cat-nebulae``), planet and system pages it is on, and the
+``class-*`` kind of a star cluster or a group of galaxies. The planets of
 the Solar System and of other stars, two kinds of document, are then one class,
 and any two classes OR in one facet. ``star_count``, ``planet_count`` and
 ``moon_count`` are each on one kind of system only.
@@ -92,6 +93,8 @@ def _catalog_settings() -> dict[str, Any]:
             "star_count",
             "planet_count",
             "moon_count",
+            "constellation",
+            "distance_ly",
         ],
         "sortableAttributes": [
             "sitelinks_count",

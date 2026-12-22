@@ -11,7 +11,7 @@ from space_map_data.constants.categories import (
     STAR_SYSTEMS_SLUG,
     STARS_SLUG,
 )
-from space_map_data.export.extrasolar import planets
+from space_map_data.export.extrasolar import build, planets
 from space_map_data.export.extrasolar.build import export_extrasolar
 from space_map_data.export.extrasolar.reader import ExportReader
 from space_map_data.export.groups.star_lineup import drawable_star_radii
@@ -20,6 +20,7 @@ from space_map_data.search.indices import extrasolar, objects
 from space_map_data.search.indices.catalog import CATALOG_INDEX
 from space_map_data.search.indices.extrasolar import (
     _add_class_facts,
+    _add_place_facts,
     _mark_drawable,
     build_extrasolar_documents,
     designations,
@@ -28,7 +29,9 @@ from space_map_data.search.indices.extrasolar import (
 )
 from tests.extrasolar.export_registry import (
     Node,
+    cluster,
     galaxy,
+    group,
     nebula,
     planet,
     write_registry,
@@ -533,6 +536,77 @@ class TestGalaxy:
             "nebula-planetary",
             "nebula-bipolar",
         }
+
+
+class TestPlace:
+    """Where an object is: its constellation, its distance and, for a cluster
+    or a group, its class."""
+
+    @pytest.fixture
+    def placed(self, tmp_path, monkeypatch):
+        built = write_registry(
+            tmp_path / "reg",
+            STARS,
+            planets=PLANETS,
+            galaxies=[galaxy(266.4, -29.0, name="Milky Way", qid="Q321")],
+            clusters=[
+                cluster(56.7, 24.1, 135.0, class_="open cluster"),
+                cluster(201.7, -47.5, 5400.0),
+            ],
+            groups=[group(187.7, 12.4, 16.5e6)],
+        )
+        monkeypatch.setattr(build, "home_galaxy", lambda _registry: built.galaxies[0])
+        out = tmp_path / "out"
+        export_extrasolar(built.root, out, workers=1, cultures_dir=tmp_path / "none")
+        return built, out
+
+    @staticmethod
+    def _docs(ids: list[int], type_: str) -> list[dict]:
+        return [{"id": f"x-{id_}", "object": {"type": type_}} for id_ in ids]
+
+    def test_a_star_and_its_planets(self, placed):
+        built, out = placed
+        found = {doc["id"]: doc for doc in build_extrasolar_documents(out)}
+        host = found[f"x-{built.ids[0]}"]
+        # STARS[0]: (100°, +20°) at a parallax of 50 mas.
+        assert host["constellation"] == "Gem"
+        assert host["distance_ly"] == pytest.approx(65.2, rel=0.01)
+        planet = found[f"x-{built.ids[0]}-b-1"]
+        assert planet["constellation"] == "Gem"
+        assert planet["distance_ly"] == host["distance_ly"]
+
+    def test_a_cluster_and_a_group_have_their_adopted_distance(self, placed):
+        built, out = placed
+        docs = self._docs(built.clusters, "star_cluster")
+        docs += self._docs(built.groups, "galaxy_group")
+        _add_place_facts(docs, {}, out)
+        assert [doc["constellation"] for doc in docs] == ["Tau", "Cen", "Vir"]
+        assert docs[0]["distance_ly"] == pytest.approx(440.3, rel=0.001)
+        assert docs[2]["distance_ly"] == pytest.approx(53.8e6, rel=0.001)
+
+    def test_the_galaxy_of_the_sun_is_in_no_constellation(self, placed):
+        built, out = placed
+        docs = self._docs(built.galaxies, "galaxy")
+        _add_place_facts(docs, {}, out)
+        assert "constellation" not in docs[0]
+        assert "distance_ly" in docs[0]
+
+    def test_a_cluster_and_a_group_have_the_class_of_their_row(self, placed):
+        built, out = placed
+        docs = self._docs(built.clusters, "star_cluster")
+        docs += self._docs(built.groups, "galaxy_group")
+        _add_class_facts(docs, {}, out)
+        assert [doc["classes"] for doc in docs] == [
+            ["star_cluster", "class-open-cluster"],
+            # A cluster of no known kind.
+            ["star_cluster"],
+            ["galaxy_group", "class-galaxy-group"],
+        ]
+
+    def test_no_export_leaves_the_documents_as_they_are(self, tmp_path):
+        docs = self._docs([1], "star")
+        _add_place_facts(docs, {}, tmp_path)
+        assert docs == self._docs([1], "star")
 
 
 class FakeReader:
