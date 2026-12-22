@@ -359,7 +359,7 @@
 		]);
 		void reportArrival(arrival, EARTH_ID);
 		if (!arrival.body || !onLaunchSite(slug)) return;
-		if (ground) frameLaunch(slug, ground, 'frame');
+		if (ground) frameLaunch(slug, ground, 'turn');
 		else map.focusOnBody(EARTH_ID, appState.view.zoom, DEFAULT_FRAMING_LAT, DEFAULT_FRAMING_LON);
 	}
 
@@ -518,7 +518,7 @@
 	// spins landing must not move a camera framed on a real pole.
 	let reframe: {
 		anchor: FeatureAnchor;
-		move: 'turn' | 'frame' | 'snap';
+		move: 'turn' | 'snap';
 		view: typeof initialFeatureView;
 		/** Whether the page still asks for this ground. */
 		wanted: () => boolean;
@@ -527,7 +527,7 @@
 	/** Move the camera onto `anchor`, now and again once its host's spin is in. */
 	function frameGround(
 		anchor: FeatureAnchor,
-		move: 'turn' | 'frame' | 'snap',
+		move: 'turn' | 'snap',
 		wanted: () => boolean,
 		view: typeof initialFeatureView = null
 	) {
@@ -537,11 +537,7 @@
 	}
 
 	/** The same for the ground of a launch label, under the page of its range. */
-	function frameLaunch(
-		slug: string,
-		{ lat, lon, diameterM }: LaunchGround,
-		move: 'frame' | 'snap'
-	) {
+	function frameLaunch(slug: string, { lat, lon, diameterM }: LaunchGround, move: 'turn' | 'snap') {
 		frameGround({ hostId: EARTH_ID, featureId: null, lat, lon, diameterM }, move, () =>
 			onLaunchSite(slug)
 		);
