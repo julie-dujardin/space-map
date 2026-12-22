@@ -216,7 +216,7 @@
 		},
 		{
 			label: 'Volumetric clouds',
-			hint: '(ray-marched near the ground; not on the low tier)',
+			hint: '(ray-marched near the ground; the medium march on the low tier)',
 			get: () => settings.volumetricClouds,
 			set: (v) => settings.setVolumetricClouds(v)
 		},

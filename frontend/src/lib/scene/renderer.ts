@@ -1841,7 +1841,7 @@ export class SceneRenderer {
 	}
 
 	/** March the volumetric clouds. Free them when their flag is off or the
-	 *  tier or the GPU cannot draw them. `depthReady`: the air's prepass ran. */
+	 *  GPU cannot draw them. `depthReady`: the air's prepass ran. */
 	private updateCloudVolume(starPointLight: PointLight | undefined, depthReady: boolean): void {
 		const plan = sceneSettings().volumetricClouds ? cloudVolumePlan() : null;
 		const support = plan && cloudVolumeSupport(this.renderer);

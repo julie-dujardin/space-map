@@ -124,13 +124,13 @@ function cloudReach(atmosphereSteps: number): number {
 	return atmosphereSteps >= 16 ? 1.12 : 1;
 }
 
-/** The volumetric clouds' plan. None on the low preset and where memory is
- *  short: the flat cloud shell alone. */
-export function cloudVolumePlan(): CloudVolumePlan | null {
+/** The volumetric clouds' plan. Its callers ask only under the debug flag,
+ *  which works on every device. */
+export function cloudVolumePlan(): CloudVolumePlan {
 	const preset = currentPreset();
-	if (isLowEndDevice() || preset === 'low') return null;
+	const high = !isLowEndDevice() && (preset === 'high' || preset === 'ultra');
 	return {
-		...CLOUD_VOLUME_PLANS[preset === 'medium' ? 'medium' : 'high'],
+		...CLOUD_VOLUME_PLANS[high ? 'high' : 'medium'],
 		reach: cloudReach(currentGraphics().atmosphereSteps)
 	};
 }
