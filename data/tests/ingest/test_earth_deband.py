@@ -203,3 +203,61 @@ def test_the_staircase_is_flattened_over_water_only():
 
     assert offsets is not None
     assert offsets.tolist() == [[-50, 0, 0], [0, 0, 0], [0, 0, 0]]
+
+
+def test_offsets_skip_no_pixel_that_a_line_reaches(monkeypatch: pytest.MonkeyPatch):
+    # A granule edge and a bent swath edge, with what the pieces leave along
+    # both and a staircase over water. One block over the whole tile works out
+    # every point; the usual blocks must give the same offsets.
+    rng = np.random.default_rng(3)
+    g = _geometry()
+    g.normal = np.array([[1.0, 0.0], [0.0, 1.0]])
+    g.offset = np.array([float(_LINE_M), float(_LINE_M)])
+    g.bend = np.array([[0.0, 0.0, 0.0], [2e5, 5000.0, 0.0]])
+    g.swath = np.array([False, True])
+    rise = d._smoothstep(d._PROFILE_T, (-1500.0, 1500.0))
+    g.profile = np.stack([np.zeros_like(rise), rise]).astype(np.float32)
+    g.bit_lines = np.array([[0, -1, -1, -1], [1, -1, -1, -1]], dtype=np.int32)
+    g.bit_signs = np.array([[1, 0, 0, 0], [1, 0, 0, 0]], dtype=np.int8)
+    g.pieces = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=bool)
+    along = np.linspace(-9000, 9000, 7)
+    point = np.concatenate(
+        [np.column_stack((np.full(7, float(_LINE_M)), _LINE_M + along))]
+        + [np.array([g.on(1, s) for s in along])]
+    )
+    seams = d.Seams(
+        g,
+        point,
+        point,
+        point,
+        np.zeros((14, 2, 3)),
+        np.ones((14, 2)),
+        np.ones((14, 2)),
+        np.zeros((0, 2)),
+        np.repeat(np.arange(2), 7).astype(np.int16),
+        np.ones(2, dtype=np.int16),
+        np.array([-5000.0, 5000.0]),
+        rng.normal(0, 30, (2, d._PROFILE_T.size, 3)).astype(np.float32),
+    )
+    correction = d.Correction(
+        rng.normal(0, 30, (4, 2, 3, 3)).astype(np.float32),
+        rng.normal(0, 30, (14, 2, 3)).astype(np.float32),
+    )
+    raster = cast(Any, SimpleNamespace(path=Path("T.tif")))
+    rows, cols = (
+        a.ravel() for a in np.mgrid[0 : _SIZE_M // 10 : 3, 0 : _SIZE_M // 10 : 3]
+    )
+    order = rng.permutation(rows.size)
+    rows, cols, land = rows[order], cols[order], rng.uniform(0, 1, rows.size)
+
+    blocks = d.Deband.pack({"T": seams}, {"T": correction}).offsets(
+        raster, rows, cols, land
+    )
+    monkeypatch.setattr(d, "_BLOCK", 1 << 20)
+    points = d.Deband.pack({"T": seams}, {"T": correction}).offsets(
+        raster, rows, cols, land
+    )
+
+    assert blocks is not None and points is not None
+    assert np.abs(points).max() > 0
+    assert np.array_equal(blocks, points)

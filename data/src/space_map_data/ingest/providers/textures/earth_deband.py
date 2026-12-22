@@ -133,6 +133,11 @@ _BAND_CAP = 0.02
 # pieces nearest in bits.
 _MIN_PIECE = 16
 _EPS = 1e-4
+# Deband works out lines' weights only in squares of _BLOCK pixels that come
+# within reach of them; _ROUNDING_M covers the rounding of that test.
+_BLOCK = 16
+_ROUNDING_M = 1.0
+_NONE = np.empty(0, dtype=np.intp)
 _SURFACES = ("land", "water")
 _SCALARS = {
     "name": str,
@@ -208,7 +213,10 @@ class Geometry:
         nx, ny = self.normal[line]
         cx, cy = self.centre
         s = -ny * (x - cx) + nx * (y - cy)
-        t = nx * x + ny * y - self.offset[line] - np.polyval(self.bend[line], s / 1e5)
+        t = nx * x + ny * y - self.offset[line]
+        # A straight line's polyval is +0, which leaves t as it is.
+        if self.bend[line].any():
+            t -= np.polyval(self.bend[line], s / 1e5)
         return t, s
 
     def on(self, line: int, s: float) -> np.ndarray:
@@ -223,15 +231,19 @@ class Geometry:
             return np.interp(t, _PROFILE_T, self.profile[line])
         return _smoothstep(t, (-_GRANULE_SOFT_M, _GRANULE_SOFT_M))
 
-    def bits(
-        self, x: np.ndarray, y: np.ndarray, across: dict | None = None
-    ) -> np.ndarray:
-        """Each point's bits; ``across`` may hold lines' ``across`` already
-        worked out."""
-        out = np.ones((x.size, len(self.bit_lines)))
-        for line in np.unique(self.bit_lines[self.bit_lines >= 0]):
-            t = across[line][0] if across else self.across(line, x, y)[0]
-            weight = self.side(line, t)
+    def weights(self, x: np.ndarray, y: np.ndarray) -> dict[int, np.ndarray]:
+        """Each bit line's ``side`` at each point."""
+        return {
+            int(line): self.side(int(line), self.across(int(line), x, y)[0])
+            for line in np.unique(self.bit_lines[self.bit_lines >= 0])
+        }
+
+    def bits(self, weights: dict[int, np.ndarray], n: int) -> np.ndarray:
+        """The bits of ``n`` points from their ``weights``."""
+        out = np.ones((n, len(self.bit_lines)))
+        # Line order fixes the products' rounding.
+        for line in sorted(weights):
+            weight = weights[line]
             for bit, slot in zip(*np.nonzero(self.bit_lines == line)):
                 out[:, bit] *= weight if self.bit_signs[bit, slot] > 0 else 1 - weight
         return out
@@ -247,22 +259,34 @@ class Geometry:
         and north from the centre (in 100 km) of ``at`` (the point itself by
         default)."""
         x, y = np.ravel(x), np.ravel(y)
-        share = self.shares(x, y)
+        share = self.shares(self.weights(x, y), x.size)
         ax, ay = (x, y) if at is None else (np.ravel(at[0]), np.ravel(at[1]))
         cx, cy = self.centre
         factors = np.stack((np.ones(ax.size), (ax - cx) / 1e5, (ay - cy) / 1e5), -1)
         return share[:, :, None] * factors[:, None, :]
 
-    def shares(
-        self, x: np.ndarray, y: np.ndarray, across: dict | None = None
-    ) -> np.ndarray:
-        """Each point's share in each piece, (points, pieces), summing to 1."""
+    def shares(self, weights: dict[int, np.ndarray], n: int) -> np.ndarray:
+        """The share of ``n`` points in each piece, (points, pieces), summing
+        to 1, from their ``weights``."""
         if not len(self.bit_lines):
-            return np.ones((x.size, 1))
-        bits = self.bits(x, y, across).clip(_EPS, 1 - _EPS)
-        share = np.ones((x.size, len(self.pieces)))
-        for b, signature in enumerate(self.pieces.T):
-            share *= np.where(signature, bits[:, b, None], 1 - bits[:, b, None])
+            return np.ones((n, 1))
+        bits = np.ascontiguousarray(self.bits(weights, n).clip(_EPS, 1 - _EPS).T)
+        sides = (1 - bits, bits)
+        share = np.empty((len(self.pieces), n))
+
+        # A piece's share multiplies its sides of the bits in bit order;
+        # pieces that start alike share those products.
+        def grow(product: np.ndarray, pieces: np.ndarray, b: int) -> None:
+            if b == len(bits):
+                share[pieces] = product
+                return
+            for on in (False, True):
+                part = pieces[self.pieces[pieces, b] == on]
+                if part.size:
+                    grow(product * sides[on][b], part, b + 1)
+
+        grow(np.ones(n), np.arange(len(self.pieces)), 0)
+        share = np.ascontiguousarray(share.T)
         return share / share.sum(axis=1, keepdims=True)
 
 
@@ -913,7 +937,8 @@ def measure(
         geometry.offset[line] += _snap(pixels, geometry, line)
     grid = _Grid(raster, pixels, index, land, bathymetry)
     inner = geometry.contains(grid.xx, grid.yy)
-    hard = geometry.bits(grid.xx[inner], grid.yy[inner]) > 0.5
+    xs, ys = grid.xx[inner], grid.yy[inner]
+    hard = geometry.bits(geometry.weights(xs, ys), xs.size) > 0.5
     signatures, counts = np.unique(hard, axis=0, return_counts=True)
     big = counts >= _MIN_PIECE
     geometry.pieces = signatures[big] if big.any() else signatures[[counts.argmax()]]
@@ -1166,6 +1191,48 @@ def _local(tile: Seams, left: np.ndarray, solved: np.ndarray) -> np.ndarray:
     return out
 
 
+class _Blocks:
+    """The squares of _BLOCK pixels some pixels of a tile fall in, and how
+    far across each line each square's pixels can lie."""
+
+    def __init__(self, g: Geometry, rows: np.ndarray, cols: np.ndarray) -> None:
+        self.g = g
+        top, left = (int(a.min()) // _BLOCK if a.size else 0 for a in (rows, cols))
+        bottom, right = (int(a.max()) // _BLOCK if a.size else 0 for a in (rows, cols))
+        height, width = bottom - top + 1, right - left + 1
+        self.count = height * width
+        self.index = (rows // _BLOCK - top) * width + (cols // _BLOCK - left)
+        first = np.repeat(np.arange(top, bottom + 1) * _BLOCK, width)
+        start = np.tile(np.arange(left, right + 1) * _BLOCK, height)
+        corners = [
+            g.frame(first + down, start + across)
+            for down in (0, _BLOCK - 1)
+            for across in (0, _BLOCK - 1)
+        ]
+        self.x = np.stack([x for x, _ in corners], axis=-1)
+        self.y = np.stack([y for _, y in corners], axis=-1)
+
+    def spans(self, lines: list[int]) -> tuple[np.ndarray, np.ndarray]:
+        """Bounds of ``across`` from each of ``lines`` over each square's
+        pixels, (lines, squares), with room for rounding."""
+        g = self.g
+        nx, ny = (g.normal[lines].T)[..., None, None]
+        cx, cy = g.centre
+        # Both are linear in x and y: their extremes are at the corners.
+        u = nx * self.x + ny * self.y
+        s = (-ny * (self.x - cx) + nx * (self.y - cy)) / 1e5
+        a, b, c = (g.bend[lines].T)[..., None]
+        ends = [s.min(axis=-1), s.max(axis=-1)]
+        vertex = -b / np.where(a == 0, 1.0, 2 * a)
+        ends.append(np.clip(vertex, ends[0], ends[1]))
+        bent = np.stack([(a * e + b) * e + c for e in ends])
+        offset = g.offset[lines][:, None]
+        return (
+            u.min(axis=-1) - offset - bent.max(axis=0) - _ROUNDING_M,
+            u.max(axis=-1) - offset - bent.min(axis=0) + _ROUNDING_M,
+        )
+
+
 class Deband:
     """A quarter's corrections, for the reflectance the build reads. Each
     field of every tile is kept flat and concatenated, with the tiles' shapes
@@ -1279,55 +1346,104 @@ class Deband:
             return None
         g, correction, lines = found
         x, y = g.frame(rows, cols)
-        used = np.unique(
-            np.r_[
-                g.bit_lines[g.bit_lines >= 0], lines["local_line"], lines["band_line"]
-            ]
-        )
-        across = {int(line): g.across(int(line), x, y) for line in used}
-        share = g.shares(x, y, across)
+        blocks = _Blocks(g, rows, cols)
+        # How far across each line its points can matter: past ``bounds`` a
+        # bit's side is 0 or 1, past ``reach`` the seams' corrections are nil.
+        bounds = {
+            int(line): (
+                (float(_PROFILE_T[0]), float(_PROFILE_T[-1]))
+                if g.swath[line]
+                else (-_GRANULE_SOFT_M, _GRANULE_SOFT_M)
+            )
+            for line in np.unique(g.bit_lines[g.bit_lines >= 0])
+        }
+        reach = dict(bounds)
+        for key, low, high in (
+            ("local_line", -_PROFILE_M, _FADE_M),
+            ("band_line", -_PROFILE_M, _PROFILE_M),
+        ):
+            for line in np.unique(lines[key]):
+                a, b = reach.get(int(line), (low, high))
+                reach[int(line)] = (min(a, low), max(b, high))
+        order = list(reach)
+        below, above = blocks.spans(order)
+        low, high = np.array(list(reach.values())).reshape(-1, 2).T[..., None]
+        near = (above > low) & (below < high)
+        across = {}
+        for i, line in enumerate(order):
+            idx = np.flatnonzero(near[i][blocks.index]) if near[i].any() else _NONE
+            across[line] = (idx, *g.across(line, x[idx], y[idx]))
+        # Bits are worked out per square where every bit line is far, per
+        # point elsewhere.
+        bit = slice(len(bounds))
+        low, high = np.array(list(bounds.values())).reshape(-1, 2).T[..., None]
+        soft = np.logical_or.reduce((above[bit] > low) & (below[bit] < high), axis=0)
+        sides = np.where(below[bit] >= high, 1e9, -1e9)
+        far = {line: g.side(line, sides[i]) for i, line in enumerate(bounds)}
+        share = g.shares(far, blocks.count)[blocks.index]
+        some = np.flatnonzero(soft[blocks.index]) if soft.any() else _NONE
+        if some.size:
+            weights = {}
+            for line in bounds:
+                weight = far[line][blocks.index[some]]
+                idx, t, _ = across[line]
+                at = np.minimum(np.searchsorted(some, idx), some.size - 1)
+                hit = some[at] == idx
+                weight[at[hit]] = g.side(line, t[hit])
+                weights[line] = weight
+            share[some] = g.shares(weights, some.size)
         cx, cy = g.centre
         c = correction.coefficients.transpose(2, 0, 1, 3).reshape(3, -1, 6)
         both = share @ c[0]
-        both += ((x - cx) / 1e5)[:, None] * (share @ c[1])
-        both += ((y - cy) / 1e5)[:, None] * (share @ c[2])
+        for k, (v, centre) in enumerate(((x, cx), (y, cy)), 1):
+            slope = share @ c[k]
+            slope *= ((v - centre) / 1e5)[:, None]
+            both += slope
         both = both.reshape(-1, 2, 3)
         along = lines["local_s"]
         for line in np.unique(lines["local_line"]):
             on = lines["local_line"] == line
-            t, s = across[int(line)]
-            near = np.flatnonzero((t > -_PROFILE_M) & (t < _FADE_M))
-            if not near.size:
+            idx, t, s = across[int(line)]
+            inside = (t > -_PROFILE_M) & (t < _FADE_M)
+            if not inside.any():
                 continue
-            fade = g.side(int(line), t[near]) * (
-                1 - _smoothstep(t[near], (0.0, _FADE_M))
-            )
+            near, t, s = idx[inside], t[inside], s[inside]
+            fade = g.side(int(line), t) * (1 - _smoothstep(t, (0.0, _FADE_M)))
             left = correction.local[on]
+            part = both[near]
             for surface in range(2):
                 for band in range(3):
-                    both[near, surface, band] -= fade * np.interp(
-                        s[near], along[on], left[:, surface, band]
+                    part[:, surface, band] -= fade * np.interp(
+                        s, along[on], left[:, surface, band]
                     )
+            both[near] = part
         for line in np.unique(lines["band_line"]):
             on = np.flatnonzero(lines["band_line"] == line)
-            t, s = across[int(line)]
-            near = np.flatnonzero(np.abs(t) < _PROFILE_M)
-            if not near.size:
+            idx, t, s = across[int(line)]
+            inside = np.abs(t) < _PROFILE_M
+            if not inside.any():
                 continue
+            near, t, s = idx[inside], t[inside], s[inside]
             at = lines["band_s"][on]
             # Each point's two nearest segments along the line, linearly.
-            j = np.clip(np.searchsorted(at, s[near]) - 1, 0, len(at) - 1)
+            j = np.clip(np.searchsorted(at, s) - 1, 0, len(at) - 1)
             k = np.minimum(j + 1, len(at) - 1)
             span = np.maximum(at[k] - at[j], 1.0)
-            share = np.clip((s[near] - at[j]) / span, 0, 1)[:, None]
+            share = np.clip((s - at[j]) / span, 0, 1)[:, None]
             profiles = lines["band"][on]
+            ends = np.empty((2, 3, near.size))
+            for segment, profile in enumerate(profiles):
+                uses = np.flatnonzero((j == segment) | (k == segment))
+                if not uses.size:
+                    continue
+                first, second = j[uses] == segment, k[uses] == segment
+                for band in range(3):
+                    value = np.interp(t[uses], _PROFILE_T, profile[:, band])
+                    ends[0, band, uses[first]] = value[first]
+                    ends[1, band, uses[second]] = value[second]
             for band in range(3):
-                at_t = np.array(
-                    [np.interp(t[near], _PROFILE_T, p[:, band]) for p in profiles]
-                )
                 both[near, 1, band] -= (
-                    at_t[j, np.arange(near.size)] * (1 - share[:, 0])
-                    + at_t[k, np.arange(near.size)] * share[:, 0]
+                    ends[0, band] * (1 - share[:, 0]) + ends[1, band] * share[:, 0]
                 )
         share = np.asarray(land, dtype=np.float64)[:, None]
         return np.rint(both[:, 0] * share + both[:, 1] * (1 - share)).astype(np.int32)
