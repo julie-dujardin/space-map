@@ -72,6 +72,7 @@ import {
 	VOLUME_FROM_PX,
 	glslFloat,
 	horizonReliefPx,
+	marchReach,
 	volumeShare,
 	weatherHalfAngle
 } from './cloud-volume-shape';
@@ -129,11 +130,13 @@ import {
  * One body at a time: the nearest that has a weather layer of its own.
  */
 
-/** What a tier affords: the target's divisor of the screen, the steps of a
- *  ray and of each ray to the Sun, the weather map's edge, the width of the
- *  weather model's fields, passes at rest. */
+/** What a tier affords: the target's divisor of the screen, and how many
+ *  times finer it grows from altitude (`marchReach`); the steps of a ray and
+ *  of each ray to the Sun, the weather map's edge, the width of the weather
+ *  model's fields, passes at rest. */
 export interface CloudVolumePlan {
 	divisor: number;
+	reach: number;
 	steps: number;
 	lightSteps: number;
 	weather: number;
@@ -1155,6 +1158,7 @@ export class CloudVolume {
 			.sub(_sun.setFromMatrixPosition(mesh.matrixWorld));
 		const camQ = (u.uCamQ.value as Vector3).copy(_camRel).applyMatrix3(_toBody);
 		const camAlt = camQ.length() - radiusKm;
+		this.sizeTarget(plan, camAlt);
 		(u.uToBody.value as Matrix3).copy(_toBody).multiplyScalar(kmToScene(1));
 		u.uCamAlt.value = camAlt;
 		u.uRadius.value = radiusKm;
@@ -1249,17 +1253,15 @@ export class CloudVolume {
 
 	private ensurePlan(plan: CloudVolumePlan): void {
 		const old = this.plan;
+		this.plan = plan;
 		if (
 			old?.steps === plan.steps &&
 			old.lightSteps === plan.lightSteps &&
 			old.weather === plan.weather &&
 			old.divisor === plan.divisor &&
 			old.passes === plan.passes
-		) {
-			this.sizeTarget(plan);
+		)
 			return;
-		}
-		this.plan = plan;
 		this.pass = 0;
 		this.noise ??= makeCloudNoise(this.renderer);
 		this.march?.dispose();
@@ -1330,7 +1332,6 @@ export class CloudVolume {
 		});
 		this.marchMesh = fullscreen(this.march);
 		this.scene.add(this.marchMesh);
-		this.sizeTarget(plan);
 		// The shadow shares the march's uniforms, so it follows every change to them.
 		const material = new ShaderMaterial({
 			glslVersion: GLSL3,
@@ -1401,11 +1402,13 @@ export class CloudVolume {
 		this.shadow = null;
 	}
 
-	/** The target from CSS pixels, so its cost does not grow with the pixel ratio. */
-	private sizeTarget(plan: CloudVolumePlan): void {
+	/** The target from CSS pixels, so its cost does not grow with the pixel
+	 *  ratio, for a camera `camAlt` km high. */
+	private sizeTarget(plan: CloudVolumePlan, camAlt: number): void {
 		const canvas = this.renderer.domElement;
-		const width = Math.max(Math.ceil(canvas.clientWidth / plan.divisor), 1);
-		const height = Math.max(Math.ceil(canvas.clientHeight / plan.divisor), 1);
+		const divisor = plan.divisor / marchReach(plan.reach, camAlt);
+		const width = Math.max(Math.ceil(canvas.clientWidth / divisor), 1);
+		const height = Math.max(Math.ceil(canvas.clientHeight / divisor), 1);
 		if (this.target?.width === width && this.target.height === height) return;
 		this.target?.dispose();
 		this.target = new WebGLRenderTarget(width, height, {

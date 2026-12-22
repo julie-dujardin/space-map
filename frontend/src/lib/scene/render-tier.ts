@@ -109,16 +109,28 @@ export function glowPlan(): GlowPlan | null {
 	return MILKY_WAY_PLANS[currentGraphics().milkyWay].glow;
 }
 
-/** The volumetric clouds' marches. */
-const CLOUD_VOLUME_PLANS: Record<'medium' | 'high', CloudVolumePlan> = {
+/** The volumetric clouds' marches, without the reach. */
+const CLOUD_VOLUME_PLANS: Record<'medium' | 'high', Omit<CloudVolumePlan, 'reach'>> = {
 	medium: { divisor: 4, steps: 32, lightSteps: 3, weather: 1024, model: 1024, passes: 4 },
 	high: { divisor: 2, steps: 64, lightSteps: 5, weather: 2048, model: 2048, passes: 8 }
 };
+
+/** How much finer the clouds' march grows from altitude, by the steps of the
+ *  air's own march, which the perf governor lowers. Over deep convection, 1.25
+ *  holds the high plan's march to about 2 ms on an RTX 5080 at 1280 × 720;
+ *  elsewhere 1.5 would. */
+function cloudReach(atmosphereSteps: number): number {
+	if (atmosphereSteps >= 32) return 1.25;
+	return atmosphereSteps >= 16 ? 1.12 : 1;
+}
 
 /** The volumetric clouds' plan. None on the low preset and where memory is
  *  short: the flat cloud shell alone. */
 export function cloudVolumePlan(): CloudVolumePlan | null {
 	const preset = currentPreset();
 	if (isLowEndDevice() || preset === 'low') return null;
-	return CLOUD_VOLUME_PLANS[preset === 'medium' ? 'medium' : 'high'];
+	return {
+		...CLOUD_VOLUME_PLANS[preset === 'medium' ? 'medium' : 'high'],
+		reach: cloudReach(currentGraphics().atmosphereSteps)
+	};
 }

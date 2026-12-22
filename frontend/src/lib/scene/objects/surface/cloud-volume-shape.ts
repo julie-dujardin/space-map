@@ -877,6 +877,24 @@ export function volumeShare(reliefPx: number): number {
 	return smoothstep(VOLUME_FROM_PX, VOLUME_FULL_PX, reliefPx);
 }
 
+/** Camera altitudes (km) over which the march's target grows finer by its
+ *  plan's reach, and the steps it takes there. Lower, rays cross the slab at a
+ *  slant and run long through cloud, so a pass costs about twice as much. */
+export const REACH_FROM_KM = SLAB_TOP_KM;
+export const REACH_FULL_KM = 45;
+const REACH_STEPS = 8;
+
+/**
+ * How many times finer than its plan's divisor the march's target is, for a
+ * camera `altKm` high and a plan reach `reach`. The elements resolve where a
+ * march texel spans `ELEMENT_FROM_KM`, so they start this much farther out.
+ * In steps, so a zoom remakes the target only a few times.
+ */
+export function marchReach(reach: number, altKm: number): number {
+	const t = smoothstep(REACH_FROM_KM, REACH_FULL_KM, altKm);
+	return 1 + ((reach - 1) * Math.round(t * REACH_STEPS)) / REACH_STEPS;
+}
+
 /**
  * The cloud layer's pixel at volume share `share`, from the flat shell's and
  * the volume's, each premultiplied (r, g, b, opacity). Colour and opacity both

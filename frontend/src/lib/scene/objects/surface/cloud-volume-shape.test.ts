@@ -43,6 +43,7 @@ import {
 	marchFirst,
 	marchGrowth,
 	marchRate,
+	marchReach,
 	modelColumn,
 	modelKinds,
 	normalCdf,
@@ -55,6 +56,8 @@ import {
 	octaveWeight,
 	profileAbove,
 	profileMean,
+	REACH_FROM_KM,
+	REACH_FULL_KM,
 	slabSpan,
 	sphereHits,
 	streakPair,
@@ -658,6 +661,28 @@ describe('volume share', () => {
 			expect(share).toBeGreaterThanOrEqual(last);
 			last = share;
 		}
+	});
+});
+
+describe('marchReach', () => {
+	it('keeps the plan near the ground and takes its reach from altitude', () => {
+		expect(marchReach(1.5, 11.5)).toBe(1);
+		expect(marchReach(1.5, REACH_FROM_KM)).toBe(1);
+		expect(marchReach(1.5, REACH_FULL_KM)).toBe(1.5);
+		expect(marchReach(1.5, 600)).toBe(1.5);
+		expect(marchReach(1, 300)).toBe(1);
+	});
+
+	it('grows with altitude in a few steps', () => {
+		const seen = new Set<number>();
+		let last = 1;
+		for (let alt = REACH_FROM_KM; alt <= REACH_FULL_KM; alt += 0.25) {
+			const k = marchReach(1.5, alt);
+			expect(k).toBeGreaterThanOrEqual(last);
+			last = k;
+			seen.add(k);
+		}
+		expect(seen.size).toBeLessThanOrEqual(9);
 	});
 });
 
