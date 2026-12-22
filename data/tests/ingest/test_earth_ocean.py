@@ -557,25 +557,45 @@ def test_coastal_ice_with_open_water_offshore_is_lone(tmp_path):
     assert (backed[:, 18:20] == 0).all()
 
 
-def test_seen_is_the_share_of_grids_with_sea_ice_backed_offshore(tmp_path):
+@pytest.mark.parametrize(("offshore", "seen"), [(1, 1.0), (0, 0.0)])
+def test_seen_is_where_grids_saw_sea_ice_come_and_go_backed_offshore(
+    tmp_path, offshore, seen
+):
     from space_map_data.ingest.providers.textures import earth_quarterly
 
-    # Four grids: the sea has ice in one; coastal cells beside open water
-    # show ice in all four.
+    # Four grids: the sea has ice in ``offshore`` of them; coastal cells
+    # beside open water show ice in one.
     open_sea = np.full((5, 40), 120)
     open_sea[:, :20] = 0
-    open_sea[:, 18:20] = 80
     iced = open_sea.copy()
-    iced[:, :18] = 80
+    iced[:, : offshore * 18] = 80
+    iced[:, 18:20] = 80
     folder = _bremen(
         tmp_path / "ice",
         [iced, open_sea, open_sea, open_sea],
         3031,
         days=("03", "06", "09", "12"),
     )
-    seen = earth_quarterly.IceField.from_quarter(folder, "2026-Q1").seen
+    field = earth_quarterly.IceField.from_quarter(folder, "2026-Q1")
 
-    np.testing.assert_allclose(seen[2, :20], 0.25)
+    np.testing.assert_allclose(field.seen[2, :20], seen, atol=1e-6)
+
+
+def test_offshore_ice_backs_the_coast_round_and_without_steps(tmp_path):
+    from space_map_data.ingest.providers.textures import earth_quarterly
+
+    # One offshore cell of ice in open sea, land far to the east.
+    pixels = np.zeros((61, 80))
+    pixels[:, 70:] = 120
+    pixels[30, 30] = 80
+    lone = earth_quarterly.IceField.from_quarter(
+        _bremen(tmp_path / "ice", pixels, 3031), "2026-Q1"
+    ).lone
+    rows, columns = np.indices(lone.shape)
+    distance = np.hypot(rows - 30, columns - 30)
+    faded = earth_quarterly._smoothstep(distance, earth_quarterly._ICE_BACKING_CELLS)
+
+    np.testing.assert_allclose(lone[:, :70], faded[:, :70], atol=1e-5)
 
 
 @pytest.mark.parametrize(
@@ -628,7 +648,7 @@ def test_pack_ice_fades_in_with_the_reach_of_the_sea():
     assert np.abs(np.diff(alpha, axis=1)).max() <= 8
 
 
-@pytest.mark.parametrize(("seen", "alpha"), [(0.0, 255), (0.5, 13)])
+@pytest.mark.parametrize(("seen", "alpha"), [(0.0, 255), (1.0, 13)])
 def test_bright_sentinel_over_sea_gives_way_where_ice_came_and_went(seen, alpha):
     ice = _Ice(0.05, seen=seen)
     earth = _earth(

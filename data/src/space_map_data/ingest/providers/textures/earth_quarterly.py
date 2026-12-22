@@ -38,10 +38,13 @@ _CONTEXT_STEP = 8
 _GAP_M2 = 4e6
 _GAP_FEATHER_M = 1000.0
 _GAP_OPEN_M = 1000.0
-# Ice grid cells this many cells from land are offshore, and back the ice
-# within _ICE_BACKING_CELLS of them.
+# Ice grid cells this many cells from land are offshore. They back the ice
+# within the first of _ICE_BACKING_CELLS around them, fading out by the
+# second: a round reach, with no straight edge to cut across the ice.
 _OFFSHORE_CELLS = 4
-_ICE_BACKING_CELLS = 10
+_ICE_BACKING_CELLS = (9.0, 12.0)
+# Offshore values back the ice in this many steps of their strength.
+_BACKING_LEVELS = 8
 # Land cells of the ice grids take the nearest sea's ice: the grids' coarse
 # land covers fjords and coastal sea. Water out of the sea's reach, lakes,
 # takes it only this close to the sea. Antarctica's land cells also cover ice
@@ -381,6 +384,25 @@ def _fade(covered: np.ndarray, sampling: tuple[float, float]) -> np.ndarray:
     return _smoothstep(edge / width).astype(np.float32)
 
 
+def _backed(
+    values: np.ndarray, offshore: np.ndarray, bounds: tuple[float, float]
+) -> np.ndarray:
+    """How surely an ``offshore`` cell near each cell has ``values`` above
+    ``bounds`` (a smoothstep), faded out with distance across
+    _ICE_BACKING_CELLS."""
+    strength = np.where(offshore, _smoothstep(values, bounds), 0)
+    out = np.zeros(values.shape, dtype=np.float32)
+    for level in np.arange(1, _BACKING_LEVELS + 1) / _BACKING_LEVELS:
+        source = strength >= level - 1e-6
+        if not source.any():
+            break
+        distance = ndimage.distance_transform_edt(~source)
+        np.maximum(
+            out, level * (1 - _smoothstep(distance, _ICE_BACKING_CELLS)), out=out
+        )
+    return out
+
+
 def _smoothstep(value: np.ndarray, bounds: tuple[float, float] = (0, 1)) -> np.ndarray:
     low, high = bounds
     t = ((value - low) / (high - low)).clip(0, 1)
@@ -393,8 +415,8 @@ class IceField:
     concentration: np.ndarray
     # How little offshore ice backs each cell's ice, 0 to 1.
     lone: np.ndarray
-    # The share of the quarter's grids that show sea ice (_ICE_EDGE) in each
-    # cell, as far as offshore cells show it too.
+    # How surely the quarter's grids saw sea ice (_ICE_EDGE) come and go in
+    # each cell (_ICE_SEEN), as far as offshore cells saw it too, 0 to 1.
     seen: np.ndarray
     # 1 on land cells further from the sea than the lakes' fill.
     inland: np.ndarray
@@ -440,14 +462,10 @@ class IceField:
         # not fade ice towards the coast. Inland lakes stay clear.
         cells = _NORTH_ICE_FILL_CELLS if grid.epsg == 3413 else _SOUTH_ICE_FILL_CELLS
         offshore = ndimage.distance_transform_edt(count > 0) >= _OFFSHORE_CELLS
-        backing, seen_backing = (
-            ndimage.maximum_filter(
-                np.where(offshore, values, 0), size=2 * _ICE_BACKING_CELLS + 1
-            )
-            for values in (concentration, seen)
-        )
-        lone = 1 - _smoothstep(backing, _SOME_ICE)
-        seen = np.minimum(seen, seen_backing)
+        lone = 1 - _backed(concentration, offshore, _SOME_ICE)
+        seen = np.minimum(
+            _smoothstep(seen, _ICE_SEEN), _backed(seen, offshore, _ICE_SEEN)
+        ).astype(np.float32)
         inland = np.zeros(lone.shape, dtype=np.float32)
         land = count == 0
         if land.any() and count.any():
@@ -610,7 +628,7 @@ class QuarterlyEarth:
         bright = np.maximum(
             _smoothstep(least, _BRIGHT),
             _smoothstep(least, _GREY_ICE) * _smoothstep(ice, _SOME_ICE),
-        ) * (1 - _smoothstep(seen, _ICE_SEEN))
+        ) * (1 - seen)
         keep = np.maximum(np.maximum(coast, bright), 1 - reach * (1 - shallow * lit))
         shown = np.column_stack((debanded, rgba[:, 3]))
         for colours in (rgba, shown):
