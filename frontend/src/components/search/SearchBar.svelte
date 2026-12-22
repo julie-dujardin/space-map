@@ -11,6 +11,7 @@
 		fetchGroupCatalog,
 		catalogCount,
 		catalogFacets,
+		fetchConstellationNames,
 		fetchObjectNames,
 		isSearchEnabled,
 		ARRAY_FACETS,
@@ -54,6 +55,11 @@
 		fetchGroupIndex
 	} from '#lib/fetch/groups/registry.ts';
 	import { featureTypeLabel as featureTypeName } from '#lib/format/feature-type.ts';
+	import { starClassLabel } from '#lib/format/star.ts';
+	import {
+		discoveryMethodLabel,
+		planetStatusLabel
+	} from '../detail/sections/planet/planet-rows.ts';
 	import {
 		smallBodyCategory,
 		CAT_PROBES,
@@ -295,6 +301,38 @@
 			catalogNames = new Map([...catalogNames, ...named]);
 		});
 	});
+	// Names of the constellation leaves and chips, which hold an abbreviation.
+	let constellationNames = $state(new Map<string, string>());
+	$effect(() => {
+		if (enabled && expanded) {
+			fetchConstellationNames(getLocale()).then(
+				(names) => (constellationNames = names),
+				() => {}
+			);
+		}
+	});
+	function constellationLabel(abbreviation: string): string {
+		return constellationNames.get(abbreviation) ?? abbreviation;
+	}
+	// The classes of the Metadata rows that the index tells apart within a type,
+	// as `class-<class with dashes>` among a document's classes.
+	const CLUSTER_CLASSES = [
+		'open cluster',
+		'globular cluster',
+		'stellar association',
+		'OB association',
+		'moving group'
+	];
+	const GALAXY_GROUP_CLASSES = [
+		'supercluster',
+		'galaxy cluster',
+		'galaxy group',
+		'galaxy association'
+	];
+	const classSlug = (cls: string) => `class-${cls.replaceAll(' ', '-')}`;
+	const CLASS_BY_SLUG = new Map(
+		[...CLUSTER_CLASSES, ...GALAXY_GROUP_CLASSES].map((cls) => [classSlug(cls), cls])
+	);
 	function kindLabel(k: string): string {
 		if (k === 'object') return m.search_kind_object();
 		if (k === 'feature') return m.search_kind_feature();
@@ -432,16 +470,65 @@
 			};
 		};
 
+		// A type that the index splits by the class of its rows: All, then the
+		// classes that count something.
+		const typeNode = (type: string, classes: string[]): FilterNode => ({
+			id: type,
+			label: typeLabelPlural(type),
+			count: typeDist[type] ?? 0,
+			leaves: [
+				classLeaf(`${type}-all`, type, m.search_filter_all()),
+				...classes
+					.filter((cls) => (typeDist[classSlug(cls)] ?? 0) > 0 || selTypes.has(classSlug(cls)))
+					.map((cls) => classLeaf(`${type}-${classSlug(cls)}`, classSlug(cls), starClassLabel(cls)))
+			]
+		});
+
 		const children: FilterNode[] = [];
 
 		// Numeric range sliders: one drill node, applied across all kinds.
 		children.push({
 			id: 'ranges',
 			label: m.search_facet_properties(),
-			ranges: ['diameter', 'magnitude', 'inception']
+			ranges: ['diameter', 'magnitude', 'inception', 'distance']
 		});
 
+		// Constellations: where in the sky, across every kind beyond the Solar System.
+		{
+			const conDist = dist('constellation');
+			const selected = model.filters.constellation ?? [];
+			const leaves = [...new Set([...Object.keys(conDist), ...selected])]
+				.map((value) => ({
+					value,
+					label: constellationLabel(value),
+					count: conDist[value] ?? 0
+				}))
+				.filter((l) => l.count > 0 || selected.includes(l.value))
+				.sort((a, b) => a.label.localeCompare(b.label, locale))
+				.map(
+					(l): FilterLeaf => ({
+						id: `con-${l.value}`,
+						kind: 'array',
+						facet: 'constellation',
+						values: [l.value],
+						label: l.label,
+						count: l.count
+					})
+				);
+			if (leaves.length)
+				children.push({
+					id: 'constellation',
+					label: groupTypeLabelPlural('sky_constellation'),
+					leaves
+				});
+		}
+
+		// The kinds of object run from the largest to the smallest.
 		children.push(
+			typeNode('galaxy_group', GALAXY_GROUP_CLASSES),
+			classNode('galaxy', typeLabelPlural('galaxy'), CAT_GALAXIES),
+			classNode('nebula', categoryLabel(CAT_NEBULAE), CAT_NEBULAE),
+			typeNode('star_cluster', CLUSTER_CLASSES),
 			{
 				id: 'system',
 				label: m.search_facet_systems(),
@@ -450,13 +537,49 @@
 				),
 				ranges: ['stars', 'planets', 'moons']
 			},
-			classNode('star', typeLabelPlural('star'), CAT_STARS),
-			classNode('galaxy', typeLabelPlural('galaxy'), CAT_GALAXIES),
-			classNode('nebula', categoryLabel(CAT_NEBULAE), CAT_NEBULAE),
-			classNode('planet', typeLabelPlural('planet'), CAT_PLANETS, [
-				classLeaf('planet-dwarf', 'dwarf_planet', typeLabelPlural('dwarf_planet'))
-			])
+			classNode('star', typeLabelPlural('star'), CAT_STARS)
 		);
+
+		// Planets: the class pages, then how and how surely an exoplanet was found.
+		{
+			const node = classNode('planet', typeLabelPlural('planet'), CAT_PLANETS, [
+				classLeaf('planet-dwarf', 'dwarf_planet', typeLabelPlural('dwarf_planet'))
+			]);
+			const valueLeaves = (
+				facet: 'planetMethod' | 'planetStatus',
+				label: (value: string) => string
+			): FilterLeaf[] => {
+				const counts = dist(facet);
+				const selected = model.filters[facet] ?? [];
+				return [...new Set([...Object.keys(counts), ...selected])]
+					.map((value): [string, number] => [value, counts[value] ?? 0])
+					.filter(([value, count]) => count > 0 || selected.includes(value))
+					.sort((a, b) => b[1] - a[1])
+					.map(([value, count]) => ({
+						id: `${facet}-${value}`,
+						kind: 'array',
+						facet,
+						values: [value],
+						label: label(value),
+						count
+					}));
+			};
+			const methods = valueLeaves('planetMethod', discoveryMethodLabel);
+			if (methods.length)
+				node.children = [
+					...(node.children ?? []),
+					{ id: 'planet-method', label: m.discovery_method(), leaves: methods }
+				];
+			node.sections = [
+				...(node.sections ?? []),
+				{
+					id: 'status',
+					label: m.exoplanet_row_status(),
+					leaves: valueLeaves('planetStatus', planetStatusLabel)
+				}
+			];
+			children.push(node);
+		}
 
 		// Moons: All / satellite class, drilling by host body. The class split
 		// comes from the index (the eight planets vs every minor planet), so it
@@ -722,10 +845,16 @@
 	function rangeTokenLabel(facet: RangeFacet, b: RangeBound, locale: string): string {
 		const def = rangeDef(facet);
 		const dim = messages[def.labelKey]?.() ?? facet;
-		const unit = def.unit === 'km' ? m.unit_symbol_kilometre() : '';
-		// Years render ungrouped (no "1,990"); sizes compact; magnitudes as-is.
-		const fmt = (v: number) =>
+		const unit =
 			def.unit === 'km'
+				? m.unit_symbol_kilometre()
+				: def.unit === 'ly'
+					? m.symbol_light_year()
+					: '';
+		// Years render ungrouped (no "1,990"); sizes and distances compact;
+		// magnitudes as-is.
+		const fmt = (v: number) =>
+			def.unit === 'km' || def.unit === 'ly'
 				? formatCompactNumber(v)
 				: v.toLocaleString(locale, { useGrouping: def.unit !== 'year' });
 		const val =
@@ -746,7 +875,9 @@
 			out.push({ key: 'kind', value: v, label: kindLabel(v) });
 		for (const v of model.filters.type ?? []) {
 			const g = groupBySlug.get(v);
-			out.push({ key: 'type', value: v, label: g ? groupName(g, locale) : typeLabelPlural(v) });
+			const cls = CLASS_BY_SLUG.get(v);
+			const label = g ? groupName(g, locale) : cls ? starClassLabel(cls) : typeLabelPlural(v);
+			out.push({ key: 'type', value: v, label });
 		}
 		for (const slug of model.filters.groups ?? []) {
 			const g = groupBySlug.get(slug);
@@ -766,6 +897,12 @@
 			out.push({ key: 'featureBody', value: id, label: bodyName(id) });
 		for (const t of model.filters.groupType ?? [])
 			out.push({ key: 'groupType', value: t, label: collectionTypeLabel(t) });
+		for (const v of model.filters.constellation ?? [])
+			out.push({ key: 'constellation', value: v, label: constellationLabel(v) });
+		for (const v of model.filters.planetMethod ?? [])
+			out.push({ key: 'planetMethod', value: v, label: discoveryMethodLabel(v) });
+		for (const v of model.filters.planetStatus ?? [])
+			out.push({ key: 'planetStatus', value: v, label: planetStatusLabel(v) });
 		for (const { facet } of RANGE_DEFS) {
 			const b = model.filters.ranges?.[facet];
 			if (hasBound(b))

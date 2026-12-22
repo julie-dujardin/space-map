@@ -240,7 +240,8 @@ export function planetClassLabel(cls: string | null): string {
 	return (cls && CLASS_LABELS[cls]?.()) || (cls ?? '');
 }
 
-function statusLabel(status: string | null): string | null {
+/** A planet's status as the catalogues give it, in words. */
+export function planetStatusLabel(status: string): string {
 	if (status === 'confirmed') return m.exoplanet_status_confirmed();
 	if (status === 'controversial') return m.exoplanet_status_controversial();
 	return status;
@@ -430,7 +431,7 @@ export function planetStats(planet: Planet): Stat[][] {
 				}
 			: null,
 		planet.status && planet.status !== 'confirmed'
-			? { label: m.exoplanet_row_status(), value: statusLabel(planet.status)! }
+			? { label: m.exoplanet_row_status(), value: planetStatusLabel(planet.status) }
 			: null,
 		a !== null
 			? {

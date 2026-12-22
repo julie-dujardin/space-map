@@ -1,6 +1,7 @@
 /** Range descriptors + slider scale math (display value ↔ position in [0,1]).
- *  Scales: diameter log (~11 decades), inception reverse-log (dense recent
- *  decades), magnitude linear (H is already log and goes negative). */
+ *  Scales: diameter and distance log (~11 decades each), inception reverse-log
+ *  (dense recent decades), magnitude linear (H is already log and goes
+ *  negative). */
 
 import type { RangeFacet } from './client';
 
@@ -14,12 +15,13 @@ export interface RangeDef {
 		| 'search_sort_size'
 		| 'search_range_magnitude'
 		| 'search_sort_date'
+		| 'star_stat_distance'
 		| 'search_cat_star'
 		| 'search_cat_planet'
 		| 'search_cat_moon';
-	/** 'km' renders a unit suffix; the others show the bare number. A 'count'
-	 *  snaps to whole numbers. */
-	unit: 'km' | 'mag' | 'year' | 'count';
+	/** 'km' and 'ly' render a unit suffix; the others show the bare number. A
+	 *  'count' snaps to whole numbers. */
+	unit: 'km' | 'ly' | 'mag' | 'year' | 'count';
 	/** Slider domain in display units. */
 	lo: number;
 	hi: number;
@@ -54,6 +56,15 @@ export const RANGE_DEFS: RangeDef[] = [
 		lo: 1700,
 		hi: 2026,
 		scale: 'revlog'
+	},
+	{
+		// Proxima Centauri to the farthest galaxies with a redshift.
+		facet: 'distance',
+		labelKey: 'star_stat_distance',
+		unit: 'ly',
+		lo: 4,
+		hi: 3e10,
+		scale: 'log'
 	},
 	{ facet: 'stars', labelKey: 'search_cat_star', unit: 'count', lo: 2, hi: 7, scale: 'linear' },
 	{ facet: 'planets', labelKey: 'search_cat_planet', unit: 'count', lo: 1, hi: 9, scale: 'linear' },

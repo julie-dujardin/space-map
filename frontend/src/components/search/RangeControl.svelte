@@ -22,8 +22,12 @@
 	const posMax = $derived(value.max != null ? toPos(def, value.max) : 1);
 	const active = $derived(hasBound(value));
 
-	const stepAttr = $derived(def.unit === 'km' ? 'any' : def.unit === 'mag' ? 0.1 : 1);
-	const unitSuffix = $derived(def.unit === 'km' ? m.unit_symbol_kilometre() : '');
+	const stepAttr = $derived(
+		def.unit === 'km' || def.unit === 'ly' ? 'any' : def.unit === 'mag' ? 0.1 : 1
+	);
+	const unitSuffix = $derived(
+		def.unit === 'km' ? m.unit_symbol_kilometre() : def.unit === 'ly' ? m.symbol_light_year() : ''
+	);
 
 	function setEdge(edge: 'min' | 'max', v: number | undefined): void {
 		onchange({ ...value, [edge]: v });

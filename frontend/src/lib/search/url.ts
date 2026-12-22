@@ -46,6 +46,7 @@ const RANGE_FACETS: [RangeFacet, string][] = [
 	['diameter', 'diameter'],
 	['magnitude', 'mag'],
 	['inception', 'date'],
+	['distance', 'dist'],
 	['stars', 'stars'],
 	['planets', 'planets'],
 	['moons', 'moons']

@@ -31,6 +31,22 @@ describe('serializeSearchSuffix', () => {
 		expect(serializeSearchSuffix(s)).toBe('&f=type:moon,comet;groups:country-us;neo');
 	});
 
+	it('puts the place of an object after the facets that were there before', () => {
+		const filters = {
+			constellation: ['Ori', 'CMa'],
+			planetMethod: ['Radial Velocity'],
+			type: ['class-open-cluster'],
+			ranges: { distance: { max: 1500 } }
+		};
+		expect(serializeSearchSuffix({ ...base, filters })).toBe(
+			'&f=type:class-open-cluster;con:Ori,CMa;pmethod:Radial%20Velocity;dist:..1500'
+		);
+		expect(roundTrip({ ...base, filters })?.filters).toEqual({
+			...filters,
+			ranges: { distance: { min: undefined, max: 1500 } }
+		});
+	});
+
 	it('omits default sort and page, emits dir only when reversed', () => {
 		expect(serializeSearchSuffix({ ...base, query: 'x', sort: 'relevance', page: 1 })).toBe('&q=x');
 		expect(

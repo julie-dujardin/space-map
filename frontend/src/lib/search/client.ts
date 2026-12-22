@@ -22,7 +22,7 @@ import {
 	featureTypeCode,
 	isFamilySlug
 } from '#lib/fetch/groups/registry.ts';
-import { SUN_ID } from '#lib/constants.ts';
+import { DEFAULT_SKY_CULTURE, SUN_ID } from '#lib/constants.ts';
 import { tilesBase } from '#lib/fetch/data-base.ts';
 
 /** Pre-resolved thumbnail descriptor written by the search indexer.
@@ -614,8 +614,16 @@ export function searchChildMembers(
 export type SortId = 'relevance' | 'name' | 'size' | 'brightness' | 'date';
 
 /** Numeric range facets. Values are in display units (km, magnitude H, calendar
- *  year, a count); `RANGE_FIELDS` maps them to the Meili attribute(s)/value. */
-export type RangeFacet = 'diameter' | 'magnitude' | 'inception' | 'stars' | 'planets' | 'moons';
+ *  year, light-years, a count); `RANGE_FIELDS` maps them to the Meili
+ *  attribute(s)/value. */
+export type RangeFacet =
+	| 'diameter'
+	| 'magnitude'
+	| 'inception'
+	| 'distance'
+	| 'stars'
+	| 'planets'
+	| 'moons';
 export interface RangeBound {
 	min?: number;
 	max?: number;
@@ -662,7 +670,13 @@ export const ARRAY_FACETS = {
 	 *  hero gets its per-cell counts from the exported quadrangle index. */
 	featureQuad: { attr: 'feature.quad', token: 'fquad', faceted: false },
 	/** Collection types, and the fleets and breakup clouds of `constellation`. */
-	groupType: { attr: 'group.types', token: 'gtype', faceted: true }
+	groupType: { attr: 'group.types', token: 'gtype', faceted: true },
+	/** IAU abbreviation of the constellation an extrasolar object is in. */
+	constellation: { attr: 'constellation', token: 'con', faceted: true },
+	/** How an exoplanet was found, as the catalogues name it. */
+	planetMethod: { attr: 'planet.discovery_method', token: 'pmethod', faceted: true },
+	/** confirmed | controversial */
+	planetStatus: { attr: 'planet.status', token: 'pstatus', faceted: true }
 } as const satisfies Record<string, FacetSpec>;
 
 /** Boolean flags, serialized as a bare `f=` token. */
@@ -706,6 +720,7 @@ const RANGE_FIELDS: Record<RangeFacet, RangeTarget[]> = {
 		{ field: 'feature.named' },
 		{ field: 'planet.discovery_year' }
 	],
+	distance: [{ field: 'distance_ly' }],
 	// Each is on one kind of system only, so a range leaves that kind.
 	stars: [{ field: 'star_count' }],
 	planets: [{ field: 'planet_count' }],
@@ -941,6 +956,41 @@ export async function fetchGroupCatalog(locale: string): Promise<GroupHit[]> {
 	const groups = (res.hits ?? []).map((h) => toGroupHit(h as RawHit));
 	groupCatalogCache.set(locale, groups);
 	return groups;
+}
+
+// The culture of the constellation pages whose figures are IAU abbreviations.
+const IAU_CULTURE = `culture-${DEFAULT_SKY_CULTURE}`;
+const constellationCache = new Map<string, Promise<Map<string, string>>>();
+
+/**
+ * Localized name of each IAU constellation, by its abbreviation ("Ori"), which
+ * is what the `constellation` facet counts. The names are those of the
+ * constellation pages. A failure is not kept.
+ */
+export function fetchConstellationNames(locale: string): Promise<Map<string, string>> {
+	let names = constellationCache.get(locale);
+	if (!names) {
+		names = (async () => {
+			const c = await getClient();
+			if (!c) return new Map<string, string>();
+			const res = await c.index(INDEX).search('', {
+				filter: 'kind = "group" AND group.type = "sky_constellation"',
+				limit: MAX_TOTAL_HITS,
+				locales: [locale]
+			});
+			const out = new Map<string, string>();
+			for (const raw of res.hits ?? []) {
+				const g = toGroupHit(raw as RawHit);
+				if (g.culture === IAU_CULTURE && g.figure) out.set(g.figure, localizedName(g, locale));
+			}
+			return out;
+		})().catch((e) => {
+			constellationCache.delete(locale);
+			throw e;
+		});
+		constellationCache.set(locale, names);
+	}
+	return names;
 }
 
 // Object id → localized name, filled on demand. Filter leaves are labelled by

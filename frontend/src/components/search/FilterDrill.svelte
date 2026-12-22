@@ -105,7 +105,7 @@
 
 <div
 	bind:this={dialogEl}
-	class="absolute end-0 top-9 z-40 flex max-h-[440px] w-[288px] flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-2xl"
+	class="absolute end-0 top-9 z-40 flex max-h-[calc(100dvh-10rem)] w-[288px] flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-2xl"
 	role="dialog"
 	tabindex="-1"
 	aria-label={m.search_filter()}
