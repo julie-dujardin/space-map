@@ -1108,6 +1108,7 @@ def test_bulk_providers_run_only_when_named():
         "earth_cloud_heights",
         "earth_cloud_model",
         "earth_cloud_model_gfs",
+        "earth_cloud_model_icon_archive",
         "earth_sentinel2",
         "earth_sentinel2_observations",
         "earth_etopo",

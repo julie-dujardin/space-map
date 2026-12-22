@@ -71,6 +71,7 @@ from space_map_data.download.providers.images.commons import CommonsDownloader
 from space_map_data.download.providers.images.earth_cloud_model import (
     EarthCloudModelDownloader,
     EarthCloudModelGfsDownloader,
+    EarthCloudModelIconArchiveDownloader,
 )
 from space_map_data.download.providers.images.earth_clouds import (
     EarthCloudHeightsDownloader,
@@ -256,6 +257,7 @@ PROVIDERS_CLASSES = [
     EarthCloudsDownloader,
     EarthCloudHeightsDownloader,
     EarthCloudModelDownloader,
+    EarthCloudModelIconArchiveDownloader,
     EarthCloudModelGfsDownloader,
     EarthWaterDownloader,
     EarthSentinel2Downloader,
@@ -357,6 +359,7 @@ EXPLICIT_ONLY: frozenset[str] = frozenset(
         EarthCloudHeightsDownloader,
         EarthCloudModelDownloader,
         EarthCloudModelGfsDownloader,
+        EarthCloudModelIconArchiveDownloader,
         EarthSentinel2Downloader,
         EarthSentinel2ObservationsDownloader,
         EarthEtopoDownloader,

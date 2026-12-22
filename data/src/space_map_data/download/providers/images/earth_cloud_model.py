@@ -3,8 +3,9 @@
 The satellite picture says where the cloud is and gives its top. The model
 gives what the picture cannot see: the base, the layers under the top, and
 the type. ``ICON`` makes the slots of the runs that DWD still keeps (a day),
-each from the newest run at or before it; ``GFS`` makes the older slots at
-its run hours, from their analysis. Where ICON has a slot, ICON wins.
+each from the newest run at or before it. Older slots at the run hours come
+from their analysis: ``ICON_ARCHIVE`` (the same files, from a public copy)
+where the copy has the run, else ``GFS``. Where ICON has a slot, ICON wins.
 
 The model's cloud is not where the satellite's is, so each field except
 ``ceiling`` and the winds describes the nearest cloud of the model: read
@@ -66,29 +67,34 @@ On disk, under ``MODEL_DIR``:
 
 - ``YYYYMMDDHH.png``: the stored picture, with its model and that model's
   recipe in text chunks. The ingest exports only current ones.
-- ``.fetch/<model>/YYYYMMDDHH/``: the files of a slot not composed yet, one
-  per name of ``Model.files``, and the ``.idx`` indexes they were cut by.
-  They wait there across runs.
+- ``.fetch/<Model.folder>/YYYYMMDDHH/``: the files of a slot not composed
+  yet, one per name of ``Model.files``, and the ``.idx`` indexes they were cut
+  by. They wait there across runs.
 - ``raw/gfs/YYYYMMDDHH/``: the same for a composed GFS slot, kept, so that a
   new GFS recipe recomposes a year with no download. ICON's files are not
   kept: 222 MB a slot.
 
-Licences: DWD open data, CC BY 4.0; NOAA GFS, public domain.
+Licences: DWD open data, CC BY 4.0 (the archive copies DWD's files
+unchanged); NOAA GFS, public domain.
 """
 
 import contextlib
+import functools
 import itertools
 import logging
 import os
 import shutil
 import socket
+import threading
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Collection, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import ClassVar, NamedTuple, Self
+from xml.etree import ElementTree
 
 import cv2
 import httpx
@@ -112,6 +118,7 @@ from space_map_data.download.providers.images.earth_glo90 import Pace
 from space_map_data.download.providers.images.earth_polar_clouds import (
     ATTEMPTS,
     RETRY_PAUSE_SECONDS,
+    _get,
 )
 from space_map_data.ingest.providers.textures.cloud_tiles import GUTTER, stack
 from space_map_data.utils.paths import SOURCES_TEXTURES_DIR
@@ -149,7 +156,7 @@ RUN_HOURS = 6
 KEPT = timedelta(hours=24)
 # How far back GFS fills the slots by default.
 BACKFILL = timedelta(days=365)
-# Bytes per second over the whole run, on one connection.
+# Bytes per second over the whole run, on all connections.
 RATE = 3e6
 # A slot is due this long after it at the earliest.
 LATENCY = timedelta(hours=3)
@@ -254,6 +261,9 @@ class Model(ABC):
     organisation: str
     # Whether the files of a composed slot are kept (see the module docstring).
     keeps_files: bool
+    # Of the files under ``FETCH`` and ``RAW``: one per file source, so that
+    # collectors of one model never clear each other's.
+    folder: str
 
     @abstractmethod
     def files(self, slot: datetime) -> dict[str, Part]:
@@ -267,7 +277,6 @@ class Model(ABC):
 class Icon(Model):
     name = "icon"
     recipe = 2
-    source = "https://opendata.dwd.de/weather/nwp/v1/m/icon/p/"
     credit = "Deutscher Wetterdienst ICON, CC BY 4.0"
     organisation = "DWD"
     keeps_files = False
@@ -282,6 +291,15 @@ class Icon(Model):
         "u300": ("U", 30000),
         "v300": ("V", 30000),
     }
+
+    def __init__(
+        self,
+        source: str = "https://opendata.dwd.de/weather/nwp/v1/m/icon/p/",
+        folder: str = "icon",
+    ) -> None:
+        """``source`` holds DWD's tree of files, from ``p/`` down."""
+        self.source = source
+        self.folder = folder
 
     def files(self, slot: datetime) -> dict[str, Part]:
         run, step = run_of(slot)
@@ -325,6 +343,7 @@ class Gfs(Model):
     credit = "NOAA GFS"
     organisation = "NOAA"
     keeps_files = True
+    folder = "gfs"
     # Pressure levels in hPa, from the ground up: those of the main file, and
     # those that only the secondary file (``pgrb2b``) has.
     levels = (
@@ -513,6 +532,9 @@ def _overlap(covers: list[np.ndarray]) -> np.ndarray:
 
 
 ICON = Icon()
+# Most runs since 2026-08-25, as DWD published them (checked byte for byte).
+ARCHIVE = "https://data.source.coop/bkr/icon"
+ICON_ARCHIVE = Icon(f"{ARCHIVE}/icon/p/", "icon-archive")
 GFS = Gfs()
 # ICON first: it wins where both have a slot.
 MODELS = {model.name: model for model in (ICON, GFS)}
@@ -878,6 +900,7 @@ class EarthCloudModelDownloader(Downloader):
 
     name = PROVIDERS.EARTH_CLOUD_MODEL
     model: Model = ICON
+    connections = 1
 
     def __init__(self, client: httpx.Client) -> None:
         super().__init__(client)
@@ -925,7 +948,7 @@ class EarthCloudModelDownloader(Downloader):
         are deleted.
         """
         wanted = self._due(force, slots)[:limit]
-        fetches = self.out_dir / FETCH / self.model.name
+        fetches = self.out_dir / FETCH / self.model.folder
         keep = {f"{slot:%Y%m%d%H}" for slot in (*self._due(), *wanted)}
         for entry in fetches.glob("*"):
             if entry.name not in keep:
@@ -965,9 +988,9 @@ class EarthCloudModelDownloader(Downloader):
         """Fetch what ``slot`` lacks and store its picture. False when the
         model lacks a file."""
         frame = f"{slot:%Y%m%d%H}"
-        kept = self.out_dir / RAW / self.model.name / frame
+        kept = self.out_dir / RAW / self.model.folder / frame
         folder = (
-            kept if kept.is_dir() else self.out_dir / FETCH / self.model.name / frame
+            kept if kept.is_dir() else self.out_dir / FETCH / self.model.folder / frame
         )
         paths = self._fetch(slot, folder)
         if paths is None:
@@ -984,7 +1007,8 @@ class EarthCloudModelDownloader(Downloader):
 
         fields = compose(self.model.cells(read))
         path = model_path(frame)
-        # ICON may have written the slot since it was due.
+        # Only the live source replaces an ICON picture, which may have come
+        # since the slot was due.
         if self.model is not ICON and is_current(path, ICON.name):
             logger.info("%s: slot %s has an ICON picture", self.name, frame)
         else:
@@ -1025,10 +1049,21 @@ class EarthCloudModelDownloader(Downloader):
             spans[name] = indexes[part.url].get(part.message)
             if spans[name] is None:
                 raise DownloadError(f"{part.url} has no {part.message}")
-        for name, part in todo.items():
-            if not self._fetch_file(part.url, paths[name], spans[name]):
-                return None
-        return paths
+        stop = threading.Event()
+
+        def fetch(name: str) -> bool:
+            done = False
+            if not stop.is_set():
+                try:
+                    done = self._fetch_file(todo[name].url, paths[name], spans[name])
+                finally:
+                    if not done:
+                        stop.set()
+            return done
+
+        with ThreadPoolExecutor(self.connections) as pool:
+            fetched = list(pool.map(fetch, todo))
+        return paths if all(fetched) else None
 
     def _fetch_file(
         self, url: str, path: Path, span: tuple[int, int | None] | None = None
@@ -1042,7 +1077,8 @@ class EarthCloudModelDownloader(Downloader):
         reason, wait = "", RETRY_PAUSE_SECONDS
         for attempt in range(ATTEMPTS):
             if attempt:
-                time.sleep(wait)
+                # Longer each time, so that a struggling server gets room.
+                time.sleep(wait * 2 ** (attempt - 1))
             try:
                 with self.client.stream(
                     "GET", url, headers=headers, timeout=120.0
@@ -1096,3 +1132,74 @@ class EarthCloudModelGfsDownloader(EarthCloudModelDownloader):
             if force or not is_current(path):
                 due.append(slot)
         return due
+
+
+class EarthCloudModelIconArchiveDownloader(EarthCloudModelDownloader):
+    """Fetch ICON from the archive for the past slots, every 6 hours, that DWD
+    no longer keeps.
+
+    Explicit only: 222 MB a slot. A slot with a current ICON picture keeps
+    it; one of GFS is replaced.
+    """
+
+    name = PROVIDERS.EARTH_CLOUD_MODEL_ICON_ARCHIVE
+    metadata_name = "metadata-icon-archive.json"
+    model = ICON_ARCHIVE
+    # A slot is 175 files: on one connection, the wait for each answer halves
+    # the rate.
+    connections = 2
+
+    def _due(
+        self, force: bool = False, slots: list[datetime] | None = None
+    ) -> list[datetime]:
+        """The slots of ``slots``, by default those of the last ``BACKFILL``,
+        at a run hour, that DWD no longer keeps, whose run the archive has and
+        that have no current ICON picture. ``force`` adds none: the pictures
+        would be the same."""
+        if slots is None:
+            now = datetime.now(UTC)
+            slots = every_run(now - BACKFILL, now)
+        return [
+            slot
+            for slot in slots
+            if not slot.hour % RUN_HOURS
+            and not _kept(slot)
+            and slot in self._archived
+            and not is_current(model_path(f"{slot:%Y%m%d%H}"), ICON.name)
+        ]
+
+    @functools.cached_property
+    def _archived(self) -> frozenset[datetime]:
+        """The runs of which the archive has the folder of every file of a
+        slot."""
+        # Any slot: only the folders above the run count.
+        parts = self.model.files(datetime(2000, 1, 1, tzinfo=UTC)).values()
+        runs: set[datetime] | None = None
+        for folder in sorted({part.url.rsplit("/r/", 1)[0] for part in parts}):
+            listed = self._runs(folder)
+            runs = listed if runs is None else runs & listed
+            if not runs:
+                break
+        return frozenset(runs or ())
+
+    def _runs(self, folder: str) -> set[datetime]:
+        """The runs in ``folder``, a URL of the archive up to ``/r/``."""
+        # Relative to ``ARCHIVE``; the keys listed start one folder higher.
+        prefix = f"{folder.removeprefix(f'{ARCHIVE}/')}/r/"
+        runs: set[datetime] = set()
+        token = None
+        while True:
+            params = {"list-type": "2", "prefix": prefix, "delimiter": "/"}
+            if token:
+                params["continuation-token"] = token
+            response = _get(self.client, ARCHIVE, params=params)
+            if response.status_code == 404:
+                raise DownloadError(f"{ARCHIVE} does not list {prefix}")
+            self._pace.take(len(response.content))
+            page = ElementTree.fromstring(response.content)
+            for entry in page.iterfind("{*}CommonPrefixes/{*}Prefix"):
+                run = (entry.text or "").rstrip("/").rsplit("/", 1)[1]
+                runs.add(datetime.strptime(run, "%Y-%m-%dT%H:%M").replace(tzinfo=UTC))
+            token = page.findtext("{*}NextContinuationToken")
+            if not token:
+                return runs

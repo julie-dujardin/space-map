@@ -20,6 +20,7 @@ from space_map_data.download.providers.images.earth_cloud_model import (
     GFS,
     HEIGHT_KM,
     ICON,
+    ICON_ARCHIVE,
     MODELS,
     RAW,
     STORED,
@@ -28,6 +29,7 @@ from space_map_data.download.providers.images.earth_cloud_model import (
     WIND_ZERO,
     EarthCloudModelDownloader,
     EarthCloudModelGfsDownloader,
+    EarthCloudModelIconArchiveDownloader,
     Grid,
     Layers,
     _height_of,
@@ -888,3 +890,166 @@ class TestGfsDownloader:
         slots = every_run(first, last)
         assert slots[0] == datetime(2026, 1, 2, 0, tzinfo=UTC)
         assert slots[-1] == first and len(slots) == 5
+
+
+def _run(day: int, hour: int) -> datetime:
+    return datetime(2026, 12, day, hour, tzinfo=UTC)
+
+
+class TestIconArchive:
+    NOW = _run(22, 0)
+    # The first is the newest run DWD no longer keeps at ``NOW``.
+    RUNS = (_run(21, 6), _run(21, 0), _run(20, 18), _run(20, 12), _run(20, 6),
+            _run(20, 0), _run(19, 18))  # fmt: skip
+    # A folder that lacks one of the runs.
+    LACKING = (f"{earth_cloud_model.ARCHIVE}/icon/p/HHL/lvt1/150/lv1/121", _run(20, 6))
+    PAGE = 3
+
+    def _server(self, asked: list[str], absent: str = ""):
+        """The archive: every run of ``RUNS`` in every folder but the one of
+        ``LACKING``, listed ``PAGE`` runs at a time; every file 10 bytes but
+        ``absent``."""
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            url = str(request.url)
+            asked.append(url)
+            if url.endswith(".grib2"):
+                return httpx.Response(404 if url == absent else 200, content=b"x" * 10)
+            prefix = request.url.params["prefix"]
+            folder = f"{earth_cloud_model.ARCHIVE}/{prefix.removesuffix('/r/')}"
+            runs = sorted(run for run in self.RUNS if (folder, run) != self.LACKING)
+            start = int(request.url.params.get("continuation-token", "0"))
+            page = runs[start : start + self.PAGE]
+            body = "".join(
+                f"<CommonPrefixes><Prefix>icon/{prefix}{run:%Y-%m-%dT%H:%M}/"
+                "</Prefix></CommonPrefixes>"
+                for run in page
+            )
+            if start + self.PAGE < len(runs):
+                body += f"<NextContinuationToken>{start + self.PAGE}</NextContinuationToken>"
+            return httpx.Response(
+                200,
+                text='<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+                f"<Prefix>icon/{prefix}</Prefix>{body}</ListBucketResult>",
+            )
+
+        return answer
+
+    def _downloader(self, tmp_path, monkeypatch, asked, compose=None, absent=""):
+        monkeypatch.setattr(earth_cloud_model, "MODEL_DIR", tmp_path)
+        monkeypatch.setattr(earth_cloud_model, "datetime", _clock(self.NOW))
+        monkeypatch.setattr(
+            earth_cloud_model.Icon, "cells", lambda self, read: read("CLAT")
+        )
+        monkeypatch.setattr(
+            earth_cloud_model, "read_grib", lambda path: path.read_bytes()
+        )
+        monkeypatch.setattr(
+            earth_cloud_model,
+            "compose",
+            compose or (lambda cells: {n: np.zeros((2, 4), np.uint8) for n in STORED}),
+        )
+        return EarthCloudModelIconArchiveDownloader(
+            httpx.Client(transport=httpx.MockTransport(self._server(asked, absent)))
+        )
+
+    def test_the_files_of_icon_from_the_copy(self):
+        slot = _run(20, 12)
+        live, archived = ICON.files(slot), ICON_ARCHIVE.files(slot)
+        assert archived == {
+            name: part._replace(url=part.url.replace(ICON.source, ICON_ARCHIVE.source))
+            for name, part in live.items()
+        }
+        assert archived["CLC_60"].url == (
+            "https://data.source.coop/bkr/icon/icon/p/CLC/lvt1/150/lv1/60/r/"
+            "2026-12-20T12%3A00/s/PT000H00M.grib2"
+        )
+        # Its pictures are ICON's.
+        assert (ICON_ARCHIVE.name, ICON_ARCHIVE.recipe) == (ICON.name, ICON.recipe)
+        assert MODELS[ICON_ARCHIVE.name] is ICON
+        assert ICON_ARCHIVE.folder != ICON.folder
+
+    def test_due_slots_are_archived_runs_without_an_icon_picture(
+        self, tmp_path, monkeypatch
+    ):
+        asked = []
+        downloader = self._downloader(tmp_path, monkeypatch, asked)
+        _stored("2026122018", ICON)
+        _stored("2026122012", GFS)
+        due = [_run(21, 0), _run(20, 12), _run(20, 0), _run(19, 18)]
+        assert downloader._due() == due
+        assert downloader._due(force=True) == due
+        assert downloader._due(slots=[_run(20, 3), _run(20, 0)]) == [_run(20, 0)]
+        # Each folder listed once, page by page.
+        folders = {
+            part.url.rsplit("/r/", 1)[0]
+            for part in ICON_ARCHIVE.files(_run(20, 0)).values()
+        }
+        assert len(asked) == len(folders) * 3 - 1
+        assert all(url.startswith(f"{earth_cloud_model.ARCHIVE}?") for url in asked)
+
+    def test_replaces_a_gfs_picture_and_drops_its_files(self, tmp_path, monkeypatch):
+        asked = []
+        downloader = self._downloader(tmp_path, monkeypatch, asked)
+        frame = "2026122012"
+        _stored(frame, GFS)
+        _stored("2026122018", ICON)
+        live = tmp_path / earth_cloud_model.FETCH / "icon" / "2026122200"
+        live.mkdir(parents=True)
+
+        downloader.download(slots=[_run(20, 12), _run(20, 18)])
+
+        # On two connections, each file once.
+        files = [url for url in asked if url.endswith(".grib2")]
+        assert sorted(files) == sorted(
+            part.url for part in ICON_ARCHIVE.files(_run(20, 12)).values()
+        )
+        assert is_current(earth_cloud_model.model_path(frame), "icon")
+        assert not list((tmp_path / earth_cloud_model.FETCH / "icon-archive").iterdir())
+        assert not (tmp_path / RAW).exists()
+        # The live collector's files are its own.
+        assert live.exists()
+        assert (tmp_path / "metadata-icon-archive.json").exists()
+
+    def test_never_overwrites_an_icon_picture(self, tmp_path, monkeypatch):
+        """The live collector may write the slot while the archive's composes."""
+        frame = "2026122012"
+
+        def compose(cells):
+            _stored(frame, ICON)
+            return {n: np.ones((2, 4), np.uint8) for n in STORED}
+
+        downloader = self._downloader(tmp_path, monkeypatch, [], compose)
+        downloader.download(slots=[_run(20, 12)])
+        stored = read_model(earth_cloud_model.model_path(frame))
+        assert stored is not None and not stored["base"].any()
+
+    def test_a_missing_file_stops_both_connections(self, tmp_path, monkeypatch):
+        slot = _run(20, 12)
+        urls = [part.url for part in ICON_ARCHIVE.files(slot).values()]
+        asked = []
+        downloader = self._downloader(tmp_path, monkeypatch, asked, absent=urls[2])
+        downloader.download(slots=[slot])
+        files = [url for url in asked if url.endswith(".grib2")]
+        assert urls[2] in files and len(files) <= 4
+        assert not earth_cloud_model.model_path("2026122012").exists()
+        # What came waits for the next run.
+        folder = tmp_path / earth_cloud_model.FETCH / "icon-archive" / "2026122012"
+        assert len(list(folder.glob("*.grib2"))) == len(files) - 1
+
+    def test_backs_off_longer_on_each_error(self, tmp_path, monkeypatch):
+        asked, waits = [], []
+        downloader = self._downloader(tmp_path, monkeypatch, asked)
+        answers = iter([503, 429, 200])
+        downloader.client = httpx.Client(
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(next(answers), content=b"x")
+            )
+        )
+        monkeypatch.setattr(downloader._pace, "take", lambda count: None)
+        monkeypatch.setattr(earth_cloud_model.time, "sleep", waits.append)
+        assert downloader._fetch_file("https://example.org/f", tmp_path / "f")
+        assert waits == [
+            earth_cloud_model.RETRY_PAUSE_SECONDS,
+            2 * earth_cloud_model.RETRY_PAUSE_SECONDS,
+        ]
