@@ -150,6 +150,20 @@ class TestAlphaPyramid:
         mean = fine.reshape(2 * TILE, 2, 4 * TILE, 2).mean(axis=(1, 3))
         assert np.abs(coarse - mean).max() <= 1
 
+    @pytest.mark.parametrize("quality", [None, 80])
+    def test_alpha_quality_sets_how_finely_the_mask_grades(self, tmp_path, quality):
+        colour, _ = self._layers()
+        # Sixteen levels across each tile.
+        ramp = np.tile(np.arange(8 * TILE) % TILE * 17, (4 * TILE, 1)).astype(np.uint8)
+        water = tiles.Layer(ramp, tiles.Placement())
+        options = {} if quality is None else {"alpha_quality": quality}
+        tiles.PyramidBuilder(
+            "test", [colour], tmp_path / "out", 2, alpha=water, **options
+        ).build()
+        fine = _stitch(tmp_path / "out", 2, "RGBA")[..., 3].astype(int)
+
+        assert (np.abs(fine - ramp).max() <= 2) == (quality is not None)
+
     def test_caps_hold_the_mask(self, tmp_path):
         colour, water = self._layers()
         tiles.CapBuilder(

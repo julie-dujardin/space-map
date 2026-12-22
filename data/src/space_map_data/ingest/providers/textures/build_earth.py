@@ -274,6 +274,7 @@ def _build_frame(
         base=source,
         block_levels=_BLOCK_LEVELS,
         block_workers=block_workers,
+        alpha_quality=config.EARTH_ALPHA_QUALITY,
     ).build()
     caps = tiles.PyramidStats.empty(level)
     if level >= tiles.CapBuilder.min_level:
@@ -291,6 +292,7 @@ def _build_frame(
                     base=source,
                     block_levels=_BLOCK_LEVELS,
                     block_workers=block_workers,
+                    alpha_quality=config.EARTH_ALPHA_QUALITY,
                 ).build()
             )
     source.release()
@@ -310,7 +312,7 @@ def build(
     share ``output``: the last to complete a frame writes the descriptor."""
     version = tiles.signature_version(
         {
-            "recipe": 8,
+            "recipe": 9,
             "deband": earth_deband.RECIPE,
             "sources": metadata,
             "level": level,

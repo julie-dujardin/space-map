@@ -60,7 +60,7 @@ def save_tile(root: Path, level: int, x: int, y: int, pixels: np.ndarray) -> int
     if (values[..., 3] == 255).all():
         values = np.ascontiguousarray(values[..., :3])
     alpha = (
-        _SITE_ALPHA_QUALITY if level >= WIDE_LEVELS[0] else config.TILE_ALPHA_QUALITY
+        _SITE_ALPHA_QUALITY if level >= WIDE_LEVELS[0] else config.EARTH_ALPHA_QUALITY
     )
     partial = path.with_suffix(".partial")
     Image.fromarray(values).save(

@@ -2062,8 +2062,8 @@ class PyramidBuilder:
     band each one covers. ``brightness`` layers refine a colour base instead:
     they supply the detail finer than the base resolves, blended at
     ``sharpen_sigma`` base pixels. ``alpha`` is a grey layer that becomes the
-    alpha of each colour tile. It is resampled apart from the colour, and the
-    RGB under a clear pixel stays as it is.
+    alpha of each colour tile, encoded at ``alpha_quality``. It is resampled
+    apart from the colour, and the RGB under a clear pixel stays as it is.
 
     ``ocean`` makes the pyramid sparse. Its layers give the share of each
     pixel that has data (see ``Source``), and the ocean colour shows where
@@ -2099,6 +2099,7 @@ class PyramidBuilder:
         base: Source | None = None,
         block_levels: int | None = None,
         block_workers: int | None = None,
+        alpha_quality: int = config.TILE_ALPHA_QUALITY,
     ) -> None:
         self.name = name
         self.layers = layers
@@ -2125,7 +2126,7 @@ class PyramidBuilder:
             self._save_kwargs = {
                 **self._save_kwargs,
                 "exact": True,
-                "alpha_quality": config.TILE_ALPHA_QUALITY,
+                "alpha_quality": alpha_quality,
             }
         # One tile row per level, waiting for the row below it.
         self._held: dict[int, np.ndarray] = {}

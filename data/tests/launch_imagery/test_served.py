@@ -263,3 +263,12 @@ class TestSites:
             tile[max(top - 30, 0) : top + 30, max(left - 30, 0) : left + 30, 3] = 0
             save_tile(frame(served.root, QUARTERS[0]), 9, x, y, tile)
         assert served.sites() == [near]
+
+
+def test_map_levels_keep_the_alpha_of_the_earth_pyramid(tmp_path):
+    ramp = _flat(100)
+    ramp[..., 3] = np.linspace(0, 255, TILE)[None, :]
+    save_tile(tmp_path, 9, 0, 0, ramp)
+
+    alpha = _tile(tmp_path / "9" / "0" / "0.webp")[..., 3].astype(int)
+    assert np.abs(alpha - np.rint(ramp[..., 3])).max() <= 2
