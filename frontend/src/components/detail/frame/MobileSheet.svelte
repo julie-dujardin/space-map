@@ -130,7 +130,8 @@
 {/snippet}
 
 <!-- Non-modal: the sheet shares the screen with the page, which keeps its
-     own pointer events and scroll under it. -->
+     own pointer events and scroll under it. It ignores taps outside: handled,
+     their click is cancelled, and a native checkbox or link does nothing. -->
 <Vaul.Root
 	open={true}
 	modal={false}
@@ -146,6 +147,7 @@
 		<Vaul.Content
 			{inert}
 			trapFocus={false}
+			interactOutsideBehavior="ignore"
 			aria-labelledby="detail-drawer-title"
 			class="fixed inset-x-0 bottom-0 z-50 flex h-dvh max-h-dvh flex-col rounded-t-xl border-t bg-background shadow-lg outline-none
 				{landing ? 'transition-none!' : ''}"

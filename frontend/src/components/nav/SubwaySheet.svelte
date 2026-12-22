@@ -59,7 +59,8 @@
 	});
 </script>
 
-<!-- Non-modal: the map stays scrollable and its stops stay links under it. -->
+<!-- Non-modal: the map stays scrollable and its stops stay links under it. It
+     ignores taps outside: handled, their click is cancelled. -->
 <Vaul.Root
 	open={true}
 	modal={false}
@@ -72,6 +73,7 @@
 	<Vaul.Portal>
 		<Vaul.Content
 			trapFocus={false}
+			interactOutsideBehavior="ignore"
 			aria-label={label}
 			class="fixed inset-x-0 bottom-0 z-40 flex h-dvh max-h-dvh flex-col rounded-t-2xl border-t border-border bg-background shadow-[0_-10px_30px_rgb(0_0_0/0.12)] outline-none"
 		>

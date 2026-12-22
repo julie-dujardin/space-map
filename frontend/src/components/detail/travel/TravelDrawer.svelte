@@ -767,7 +767,8 @@
 
 {#if isMobile}
 	<!-- Non-modal: the sheet shares the screen with the map, which keeps its
-	     own pointer events under it. -->
+	     own pointer events under it. It ignores taps outside: handled, their
+	     click is cancelled, and a native checkbox or link does nothing. -->
 	<Vaul.Root
 		open={true}
 		modal={false}
@@ -783,6 +784,7 @@
 			<Vaul.Content
 				{inert}
 				trapFocus={false}
+				interactOutsideBehavior="ignore"
 				aria-labelledby="travel-drawer-title"
 				class="bg-background fixed inset-x-0 bottom-0 z-50 flex h-dvh max-h-dvh flex-col rounded-t-xl border-t shadow-lg outline-none"
 			>
