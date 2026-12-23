@@ -565,10 +565,13 @@ class QuarterlyEarth:
         # the reach's coarse cells.
         coast = np.ones(lon.shape)
         water = reach > 0
+        # The land share of the water here and of the ice below.
+        share = np.zeros(lon.shape)
+        wanted = water | (ice > 0)
+        if wanted.any():
+            share[wanted] = self.land.share(lon[wanted], lat[wanted])
         if water.any():
-            coast[water] = 1 - reach[water] * (
-                1 - _smoothstep(2 * self.land.share(lon[water], lat[water]))
-            )
+            coast[water] = 1 - reach[water] * (1 - _smoothstep(2 * share[water]))
         eligible = (
             ((reach * (1 - shallow) < 1) | (coast > 0) | (ice > 0))
             & (lat >= -80)
@@ -606,9 +609,20 @@ class QuarterlyEarth:
                 )[inner].ravel()
             rgba = rgba.reshape(*shape, 4)[inner].reshape(-1, 4)
             debanded = debanded.reshape(*shape, 3)[inner].reshape(-1, 3)
-            lon, lat, reach, shallow, coast, ice, lone, seen, feather = (
+            lon, lat, reach, shallow, coast, share, ice, lone, seen, feather = (
                 a.reshape(shape)[inner].ravel()
-                for a in (lon, lat, reach, shallow, coast, ice, lone, seen, feather)
+                for a in (
+                    lon,
+                    lat,
+                    reach,
+                    shallow,
+                    coast,
+                    share,
+                    ice,
+                    lone,
+                    seen,
+                    feather,
+                )
             )
             shape = shape[0] - 2 * _MARGIN, shape[1] - 2 * _MARGIN
         lit, least = light or (np.zeros(lon.shape, dtype=np.float32),) * 2
@@ -619,7 +633,7 @@ class QuarterlyEarth:
         icy = ice > 0
         if icy.any():
             ice[icy] = np.where(
-                self.land.share(lon[icy], lat[icy]) >= 0.5,
+                share[icy] >= 0.5,
                 0,
                 ice[icy] * (1 - (open_water * feather)[icy]),
             )

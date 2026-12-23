@@ -314,6 +314,13 @@ class LandMask:
         out = np.empty(x.shape, dtype=np.float32)
         # Keep polar requests bounded when nearby pixels cross many longitudes.
         size = 480
+        if not x.size:
+            return out
+        left, right = int(x.min()), int(x.max())
+        top, bottom = int(y.min()), int(y.max())
+        if (right - left + 1) * (bottom - top + 1) <= 4 * size * size:
+            out[:] = self.raster[top : bottom + 1, left : right + 1][y - top, x - left]
+            return out
         buckets = (y // size) * ((width + size - 1) // size) + x // size
         for bucket in np.unique(buckets):
             where = buckets == bucket
