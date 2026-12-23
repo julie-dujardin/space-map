@@ -502,14 +502,19 @@ class IceField:
         c = np.minimum(fx.astype(np.int32), self.grid.width - 2)
         r = np.minimum(fy.astype(np.int32), self.grid.height - 2)
         a, b = fx - c, fy - r
+        p, q = 1 - a, 1 - b
+        at = r * self.grid.width + c
+        right, below = at + 1, at + self.grid.width
+        corner = below + 1
         for out, cells in (
             (ice, self.concentration),
             (lone, self.lone),
             (seen, self.seen),
             (inland, self.inland),
         ):
-            out[inside] = (cells[r, c] * (1 - a) + cells[r, c + 1] * a) * (1 - b) + (
-                cells[r + 1, c] * (1 - a) + cells[r + 1, c + 1] * a
+            flat = cells.ravel()
+            out[inside] = (flat[at] * p + flat[right] * a) * q + (
+                flat[below] * p + flat[corner] * a
             ) * b
         ice *= 1 - (1 - sea) * inland
         return ice, lone, seen
