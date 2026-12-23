@@ -12,7 +12,7 @@ import { kmToScene } from '#lib/math/units.ts';
 import { setDisplacementScale } from '#lib/scene/objects/surface/displacement.ts';
 import { reliefTilesAvailable } from '#lib/scene/objects/surface/relief-tiles.ts';
 import { buildTerrainGrid } from '#lib/scene/relief/client.ts';
-import { currentRenderTier } from '#lib/scene/render-tier.ts';
+import { currentGraphics } from '#lib/scene/graphics.ts';
 import { effectiveRadiusKm } from '#lib/types/objects.ts';
 import type { BodyObjects, TilesBlock } from '#lib/scene/types.ts';
 import { gridChart } from '#lib/scene/relief/grid-heights.ts';
@@ -53,6 +53,8 @@ export interface TerrainWindowState {
 	/** Fine step = texel angle × 2^stepLevel; 0 ⇒ texel-perfect (full DEM data). */
 	stepLevel: number;
 	texWidth: number;
+	/** Cells from one band to the next, on a grid with its own heights. */
+	bandCells?: number;
 	/** performance.now() of the build — drives the rebuild rate cap. */
 	builtAt: number;
 	/** Height of each vertex above the sphere, in km, row by row: set on a
@@ -77,7 +79,7 @@ const MAX_VERTS = 400_000;
 /**
  * Most cells from one band to the next on a grid that goes past the pyramid.
  * Each level more is a band more, and a band adds its rows and columns to the
- * whole lattice: at the tier's own count a grid six levels deeper would have
+ * whole lattice: at the full count a grid six levels deeper would have
  * three times the vertices.
  */
 const DEEP_BAND_CELLS = 16;
@@ -233,10 +235,11 @@ function updateTiledWindow(
 	const radiusKm = effectiveRadiusKm(bo.body.data);
 	const finest = gridLevel(tiles, centerTheta, centerPhi, kmToScene(radiusKm));
 	const texWidth = BASE_WIDTH_PX * 2 ** finest;
-	const tierCells = currentRenderTier().terrainBandCells;
-	const bandCells = finest > tiles.max_level ? Math.min(tierCells, DEEP_BAND_CELLS) : tierCells;
+	const cells = currentGraphics().terrainCells;
+	const bandCells = finest > tiles.max_level ? Math.min(cells, DEEP_BAND_CELLS) : cells;
 	// A level of another finest level counts other pixels.
-	const kept = held?.texWidth === texWidth ? held.stepLevel : undefined;
+	const same = held?.texWidth === texWidth && held.bandCells === bandCells;
+	const kept = same ? held.stepLevel : undefined;
 	const stepLevel = nestedStepLevel(altitude, finest, bandCells, kept);
 	if (held) {
 		const still = drift(centerTheta, centerPhi, held.centerTheta, held.centerPhi);
@@ -312,6 +315,7 @@ function updateTiledWindow(
 				angRadius: grid.innerRadius,
 				stepLevel,
 				texWidth,
+				bandCells,
 				builtAt: performance.now(),
 				riseKm: built.riseKm
 			};

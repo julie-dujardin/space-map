@@ -2,7 +2,7 @@ import { type MeshStandardMaterial, type Texture, type TextureLoader } from 'thr
 import { versionedUrl } from '#lib/fetch/data-base.ts';
 import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
 import type { TextureBundleMeta } from '#lib/scene/types.ts';
-import { MAX_ANISOTROPY } from './anisotropy';
+import { filterAnisotropic } from './anisotropy';
 
 /**
  * Roughness target over open water.
@@ -38,7 +38,7 @@ export async function attachSpecularMap(
 		return null;
 	}
 
-	texture.anisotropy = MAX_ANISOTROPY;
+	filterAnisotropic(texture);
 	material.roughnessMap = texture;
 
 	const patched = material as PatchedMaterial;

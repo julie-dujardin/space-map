@@ -8,7 +8,7 @@ import {
 } from 'three';
 import { tintBaseColor } from './texture-tint';
 import { tagShaderModifier } from '#lib/scene/shaders/program-cache-key.ts';
-import { MAX_ANISOTROPY } from '../surface/anisotropy';
+import { filterAnisotropic } from '../surface/anisotropy';
 
 /**
  * Equirectangular `map` sampling for shape-model meshes, which ship no texture
@@ -115,7 +115,7 @@ export function setSurfaceMap(
 ): void {
 	if (material.map && material.map !== map) material.map.dispose();
 	map.colorSpace = SRGBColorSpace;
-	map.anisotropy = MAX_ANISOTROPY;
+	filterAnisotropic(map);
 	material.map = map;
 	material.color.copy(tintBaseColor(map, tintHex));
 	material.needsUpdate = true;

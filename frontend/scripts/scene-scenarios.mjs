@@ -473,7 +473,7 @@ const TIANWEN_LANDER = 'probe-113217539';
 const TIANWEN_APPROACH =
 	'/p/113217539/Tianwen-1%20lander?at=2021-02-08T21:58:19.123Z,36.23247,-130.45019,1.03501863e-8';
 
-/** Runs before each page of the tab: the render tier the HiDPI screens get, so
+/** Runs before each page of the tab: the graphics preset the HiDPI screens get, so
  *  the trails draw as the wide lines they draw there. What the profile held is
  *  kept in `__smSettingsBefore` to be put back, from before the first page: a
  *  reload must not take the seeded settings for the profile's own. */
@@ -484,8 +484,7 @@ const HIGH_TIER = `(() => {
 	if (kept === null) sessionStorage.setItem('smSettingsBefore', JSON.stringify(before));
 	window.__smSettingsBefore = before;
 	const settings = JSON.parse(before ?? '{}');
-	settings.atmosphereQuality = 'high';
-	settings.atmosphereCalibration = { key: 'scenario', tier: 'high', worstMs: {} };
+	settings.graphicsQuality = 'high';
 	localStorage.setItem(key, JSON.stringify(settings));
 })()`;
 /** Nothing was seeded when no page of the app loaded. */

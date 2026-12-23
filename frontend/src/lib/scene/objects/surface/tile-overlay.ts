@@ -12,7 +12,8 @@ import { tilesBase } from '#lib/fetch/data-base.ts';
 import { opaqueWebpBlob } from '#lib/fetch/webp-opaque.ts';
 import { textureAllowed } from '#lib/host.ts';
 import { FIRST_TILE_LEVEL, WINDOW_TILES, neededLevel } from '#lib/scene/lod/tile-window.ts';
-import { maxEmissiveWindows, maxTileWindows } from '#lib/scene/render-tier.ts';
+import { currentGraphics } from '#lib/scene/graphics.ts';
+import { maxEmissiveWindows } from '#lib/scene/render-tier.ts';
 import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
 import type { BodyObjects, TilesBlock } from '#lib/scene/types.ts';
 import {
@@ -248,7 +249,7 @@ export function disposeTileOverlay(bo: BodyObjects): void {
 /** Whether surface tiles draw at all: they need a tile host, and memory this
  *  device does not always have. */
 export function surfaceTilesEnabled(): boolean {
-	return tilesBase() !== '' && maxTileWindows() > 0;
+	return tilesBase() !== '' && currentGraphics().surfaceWindows > 0;
 }
 
 /** Whether this embed draws the pyramid `tiles` on this device. A body can
@@ -324,7 +325,7 @@ function updateColour(
 	updateChain(
 		overlay.chain,
 		tiles,
-		chainLength(tiles, maxTileWindows()),
+		chainLength(tiles, currentGraphics().surfaceWindows),
 		level,
 		over,
 		bo.radiusScene,

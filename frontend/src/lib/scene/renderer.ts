@@ -63,14 +63,14 @@ import {
 	SOLAR_MAX_DISTANCE
 } from './setup/three-boot';
 import { isReversedDepth } from './setup/depth-mode';
+import { currentAtmosphereConfig, currentGraphics, type GraphicsOptions } from './graphics';
 import {
-	currentRenderTier,
 	dustPlan,
 	glowPlan,
 	litePlan,
+	pointBudget,
 	renderPixelRatio,
-	starBudget,
-	type RenderTierPreset
+	starBudget
 } from './render-tier';
 import { ConstellationSystem } from './constellations/constellations';
 import { StarDust } from './dust/star-dust';
@@ -109,10 +109,8 @@ import { applyStarTint } from './objects/sun';
 import { getAtmosphereParams } from '#lib/fetch/atmospheres.ts';
 import { applyAtmosphereParams, type AtmosphereParams } from './objects/surface/atmosphere';
 import { AtmosphereDepthPass } from './objects/surface/atmosphere-depth';
-import {
-	currentAtmosphereConfig,
-	recordAtmospherePerf
-} from './objects/surface/atmosphere-quality';
+import { syncAnisotropy } from './objects/surface/anisotropy';
+import { recordAtmospherePerf } from './perf/atmosphere-governor';
 import { loadBodyTexture, unloadBodyTexture } from './objects/body/textures';
 import { joinAwaitedNutation } from './objects/body/orientation-apply';
 import { onSystemsGlobalSettled } from '#lib/fetch/systems-global.ts';
@@ -522,13 +520,19 @@ export class SceneRenderer {
 	private readonly _trailView: TrailView = { camX: 0, camY: 0, camZ: 0, tolAngle: 0 };
 	/** Canvas CSS height, cached so the per-frame maths never reads layout. */
 	private viewportH = 1;
-	private tier: RenderTierPreset = currentRenderTier();
+	private graphics: GraphicsOptions = currentGraphics();
+	/** Least time between two frames under the frame limit, and when the next
+	 *  one is due. */
+	private frameGapMs = 0;
+	private nextFrameMs = 0;
 	private rafId = 0;
 	private paused = false;
 	/** Frames come from {@link step}, not the RAF loop. */
 	private stepped = false;
 	/** Until the skybox's full faces are up, or have failed to come. */
 	private skyLoading = false;
+	/** The sky must load again once the load under way is done. */
+	private skyStale = false;
 	/** Something fullscreen hides the canvas; see shouldRender. */
 	private covered = false;
 	/** The map is hidden on its way to the opening view: no one sees a fade. */
@@ -632,7 +636,7 @@ export class SceneRenderer {
 		// past the silhouette (deep near/far especially) so a grazing-Sun shadow
 		// streaking along the light axis isn't clipped.
 		this.modelLight.castShadow = true;
-		this.modelLight.shadow.mapSize.set(this.tier.shadowMapSize, this.tier.shadowMapSize);
+		this.modelLight.shadow.mapSize.setScalar(this.graphics.modelShadowSize);
 		this.modelLight.shadow.camera.left = -4;
 		this.modelLight.shadow.camera.right = 4;
 		this.modelLight.shadow.camera.top = 4;
@@ -696,7 +700,7 @@ export class SceneRenderer {
 			() => this.rebuildTrailBasis()
 		);
 		this.pointClouds.seedBasis(focusPos);
-		this.pointClouds.setPointBudget(this.tier.pointBudget);
+		this.pointClouds.setPointBudget(pointBudget());
 		const dust = new StarDust(this.renderer, dustPlan(), this.invalidate);
 		this.starfield = new StarfieldSystem(
 			ctx,
@@ -1387,9 +1391,14 @@ export class SceneRenderer {
 
 	private tick = (): void => {
 		if (!this.stepped) this.rafId = requestAnimationFrame(this.tick);
+		const nowMs = frameNow();
+		if (this.frameGapMs > 0 && !this.stepped) {
+			// A display frame can come a little early and still be the one due.
+			if (nowMs < this.nextFrameMs - 1) return;
+			this.nextFrameMs = Math.max(this.nextFrameMs + this.frameGapMs, nowMs);
+		}
 		this.frameIndex++;
 
-		const nowMs = frameNow();
 		const frameDtMs = this.lastTickMs ? nowMs - this.lastTickMs : 0;
 		this.lastTickMs = nowMs;
 		this.controls.dampingFactor = frameDamping(
@@ -1701,8 +1710,8 @@ export class SceneRenderer {
 			this.camera,
 			this.focus.focusTruePos,
 			this.viewportH * this.renderer.getPixelRatio(),
-			this.tier.blackHoleSecondImages,
-			this.tier.blackHoleDiskOrders
+			this.graphics.blackHoleImages,
+			this.graphics.blackHoleImages ? 2 : 1
 		);
 		this.starfield.update(
 			this.camera,
@@ -1804,12 +1813,12 @@ export class SceneRenderer {
 		return false;
 	}
 
-	/** Give the scene's target the tier's sample count, or none inside a shell.
+	/** Give the scene's target the option's sample count, or none inside a shell.
 	 *  The haze there stops at one depth for each pixel, and more samples put
 	 *  dark dots on a ridge against the sky. */
 	private syncSceneSamples(insideShell: boolean): void {
 		const target = this.composer.readBuffer;
-		const samples = insideShell ? 0 : Math.min(this.tier.sceneSamples, this.maxSceneSamples);
+		const samples = insideShell ? 0 : Math.min(this.graphics.msaaSamples, this.maxSceneSamples);
 		if (target.samples === samples) return;
 		target.samples = samples;
 		// three reads the count only when it builds the target's buffers.
@@ -3591,14 +3600,27 @@ export class SceneRenderer {
 	}
 
 	private loadSky(): void {
+		if (this.skyLoading) {
+			this.skyStale = true;
+			return;
+		}
 		this.skyLoading = true;
+		const old = this.scene.background ?? this.stashedSky;
 		void loadSkybox(
 			this.scene,
 			this.renderer,
 			this.ctx,
 			() => this.disposed,
 			() => this.cubeSky.changed()
-		).finally(() => (this.skyLoading = false));
+		).finally(() => {
+			this.skyLoading = false;
+			const sky = this.scene.background ?? this.stashedSky;
+			if (old !== sky) disposeTexture(old);
+			if (this.skyStale && !this.disposed) {
+				this.skyStale = false;
+				this.loadSky();
+			}
+		});
 	}
 
 	/** The skybox's cube for the glow past the join, drawn or kept aside. */
@@ -3670,7 +3692,7 @@ export class SceneRenderer {
 
 	/**
 	 * The Milky Way's renderer: the volume glow joined to the light Galaxy
-	 * where the tier holds the volume and the dust is in, else the light
+	 * where the plan holds the volume and the dust is in, else the light
 	 * Galaxy alone, as also by the debug switch. A switch disposes the one
 	 * that drew.
 	 */
@@ -3840,18 +3862,36 @@ export class SceneRenderer {
 		return this.pointClouds.recoverWorkersIfDead(timeoutMs);
 	}
 
-	/** Re-read the tier after a recalibration. Pixel ratio and point budget
-	 *  follow at once, scene samples at the next frame; shadow map and bloom
-	 *  sizes are fixed at boot. */
-	applyRenderTier(): void {
-		this.tier = currentRenderTier();
+	/** Most frames drawn in a second; 0 is no limit. */
+	setFrameLimit(fps: number): void {
+		this.frameGapMs = fps > 0 ? 1000 / fps : 0;
+	}
+
+	/** Bring the scene to the graphics options in effect. What reads them each
+	 *  frame, as the texture and terrain LOD do, follows on its own. */
+	applyGraphics(): void {
+		const old = this.graphics;
+		const graphics = (this.graphics = currentGraphics());
 		const ratio = renderPixelRatio();
-		if (ratio !== this.renderer.getPixelRatio()) {
+		if (ratio !== this.renderer.getPixelRatio() || graphics.bloomScale !== old.bloomScale) {
 			this.renderer.setPixelRatio(ratio);
 			this.composer.setPixelRatio(ratio);
 			this.resize(this.canvas.clientWidth, this.canvas.clientHeight);
 		}
-		this.pointClouds.setPointBudget(this.tier.pointBudget);
+		if (graphics.modelShadowSize !== old.modelShadowSize) {
+			for (const { shadow } of [this.modelLight, this.shadowLight]) {
+				shadow.mapSize.setScalar(graphics.modelShadowSize);
+				// three makes the map again at the new size.
+				shadow.map?.dispose();
+				shadow.map = null;
+			}
+		}
+		if (graphics.anisotropy !== old.anisotropy) syncAnisotropy(this.renderer);
+		if (graphics.skyboxFace !== old.skyboxFace) this.loadSky();
+		// A body loaded with no tiles took no height windows, or no relief at all.
+		if (graphics.surfaceWindows > 0 && old.surfaceWindows === 0) this.reapplyBodyLayers();
+		this.invalidate();
+		this.pointClouds.setPointBudget(pointBudget());
 		this.starfield.setBudget(starBudget());
 		this.starfield.dust?.setPlan(dustPlan());
 		const glow = this.starfield.glow;
@@ -3872,7 +3912,8 @@ export class SceneRenderer {
 		this.composer.setSize(width, height);
 		const drawSize = this.renderer.getDrawingBufferSize(new Vector2());
 		this.atmoDepthPass.setSize(drawSize.x, drawSize.y);
-		this.bloomPass.setSize(width * this.tier.bloomScale, height * this.tier.bloomScale);
+		const { bloomScale } = this.graphics;
+		this.bloomPass.setSize(width * bloomScale, height * bloomScale);
 		this.labelRenderer.setSize(width, height);
 		this.camera.aspect = width / height;
 		this.camera.updateProjectionMatrix();

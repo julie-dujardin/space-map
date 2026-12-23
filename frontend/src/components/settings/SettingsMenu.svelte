@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import type { Snippet } from 'svelte';
 	import * as m from '#lib/paraglide/messages.js';
@@ -16,11 +17,9 @@
 		type Theme
 	} from '#lib/state/settings.svelte.ts';
 	import { gyroAvailability } from '#lib/panorama/gyro.ts';
-	import {
-		resolveAtmosphereTier,
-		type AtmosphereQualityTier
-	} from '#lib/scene/objects/surface/atmosphere-quality.ts';
-	import { recalibrateAtmosphere } from '#lib/scene/perf/atmosphere-calibration.ts';
+	import { currentPreset } from '#lib/scene/graphics.ts';
+	import GraphicsMenu from './GraphicsMenu.svelte';
+	import { PRESET_LABELS } from './graphics-quality';
 	import { switchLanguage } from '#lib/state/language.ts';
 	import { calendarName, offeredCalendars, type CalendarId } from '#lib/time/calendars/index.ts';
 
@@ -53,17 +52,8 @@
 		label: () => string;
 	}
 
-	let recalibrating = $state(false);
-
-	async function rerunBenchmark(): Promise<void> {
-		if (recalibrating) return;
-		recalibrating = true;
-		try {
-			await recalibrateAtmosphere();
-		} finally {
-			recalibrating = false;
-		}
-	}
+	let view = $state<'settings' | 'graphics'>('settings');
+	const back = $derived(view === 'graphics' ? () => (view = 'settings') : onBack);
 
 	const themeOptions: { value: Theme; label: () => string }[] = [
 		{ value: 'auto', label: () => m.settings_auto() },
@@ -149,21 +139,6 @@
 		{ value: 'on', label: () => m.settings_reduced_motion_on() }
 	];
 
-	const TIER_LABELS: Record<'low' | 'medium' | 'high' | 'ultra', () => string> = {
-		low: () => m.settings_quality_low(),
-		medium: () => m.settings_quality_medium(),
-		high: () => m.settings_quality_high(),
-		ultra: () => m.settings_quality_ultra()
-	};
-
-	const atmoQualityOptions: { value: AtmosphereQualityTier; label: () => string }[] = [
-		{ value: 'auto', label: () => m.settings_auto() },
-		{ value: 'low', label: TIER_LABELS.low },
-		{ value: 'medium', label: TIER_LABELS.medium },
-		{ value: 'high', label: TIER_LABELS.high },
-		{ value: 'ultra', label: TIER_LABELS.ultra }
-	];
-
 	function localeLabel(loc: Locale): string {
 		return LOCALE_NAMES[loc] ?? loc;
 	}
@@ -180,9 +155,11 @@
 			? m.settings_reduced_motion_on()
 			: m.settings_reduced_motion_off()
 	);
-	let resolvedAtmoQualityLabel = $derived(
-		TIER_LABELS[resolveAtmosphereTier(settings.atmosphereQuality)]()
-	);
+	let graphicsQualityLabel = $derived.by(() => {
+		if (settings.graphicsQuality === 'custom') return m.settings_quality_custom();
+		const preset = PRESET_LABELS[currentPreset()]();
+		return settings.graphicsQuality === 'auto' ? `${m.settings_auto()} · ${preset}` : preset;
+	});
 	// ISO date format implies 24h; lock the clock toggle so the UI matches the
 	// behavior already enforced by the formatters.
 	let clockLocked = $derived(settings.dateFormat === 'iso' || republican);
@@ -232,284 +209,256 @@
 	</div>
 {/snippet}
 
-{#snippet autoSource(value: string, source: string, trailing?: Snippet)}
+{#snippet autoSource(value: string, source: string)}
 	<div class="flex items-center gap-1.5 text-xs text-muted-foreground">
 		<span class="size-1.5 rounded-full bg-emerald-500" aria-hidden="true"></span>
 		<span>{m.settings_auto_source({ value, source })}</span>
-		{@render trailing?.()}
 	</div>
 {/snippet}
 
-{#snippet recalibrateButton()}
-	<button
-		type="button"
-		class="ms-auto shrink-0 underline underline-offset-2 hover:text-foreground
-			disabled:opacity-60 disabled:no-underline transition-colors
-			focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-		disabled={recalibrating}
-		onclick={rerunBenchmark}
-	>
-		{recalibrating ? m.settings_recalibrate_running() : m.settings_recalibrate()}
-	</button>
-{/snippet}
-
 <div class="flex min-h-0 flex-1 flex-col">
-	<header class="flex items-center gap-2 pb-3 {onBack ? 'ps-[5px] pe-5 pt-2' : 'px-5 pt-5'}">
-		{#if onBack}
+	<header class="flex items-center gap-2 pb-3 {back ? 'ps-[5px] pe-5 pt-2' : 'px-5 pt-5'}">
+		{#if back}
 			<button
 				type="button"
 				class="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg
 					transition-colors hover:bg-accent"
 				aria-label={m.back()}
-				onclick={onBack}
+				onclick={back}
 			>
 				<ChevronLeftIcon class="size-5 rtl:rotate-180" />
 			</button>
 		{/if}
 		<div class="min-w-0">
-			<h2 class="text-base font-semibold">{m.settings_title()}</h2>
+			<h2 class="text-base font-semibold">
+				{view === 'graphics' ? m.settings_graphics_quality() : m.settings_title()}
+			</h2>
 			<p class="text-xs text-muted-foreground mt-0.5">{m.settings_stored_locally()}</p>
 		</div>
 		{@render headerEnd?.()}
 	</header>
 
-	<ScrollArea class="flex min-h-0 flex-1 flex-col" viewportClasses="min-h-0 flex-1">
-		<div class="flex flex-col gap-5 px-5 pb-5">
-			<section class="flex flex-col gap-4">
-				<h3 class="text-2xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-					{m.settings_section_display()}
-				</h3>
+	{#key view}
+		<ScrollArea class="flex min-h-0 flex-1 flex-col" viewportClasses="min-h-0 flex-1">
+			{#if view === 'graphics'}
+				<GraphicsMenu />
+			{:else}
+				<div class="flex flex-col gap-5 px-5 pb-5">
+					<section class="flex flex-col gap-4">
+						<h3 class="text-2xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+							{m.settings_section_display()}
+						</h3>
 
-				<div class="flex flex-col gap-2">
-					<div class="flex items-center justify-between gap-3">
-						<div class="min-w-0">
-							<div id="settings-language-label" class="text-sm font-medium">
-								{m.settings_language()}
-							</div>
-						</div>
-						<div class="relative shrink-0">
-							<select
-								class="appearance-none rounded-md border border-input bg-background pe-7 ps-2.5 py-1.5 text-sm
+						<div class="flex flex-col gap-2">
+							<div class="flex items-center justify-between gap-3">
+								<div class="min-w-0">
+									<div id="settings-language-label" class="text-sm font-medium">
+										{m.settings_language()}
+									</div>
+								</div>
+								<div class="relative shrink-0">
+									<select
+										class="appearance-none rounded-md border border-input bg-background pe-7 ps-2.5 py-1.5 text-sm
 								cursor-pointer hover:bg-accent transition-colors
 								focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-								aria-labelledby="settings-language-label"
-								value={settings.language}
-								onchange={(e) => {
-									const v = (e.currentTarget as HTMLSelectElement).value;
-									switchLanguage(v === 'auto' ? 'auto' : (v as Locale));
-								}}
-							>
-								<option value="auto">{m.settings_auto()}</option>
-								{#each locales as loc (loc)}
-									<option value={loc}>{localeLabel(loc)}</option>
-								{/each}
-							</select>
-							<ChevronDownIcon
-								class="absolute end-1.5 top-1/2 -translate-y-1/2 size-3.5 opacity-50 pointer-events-none"
-							/>
-						</div>
-					</div>
-					{#if settings.language === 'auto'}
-						{@render autoSource(
-							localeLabel(getLocale()),
-							m.settings_source_browser({ tag: settings.browserLanguage })
-						)}
-					{/if}
-				</div>
-
-				<div class="flex flex-col gap-2">
-					{@render segmented(m.settings_theme(), themeOptions, settings.theme, (v) =>
-						settings.setTheme(v as Theme)
-					)}
-					{#if settings.theme === 'auto'}
-						{@render autoSource(resolvedThemeLabel, m.settings_source_system())}
-					{/if}
-				</div>
-
-				<div class="flex flex-col gap-2">
-					{@render segmented(
-						m.settings_reduced_motion(),
-						reducedMotionOptions,
-						settings.reducedMotion,
-						(v) => settings.setReducedMotion(v as ReducedMotion)
-					)}
-					{#if settings.reducedMotion === 'auto'}
-						{@render autoSource(resolvedReducedMotionLabel, m.settings_source_system())}
-					{/if}
-				</div>
-
-				{#if scope === 'panorama'}
-					<div class="flex flex-col gap-2">
-						{@render segmented(
-							m.panorama_gyro(),
-							gyroOptions,
-							settings.panoramaGyro,
-							(v) => settings.setPanoramaGyro(v as PanoramaGyro),
-							gyroUnavailable !== undefined
-						)}
-						{#if gyroUnavailable}
-							<p class="text-xs text-muted-foreground">{gyroUnavailable}</p>
-						{:else if settings.panoramaGyro === 'auto' && settings.resolvedReducedMotion}
-							{@render autoSource(
-								m.settings_reduced_motion_off(),
-								m.settings_source_reduced_motion()
-							)}
-						{:else}
-							<p class="text-xs text-muted-foreground">{m.panorama_gyro_hint()}</p>
-						{/if}
-					</div>
-				{/if}
-
-				{#if showFullscreen}
-					<label class="flex cursor-pointer items-center justify-between gap-3">
-						<div class="min-w-0">
-							<div class="text-sm font-medium">{m.settings_fullscreen()}</div>
-						</div>
-						<Switch
-							bind:checked={() => fullscreen, () => void toggleFullscreen()}
-							aria-label={m.settings_fullscreen()}
-						/>
-					</label>
-				{/if}
-			</section>
-
-			{#if showTime}
-				<section class="flex flex-col gap-4">
-					<h3 class="text-2xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-						{m.settings_section_time()}
-					</h3>
-
-					{@render segmented(m.settings_dateformat(), dateFormatOptions, settings.dateFormat, (v) =>
-						settings.setDateFormat(v as DateFormatChoice)
-					)}
-
-					<div class="flex flex-col gap-2">
-						<div class="flex items-center justify-between gap-3">
-							<div class="min-w-0">
-								<div id="settings-calendar-label" class="text-sm font-medium">
-									{m.settings_calendar()}
+										aria-labelledby="settings-language-label"
+										value={settings.language}
+										onchange={(e) => {
+											const v = (e.currentTarget as HTMLSelectElement).value;
+											switchLanguage(v === 'auto' ? 'auto' : (v as Locale));
+										}}
+									>
+										<option value="auto">{m.settings_auto()}</option>
+										{#each locales as loc (loc)}
+											<option value={loc}>{localeLabel(loc)}</option>
+										{/each}
+									</select>
+									<ChevronDownIcon
+										class="absolute end-1.5 top-1/2 -translate-y-1/2 size-3.5 opacity-50 pointer-events-none"
+									/>
 								</div>
 							</div>
-							<div
-								class="relative min-w-0 shrink transition-opacity {calendarLocked
-									? 'opacity-60'
-									: ''}"
-							>
-								<select
-									class="w-full max-w-56 truncate appearance-none rounded-md border border-input bg-background pe-7 ps-2.5 py-1.5 text-sm
+							{#if settings.language === 'auto'}
+								{@render autoSource(
+									localeLabel(getLocale()),
+									m.settings_source_browser({ tag: settings.browserLanguage })
+								)}
+							{/if}
+						</div>
+
+						<div class="flex flex-col gap-2">
+							{@render segmented(m.settings_theme(), themeOptions, settings.theme, (v) =>
+								settings.setTheme(v as Theme)
+							)}
+							{#if settings.theme === 'auto'}
+								{@render autoSource(resolvedThemeLabel, m.settings_source_system())}
+							{/if}
+						</div>
+
+						<div class="flex flex-col gap-2">
+							{@render segmented(
+								m.settings_reduced_motion(),
+								reducedMotionOptions,
+								settings.reducedMotion,
+								(v) => settings.setReducedMotion(v as ReducedMotion)
+							)}
+							{#if settings.reducedMotion === 'auto'}
+								{@render autoSource(resolvedReducedMotionLabel, m.settings_source_system())}
+							{/if}
+						</div>
+
+						{#if scope === 'panorama'}
+							<div class="flex flex-col gap-2">
+								{@render segmented(
+									m.panorama_gyro(),
+									gyroOptions,
+									settings.panoramaGyro,
+									(v) => settings.setPanoramaGyro(v as PanoramaGyro),
+									gyroUnavailable !== undefined
+								)}
+								{#if gyroUnavailable}
+									<p class="text-xs text-muted-foreground">{gyroUnavailable}</p>
+								{:else if settings.panoramaGyro === 'auto' && settings.resolvedReducedMotion}
+									{@render autoSource(
+										m.settings_reduced_motion_off(),
+										m.settings_source_reduced_motion()
+									)}
+								{:else}
+									<p class="text-xs text-muted-foreground">{m.panorama_gyro_hint()}</p>
+								{/if}
+							</div>
+						{/if}
+
+						{#if showFullscreen}
+							<label class="flex cursor-pointer items-center justify-between gap-3">
+								<div class="min-w-0">
+									<div class="text-sm font-medium">{m.settings_fullscreen()}</div>
+								</div>
+								<Switch
+									bind:checked={() => fullscreen, () => void toggleFullscreen()}
+									aria-label={m.settings_fullscreen()}
+								/>
+							</label>
+						{/if}
+					</section>
+
+					{#if showTime}
+						<section class="flex flex-col gap-4">
+							<h3 class="text-2xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+								{m.settings_section_time()}
+							</h3>
+
+							{@render segmented(
+								m.settings_dateformat(),
+								dateFormatOptions,
+								settings.dateFormat,
+								(v) => settings.setDateFormat(v as DateFormatChoice)
+							)}
+
+							<div class="flex flex-col gap-2">
+								<div class="flex items-center justify-between gap-3">
+									<div class="min-w-0">
+										<div id="settings-calendar-label" class="text-sm font-medium">
+											{m.settings_calendar()}
+										</div>
+									</div>
+									<div
+										class="relative min-w-0 shrink transition-opacity {calendarLocked
+											? 'opacity-60'
+											: ''}"
+									>
+										<select
+											class="w-full max-w-56 truncate appearance-none rounded-md border border-input bg-background pe-7 ps-2.5 py-1.5 text-sm
 										hover:bg-accent transition-colors
 										focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring
 										{calendarLocked ? 'cursor-not-allowed' : 'cursor-pointer'}"
-									aria-labelledby="settings-calendar-label"
-									disabled={calendarLocked}
-									value={calendarLocked ? 'gregory' : settings.calendar}
-									onchange={(e) =>
-										settings.setCalendar((e.currentTarget as HTMLSelectElement).value)}
-								>
-									<option value="auto">{m.settings_auto()}</option>
-									{#each calendarOptions as opt (opt.value)}
-										<option value={opt.value}>{opt.label}</option>
-									{/each}
-								</select>
-								<ChevronDownIcon
-									class="absolute end-1.5 top-1/2 -translate-y-1/2 size-3.5 opacity-50 pointer-events-none"
-								/>
-							</div>
-						</div>
-						{#if calendarLocked}
-							{@render autoSource(calendarLabel('gregory'), m.settings_source_iso())}
-						{:else if settings.calendar === 'auto'}
-							{@render autoSource(
-								calendarLabel(settings.resolvedCalendar),
-								m.settings_source_browser({ tag: settings.browserLanguage })
-							)}
-						{/if}
-					</div>
-
-					<div class="flex flex-col gap-2">
-						{@render segmented(
-							m.settings_clock(),
-							clockOptions,
-							effectiveClock,
-							(v) => settings.setClock(v as Clock),
-							clockLocked
-						)}
-						{#if republican}
-							{@render autoSource(m.settings_clock_decimal(), m.settings_source_calendar())}
-						{:else if clockLocked}
-							{@render autoSource(m.settings_clock_24h(), m.settings_source_iso())}
-						{:else if settings.clock === 'auto'}
-							{@render autoSource(resolvedClockLabel, m.settings_source_locale())}
-						{/if}
-					</div>
-				</section>
-			{/if}
-
-			{#if showScene}
-				<section class="flex flex-col gap-4">
-					<h3 class="text-2xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-						{m.settings_section_graphics()}
-					</h3>
-
-					<div class="flex flex-col gap-2">
-						<div class="flex items-center justify-between gap-3">
-							<div class="min-w-0">
-								<div id="settings-atmo-quality-label" class="text-sm font-medium">
-									{m.settings_atmosphere_quality()}
+											aria-labelledby="settings-calendar-label"
+											disabled={calendarLocked}
+											value={calendarLocked ? 'gregory' : settings.calendar}
+											onchange={(e) =>
+												settings.setCalendar((e.currentTarget as HTMLSelectElement).value)}
+										>
+											<option value="auto">{m.settings_auto()}</option>
+											{#each calendarOptions as opt (opt.value)}
+												<option value={opt.value}>{opt.label}</option>
+											{/each}
+										</select>
+										<ChevronDownIcon
+											class="absolute end-1.5 top-1/2 -translate-y-1/2 size-3.5 opacity-50 pointer-events-none"
+										/>
+									</div>
 								</div>
+								{#if calendarLocked}
+									{@render autoSource(calendarLabel('gregory'), m.settings_source_iso())}
+								{:else if settings.calendar === 'auto'}
+									{@render autoSource(
+										calendarLabel(settings.resolvedCalendar),
+										m.settings_source_browser({ tag: settings.browserLanguage })
+									)}
+								{/if}
 							</div>
-							<div class="relative shrink-0">
-								<select
-									class="appearance-none rounded-md border border-input bg-background pe-7 ps-2.5 py-1.5 text-sm
-										cursor-pointer hover:bg-accent transition-colors
-										focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-									aria-labelledby="settings-atmo-quality-label"
-									value={settings.atmosphereQuality}
-									onchange={(e) =>
-										settings.setAtmosphereQuality(
-											(e.currentTarget as HTMLSelectElement).value as AtmosphereQualityTier
-										)}
-								>
-									{#each atmoQualityOptions as opt (opt.value)}
-										<option value={opt.value}>{opt.label()}</option>
-									{/each}
-								</select>
-								<ChevronDownIcon
-									class="absolute end-1.5 top-1/2 -translate-y-1/2 size-3.5 opacity-50 pointer-events-none"
+
+							<div class="flex flex-col gap-2">
+								{@render segmented(
+									m.settings_clock(),
+									clockOptions,
+									effectiveClock,
+									(v) => settings.setClock(v as Clock),
+									clockLocked
+								)}
+								{#if republican}
+									{@render autoSource(m.settings_clock_decimal(), m.settings_source_calendar())}
+								{:else if clockLocked}
+									{@render autoSource(m.settings_clock_24h(), m.settings_source_iso())}
+								{:else if settings.clock === 'auto'}
+									{@render autoSource(resolvedClockLabel, m.settings_source_locale())}
+								{/if}
+							</div>
+						</section>
+					{/if}
+
+					{#if showScene}
+						<section class="flex flex-col gap-4">
+							<h3 class="text-2xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+								{m.settings_section_graphics()}
+							</h3>
+
+							<button
+								type="button"
+								class="-mx-2 flex cursor-pointer items-center justify-between gap-3 rounded-md px-2
+							py-1.5 text-start transition-colors hover:bg-accent
+							focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+								onclick={() => (view = 'graphics')}
+							>
+								<span class="min-w-0 text-sm font-medium">{m.settings_graphics_quality()}</span>
+								<span class="flex shrink-0 items-center gap-1 text-sm text-muted-foreground">
+									{graphicsQualityLabel}
+									<ChevronRightIcon class="size-4 rtl:rotate-180" />
+								</span>
+							</button>
+						</section>
+
+						<section class="flex flex-col gap-4">
+							<h3 class="text-2xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+								{m.settings_section_developer()}
+							</h3>
+
+							<label class="flex items-center justify-between gap-3 cursor-pointer">
+								<div class="min-w-0">
+									<div class="text-sm font-medium">{m.settings_debug_info()}</div>
+									<div class="text-xs text-muted-foreground mt-0.5">
+										{m.settings_debug_info_desc()}
+									</div>
+								</div>
+								<Switch
+									bind:checked={() => settings.showDebugInfo, (on) => settings.setShowDebugInfo(on)}
+									aria-label={m.settings_debug_info()}
 								/>
-							</div>
-						</div>
-						{#if settings.atmosphereQuality === 'auto'}
-							{@render autoSource(
-								resolvedAtmoQualityLabel,
-								settings.atmosphereAutoTier
-									? m.settings_source_perf()
-									: settings.atmosphereCalibration
-										? m.settings_source_benchmark()
-										: m.settings_source_device(),
-								recalibrateButton
-							)}
-						{/if}
-					</div>
-				</section>
-
-				<section class="flex flex-col gap-4">
-					<h3 class="text-2xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-						{m.settings_section_developer()}
-					</h3>
-
-					<label class="flex items-center justify-between gap-3 cursor-pointer">
-						<div class="min-w-0">
-							<div class="text-sm font-medium">{m.settings_debug_info()}</div>
-							<div class="text-xs text-muted-foreground mt-0.5">{m.settings_debug_info_desc()}</div>
-						</div>
-						<Switch
-							bind:checked={() => settings.showDebugInfo, (on) => settings.setShowDebugInfo(on)}
-							aria-label={m.settings_debug_info()}
-						/>
-					</label>
-				</section>
+							</label>
+						</section>
+					{/if}
+				</div>
 			{/if}
-		</div>
-	</ScrollArea>
+		</ScrollArea>
+	{/key}
 </div>

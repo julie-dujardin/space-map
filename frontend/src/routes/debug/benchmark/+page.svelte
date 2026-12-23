@@ -17,9 +17,9 @@
 	} from '#lib/scene/perf/atmosphere-benchmark.ts';
 	import {
 		ATMOSPHERE_QUALITY_PRESETS,
-		heuristicAtmosphereTier,
-		resolveAtmosphereTier
+		heuristicAtmosphereTier
 	} from '#lib/scene/objects/surface/atmosphere-quality.ts';
+	import { currentPreset } from '#lib/scene/graphics.ts';
 	import { getSettings } from '#lib/state/settings.svelte.ts';
 	import { cappedPixelRatio } from '#lib/device.ts';
 
@@ -175,7 +175,9 @@
 			<p class="verdict">
 				measured → <strong>{recommended}</strong> · heuristic guess → {heuristic} · boot calibration →
 				{settings.atmosphereCalibration?.tier ?? 'none'} · app currently resolves →
-				{resolveAtmosphereTier(settings.atmosphereQuality)}{settings.atmosphereAutoTier
+				{settings.graphicsQuality === 'custom'
+					? 'custom'
+					: currentPreset()}{settings.atmosphereAutoTier
 					? ` (governor learned ${settings.atmosphereAutoTier})`
 					: ''}
 			</p>

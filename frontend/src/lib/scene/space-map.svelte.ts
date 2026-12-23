@@ -7,6 +7,7 @@
  * unit stops at this class.
  */
 
+import { untrack } from 'svelte';
 import { MathUtils } from 'three';
 import { ContextManager } from './state/context-manager.svelte';
 import { SimClock } from './state/clock.svelte';
@@ -328,7 +329,7 @@ export interface MapEvents {
 }
 
 /** Renderer state derived from settings. One sink per field, so a reactive
- *  settings object re-runs only the sink whose field changed: `applyRenderTier`
+ *  settings object re-runs only the sink whose field changed: `applyGraphics`
  *  re-applies point budgets unconditionally. */
 const SETTING_SINKS: ReadonlyArray<(r: SceneRenderer, s: SceneSettings) => void> = [
 	(r, s) => r.setReducedMotion(s.resolvedReducedMotion),
@@ -348,10 +349,14 @@ const SETTING_SINKS: ReadonlyArray<(r: SceneRenderer, s: SceneSettings) => void>
 		void s.clearSky;
 		r.invalidate();
 	},
-	// A recalibration can move the render tier.
+	(r, s) => r.setFrameLimit(s.frameLimit ?? 0),
+	// The options come from the preset, which a recalibration can move.
 	(r, s) => {
+		void s.graphicsQuality;
+		void s.graphicsCustom;
 		void s.atmosphereCalibration;
-		r.applyRenderTier();
+		// It reads scene state that changes each frame.
+		untrack(() => r.applyGraphics());
 	}
 ];
 

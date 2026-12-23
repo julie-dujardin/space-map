@@ -164,7 +164,7 @@ export class BlackHoleLayer {
 	 * Per frame, before the starfield's update. `holes`: the black holes with
 	 * a body. `focused`: the focused object's anchor, whose disk stays marked
 	 * at any range. `focus`: the floating origin. `heightPx`: the drawing
-	 * buffer's height. `secondImages`, `diskOrders`: the render tier's.
+	 * buffer's height. `secondImages`, `diskOrders`: the graphics options'.
 	 */
 	update(
 		holes: readonly StarAnchor[],

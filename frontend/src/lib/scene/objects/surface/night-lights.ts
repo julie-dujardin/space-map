@@ -9,7 +9,7 @@ import {
 	Vector3
 } from 'three';
 import { versionedUrl } from '#lib/fetch/data-base.ts';
-import { MAX_ANISOTROPY } from './anisotropy';
+import { filterAnisotropic } from './anisotropy';
 import { getEclipseSceneUniforms } from './eclipse-shadow';
 import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
 import type { TextureBundleMeta } from '#lib/scene/types.ts';
@@ -107,7 +107,7 @@ export function attachEmissiveTexture(
 	texture: Texture,
 	layer: EmissiveLayer
 ): void {
-	texture.anisotropy = MAX_ANISOTROPY;
+	filterAnisotropic(texture);
 	material.emissiveMap = texture;
 	// White so totalEmissiveRadiance passes the raw texture colour unchanged.
 	material.emissive = new Color(0xffffff);

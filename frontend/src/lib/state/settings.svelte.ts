@@ -12,9 +12,13 @@ import type { NebulaColour } from '#lib/scene/nebulae/colour.ts';
 import type {
 	AtmosphereCalibration,
 	AtmosphereQualityConfig,
-	AtmosphereQualityTier,
 	ResolvedAtmosphereTier
 } from '#lib/scene/objects/surface/atmosphere-quality.ts';
+import {
+	currentGraphics,
+	type GraphicsOptions,
+	type GraphicsQuality
+} from '#lib/scene/graphics.ts';
 import type { TiltTuning } from '#lib/scene/camera/two-finger.ts';
 
 /**
@@ -60,7 +64,9 @@ interface SettingValues {
 	clearSky: boolean;
 	nebulaColour: NebulaColour;
 	showAtmospheres: boolean;
-	atmosphereQuality: AtmosphereQualityTier;
+	graphicsQuality: GraphicsQuality;
+	graphicsCustom: Partial<GraphicsOptions> | null;
+	frameLimit: number;
 	atmosphereAutoTier: ResolvedAtmosphereTier | null;
 	atmosphereCalibration: AtmosphereCalibration | null;
 	atmoQualityOverrides: Partial<AtmosphereQualityConfig>;
@@ -114,7 +120,9 @@ const SETTING_SPEC = {
 	clearSky: { default: true, persist: true },
 	nebulaColour: { default: 'narrowband', persist: true },
 	showAtmospheres: { default: true, persist: true },
-	atmosphereQuality: { default: 'auto', persist: true },
+	graphicsQuality: { default: 'auto', persist: true },
+	graphicsCustom: { default: null, persist: true },
+	frameLimit: { default: 0, persist: true },
 	atmosphereAutoTier: { default: null, persist: true },
 	atmosphereCalibration: { default: null, persist: true },
 	// A debug layer on top of the tier preset: the map opens on the preset.
@@ -199,8 +207,10 @@ class SettingsState implements SceneSettings, SettingValues {
 	nebulaColour = $state<NebulaColour>(SETTING_SPEC.nebulaColour.default);
 	/** Per-body atmospheric-scattering shells (sky glow, sunset limb). */
 	showAtmospheres = $state<boolean>(SETTING_SPEC.showAtmospheres.default);
-	/** Shell quality tier; 'auto' resolves from device capability. */
-	atmosphereQuality = $state<AtmosphereQualityTier>(SETTING_SPEC.atmosphereQuality.default);
+	graphicsQuality = $state<GraphicsQuality>(SETTING_SPEC.graphicsQuality.default);
+	/** Kept while a preset is on. */
+	graphicsCustom = $state.raw<Partial<GraphicsOptions> | null>(SETTING_SPEC.graphicsCustom.default);
+	frameLimit = $state<number>(SETTING_SPEC.frameLimit.default);
 	/** Tier the perf governor settled on for this device (auto mode only);
 	 *  null until a downgrade has ever triggered. */
 	atmosphereAutoTier = $state<ResolvedAtmosphereTier | null>(
@@ -210,8 +220,7 @@ class SettingsState implements SceneSettings, SettingValues {
 	atmosphereCalibration = $state<AtmosphereCalibration | null>(
 		SETTING_SPEC.atmosphereCalibration.default
 	);
-	/** Debug knob overrides on top of the tier preset, cleared when the tier
-	 *  changes. */
+	/** Debug knob overrides on top of the graphics options. */
 	atmoQualityOverrides = $state<Partial<AtmosphereQualityConfig>>(
 		SETTING_SPEC.atmoQualityOverrides.default
 	);
@@ -248,6 +257,8 @@ class SettingsState implements SceneSettings, SettingValues {
 	constructor() {
 		const stored = readPersisted() as Record<string, unknown>;
 		const fields = this as unknown as Record<string, unknown>;
+		// Profiles saved before the presets covered all the graphics hold this one.
+		stored.graphicsQuality ??= stored.atmosphereQuality;
 		for (const [key, spec] of SPEC_ENTRIES) {
 			if (spec.persist) fields[key] = stored[key] ?? spec.default;
 		}
@@ -336,10 +347,20 @@ class SettingsState implements SceneSettings, SettingValues {
 		this.set('showAtmospheres', v);
 	}
 
-	/** A new tier is a new preset, so the knobs layered on the old one drop. */
-	setAtmosphereQuality(v: AtmosphereQualityTier) {
-		this.atmoQualityOverrides = {};
-		this.set('atmosphereQuality', v);
+	/** The first `custom` starts from the options in effect. */
+	setGraphicsQuality(v: GraphicsQuality) {
+		if (v === 'custom' && !this.graphicsCustom) this.set('graphicsCustom', currentGraphics());
+		this.set('graphicsQuality', v);
+	}
+
+	/** Change options over those in effect, which makes the quality `custom`. */
+	setGraphicsOptions(patch: Partial<GraphicsOptions>) {
+		this.set('graphicsCustom', { ...currentGraphics(), ...patch });
+		this.set('graphicsQuality', 'custom');
+	}
+
+	setFrameLimit(v: number) {
+		this.set('frameLimit', v);
 	}
 
 	setAtmosphereAutoTier(v: ResolvedAtmosphereTier | null) {
@@ -350,7 +371,7 @@ class SettingsState implements SceneSettings, SettingValues {
 		this.set('atmosphereCalibration', v);
 	}
 
-	/** Merge debug knob overrides onto the current tier preset. */
+	/** Merge debug knob overrides onto the graphics options. */
 	setAtmoQualityOverrides(patch: Partial<AtmosphereQualityConfig>) {
 		this.set('atmoQualityOverrides', { ...this.atmoQualityOverrides, ...patch });
 	}

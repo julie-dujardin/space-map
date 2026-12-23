@@ -20,7 +20,7 @@ import { eagerMinorsDone } from '#lib/scene/setup/load-gates.ts';
 import { fetchMetadata, type SkyboxMetadata } from '#lib/fetch/metadata.ts';
 import { EARTH_OBLIQUITY_DEG } from '#lib/math/units.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
-import { currentRenderTier } from '#lib/scene/render-tier.ts';
+import { currentGraphics } from '#lib/scene/graphics.ts';
 
 const DEG2RAD = Math.PI / 180;
 const OBLIQUITY_RAD = EARTH_OBLIQUITY_DEG * DEG2RAD;
@@ -151,7 +151,7 @@ function makeCube(bitmaps: ImageBitmap[], exposure?: number): CubeTexture {
 
 /** The tiers this device may upload, the smallest first. */
 export function skyboxTiers(meta: SkyboxMetadata, maxTextureSize: number): string[] {
-	const limit = Math.min(maxTextureSize, currentRenderTier().maxSkyboxFace);
+	const limit = Math.min(maxTextureSize, currentGraphics().skyboxFace);
 	const sorted = [...meta.tiers].sort(
 		(a, b) => (meta.tier_face_size[a] ?? 0) - (meta.tier_face_size[b] ?? 0)
 	);
@@ -205,7 +205,7 @@ async function loadFromMeta(
 ): Promise<void> {
 	const tier = pickTier(
 		meta,
-		Math.min(renderer.capabilities.maxTextureSize, currentRenderTier().maxSkyboxFace)
+		Math.min(renderer.capabilities.maxTextureSize, currentGraphics().skyboxFace)
 	);
 	if (!tier) {
 		console.warn(`Skybox ${meta.id}: no tiers declared`);

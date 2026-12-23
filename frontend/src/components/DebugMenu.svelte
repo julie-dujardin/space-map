@@ -6,12 +6,11 @@
 	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
 	import { getSettings } from '#lib/state/settings.svelte.ts';
 	import {
-		currentAtmosphereConfig,
 		QUALITY_FLAGS,
-		resolveAtmosphereTier,
 		type AtmosphereQualityConfig,
 		type AtmosphereQualityFlag
 	} from '#lib/scene/objects/surface/atmosphere-quality.ts';
+	import { currentAtmosphereConfig } from '#lib/scene/graphics.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { PointingAxis, PointingSpec, PointingTarget } from '#lib/math/orientation.ts';
 	import { TILT_TUNING_DEFAULTS, type TiltTuning } from '#lib/scene/camera/two-finger.ts';
@@ -176,8 +175,7 @@
 	);
 
 	// currentAtmosphereConfig reads the settings runes, so this tracks both
-	// the tier preset and session overrides.
-	let atmoTier = $derived(resolveAtmosphereTier(settings.atmosphereQuality));
+	// the graphics options and session overrides.
 	let atmoCfg = $derived(currentAtmosphereConfig());
 
 	interface ToggleRow {
@@ -272,7 +270,7 @@
 		}
 	];
 
-	// One patch key at a time, so the untouched flags keep the tier preset.
+	// One patch key at a time, so the untouched flags keep the graphics options.
 	function setAtmoFlag(key: AtmosphereQualityFlag, v: boolean): void {
 		const patch: Partial<AtmosphereQualityConfig> = {};
 		patch[key] = v;
@@ -332,12 +330,21 @@
 	const tiltValue = (key: keyof TiltTuning): number =>
 		settings.tiltTuning[key] ?? TILT_TUNING_DEFAULTS[key];
 
-	const ATMO_TOGGLES: ToggleRow[] = QUALITY_FLAGS.map((f) => ({
-		label: f.label,
-		hint: f.hint,
-		get: () => atmoCfg[f.key],
-		set: (v: boolean) => setAtmoFlag(f.key, v)
-	}));
+	/** Flags that the graphics settings hold already. */
+	const READER_FLAGS: readonly AtmosphereQualityFlag[] = [
+		'eclipseShadows',
+		'ringShadows',
+		'sunTint',
+		'layeredDensity'
+	];
+	const ATMO_TOGGLES: ToggleRow[] = QUALITY_FLAGS.filter((f) => !READER_FLAGS.includes(f.key)).map(
+		(f) => ({
+			label: f.label,
+			hint: f.hint,
+			get: () => atmoCfg[f.key],
+			set: (v: boolean) => setAtmoFlag(f.key, v)
+		})
+	);
 </script>
 
 {#snippet toggleRow(row: ToggleRow)}
@@ -465,7 +472,7 @@
 
 	<div class="mt-2 pt-2 border-t border-border/40 space-y-1">
 		<div class="text-muted-foreground">
-			Atmosphere quality ({settings.atmosphereQuality === 'auto' ? `auto → ${atmoTier}` : atmoTier})
+			Atmosphere
 			<span class="opacity-70">— overrides last until reload</span>
 		</div>
 		{#if settings.atmosphereAutoTier}
@@ -483,36 +490,6 @@
 				</button>
 			</div>
 		{/if}
-		<label class="flex items-center gap-2">
-			<span class="flex-1">March steps</span>
-			<input
-				type="number"
-				min="4"
-				max="64"
-				step="1"
-				class="w-14 px-1 py-0.5 rounded bg-background border border-border/60 text-end tabular-nums"
-				value={atmoCfg.primarySteps}
-				onchange={(e) =>
-					settings.setAtmoQualityOverrides({
-						primarySteps: Math.max(4, Math.min(64, Math.floor(Number(e.currentTarget.value)) || 4))
-					})}
-			/>
-		</label>
-		<label class="flex items-center gap-2">
-			<span class="flex-1">Sun steps</span>
-			<input
-				type="number"
-				min="1"
-				max="16"
-				step="1"
-				class="w-14 px-1 py-0.5 rounded bg-background border border-border/60 text-end tabular-nums"
-				value={atmoCfg.lightSteps}
-				onchange={(e) =>
-					settings.setAtmoQualityOverrides({
-						lightSteps: Math.max(1, Math.min(16, Math.floor(Number(e.currentTarget.value)) || 1))
-					})}
-			/>
-		</label>
 		{#each ATMO_TOGGLES as row (row.label)}
 			{@render toggleRow(row)}
 		{/each}
