@@ -211,12 +211,17 @@ class Bathymetry:
         y = y.clip(0, height - 1)
         buckets = (y // TILE_PIXELS) * _TILE_COLUMNS + x // TILE_PIXELS
         out = np.empty(x.shape, dtype=np.float32)
-        for bucket in np.unique(buckets):
-            where = buckets == bucket
+        # Most calls stay in one tile.
+        single = buckets.size > 0 and bool((buckets == buckets.flat[0]).all())
+        for bucket in buckets.flat[:1] if single else np.unique(buckets):
             values = self._tile(
                 (int(bucket % _TILE_COLUMNS), int(bucket // _TILE_COLUMNS))
             )
-            out[where] = values[y[where] % TILE_PIXELS, x[where] % TILE_PIXELS]
+            if single:
+                out[...] = values[y % TILE_PIXELS, x % TILE_PIXELS]
+            else:
+                where = buckets == bucket
+                out[where] = values[y[where] % TILE_PIXELS, x[where] % TILE_PIXELS]
         out[out < _ELEVATION_MIN] = np.nan
         return out
 
