@@ -2004,7 +2004,7 @@ def _over_ocean(
         return values[inner], True
     own = share[inner] / 255.0
     shown = bool(own.any())
-    under = sea
+    fade = None
     full = share == 255
     if full.any():
         distance, (rows, columns) = ndimage.distance_transform_edt(
@@ -2012,11 +2012,34 @@ def _over_ocean(
         )
         fade = np.clip(1.0 - distance[inner] / reach, 0.0, 1.0)
         shown = shown or bool(fade.any())
-        under = sea + (values[rows[inner], columns[inner]] - sea) * fade[..., None]
     if not shown:
         return np.full((*own.shape, sea.size), sea, dtype=np.uint8), False
-    colour = under + (values[inner] - under) * own[..., None]
-    return np.rint(colour).astype(np.uint8), True
+    # Pixels with all their own data, or none and out of the fade, round to
+    # their colour or the ocean. Where they are most of the tile, only the
+    # rest take the blend; picking them out costs more than it saves otherwise.
+    own_colour = values[inner]
+    whole = own == 1
+    bare = own == 0
+    if fade is not None:
+        bare &= fade == 0
+    blend = ~(whole | bare)
+    out = None
+    at: tuple = (Ellipsis,)
+    if 2 * np.count_nonzero(blend) <= blend.size:
+        out = np.empty(own_colour.shape, dtype=np.uint8)
+        out[whole] = own_colour[whole]
+        out[bare] = sea
+        at = np.nonzero(blend)
+    under = sea
+    if fade is not None:
+        near = values[rows[inner][at], columns[inner][at]]
+        under = sea + (near - sea) * fade[at][..., None]
+    colour = under + (own_colour[at] - under) * own[at][..., None]
+    colour = np.rint(colour).astype(np.uint8)
+    if out is None:
+        return colour, True
+    out[at] = colour
+    return out, True
 
 
 def _halve(band: np.ndarray) -> np.ndarray:
