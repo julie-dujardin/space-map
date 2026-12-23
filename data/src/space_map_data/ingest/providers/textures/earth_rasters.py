@@ -204,13 +204,26 @@ class SentinelIndex:
         points still ``pending`` count, if given: the caller clears them as
         it goes."""
         stride = 360 // _BUCKET
+        # Points done before the call are left out from the start: the later
+        # quarters of a frame fill only the gaps of the first.
+        points = np.arange(lon.size) if pending is None else np.flatnonzero(pending)
+        if not points.size:
+            return
         keys = (
-            np.floor(lat / _BUCKET).astype(np.int32) * stride
-            + np.floor(lon / _BUCKET).astype(np.int32) % stride
+            np.floor(lat[points] / _BUCKET).astype(np.int32) * stride
+            + np.floor(lon[points] / _BUCKET).astype(np.int32) % stride
         )
-        groups, inverse = np.unique(keys, return_inverse=True)
-        for group, key in enumerate(groups):
-            indices = np.flatnonzero(inverse == group)
+        first = keys[0]
+        if (keys == first).all():
+            buckets = [(first, points)]
+        else:
+            order = np.argsort(keys, kind="stable")
+            sorted_keys = keys[order]
+            starts = np.flatnonzero(np.diff(sorted_keys)) + 1
+            buckets = zip(
+                sorted_keys[np.r_[0, starts]], np.split(points[order], starts)
+            )
+        for key, indices in buckets:
             projected: dict[int, tuple[np.ndarray, np.ndarray]] = {}
             for raster in self.buckets.get(divmod(int(key), stride), ()):
                 live = (
