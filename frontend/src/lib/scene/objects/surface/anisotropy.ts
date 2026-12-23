@@ -17,7 +17,7 @@ export function filterAnisotropic(texture: Texture): void {
 	texture.addEventListener('dispose', () => filtered.delete(ref));
 }
 
-/** Bring the textures already on the GPU to the option's value. Set on the GL
+/** Bring the textures that `renderer` holds on the GPU to the option's value. Set on the GL
  *  texture itself: three would upload the image again, which may be gone. */
 export function syncAnisotropy(renderer: WebGLRenderer): void {
 	const { anisotropy } = currentGraphics();
@@ -33,7 +33,6 @@ export function syncAnisotropy(renderer: WebGLRenderer): void {
 			filtered.delete(ref);
 			continue;
 		}
-		if (texture.anisotropy === anisotropy) continue;
 		texture.anisotropy = anisotropy;
 		const { __webglTexture: held } = renderer.properties.get(texture) as {
 			__webglTexture?: WebGLTexture;

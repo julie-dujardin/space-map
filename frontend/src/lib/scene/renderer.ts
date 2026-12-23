@@ -2899,19 +2899,23 @@ export class SceneRenderer {
 		this.controls.dispatchEvent({ type: 'end' });
 	}
 
-	private maybeLoadTexture(body: PositionedBody): void {
-		const bo = this.bodyObjects.get(body.data.id);
-		if (!bo) return;
-		this.focusLoads += 2;
-		const done = () => this.focusLoads--;
-		void loadBodyTexture(
+	private loadMaps(bo: BodyObjects): Promise<void> {
+		return loadBodyTexture(
 			bo,
 			this.textureLoader,
 			this.sceneJd,
 			this.scene,
 			this.renderer.capabilities.maxTextureSize,
 			this.ctx
-		)
+		);
+	}
+
+	private maybeLoadTexture(body: PositionedBody): void {
+		const bo = this.bodyObjects.get(body.data.id);
+		if (!bo) return;
+		this.focusLoads += 2;
+		const done = () => this.focusLoads--;
+		void this.loadMaps(bo)
 			.then(() => {
 				// Standalone focus (asteroids, comets) doesn't go through
 				// systemData.onLoaded, so the URL-load snap initially runs with an
@@ -2959,6 +2963,18 @@ export class SceneRenderer {
 		unloadBodyModel(bo);
 		unloadBodyTexture(bo);
 		this.maybeLoadTexture(focused);
+	}
+
+	/** Load again the maps of each body that has no height windows. */
+	private addHeightWindows(): void {
+		const focusedId = this.focusController.current?.data.id;
+		this.reapplyBodyLayers();
+		for (const [id, bo] of this.bodyObjects) {
+			// A planet of another star has no height map.
+			if (id === focusedId || !bo.textureTier || bo.reliefTiles || bo.body.exoplanet) continue;
+			unloadBodyTexture(bo);
+			void this.loadMaps(bo);
+		}
 	}
 
 	/** Update which surface-feature label renders as "active" (larger, bolder).
@@ -3889,7 +3905,7 @@ export class SceneRenderer {
 		if (graphics.anisotropy !== old.anisotropy) syncAnisotropy(this.renderer);
 		if (graphics.skyboxFace !== old.skyboxFace) this.loadSky();
 		// A body loaded with no tiles took no height windows, or no relief at all.
-		if (graphics.surfaceWindows > 0 && old.surfaceWindows === 0) this.reapplyBodyLayers();
+		if (graphics.surfaceWindows > 0 && old.surfaceWindows === 0) this.addHeightWindows();
 		this.invalidate();
 		this.pointClouds.setPointBudget(pointBudget());
 		this.starfield.setBudget(starBudget());

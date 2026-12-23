@@ -3,6 +3,7 @@ import {
 	atmosphereConfigKey,
 	type ResolvedAtmosphereTier
 } from '#lib/scene/objects/surface/atmosphere-quality.ts';
+import { frameThreshold } from '#lib/scene/perf/frame-limit.ts';
 import { sceneSettings } from '#lib/scene/settings.svelte.ts';
 
 /** Step-down ladder, worst → best. */
@@ -34,9 +35,8 @@ export function recordAtmospherePerf(dtMs: number, shellProminent: boolean): voi
 		(s.graphicsQuality ?? 'auto') === 'auto' && (s.atmosphereQuality ?? 'auto') === 'auto';
 	if (!auto || dtMs <= 0 || dtMs > HITCH_MS) return;
 	// Under a frame limit the rate says nothing past the limit itself.
-	const cap = s.frameLimit || Infinity;
-	const lowFps = Math.min(LOW_FPS, cap * 0.75);
-	const okFps = Math.min(OK_FPS, cap * 0.9);
+	const lowFps = 1000 / frameThreshold(1000 / LOW_FPS, 1.3);
+	const okFps = 1000 / frameThreshold(1000 / OK_FPS, 1.1);
 	const key = atmosphereConfigKey(currentAtmosphereConfig());
 	if (key !== lastConfigKey) {
 		lastConfigKey = key;

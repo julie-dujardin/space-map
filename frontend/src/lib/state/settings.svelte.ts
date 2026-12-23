@@ -257,8 +257,6 @@ class SettingsState implements SceneSettings, SettingValues {
 	constructor() {
 		const stored = readPersisted() as Record<string, unknown>;
 		const fields = this as unknown as Record<string, unknown>;
-		// Profiles saved before the presets covered all the graphics hold this one.
-		stored.graphicsQuality ??= stored.atmosphereQuality;
 		for (const [key, spec] of SPEC_ENTRIES) {
 			if (spec.persist) fields[key] = stored[key] ?? spec.default;
 		}

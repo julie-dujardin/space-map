@@ -4,6 +4,7 @@
  * measured frame time, so a slow device refreshes less often in flight.
  */
 
+import { frameThreshold } from '#lib/scene/perf/frame-limit.ts';
 import { distanceToBox } from './layout';
 import { columnBetween, type NestLevel } from './nest';
 import type { Vec3 } from './octahedral';
@@ -79,9 +80,9 @@ export class RefreshPacer {
 		if (frameMs <= 0) return;
 		this.frameMs =
 			this.frameMs === 0 ? frameMs : this.frameMs + (frameMs - this.frameMs) * FRAME_EASE;
-		if (this.frameMs > SLOW_FRAME_MS) {
+		if (this.frameMs > frameThreshold(SLOW_FRAME_MS, 1.2)) {
 			this.intervalMs = Math.min(Math.max(this.intervalMs * 2, FIRST_INTERVAL_MS), MAX_INTERVAL_MS);
-		} else if (this.frameMs < FAST_FRAME_MS) {
+		} else if (this.frameMs < frameThreshold(FAST_FRAME_MS, 1.1)) {
 			this.intervalMs = this.intervalMs > FIRST_INTERVAL_MS ? this.intervalMs / 2 : 0;
 		}
 	}

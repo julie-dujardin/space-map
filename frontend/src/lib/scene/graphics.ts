@@ -163,7 +163,8 @@ const LOW_MEMORY: Partial<GraphicsOptions> = {
 	surfaceWindows: 0,
 	milkyWay: 'low',
 	dust: 'low',
-	stars: 1_200_000
+	stars: 1_200_000,
+	skyboxFace: 2048
 };
 
 /** The preset in effect; under `custom`, the one that `auto` would take. */
@@ -171,7 +172,10 @@ export function currentPreset(): GraphicsPreset {
 	const s = sceneSettings();
 	const quality = s.graphicsQuality ?? 'auto';
 	if (quality !== 'auto' && quality !== 'custom') return quality;
-	return s.atmosphereCalibration?.tier ?? heuristicAtmosphereTier();
+	if (s.atmosphereCalibration) return s.atmosphereCalibration.tier;
+	const guess = heuristicAtmosphereTier();
+	// The guess is of the GPU's speed; the preset also takes memory.
+	return guess === 'high' && isLowEndDevice() ? 'medium' : guess;
 }
 
 /** The tier of the shells under a preset. Under `auto` a host's own choice
@@ -191,6 +195,7 @@ function fitted(options: GraphicsOptions): GraphicsOptions {
 
 const presetOptions = new Map<string, GraphicsOptions>();
 let custom: { from: Partial<GraphicsOptions>; options: GraphicsOptions } | null = null;
+const OPTION_KEYS = Object.keys(GRAPHICS_PRESETS.medium) as (keyof GraphicsOptions)[];
 
 /**
  * The options in effect. The same object comes back until they change: the
@@ -200,8 +205,10 @@ export function currentGraphics(): GraphicsOptions {
 	const s = sceneSettings();
 	if (s.graphicsQuality === 'custom' && s.graphicsCustom) {
 		const from = s.graphicsCustom;
-		if (custom?.from !== from) {
-			custom = { from, options: fitted({ ...GRAPHICS_PRESETS.medium, ...from }) };
+		// By value: a host can edit its object in place.
+		const held = custom?.from;
+		if (!custom || OPTION_KEYS.some((key) => held?.[key] !== from[key])) {
+			custom = { from: { ...from }, options: fitted({ ...GRAPHICS_PRESETS.medium, ...from }) };
 		}
 		return custom.options;
 	}

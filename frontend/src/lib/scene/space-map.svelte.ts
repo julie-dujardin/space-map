@@ -353,7 +353,7 @@ const SETTING_SINKS: ReadonlyArray<(r: SceneRenderer, s: SceneSettings) => void>
 	// The options come from the preset, which a recalibration can move.
 	(r, s) => {
 		void s.graphicsQuality;
-		void s.graphicsCustom;
+		void { ...s.graphicsCustom };
 		void s.atmosphereCalibration;
 		// It reads scene state that changes each frame.
 		untrack(() => r.applyGraphics());

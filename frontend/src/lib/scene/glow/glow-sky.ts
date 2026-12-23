@@ -43,6 +43,7 @@
  * It needs the GPU nest of the dust, so the `low` tier goes without it.
  */
 
+import { frameThreshold } from '#lib/scene/perf/frame-limit.ts';
 import {
 	Euler,
 	Matrix3,
@@ -832,7 +833,7 @@ export class GlowSky implements MilkyWayGlow {
 		if (this.judgedCount < JUDGED_FRAMES) return;
 		this.judgedCount = 0;
 		const median = [...this.judged].sort((a, b) => a - b)[JUDGED_FRAMES >> 1];
-		if (median <= SLOW_FRAME_MS || this.rung >= LAST_RUNG) {
+		if (median <= frameThreshold(SLOW_FRAME_MS, 1.2) || this.rung >= LAST_RUNG) {
 			this.judging = false;
 			return;
 		}

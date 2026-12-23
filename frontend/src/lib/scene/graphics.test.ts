@@ -54,10 +54,29 @@ describe('the graphics options', () => {
 		expect(pointBudget()).toBe(Infinity);
 	});
 
+	it('follow a custom set edited in place', () => {
+		const graphicsCustom = { stars: 1_000_000 };
+		use({ graphicsQuality: 'custom', graphicsCustom });
+		expect(currentGraphics().stars).toBe(1_000_000);
+		graphicsCustom.stars = 3_000_000;
+		expect(currentGraphics().stars).toBe(3_000_000);
+		expect(currentGraphics()).toBe(currentGraphics());
+	});
+
+	it('take the medium preset on a desktop short on memory with no benchmark', () => {
+		vi.stubGlobal('navigator', { deviceMemory: 4 });
+		use({});
+		expect(currentPreset()).toBe('medium');
+	});
+
 	it('hold a preset back where memory is short, but not a custom set', () => {
 		vi.stubGlobal('navigator', { deviceMemory: 2 });
 		use({ graphicsQuality: 'ultra' });
-		expect(currentGraphics()).toMatchObject({ textures: 'low', surfaceWindows: 0 });
+		expect(currentGraphics()).toMatchObject({
+			textures: 'low',
+			surfaceWindows: 0,
+			skyboxFace: 2048
+		});
 		expect(reliefWanted()).toBe(false);
 		use({ graphicsQuality: 'custom', graphicsCustom: GRAPHICS_PRESETS.ultra });
 		expect(currentGraphics()).toEqual(GRAPHICS_PRESETS.ultra);
