@@ -20,6 +20,13 @@ registry and the earlier passes, the neighbouring regions included:
    catalogue that is no twin of the row, is a conflict. The ingest logs and
    counts it, and does not apply it. `unreached_claims` gives the rows whose
    claims linked nothing.
+   A claim, a link or a twin of an earlier ingest can put a row's id on its
+   object. When the row's claims now link other objects, and none of its
+   claims, links and twins reaches that one, the id moves to them: it
+   follows the catalogue's cross-match, and the old object holds it no more
+   for the rest of the run. An id that minted its object or that a position
+   linked stays, and the claim joins the two objects. The ingest logs and
+   counts each move.
    A row of a source of labels has no id of its own to keep its object by,
    so its claims in the source's own catalogue of an object that another row
    took move to its own object, unless the two rows share a claim of it or
@@ -112,7 +119,7 @@ import math
 import shutil
 import subprocess
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -363,6 +370,9 @@ VIEW_XIDS = pa.schema(
         ("order", pa.int64()),
         # True where this id minted its ID.
         ("mint", pa.bool_()),
+        # True where a claim, a link or a twin of an earlier ingest put this
+        # id on its ID (registry link CLAIM).
+        ("claimed", pa.bool_()),
     ]
 )
 INHERITED = pa.schema(
@@ -857,6 +867,17 @@ class _Part:
         return np.sort(self._key_rows[at])
 
 
+class _Held(NamedTuple):
+    """The latest record of each catalogue id that `_View.lookup` searched."""
+
+    # 0 where none or retired.
+    key: np.ndarray
+    # True where its ID is retired.
+    dead: np.ndarray
+    # True where a claim, a link or a twin of an earlier ingest put it there.
+    claimed: np.ndarray
+
+
 @dataclass
 class _View:
     """What the registry and the earlier passes hold in some regions."""
@@ -867,6 +888,9 @@ class _View:
     dead: np.ndarray
     # Sorted by cell. Empty unless `_view` reads them for matching.
     candidates: pa.Table
+    # The registry xids that a row of the run moved off their key, as its
+    # first four columns: the key no longer holds them (`with_keys`).
+    moved: Collection[tuple[str, str, str, int]] = frozenset()
 
     @property
     def xids(self) -> pa.Table:
@@ -883,10 +907,8 @@ class _View:
             ]
         )
 
-    def lookup(
-        self, catalogue: str, release: str, catalogue_ids: pa.Array
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """(key, dead) of each catalogue id: key 0 where none or retired."""
+    def lookup(self, catalogue: str, release: str, catalogue_ids: pa.Array) -> _Held:
+        """The latest record of each catalogue id."""
         found = [VIEW_XIDS.empty_table()]
         for part in self.parts:
             rows = part.release_rows(catalogue, release)
@@ -897,19 +919,33 @@ class _View:
         xids = pa.concat_tables(found)
         n = len(catalogue_ids)
         if not xids.num_rows:
-            return np.zeros(n, np.int64), np.zeros(n, bool)
+            return _Held(np.zeros(n, np.int64), np.zeros(n, bool), np.zeros(n, bool))
         xids = xids.take(pc.sort_indices(xids["order"]))
         at = latest_index(catalogue_ids, xids["catalogue_id"].combine_chunks())
-        keys = np.where(at >= 0, xids[KEY].to_numpy()[np.maximum(at, 0)], 0)
+        latest = np.maximum(at, 0)
+        keys = np.where(at >= 0, xids[KEY].to_numpy()[latest], 0)
         dead = np.isin(keys, self.dead) & (keys != 0)
-        return np.where(dead, 0, keys), dead
+        claimed = _bools(xids, "claimed")[latest] & (at >= 0)
+        return _Held(np.where(dead, 0, keys), dead, claimed)
 
     def with_keys(self, keys: np.ndarray) -> _View:
         """The view with only the xids of these keys. `holds` of them gives
         the same result, faster."""
         wanted = np.unique(np.asarray(keys, np.int64))
-        parts = [_Part(part.xids.take(part.key_rows(wanted))) for part in self.parts]
-        return _View(parts, self.dead, self.candidates)
+        moved_keys = np.array(sorted({m[3] for m in self.moved}), np.int64)
+        parts = []
+        for part in self.parts:
+            xids = part.xids.take(part.key_rows(wanted))
+            at = np.flatnonzero(np.isin(xids[KEY].to_numpy(), moved_keys))
+            if at.size:
+                picked = xids.take(at).select(VIEW_XIDS.names[:4]).columns
+                records = zip(*(column.to_pylist() for column in picked))
+                gone = [a for a, r in zip(at.tolist(), records) if r in self.moved]
+                keep = np.ones(xids.num_rows, bool)
+                keep[gone] = False
+                xids = xids.filter(pa.array(keep))
+            parts.append(_Part(xids))
+        return _View(parts, self.dead, self.candidates, self.moved)
 
     def holds(
         self, catalogues: Iterable[tuple[str, str]], keys: np.ndarray
@@ -974,6 +1010,8 @@ class IngestRun:
         self.sources: dict[str, Source] = {}
         self.unions: list[_Union] = []
         self.union_catalogues: dict[int, set[tuple[str, str]]] = {}
+        # (catalogue, release, id, old key) of the ids that `_claims` moved.
+        self.moved_ids: set[tuple[str, str, str, int]] = set()
         # Keys that a minting row joined after their own pass, or that `mint`
         # gives an ID.
         self.mintable_joins: set[int] = set()
@@ -1467,6 +1505,7 @@ class IngestRun:
                     pa.array(keys, pa.int64()),
                     xids["ingest"].cast(pa.int64()),
                     pc.equal(xids["link"], MINT).fill_null(False),
+                    pc.equal(xids["link"], CLAIM).fill_null(False),
                 ],
                 schema=VIEW_XIDS,
             )
@@ -1517,6 +1556,7 @@ class IngestRun:
                     *xids.columns[:4],
                     pa.array(np.full(xids.num_rows, self.ingest), pa.int64()),
                     pc.equal(xids["link"], MINT).fill_null(False),
+                    pa.array(np.zeros(xids.num_rows, bool)),
                 ],
                 schema=VIEW_XIDS,
             )
@@ -1563,7 +1603,9 @@ class IngestRun:
                 candidates += [reg_candidates, run_candidates]
                 shapes.append(run_shapes)
         if not matching:
-            return _View(xids, np.concatenate(dead), CANDIDATES.empty_table())
+            return _View(
+                xids, np.concatenate(dead), CANDIDATES.empty_table(), self.moved_ids
+            )
         all_candidates = pa.concat_tables(candidates)
         # Each region's candidates are sorted, which a stable sort of numpy
         # takes as runs.
@@ -1572,7 +1614,7 @@ class IngestRun:
         all_shapes = pa.concat_tables(shapes)
         if all_shapes.num_rows:
             all_candidates = _with_shapes(all_candidates, all_shapes, self._object_root)
-        return _View(xids, np.concatenate(dead), all_candidates)
+        return _View(xids, np.concatenate(dead), all_candidates, self.moved_ids)
 
     # The objects so far, for a source that reads them before its pass
 
@@ -1871,8 +1913,9 @@ class IngestRun:
             else None
         )
 
+        claimed = np.zeros(len(ids), bool)
         if view is not None and not source.labels:
-            keys, dead = view.lookup(source.catalogue, source.release, ids)
+            keys, dead, claimed = view.lookup(source.catalogue, source.release, ids)
             linked = np.flatnonzero(keys)
             excluded = linked[
                 self._excluded(
@@ -1894,7 +1937,9 @@ class IngestRun:
         mints = _bools(rows, "mint")
         self.mintable_joins.update(keys[(keys < 0) & mints].tolist())
 
-        claim_hit, misses, moves = self._claims(state, region, view, rows, keys, mints)
+        claim_hit, misses, moves = self._claims(
+            state, region, view, rows, keys, mints, claimed
+        )
         if view is not None:
             claim_hit |= self._twins(state, region, view, rows, keys, mints)
         state.counts["by_claim"] += int(claim_hit.sum())
@@ -2048,10 +2093,12 @@ class IngestRun:
         rows: pa.Table,
         keys: np.ndarray,
         mints: np.ndarray,
+        claimed: np.ndarray,
     ) -> tuple[np.ndarray, pa.Table | None, pa.Table | None]:
         """Link rows through their claims; `keys` is updated in place.
 
-        Without a view, the claims take the keys that `_settle` found.
+        Without a view, the claims take the keys that `_settle` found. A
+        `_loose` row leaves its object for the objects that its claims link.
         Returns the rows that a claim alone linked, the claimed ids that
         nothing holds yet, and the claimed ids that move, each with its
         sorted row.
@@ -2086,7 +2133,7 @@ class IngestRun:
             holders = set(targets[near.holds([own], targets)].tolist())
             twins = rows["twins"].combine_chunks()
             if pc.sum(pc.list_value_length(twins)).as_py():
-                twin_hit, _ = view.lookup(*own, pc.list_flatten(twins))
+                twin_hit = view.lookup(*own, pc.list_flatten(twins)).key
                 twin_rows = pc.list_parent_indices(twins).to_numpy()
                 twin_held = set(zip(twin_rows.tolist(), twin_hit.tolist()))
             if source.supersedes:
@@ -2097,6 +2144,11 @@ class IngestRun:
         # anything below, which few rows of a large pass have.
         reaching = (hit != 0) & (hit != keys[parent])
         busy = np.add.reduceat(reaching.astype(np.int64), starts) > 0
+        loose = (
+            self._loose(state, region, view, keys, claimed, parent, hit, twin_held)
+            if view is not None and claimed.any()
+            else np.zeros(rows.num_rows, bool)
+        )
         of_busy = np.flatnonzero(np.repeat(busy, ends - starts))
         texts = dict(zip(of_busy.tolist(), claim_texts.take(of_busy).to_pylist()))
         starts, ends = starts[busy], ends[busy]
@@ -2204,6 +2256,28 @@ class IngestRun:
                 if not sharing:
                     moved += by_text.values()
                     state.counts["moved_claims"] += len(by_text)
+            if own_key and links and loose[at]:
+                target = next(iter(links))
+                self.moved.add(
+                    f"{source.name}: a catalogue id moves with its claims",
+                    name,
+                    f"{name} leaves {own_key} for {target}: claims"
+                    f" {links[target]}{self._cited(links[target])}",
+                )
+                state.counts["moved_ids"] += 1
+                state.counts["by_id"] -= 1
+                assert view is not None
+                self.moved_ids.add((*own, row_id, own_key))
+                # A join recorded before the move took the old object's
+                # catalogues with the id.
+                if (
+                    own_key in self.union_catalogues
+                    and not view.with_keys(np.array([own_key])).holds(
+                        [own], np.array([own_key])
+                    )[0]
+                ):
+                    self.union_catalogues[own_key].discard(own)
+                own_key = 0
             found += [
                 c
                 for c in range(start, end)
@@ -2275,6 +2349,43 @@ class IngestRun:
         missed = np.flatnonzero((hit == 0) & usable)
         return claim_hit, of(missed), of(np.array(moved, np.int64))
 
+    def _loose(
+        self,
+        state: PassState,
+        region: int,
+        view: _View,
+        keys: np.ndarray,
+        claimed: np.ndarray,
+        parent: np.ndarray,
+        hit: np.ndarray,
+        twin_held: set[tuple[int, int]],
+    ) -> np.ndarray:
+        """The `claimed` rows whose claims reach another object, and whose
+        claims, links and twins do not reach their own. An earlier pass can
+        have joined the row's object to the key that one of them reaches."""
+        roots = self._object_root(keys)
+        hit_roots = np.where(hit != 0, self._object_root(hit), 0)
+        home = (hit != 0) & (hit_roots == roots[parent])
+        loose = np.zeros(keys.size, bool)
+        loose[parent[(hit != 0) & ~home]] = True
+        loose &= claimed & (keys != 0)
+        loose[parent[home]] = False
+        for row, key in twin_held:
+            if loose[row] and self._object_root(np.array([key]))[0] == roots[row]:
+                loose[row] = False
+        at = np.flatnonzero(loose)
+        if not at.size:
+            return loose
+        rows, _ = self._match_rows(state.number, region, ["catalogue_id", "links"])
+        links = rows["links"].take(at).combine_chunks()
+        if pc.sum(pc.list_value_length(links)).as_py():
+            _, of_link, link_hit, _ = self._claim_hits(state.source, view, links)
+            reached = (link_hit != 0) & (
+                self._object_root(link_hit) == roots[at[of_link]]
+            )
+            loose[at[of_link[reached]]] = False
+        return loose
+
     def _twins(
         self,
         state: PassState,
@@ -2295,7 +2406,7 @@ class IngestRun:
             return linked
         flat = pc.list_flatten(twins)
         parent = pc.list_parent_indices(twins).to_numpy()
-        hit, _ = view.lookup(*own, flat)
+        hit = view.lookup(*own, flat).key
         held_xids = view.with_keys(hit[hit != 0]).of(*own)
         held: defaultdict[int, set[str]] = defaultdict(set)
         for key, held_id in zip(
@@ -2641,7 +2752,7 @@ class IngestRun:
                 usable[picked] = False
                 continue
             if view is not None:
-                hit[picked], _ = view.lookup(pair[0], pair[1], claimed_id.take(picked))
+                hit[picked] = view.lookup(pair[0], pair[1], claimed_id.take(picked)).key
         return flat, parent, hit, usable
 
     def _settle(self, state: PassState) -> None:

@@ -1388,6 +1388,140 @@ class TestDeletedLinks:
         assert self.deleted(root) == [(1, "7")]
 
 
+class TestAnIdMovesWithItsClaims:
+    """An id that a claim linked follows the row's claims to another object,
+    as OpenNGC's NGC 6960 moves from the Cygnus Loop to the Western Veil."""
+
+    gaia = (GAIA, gaia_rows([star(1, mag=5.0), star(2, 100, 90, mag=5.0)]))
+
+    @staticmethod
+    def hip(
+        *claimed: int, apart: bool = False, link: str | None = None, twin: bool = False
+    ) -> tuple[Source, pa.Table]:
+        """Hip 7 on star 1, or apart from both stars, claiming these Gaia ids,
+        with a link to a name and hip 8 as its twin. Hip 8 mints apart."""
+        row = star(7, 50 if apart or link else 0.1, 270, mag=5.0)
+        row["claims"] = [claim("gaia", "dr3", n) for n in claimed] or None
+        found = [row, star(8, 50, 180, mag=6.0)]
+        links = [[claim("iau", "wgsn", link)] if link else None, None]
+        twins = [["8"] if twin else None, None]
+        table = hip_rows(found).append_column("links", pa.array(links, CLAIMS))
+        return HIP, table.append_column("twins", pa.array(twins, pa.list_(pa.string())))
+
+    def test_the_id_moves_and_leaves_its_old_object(self, root, ingest):
+        ingest([self.gaia, self.hip(1)])
+        star_1, star_2 = id_of(root, GAIA, 1), id_of(root, GAIA, 2)
+        assert id_of(root, HIP, 7) == star_1
+        result = ingest([self.gaia, self.hip(2)])
+        assert result.entry["sources"][1]["moved_ids"] == 1
+        assert result.entry["counts"]["merged"] == 0
+        assert result.entry["deleted"] == {"hip/2007": 1}
+        assert f"hip/2007/7 leaves {star_1} for {star_2}" in result.report
+        assert id_of(root, HIP, 7) == star_2
+        assert TestDeletedLinks.holders(root, "hip", "2007", 7) == [star_2]
+        assert TestDeletedLinks.cross_ids(root, star_1) == {"1"}
+        assert TestDeletedLinks.cross_ids(root, star_2) == {"2", "7"}
+        result = ingest([self.gaia, self.hip(2)])
+        assert "moved_ids" not in result.entry["sources"][1]
+        assert id_of(root, HIP, 7) == star_2
+
+    def test_a_claim_of_its_object_keeps_the_id(self, root, ingest):
+        """The claim of star 2 asks to join it to star 1, which keeps the id."""
+        ingest([self.gaia, self.hip(1)])
+        result = ingest([self.gaia, self.hip(1, 2)])
+        assert "moved_ids" not in result.entry["sources"][1]
+        assert id_of(root, HIP, 7) == id_of(root, GAIA, 1)
+        assert result.entry["deleted"] == {}
+
+    def test_a_link_of_its_object_keeps_the_id(self, root, ingest):
+        """A name of star 1 linked hip 7 there: the link holds it."""
+        names = (NAMES, name_rows([{**star("n"), "claims": [claim("gaia", "dr3", 1)]}]))
+        ingest([self.gaia, names, self.hip(link="n")])
+        star_1 = id_of(root, GAIA, 1)
+        assert id_of(root, HIP, 7) == star_1
+        result = ingest([self.gaia, names, self.hip(2, link="n")])
+        assert "moved_ids" not in result.entry["sources"][2]
+        assert id_of(root, HIP, 7) == star_1
+        assert result.entry["deleted"] == {}
+
+    def test_a_twin_on_its_object_keeps_the_id(self, root, ingest):
+        """Hip 8 is a twin of hip 7 on star 1: it holds hip 7 there."""
+        ingest([self.gaia, self.hip(1)])
+        star_1 = id_of(root, GAIA, 1)
+        ingest([self.gaia, self.hip(1, twin=True)])
+        assert id_of(root, HIP, 8) == star_1
+        result = ingest([self.gaia, self.hip(2, twin=True)])
+        assert "moved_ids" not in result.entry["sources"][1]
+        assert id_of(root, HIP, 7) == id_of(root, HIP, 8) == star_1
+
+    @pytest.mark.parametrize("apart", [True, False])
+    def test_an_id_that_a_claim_did_not_link_stays(self, root, ingest, apart):
+        """Hip 7 minted its object apart from both stars, or a position linked
+        it to star 1: its claim of star 2 joins the two objects. Star 1 holds
+        a Gaia id too, so that join is refused."""
+        ingest([self.gaia, self.hip(apart=apart)])
+        first = id_of(root, HIP, 7)
+        assert (first == id_of(root, GAIA, 1)) != apart
+        result = ingest([self.gaia, self.hip(2, apart=apart)])
+        assert "moved_ids" not in result.entry["sources"][1]
+        assert result.entry["deleted"] == {}
+        assert result.entry["counts"]["merged"] == apart
+
+    @pytest.mark.parametrize("joined_before", [False, True])
+    def test_a_moved_id_leaves_its_old_objects_catalogues(
+        self, root, ingest, joined_before
+    ):
+        """Tyc 7 claimed hip 5's object, then moves with its claim of Gaia 2,
+        which hip 5 also claims: hip 5's join of the two objects is no clash
+        of Tycho ids. With `joined_before`, a name joins hip 5's object to
+        another before the move."""
+        tycho = Source("tyc", "tyc", "2", home=1)
+        other = Source("w", "w", "1", home=1)
+
+        def row(id_: str, arcsec: float, mint: bool, *claims: dict) -> pa.Table:
+            ra, dec = near(arcsec, 180)
+            return pa.table(
+                {
+                    "catalogue_id": [id_],
+                    "mint": [mint],
+                    "match_ra": [ra],
+                    "match_dec": [dec],
+                    "claims": pa.array([list(claims) or None], CLAIMS),
+                }
+            )
+
+        def tyc(claimed: dict) -> tuple[Source, pa.Table]:
+            return tycho, row("7", 0, False, claimed)
+
+        def hip(*claims: dict) -> tuple[Source, pa.Table]:
+            return HIP, hip_rows([{**star(5, mag=5.0), "claims": list(claims) or None}])
+
+        ingest([hip()])
+        star_a = id_of(root, HIP, 5)
+        ingest([tyc(claim("hip", "2007", 5)), hip()])
+        assert id_of(root, tycho, 7) == star_a
+        gaia = (GAIA, gaia_rows([star(2, 100, 90, mag=5.0)]))
+        before = []
+        if joined_before:
+            names = name_rows(
+                [{**star("n"), "claims": [claim("hip", "2007", 5), claim("w", "1", 1)]}]
+            )
+            before = [(other, row("1", 200, True)), (NAMES, names)]
+        result = ingest(
+            [
+                gaia,
+                *before,
+                tyc(claim("gaia", "dr3", 2)),
+                hip(claim("gaia", "dr3", 2)),
+            ]
+        )
+        assert result.entry["sources"][1 + len(before)]["moved_ids"] == 1
+        assert "both objects hold" not in result.report
+        assert id_of(root, GAIA, 2) == id_of(root, tycho, 7) == star_a
+        if joined_before:
+            assert id_of(root, other, 1) == star_a
+
+
 class TestFailures:
     """A failed ingest leaves the previous registry and tables in force."""
 
