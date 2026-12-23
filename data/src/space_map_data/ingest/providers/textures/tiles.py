@@ -1973,11 +1973,16 @@ def _over(under: np.ndarray, patch: np.ndarray, alpha: np.ndarray) -> np.ndarray
 
 def _with_alpha(colour: np.ndarray, alpha: np.ndarray) -> np.ndarray:
     """RGB and a grey band as RGBA. A fourth band of ``colour`` is matte (see
-    ``Source``)."""
+    ``Source``): an array of its own takes the alpha in its place."""
     if colour.shape[-1] == 4:
-        clear = 255 - colour[..., 3].astype(np.uint16)
-        alpha = ((alpha * clear + 127) // 255).astype(np.uint8)
-        colour = colour[..., :3]
+        if colour.base is not None or not colour.flags.writeable:
+            colour = colour.copy()
+        # 512 rows at a time, so the 16-bit products of a block stay small.
+        for top in range(0, colour.shape[0], 512):
+            rows = colour[top : top + 512]
+            clear = 255 - rows[..., 3].astype(np.uint16)
+            rows[..., 3] = (alpha[top : top + 512] * clear + 127) // 255
+        return colour
     return np.concatenate([colour, alpha[..., None]], axis=-1)
 
 
