@@ -275,17 +275,19 @@ class Geometry:
         share = np.empty((len(self.pieces), n))
 
         # A piece's share multiplies its sides of the bits in bit order;
-        # pieces that start alike share those products.
-        def grow(product: np.ndarray, pieces: np.ndarray, b: int) -> None:
+        # pieces that start alike share those products. No recursive closure:
+        # it is a reference cycle that keeps these arrays until the cyclic
+        # collector runs, gigabytes across a block's calls.
+        stack = [(np.ones(n), np.arange(len(self.pieces)), 0)]
+        while stack:
+            product, pieces, b = stack.pop()
             if b == len(bits):
                 share[pieces] = product
-                return
+                continue
             for on in (False, True):
                 part = pieces[self.pieces[pieces, b] == on]
                 if part.size:
-                    grow(product * sides[on][b], part, b + 1)
-
-        grow(np.ones(n), np.arange(len(self.pieces)), 0)
+                    stack.append((product * sides[on][b], part, b + 1))
         share = np.ascontiguousarray(share.T)
         return share / share.sum(axis=1, keepdims=True)
 
