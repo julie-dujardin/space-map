@@ -49,7 +49,7 @@ import pyarrow.compute as pc
 from space_map_data.download.cds import read_asu_tsv
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.nebulae import rows, values
-from space_map_data.extrasolar.nebulae.match import PLANETARY, NebulaMatcher
+from space_map_data.extrasolar.nebulae.match import EVOLVED, PLANETARY, NebulaMatcher
 from space_map_data.extrasolar.nebulae.rows import field_of
 from space_map_data.extrasolar.nebulae.values import Given, NebulaValues
 from space_map_data.extrasolar.tables import (
@@ -99,7 +99,12 @@ JOURNALS = tuple(
 ACKER_BIBCODES = {"87.13603": "1987RMxAA..15...89D"}
 MIN_RELIABILITY = 0.8
 RELIABLE_GROUPS = ("A", "B")
+# The distances and central stars stay with the planetary nebulae, which their
+# methods are for.
 CLASSES = (PLANETARY,)
+# A size or a flux measures the nebula, whatever HASH calls it: Tylenda and
+# Acker list M 2-9 and Hen 2-104, which HASH calls symbiotic.
+MEASURED = tuple(sorted(EVOLVED))
 GAIA_DR3 = ("gaia", "dr3")
 _VALUE = re.compile(r"^\$?\s*([-+]?\d*\.?\d+)(?:\s*\\pm\s*(\d*\.?\d+))?\s*\$?$")
 
@@ -204,7 +209,7 @@ TYLENDA_2003_SOURCE = values.source(TYLENDA_2003, "tylenda-2003", "table2")
 @dataclass
 class Tylenda2003(NebulaValues):
     source: Source = TYLENDA_2003_SOURCE
-    classes: tuple[str, ...] = CLASSES
+    classes: tuple[str, ...] = MEASURED
     path: Path = TYLENDA_PATH
 
     def read(self) -> Given:
@@ -293,7 +298,7 @@ class Acker1992(NebulaValues):
     """A value whose references are all unknown to `refs.dat` is left out."""
 
     source: Source = ACKER_1992_SOURCE
-    classes: tuple[str, ...] = CLASSES
+    classes: tuple[str, ...] = MEASURED
     diameters: Path = ACKER_DIAMETERS
     fluxes: Path = ACKER_FLUXES
     references: Path = ACKER_REFERENCES

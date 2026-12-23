@@ -2,11 +2,18 @@
 
 `pnmain.dat` is fixed-width, one row per object of the database, keyed by
 its HASH id. The rows of status true (T), likely (L) and possible (P) are
-planetary nebulae: true ones are confirmed, the others candidates. The other
-statuses are objects that HASH rejects as PNe, and are left out. A row of the
-Galaxy, the LMC or the SMC is read; the six rows of other galaxies (NGC
-6822, IC 10, Fornax) wait for their hosts. The host of an LMC or SMC row is
-that Cloud.
+planetary nebulae: true ones are confirmed, the others candidates. HASH
+calls a row of status `a` a post-AGB star or pre-PN and one of `b` a
+possible pre-PN: these are protoplanetary nebulae. A symbiotic star (`Sy*`)
+or candidate (`Sy?`) is a symbiotic nebula: HASH lists the bipolar nebulae
+of symbiotic binaries (M 2-9, Hen 2-104) there. `a` and `Sy*` are
+confirmed, `b` and `Sy?` candidates. The other statuses are objects that
+HASH rejects as PNe, and are left out. SIMBAD files most protoplanetary and
+symbiotic nebulae under their star (`pA*`, `Sy*`), which a nebula never
+links: that would put the nebula on the star's ID. So only those that SIMBAD
+types as nebulae link it. A row of the Galaxy, the LMC or the SMC is read;
+the six rows of other galaxies (NGC 6822, IC 10, Fornax) wait for their
+hosts. The host of an LMC or SMC row is that Cloud.
 
 HASH compiles its sizes, position angles, morphologies and H-alpha fluxes
 from other works, and names the work of each value (`r_MajDiam`, `r_EPA`,
@@ -40,7 +47,11 @@ import numpy as np
 from space_map_data.extrasolar.clusters.rows import LMC, SMC
 from space_map_data.extrasolar.engine import Source
 from space_map_data.extrasolar.nebulae import rows
-from space_map_data.extrasolar.nebulae.match import PLANETARY
+from space_map_data.extrasolar.nebulae.match import (
+    PLANETARY,
+    PROTOPLANETARY,
+    SYMBIOTIC,
+)
 from space_map_data.extrasolar.nebulae.rows import NebulaCatalogue, Staged, field_of
 from space_map_data.extrasolar.tables import HASH
 
@@ -48,7 +59,16 @@ logger = logging.getLogger(__name__)
 
 PATH = rows.DIRECTORY / "hash" / "pnmain.dat"
 SOURCE = rows.source(HASH, "hash", "v163")
-STATUS = {"T": "true", "L": "likely", "P": "possible"}
+# The class, status and HASH's word of each status code that is read.
+STATUS = {
+    "T": (PLANETARY, "confirmed", "true"),
+    "L": (PLANETARY, "candidate", "likely"),
+    "P": (PLANETARY, "candidate", "possible"),
+    "a": (PROTOPLANETARY, "confirmed", "post-AGB or pre-PN"),
+    "b": (PROTOPLANETARY, "candidate", "possible pre-PN"),
+    "Sy*": (SYMBIOTIC, "confirmed", "symbiotic star"),
+    "Sy?": (SYMBIOTIC, "candidate", "possible symbiotic star"),
+}
 HOSTS = {"Galaxy": None, "LMC": LMC, "SMC": SMC}
 # deg. HASH's positions are measured on the survey images.
 POSITION_ERROR = 1.0 / 3600
@@ -92,7 +112,7 @@ def _references(
 
 @dataclass
 class Hash(NebulaCatalogue):
-    """The planetary nebulae of HASH."""
+    """The planetary, protoplanetary and symbiotic nebulae of HASH."""
 
     source: Source = SOURCE
     path: Path = PATH
@@ -115,7 +135,7 @@ class Hash(NebulaCatalogue):
             )
         lines = [line for line, k in zip(lines, kept) if k]
         hosts = [HOSTS[field_of(line, 221, 226)] for line in lines]
-        status = [STATUS[field_of(line, 216, 219)] for line in lines]
+        given = [STATUS[field_of(line, 216, 219)] for line in lines]
         major = rows.numbers(lines, 381, 387, "99999.9")
         axes_reference = _references(lines, 407, 425, np.isfinite(major), 447)
         axes = np.array([r is not None for r in axes_reference])
@@ -167,7 +187,7 @@ class Hash(NebulaCatalogue):
             rows.numbers(lines, 29, 37),
             major / 2 / rows.ARCSEC_PER_DEG,
             POSITION_ERROR,
-            PLANETARY,
+            [g[0] for g in given],
             {
                 "major_axis": major,
                 "minor_axis": np.where(
@@ -176,8 +196,8 @@ class Hash(NebulaCatalogue):
                 "axes_reference": axes_reference,
                 "position_angle": np.where(angled, angle, np.nan),
                 "position_angle_reference": angle_reference,
-                "status": ["confirmed" if s == "true" else "candidate" for s in status],
-                "catalogue_status": status,
+                "status": [g[1] for g in given],
+                "catalogue_status": [g[2] for g in given],
                 "morphology": [m if c else None for m, c in zip(morphology, classed)],
                 "morphology_detail": [
                     field_of(line, 230, 234) or None if c else None

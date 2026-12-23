@@ -36,8 +36,10 @@ from space_map_data.extrasolar.nebulae.match import (
     NEBULA,
     PLANETARY,
     POSITION,
+    PROTOPLANETARY,
     REFLECTION,
     REMNANT,
+    SYMBIOTIC,
     NebulaMatcher,
     Sky,
 )
@@ -195,6 +197,63 @@ class TestReaders:
         assert column(rows, "names")[0] == ["PN 1", "PN G000.0+02.0", "PN K 6-4"]
         assert staged.sky.radius[0] == pytest.approx(30 / 3600)
         assert staged.hosts == [None, LMC, None]
+
+    def test_hash_reads_protoplanetary_and_symbiotic_nebulae(self, tmp_path):
+        path = write(
+            tmp_path / "pnmain.dat",
+            [
+                hash_line(id_, status, "Galaxy")
+                for id_, status in (
+                    ("1", "   a"),
+                    ("2", "   b"),
+                    ("3", " Sy*"),
+                    ("4", " Sy?"),
+                    ("5", "agb"),
+                )
+            ],
+        )
+        rows = Hash(path=path).staged().rows
+        assert column(rows, "catalogue_id") == ["1", "2", "3", "4"]
+        assert column(rows, "class") == [PROTOPLANETARY] * 2 + [SYMBIOTIC] * 2
+        assert column(rows, "status") == ["confirmed", "candidate"] * 2
+        assert column(rows, "catalogue_status") == [
+            "post-AGB or pre-PN",
+            "possible pre-PN",
+            "symbiotic star",
+            "possible symbiotic star",
+        ]
+
+    def test_a_possible_pre_pn_takes_the_class_of_its_reflection_nebula(self, tmp_path):
+        """A reflection nebula joins each pre-PN. The confirmed one stays a
+        protoplanetary nebula, as the Boomerang does; the possible one is the
+        reflection nebula, as HASH 14918 at HD 142527 is."""
+        path = write(
+            tmp_path / "pnmain.dat",
+            [
+                hash_line("1", "   a", "Galaxy", ra="191.0"),
+                hash_line("2", "   b", "Galaxy", ra="239.0"),
+                hash_line("3", "   b", "Galaxy", ra="250.0"),
+            ],
+        )
+        hash_ = Hash(path=path)
+        hash_.match(no_idents())
+        found = hash_.matcher.match(
+            ("magakian", "2003"),
+            ["587", "641"],
+            pa.array([["[M2003] 587"], ["[M2003] 641"]], pa.list_(pa.string())),
+            np.zeros(2, np.int64),
+            [None, None],
+            Sky.of(
+                np.array([191.0, 239.0]),
+                np.full(2, -29.0),
+                np.full(2, np.nan),
+                1 / 3600,
+                REFLECTION,
+            ),
+        )
+        assert found.how.tolist() == [POSITION, POSITION]
+        (batch,) = hash_.batches(no_idents())
+        assert column(batch, "class") == [PROTOPLANETARY, REFLECTION, PROTOPLANETARY]
 
     def test_hash_leaves_out_values_with_no_cited_work(self, tmp_path):
         path = write(

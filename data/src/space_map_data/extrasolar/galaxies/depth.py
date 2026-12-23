@@ -155,15 +155,16 @@ def place(
     )
     version = ingest_name(ingest)
     if not clusters:
-        from space_map_data.extrasolar.nebulae.match import PLANETARY
+        from space_map_data.extrasolar.nebulae.match import EVOLVED
 
+        evolved = pa.array(sorted(EVOLVED), pa.string())
         for meta in _selected(
             tables / METADATA.slug / version,
             ids[(host > 0) & ~outside_clouds],
             ["class"],
         ):
-            pn = meta.filter(pc.equal(meta["class"], PLANETARY))
-            kind[np.isin(ids, pn["id"].to_numpy())] = OLD
+            old = meta.filter(pc.is_in(meta["class"], value_set=evolved))
+            kind[np.isin(ids, old["id"].to_numpy())] = OLD
     details: dict[str, pa.Array] = {}
     surface = clouds.candidate(host, ra, dec, kind, details)
     on = np.isfinite(surface.distance)

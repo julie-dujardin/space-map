@@ -29,8 +29,10 @@ nebula. A row that may not mint and matches nothing is LEFT: it holds no
 nebula.
 
 A nebula's rows give it their names. Its point, extent and class stay those
-of its first row: the minting catalogue's. A claiming row gives no name that
-another nebula holds, as a claim does.
+of its first row: the minting catalogue's. A candidate of a class in
+KINDS_OF that a row of the other class joins is of that class
+(`NebulaMatcher.settled`). A claiming row gives no name that another nebula
+holds, as a claim does.
 
 In a claiming catalogue (OpenNGC), a row whose names reach two nebulae, or
 one that another row holds, matches by position only among them, never a
@@ -92,6 +94,10 @@ CLAIM, NAME, POSITION, NEW = "claim", "name", "position", "new"
 LEFT = "left"
 
 PLANETARY = "planetary nebula"
+# The nebula of a post-AGB star, before it ionises its shell.
+PROTOPLANETARY = "protoplanetary nebula"
+# The nebula of a symbiotic binary: a white dwarf in a red giant's wind.
+SYMBIOTIC = "symbiotic nebula"
 REMNANT = "supernova remnant"
 HII = "H II region"
 REFLECTION = "reflection nebula"
@@ -102,9 +108,17 @@ HERBIG_HARO = "Herbig-Haro object"
 # unknown kind (LBN, Cederblad).
 NEBULA = "nebula"
 # The classes of light that a generic nebula can be.
-BRIGHT = frozenset({PLANETARY, REMNANT, HII, REFLECTION})
+BRIGHT = frozenset({PLANETARY, PROTOPLANETARY, SYMBIOTIC, REMNANT, HII, REFLECTION})
+# The nebulae of evolved low- and intermediate-mass stars: an old population.
+EVOLVED = frozenset({PLANETARY, PROTOPLANETARY, SYMBIOTIC})
 # Clouds whose centre is that of a map's extinction or emission, no choice.
 CLOUDS = frozenset({DARK, MOLECULAR})
+# Classes that are a kind of another: a protoplanetary nebula shines by its
+# star's light on its dust, so a list of reflection nebulae holds some (the
+# Boomerang is Magakian 587). A candidate of such a class can be a plain
+# reflection nebula: HASH's possible pre-PN at HD 142527, a young star, is
+# Magakian 641.
+KINDS_OF = {PROTOPLANETARY: REFLECTION}
 
 # The largest ratio of the extents of one nebula in two catalogues.
 SIZE_RATIO = 3.0
@@ -118,13 +132,17 @@ CLASH_FLOOR = 0.5
 
 
 def classes_agree(row: np.ndarray, key: np.ndarray) -> np.ndarray:
-    """Whether the classes of each pair agree: equal, or a generic nebula and
-    a class of light."""
+    """Whether the classes of each pair agree: equal, a class and the one
+    that it is a kind of (KINDS_OF), or a generic nebula and a class of
+    light."""
     bright = np.array(sorted(BRIGHT), object)
-    return (row == key) | (
+    agree = (row == key) | (
         ((row == NEBULA) & np.isin(key, bright))
         | ((key == NEBULA) & np.isin(row, bright))
     )
+    for kind, of in KINDS_OF.items():
+        agree |= ((row == kind) & (key == of)) | ((row == of) & (key == kind))
+    return agree
 
 
 def classes_named_alike(row: np.ndarray, key: np.ndarray) -> np.ndarray:
@@ -289,6 +307,8 @@ class NebulaMatcher:
     _by_id: dict[CrossId, int] = field(default_factory=dict)
     # The classes that the catalogues of each nebula's rows keep `apart`.
     _kept: list[set[str]] = field(default_factory=list)
+    # The classes of each nebula's rows.
+    _classes: list[set[str]] = field(default_factory=list)
     # The nebula that each part name made, and the whole of each such nebula.
     _by_part: dict[str, int] = field(default_factory=dict)
     _whole_of: dict[int, str] = field(default_factory=dict)
@@ -729,6 +749,7 @@ class NebulaMatcher:
         self._labels += [labels[at][0] if labels[at] else None for at in new.tolist()]
         self._names += [{} for _ in range(new.size)]
         self._kept += [set() for _ in range(new.size)]
+        self._classes += [set() for _ in range(new.size)]
         self._sky.append(rows.take(new))
         for at in new.tolist():
             part, whole = parts[at], wholes[at]
@@ -739,6 +760,7 @@ class NebulaMatcher:
             if left[at]:
                 continue
             self._kept[nebula].update(apart)
+            self._classes[nebula].add(rows.classes[at])
             for key in keys[at]:
                 self._by_key[key].add(nebula)
             self._names[nebula].update(dict.fromkeys(sorted(keys[at])))
@@ -747,6 +769,20 @@ class NebulaMatcher:
             if claim is not None:
                 self._by_id.setdefault(claim, nebula)
         return target
+
+    def settled(
+        self, nebula: np.ndarray, classes: np.ndarray, candidate: np.ndarray
+    ) -> np.ndarray:
+        """The class of each row of a catalogue, once every catalogue has
+        matched: a `candidate` of a class in KINDS_OF whose nebula a row of
+        the other class joined takes that class. `nebula` is
+        `Matched.nebula`."""
+        found = classes.copy()
+        for at in np.flatnonzero(candidate & (nebula >= 0)).tolist():
+            of = KINDS_OF.get(classes[at])
+            if of in self._classes[nebula[at]]:
+                found[at] = of
+        return found
 
     def reach(
         self, names: Sequence[Sequence[str]], classes: Collection[str]

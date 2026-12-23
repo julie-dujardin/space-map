@@ -1981,6 +1981,8 @@
 	"galaxy_row_centre_distance": "Distance au centre",
 	"galaxy_stat_type": "Type",
 	"nebula_class_planetary_nebula": "Nébuleuse planétaire",
+	"nebula_class_protoplanetary_nebula": "Nébuleuse protoplanétaire",
+	"nebula_class_symbiotic_nebula": "Nébuleuse symbiotique",
 	"nebula_class_supernova_remnant": "Rémanent de supernova",
 	"nebula_class_h_ii_region": "Région H II",
 	"nebula_class_reflection_nebula": "Nébuleuse par réflexion",

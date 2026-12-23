@@ -7,8 +7,9 @@ morphology: Bipolar Nebulae (HASH main class B) and Pulsar Wind Nebulae
 of its class, as a confirmed nebula is. A family without a parent is below the
 Nebulae category page.
 
-Each QID was read from Wikidata on 2026-12-07: its label and its subclass of
-nebula, emission nebula or diffuse nebula.
+Each QID was read from Wikidata on 2026-12-07 (protoplanetary on 2026-12-23):
+its label and its subclass of nebula, emission nebula, diffuse nebula or
+reflection nebula.
 """
 
 NEBULA_FAMILY_PAGES: dict[str, tuple[str, ...]] = {
@@ -22,6 +23,7 @@ NEBULA_FAMILY_PAGES: dict[str, tuple[str, ...]] = {
     "supernova-remnant": ("Q207436",),
     "pulsar-wind": ("Q1810024",),
     "herbig-haro-object": ("Q50048",),
+    "protoplanetary": ("Q2035809",),
 }
 
 # Bit n of a family mask is family n.

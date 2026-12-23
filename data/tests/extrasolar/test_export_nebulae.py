@@ -290,6 +290,9 @@ class TestFamilies:
             ("dark nebula", {"dark", "diffuse"}),
             ("molecular cloud", {"molecular-cloud"}),
             ("Herbig-Haro object", {"herbig-haro-object"}),
+            ("protoplanetary nebula", {"protoplanetary"}),
+            # Wikidata has no topic of a symbiotic nebula.
+            ("symbiotic nebula", set()),
             # A bright nebula whose catalogue names no kind.
             ("nebula", {"diffuse"}),
             (None, set()),
@@ -316,6 +319,8 @@ class TestFamilies:
         # Sharpless's forms and HASH's classes name no family of another class.
         assert self._families("H II region", "B") == {"h-ii-region", "diffuse"}
         assert self._families("planetary nebula", "filled") == {"planetary"}
+        # A bipolar nebula of HASH's other classes is no bipolar planetary.
+        assert self._families("protoplanetary nebula", "B") == {"protoplanetary"}
 
     def test_a_part_of_a_nebula_is_in_no_family(self):
         whole = ids.encode(1, EXTENDED_TABLE, 0)

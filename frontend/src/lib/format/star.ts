@@ -154,6 +154,8 @@ const CLASS_LABELS: Record<string, () => string> = {
 	supercluster: m.galaxy_group_class_supercluster,
 	'galaxy association': m.galaxy_group_class_association,
 	'planetary nebula': m.nebula_class_planetary_nebula,
+	'protoplanetary nebula': m.nebula_class_protoplanetary_nebula,
+	'symbiotic nebula': m.nebula_class_symbiotic_nebula,
 	'supernova remnant': m.nebula_class_supernova_remnant,
 	'H II region': m.nebula_class_h_ii_region,
 	'reflection nebula': m.nebula_class_reflection_nebula,

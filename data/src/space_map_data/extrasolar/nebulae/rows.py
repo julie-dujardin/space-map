@@ -22,6 +22,8 @@ catalogue names, else the Milky Way.
 
 The classes are those of `match`: a catalogue of one class gives it to
 every row; a list of bright nebulae of any kind gives the generic `nebula`.
+A candidate row (`status`) can take the class of a row that joins its
+nebula (`NebulaMatcher.settled`).
 """
 
 import gzip
@@ -311,6 +313,23 @@ class NebulaCatalogue:
         for name, values in (("match_ra", matched.ra), ("match_dec", matched.dec)):
             at = table.schema.get_field_index(name)
             table = table.set_column(at, name, pa.array(values, pa.float64()))
+        if "status" in table.column_names:
+            candidate = pc.equal(table["status"], "candidate").fill_null(False)
+            given = self.staged().sky.classes
+            classes = self.matcher.settled(
+                matched.nebula, given, candidate.to_numpy(zero_copy_only=False)
+            )
+            if changed := int((classes != given).sum()):
+                logger.info(
+                    "%s: %d candidates take the class of a row that joins them",
+                    self.source.name,
+                    changed,
+                )
+                table = table.set_column(
+                    table.schema.get_field_index("class"),
+                    "class",
+                    pa.array(classes.tolist(), pa.string()),
+                )
         logger.info("%s: %s", self.source.name, matched.counts())
         return [rows.finish(self.source, table, idents, linked)]
 

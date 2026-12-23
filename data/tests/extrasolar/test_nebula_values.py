@@ -19,6 +19,7 @@ from space_map_data.extrasolar.nebulae.match import (
     HII,
     PLANETARY,
     REMNANT,
+    SYMBIOTIC,
     NebulaMatcher,
     Sky,
 )
@@ -61,6 +62,14 @@ class TestReach:
         reached = matcher.reach([["Sh 2-1"], ["PN G999.9+99.9"]], [PLANETARY])
         assert reached.claims == [None, None]
         assert np.isnan(reached.ra).all()
+
+    def test_sizes_reach_every_class_of_hash_and_distances_its_planetaries(self):
+        matcher = _matcher([["PN G010.8+18.0"]], [SYMBIOTIC])
+        names = [["PN G010.8+18.0"]]
+        for sizes in (planetary.Tylenda2003, planetary.Acker1992):
+            assert matcher.reach(names, sizes.classes).claims == [(*HASH_ID, "0")]
+        for distances_ in (planetary.Frew2016, planetary.Deng2026):
+            assert matcher.reach(names, distances_.classes).claims == [None]
 
     def test_name_of_two_nebulae_is_a_conflict(self):
         matcher = _matcher([["Twin"], ["Twin"]], [PLANETARY, PLANETARY])

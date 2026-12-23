@@ -1648,6 +1648,8 @@
 	"galaxy_row_centre_distance": "到中心的距离",
 	"galaxy_stat_type": "类型",
 	"nebula_class_planetary_nebula": "行星状星云",
+	"nebula_class_protoplanetary_nebula": "原行星状星云",
+	"nebula_class_symbiotic_nebula": "共生星云",
 	"nebula_class_supernova_remnant": "超新星遗迹",
 	"nebula_class_h_ii_region": "电离氢区",
 	"nebula_class_reflection_nebula": "反射星云",

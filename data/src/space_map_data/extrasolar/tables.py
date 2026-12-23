@@ -553,8 +553,8 @@ NEBULA_NAME_SOURCES = (
     DOBASHI,
     OPENNGC_NEBULAE,
 )
-# The pass order, with Magakian's star points (to 1″) before van den Bergh's
-# (l and b to 0.1°, a median 2.4′ from Magakian's).
+# The pass order, with Magakian's points (to 1 s and 1″) before van den
+# Bergh's (l and b to 0.1°, a median 2.4′ from Magakian's).
 _BEFORE_VAN_DEN_BERGH = NEBULA_SOURCES.index(VAN_DEN_BERGH)
 NEBULA_POSITION_SOURCES = (
     *NEBULA_SOURCES[:_BEFORE_VAN_DEN_BERGH],
@@ -2656,7 +2656,9 @@ EXTENDED_TABLE = 10
 # The method of the best rank wins across the sources, and a marked distance
 # ranks BROAD at best (`Ranking`). `status` is `confirmed` or `candidate`, and
 # `catalogue_status` the catalogue's own word for it (HASH: `true`, `likely`,
-# `possible`). `morphology` is the catalogue's class of the shape: HASH's main
+# `possible` of a planetary nebula, `post-AGB or pre-PN` and `possible pre-PN`
+# of a protoplanetary one, `symbiotic star` and `possible symbiotic star` of a
+# symbiotic one). `morphology` is the catalogue's class of the shape: HASH's main
 # class (E, B, R, I, A, S) with its sub-classes in `morphology_detail`, Green's
 # radio type (`shell`, `composite`, `filled`, a `?` when uncertain),
 # Sharpless's form (`circular`, `elliptical`, `irregular`) with its structure.

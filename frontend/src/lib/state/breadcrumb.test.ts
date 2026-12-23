@@ -224,7 +224,8 @@ describe('parentCrumb: nebula families', () => {
 		'nebula-planetary': CAT_NEBULAE,
 		'nebula-pulsar-wind': 'nebula-supernova-remnant',
 		'nebula-supernova-remnant': CAT_NEBULAE,
-		'nebula-herbig-haro-object': CAT_NEBULAE
+		'nebula-herbig-haro-object': CAT_NEBULAE,
+		'nebula-protoplanetary': CAT_NEBULAE
 	};
 	const climb = (slug: string): string[] => {
 		const crumb = parentCrumb({ kind: 'group', slug }, undefined, null, {

@@ -65,6 +65,7 @@ class TestBreadcrumb:
             ("pulsar-wind", ["nebula-supernova-remnant"]),
             ("supernova-remnant", []),
             ("herbig-haro-object", []),
+            ("protoplanetary", []),
         ],
     )
     def test_each_family_climbs_to_the_nebulae_page(self, family, chain):
@@ -97,6 +98,8 @@ CLASSES = [
     ("molecular cloud", None),
     ("Herbig-Haro object", None),
     ("nebula", None),
+    ("protoplanetary nebula", None),
+    ("symbiotic nebula", None),
 ]
 
 
@@ -127,6 +130,7 @@ class TestBuild:
         assert counts["nebula-diffuse"] == 4
         assert counts["nebula-planetary"] == counts["nebula-bipolar"] == 1
         assert counts["nebula-supernova-remnant"] == counts["nebula-pulsar-wind"] == 1
+        assert counts["nebula-protoplanetary"] == 1
         assert set(groups.extra_stats) == set(counts)
         for stats in groups.extra_stats.values():
             assert stats.to_dict() == {"distribution": "non-commercial"}
@@ -143,6 +147,7 @@ class TestBuild:
             "nebula-planetary",
             "nebula-supernova-remnant",
             "nebula-herbig-haro-object",
+            "nebula-protoplanetary",
         }
 
     def test_nebulae_with_an_article_by_sitelinks(self, served, session):

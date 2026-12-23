@@ -192,16 +192,26 @@ def test_cloud_nebula(tmp_path):
     directory = registry.tables_dir / "metadata" / ingest_name(1)
     directory.mkdir(parents=True)
     pq.write_table(
-        pa.table({"id": [1, 2], "class": ["planetary nebula", "H II region"]}),
+        pa.table(
+            {
+                "id": [1, 2, 3, 4],
+                "class": [
+                    "planetary nebula",
+                    "H II region",
+                    "protoplanetary nebula",
+                    "symbiotic nebula",
+                ],
+            }
+        ),
         region_file(directory, 0),
     )
     rows = pa.table(
         {
-            "id": [1, 2],
-            "ra": [80.0, 80.0],
-            "dec": [-70.0, -70.0],
-            "distance": [np.nan] * 2,
-            "distance_error": [np.nan] * 2,
+            "id": [1, 2, 3, 4],
+            "ra": [80.0] * 4,
+            "dec": [-70.0] * 4,
+            "distance": [np.nan] * 4,
+            "distance_error": [np.nan] * 4,
         }
     )
     for col in distances.EXTENDED_COLUMNS:
@@ -209,7 +219,7 @@ def test_cloud_nebula(tmp_path):
             rows = rows.append_column(
                 col,
                 pa.nulls(
-                    2, pa.bool_() if col == "distance_low_accuracy" else pa.string()
+                    4, pa.bool_() if col == "distance_low_accuracy" else pa.string()
                 ),
             )
     galaxies = distance.Adopted(
@@ -220,13 +230,14 @@ def test_cloud_nebula(tmp_path):
         1,
         rows,
         {},
-        np.ones(2, int),
+        np.ones(4, int),
         np.array([1]),
         galaxies,
         0,
         CloudHosts({1: "lmc"}, stubs),
     )
-    assert out["adopted_low_accuracy"].to_pylist() == [True, True]
-    assert out["magellanic_population"].to_pylist() == ["old", "young"]
-    assert out["magellanic_warp"].to_pylist() == pytest.approx([0, 0.4])
-    assert out["magellanic_floored"].to_pylist() == [True, True]
+    assert out["adopted_low_accuracy"].to_pylist() == [True] * 4
+    # The nebulae of evolved stars are old, an H II region young.
+    assert out["magellanic_population"].to_pylist() == ["old", "young", "old", "old"]
+    assert out["magellanic_warp"].to_pylist() == pytest.approx([0, 0.4, 0, 0])
+    assert out["magellanic_floored"].to_pylist() == [True] * 4

@@ -11,10 +11,11 @@ is a star too faint for them. It gives no size and no distance.
 
 The class (§2) is `C` for a reflection nebula (the ReadMe writes `N`), `CN`
 for a cometary one, `CN?` for a nebulous object in a dark cloud that young
-stars may light, and `C+E` for a combined spectrum. A row whose class has
-`E` is a nebula of unknown kind, the others are reflection nebulae. A `?`
-marks a doubt, and the row keeps its class. The rows that the class (`gal?`)
-or the comment (`galaxy?`) marks as perhaps a galaxy are left out.
+stars may light, and `C+E` for reflection plus emission. A row whose class
+has `E` also emits, so it is a generic nebula; the others are reflection
+nebulae. A `?` marks a doubt, and the row keeps its class. The rows that the
+class (`gal?`) or the comment (`galaxy?`) marks as perhaps a galaxy are left
+out.
 
 A row claims the vdBH or vdB nebula that it names. A vdB number with letters
 is Magakian's part of a vdB nebula ("7a" is "in the same nebula with VdB7"):

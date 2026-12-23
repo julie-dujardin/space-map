@@ -1851,6 +1851,8 @@
 	"galaxy_row_centre_distance": "中心までの距離",
 	"galaxy_stat_type": "種類",
 	"nebula_class_planetary_nebula": "惑星状星雲",
+	"nebula_class_protoplanetary_nebula": "原始惑星状星雲",
+	"nebula_class_symbiotic_nebula": "共生星雲",
 	"nebula_class_supernova_remnant": "超新星残骸",
 	"nebula_class_h_ii_region": "HII領域",
 	"nebula_class_reflection_nebula": "反射星雲",

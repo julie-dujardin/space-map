@@ -1689,6 +1689,8 @@
 	"galaxy_row_centre_distance": "המרחק למרכז",
 	"galaxy_stat_type": "סוג",
 	"nebula_class_planetary_nebula": "ערפילית פלנטרית",
+	"nebula_class_protoplanetary_nebula": "ערפילית פרוטו-פלנטרית",
+	"nebula_class_symbiotic_nebula": "ערפילית סימביוטית",
 	"nebula_class_supernova_remnant": "שארית סופרנובה",
 	"nebula_class_h_ii_region": "אזור H II",
 	"nebula_class_reflection_nebula": "ערפילית החזרה",

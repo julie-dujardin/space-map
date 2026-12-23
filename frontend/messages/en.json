@@ -2029,6 +2029,8 @@
 	"galaxy_row_centre_distance": "Distance to the centre",
 	"galaxy_stat_type": "Type",
 	"nebula_class_planetary_nebula": "Planetary nebula",
+	"nebula_class_protoplanetary_nebula": "Protoplanetary nebula",
+	"nebula_class_symbiotic_nebula": "Symbiotic nebula",
 	"nebula_class_supernova_remnant": "Supernova remnant",
 	"nebula_class_h_ii_region": "H II region",
 	"nebula_class_reflection_nebula": "Reflection nebula",

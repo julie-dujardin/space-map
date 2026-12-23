@@ -15,8 +15,10 @@ from space_map_data.extrasolar.nebulae.match import (
     NEW,
     PLANETARY,
     POSITION,
+    PROTOPLANETARY,
     REFLECTION,
     REMNANT,
+    SYMBIOTIC,
     NebulaMatcher,
     Sky,
 )
@@ -111,6 +113,12 @@ class TestPosition:
             (REMNANT, HII, NEW),
             (DARK, NEBULA, NEW),
             (MOLECULAR, DARK, NEW),
+            # A protoplanetary nebula is a kind of reflection nebula.
+            (PROTOPLANETARY, REFLECTION, POSITION),
+            (REFLECTION, PROTOPLANETARY, POSITION),
+            (PLANETARY, REFLECTION, NEW),
+            (SYMBIOTIC, REFLECTION, NEW),
+            (SYMBIOTIC, NEBULA, POSITION),
         ],
     )
     def test_classes_agree(self, first, second, how):

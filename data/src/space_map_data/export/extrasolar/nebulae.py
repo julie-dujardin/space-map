@@ -81,11 +81,15 @@ CLASSES = {
     match.MOLECULAR: 9,
     match.HERBIG_HARO: 10,
     match.NEBULA: 11,
+    match.PROTOPLANETARY: 12,
+    match.SYMBIOTIC: 13,
 }
 # The family of each Metadata class of a nebula. A bright nebula whose
-# catalogue names no kind is a diffuse nebula.
+# catalogue names no kind is a diffuse nebula. A symbiotic nebula has no
+# family: Wikidata has no topic of it, only of its binary.
 CLASS_FAMILIES = {
     match.PLANETARY: "planetary",
+    match.PROTOPLANETARY: "protoplanetary",
     match.REMNANT: "supernova-remnant",
     match.HII: "h-ii-region",
     match.REFLECTION: "reflection",

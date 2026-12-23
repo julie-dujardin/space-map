@@ -1797,6 +1797,8 @@
 	"galaxy_row_centre_distance": "Odległość do centrum",
 	"galaxy_stat_type": "Typ",
 	"nebula_class_planetary_nebula": "Mgławica planetarna",
+	"nebula_class_protoplanetary_nebula": "Mgławica protoplanetarna",
+	"nebula_class_symbiotic_nebula": "Mgławica symbiotyczna",
 	"nebula_class_supernova_remnant": "Pozostałość po supernowej",
 	"nebula_class_h_ii_region": "Obszar H II",
 	"nebula_class_reflection_nebula": "Mgławica refleksyjna",

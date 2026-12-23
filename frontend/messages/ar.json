@@ -1859,6 +1859,8 @@
 	"galaxy_row_centre_distance": "المسافة إلى المركز",
 	"galaxy_stat_type": "النوع",
 	"nebula_class_planetary_nebula": "سديم كوكبي",
+	"nebula_class_protoplanetary_nebula": "سديم كوكبي أولي",
+	"nebula_class_symbiotic_nebula": "سديم تكافلي",
 	"nebula_class_supernova_remnant": "بقايا مستعر أعظم",
 	"nebula_class_h_ii_region": "منطقة H II",
 	"nebula_class_reflection_nebula": "سديم انعكاسي",

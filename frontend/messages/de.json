@@ -1753,6 +1753,8 @@
 	"galaxy_row_centre_distance": "Entfernung zum Zentrum",
 	"galaxy_stat_type": "Typ",
 	"nebula_class_planetary_nebula": "Planetarischer Nebel",
+	"nebula_class_protoplanetary_nebula": "Protoplanetarischer Nebel",
+	"nebula_class_symbiotic_nebula": "Symbiotischer Nebel",
 	"nebula_class_supernova_remnant": "Supernovaüberrest",
 	"nebula_class_h_ii_region": "H-II-Gebiet",
 	"nebula_class_reflection_nebula": "Reflexionsnebel",
