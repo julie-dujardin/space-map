@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { galaxyLightUniforms } from '#lib/scene/starfield/material.ts';
 	import { onMount } from 'svelte';
+	import XIcon from '@lucide/svelte/icons/x';
+	import * as m from '#lib/paraglide/messages.js';
 	import type { SceneRenderer } from '#lib/scene/renderer.ts';
 	import type { AtmosphereParams } from '#lib/scene/objects/surface/atmosphere.ts';
 	import type { ExposureTuning } from '#lib/scene/exposure/auto-exposure.ts';
@@ -196,19 +198,31 @@
 	class="absolute top-24 end-3 z-20
 		rounded-md bg-background/80 backdrop-blur-sm border border-border/60
 		px-3 py-2 text-[11px] font-mono leading-tight text-foreground/90
-		shadow-md w-[420px] select-text"
+		shadow-md w-[420px] max-w-[calc(100vw-1.5rem)] select-text
+		max-h-[calc(100dvh-7rem)] overflow-y-auto overscroll-contain"
 	role="group"
 	aria-label="Lighting tuner debug controls"
 >
 	<div class="flex items-center justify-between mb-2">
 		<span class="font-semibold text-foreground">Lighting tuner</span>
-		<button
-			type="button"
-			class="text-muted-foreground hover:text-foreground underline"
-			onclick={resetSun}
-		>
-			×1
-		</button>
+		<div class="flex items-center gap-3">
+			<button
+				type="button"
+				class="text-muted-foreground hover:text-foreground underline"
+				onclick={resetSun}
+			>
+				×1
+			</button>
+			<button
+				type="button"
+				class="inline-flex items-center justify-center w-5 h-5 rounded
+					hover:bg-accent transition-colors cursor-pointer"
+				onclick={() => settings.setShowLightingTuner(false)}
+				aria-label={m.close()}
+			>
+				<XIcon class="size-3.5" />
+			</button>
+		</div>
 	</div>
 
 	<div class="grid grid-cols-[auto_1fr_auto] gap-x-3 gap-y-1.5 items-center">

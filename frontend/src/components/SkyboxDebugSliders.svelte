@@ -1,12 +1,16 @@
 <script lang="ts">
 	import type { SceneRenderer } from '#lib/scene/renderer.ts';
 	import { onMount } from 'svelte';
+	import XIcon from '@lucide/svelte/icons/x';
+	import * as m from '#lib/paraglide/messages.js';
+	import { getSettings } from '#lib/state/settings.svelte.ts';
 
 	interface Props {
 		getRenderer: () => SceneRenderer | undefined;
 	}
 
 	let { getRenderer }: Props = $props();
+	const settings = getSettings();
 
 	let rxDeg = $state(0);
 	let ryDeg = $state(0);
@@ -68,19 +72,31 @@
 	class="absolute top-3 end-3 z-20
 		rounded-md bg-background/80 backdrop-blur-sm border border-border/60
 		px-3 py-2 text-[11px] font-mono leading-tight text-foreground/90
-		shadow-md w-[480px] select-text"
+		shadow-md w-[480px] max-w-[calc(100vw-1.5rem)] select-text
+		max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain"
 	role="group"
 	aria-label="Skybox alignment debug controls"
 >
 	<div class="flex items-center justify-between mb-2">
 		<span class="font-semibold text-foreground">Skybox adjust</span>
-		<button
-			type="button"
-			class="text-muted-foreground hover:text-foreground underline"
-			onclick={reset}
-		>
-			reset
-		</button>
+		<div class="flex items-center gap-3">
+			<button
+				type="button"
+				class="text-muted-foreground hover:text-foreground underline"
+				onclick={reset}
+			>
+				reset
+			</button>
+			<button
+				type="button"
+				class="inline-flex items-center justify-center w-5 h-5 rounded
+					hover:bg-accent transition-colors cursor-pointer"
+				onclick={() => settings.setShowSkyboxAlign(false)}
+				aria-label={m.close()}
+			>
+				<XIcon class="size-3.5" />
+			</button>
+		</div>
 	</div>
 
 	<div class="grid grid-cols-[auto_1fr_auto] gap-x-3 gap-y-2 items-center">
