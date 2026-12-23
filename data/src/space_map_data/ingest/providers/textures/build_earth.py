@@ -224,6 +224,36 @@ def _build_quarter(
         )
 
 
+def _shared(metadata: dict) -> tuple[list[SentinelIndex], Bathymetry]:
+    """What every frame reads: each quarter's mosaics with their seam
+    corrections, and the bathymetry."""
+    indexes = []
+    for quarter in QUARTERS:
+        deband = earth_deband.Deband.load(
+            _DEBAND / f"{quarter}.npz", _deband_key(metadata, quarter)
+        )
+        if deband is None:
+            raise ValueError(f"{quarter} has no seam corrections for these sources")
+        indexes.append(SentinelIndex(_rasters(quarter), deband))
+    bathymetry = Bathymetry(
+        SOURCES_TEXTURES_DIR / "surfaces" / "etopo-2022",
+        CACHE_DIR / "earth-sentinel2" / "etopo-ocean-masks.npy",
+        _SPECULAR / MASK_FILE,
+    )
+    return indexes, bathymetry
+
+
+# ``_shared`` as the parent of the quarter processes loaded it.
+_inherited: tuple[list[SentinelIndex], Bathymetry] | None = None
+
+
+def _inherit(shared: tuple[list[SentinelIndex], Bathymetry]) -> None:
+    """Pool initializer. A forked process gets its arguments without
+    pickling, so the quarter processes share the parent's pages."""
+    global _inherited
+    _inherited = shared
+
+
 def _build_frame(
     output: Path,
     level: int,
@@ -234,26 +264,15 @@ def _build_frame(
 ) -> tuple[tiles.PyramidStats, tiles.PyramidStats]:
     """Build one quarter's map and caps; return their stats."""
     surfaces = SOURCES_TEXTURES_DIR / "surfaces"
-    cache = CACHE_DIR / "earth-sentinel2"
-    indexes = []
-    for quarter in QUARTERS:
-        deband = earth_deband.Deband.load(
-            _DEBAND / f"{quarter}.npz", _deband_key(metadata, quarter)
-        )
-        if deband is None:
-            raise ValueError(f"{quarter} has no seam corrections for these sources")
-        indexes.append(SentinelIndex(_rasters(quarter), deband))
+    assert _inherited is not None
+    indexes, bathymetry = _inherited
     quarter = QUARTERS[index]
     land = LandMask(_water_mask(quarter))
     alpha = _water_alpha(land)
     order = [(index + offset) % 4 for offset in (0, -1, 1, 2)]
     source = QuarterlyEarth(
         tuple(indexes[i] for i in order),
-        Bathymetry(
-            surfaces / "etopo-2022",
-            cache / "etopo-ocean-masks.npy",
-            _SPECULAR / MASK_FILE,
-        ),
+        bathymetry,
         land,
         AntarcticFill(surfaces),
         ArcticFill(surfaces / "modis-arctic", [QUARTERS[i] for i in order]),
@@ -352,6 +371,8 @@ def build(
         with ProcessPoolExecutor(
             min(quarter_workers, len(pending)),
             mp_context=multiprocessing.get_context("fork"),
+            initializer=_inherit,
+            initargs=(_shared(metadata),),
         ) as pool:
             list(
                 pool.map(

@@ -50,6 +50,7 @@ def fake(monkeypatch):
     monkeypatch.setattr(build_earth, "_build_frame", _frame)
     monkeypatch.setattr(build_earth, "LandMask", _Land)
     monkeypatch.setattr(build_earth, "_deband", lambda metadata, workers: None)
+    monkeypatch.setattr(build_earth, "_shared", lambda metadata: None)
 
 
 def _built(output: Path) -> list[int]:
@@ -211,3 +212,42 @@ def test_an_unfinished_build_is_not_installed(tmp_path, fake, tile_tree):
     assert (tile_tree / "naif-399" / "01" / "old").exists()
     assert not (tmp_path / "meta").exists()
     assert not (tmp_path / "tier-sources").exists()
+
+
+class _Unpicklable:
+    """Sources that reach a worker only by fork."""
+
+    def __init__(self, pid: int) -> None:
+        self.pid = pid
+
+    def __repr__(self) -> str:
+        return f"sources of {self.pid}"
+
+    def __reduce__(self):
+        raise TypeError("the sources were pickled, not inherited")
+
+
+def test_the_quarter_processes_share_the_sources_the_parent_loads(
+    tmp_path, fake, monkeypatch
+):
+    loads = []
+
+    def shared(metadata: dict) -> _Unpicklable:
+        loads.append(os.getpid())
+        return _Unpicklable(os.getpid())
+
+    def frame(output: Path, *args) -> tuple[tiles.PyramidStats, tiles.PyramidStats]:
+        stats = _frame(output, *args)
+        seen = build_earth._frame(output, args[-1]) / "sources"
+        seen.write_text(repr(build_earth._inherited))
+        return stats
+
+    monkeypatch.setattr(build_earth, "_shared", shared)
+    monkeypatch.setattr(build_earth, "_build_frame", frame)
+    build_earth.build(tmp_path, _LEVEL, _METADATA, quarter_workers=2)
+
+    assert loads == [os.getpid()]
+    assert {
+        (build_earth._frame(tmp_path, index) / "sources").read_text()
+        for index in range(4)
+    } == {repr(_Unpicklable(os.getpid()))}
