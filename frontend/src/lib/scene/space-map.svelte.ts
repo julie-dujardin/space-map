@@ -361,7 +361,6 @@ const SETTING_SINKS: ReadonlyArray<(r: SceneRenderer, s: SceneSettings) => void>
 		void s.constellationCulture;
 		void s.pageSky;
 		void s.clearSky;
-		void s.volumetricClouds;
 		r.invalidate();
 	},
 	(r, s) => r.setFrameLimit(s.frameLimit ?? 0),

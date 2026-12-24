@@ -1777,6 +1777,7 @@
 	"settings_graphics_sunset": "Sunset tints",
 	"settings_graphics_haze": "Layered haze",
 	"settings_graphics_air_shadows": "Eclipse and ring shadows",
+	"settings_graphics_cloud_volume": "Volumetric clouds",
 	"settings_graphics_section_surfaces": "Surfaces",
 	"settings_graphics_textures": "Texture quality",
 	"settings_graphics_surface_detail": "Surface detail",

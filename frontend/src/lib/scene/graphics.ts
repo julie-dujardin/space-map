@@ -36,6 +36,9 @@ export interface GraphicsOptions {
 	layeredHaze: boolean;
 	/** Eclipse and ring shadows through the air. */
 	airShadows: boolean;
+	/** March of the volumetric clouds near the ground; `off` is the flat layer
+	 *  alone. Off in every preset: the served clouds have no heights yet. */
+	cloudVolume: 'off' | 'medium' | 'high';
 	/** Highest surface texture tier to decode; the 16k tier is 512 MB of RGBA. */
 	textures: GraphicsLevel;
 	/** Surface tile windows drawn for one body, 64 MB of RGBA each. The relief
@@ -85,6 +88,7 @@ function shellOptions(tier: ResolvedAtmosphereTier) {
 export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsOptions> = {
 	low: {
 		...shellOptions('low'),
+		cloudVolume: 'off',
 		pixelRatio: 1.25,
 		msaaSamples: 0,
 		bloomScale: 0.5,
@@ -103,6 +107,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsOptions> = {
 	},
 	medium: {
 		...shellOptions('medium'),
+		cloudVolume: 'off',
 		pixelRatio: 1.5,
 		msaaSamples: 4,
 		bloomScale: 0.75,
@@ -121,6 +126,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsOptions> = {
 	},
 	high: {
 		...shellOptions('high'),
+		cloudVolume: 'off',
 		pixelRatio: 1.75,
 		msaaSamples: 4,
 		bloomScale: 1,
@@ -139,6 +145,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsOptions> = {
 	},
 	ultra: {
 		...shellOptions('ultra'),
+		cloudVolume: 'off',
 		pixelRatio: 2,
 		msaaSamples: 4,
 		bloomScale: 1,
@@ -164,7 +171,8 @@ const LOW_MEMORY: Partial<GraphicsOptions> = {
 	milkyWay: 'low',
 	dust: 'low',
 	stars: 1_200_000,
-	skyboxFace: 2048
+	skyboxFace: 2048,
+	cloudVolume: 'off'
 };
 
 /** The preset in effect; under `custom`, the one that `auto` would take. */

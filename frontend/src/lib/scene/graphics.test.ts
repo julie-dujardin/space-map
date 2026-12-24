@@ -7,7 +7,7 @@ import {
 	GRAPHICS_PRESETS
 } from './graphics';
 import { ATMOSPHERE_QUALITY_PRESETS } from './objects/surface/atmosphere-quality';
-import { dustPlan, glowPlan, pointBudget, reliefWanted } from './render-tier';
+import { cloudVolumePlan, dustPlan, glowPlan, pointBudget, reliefWanted } from './render-tier';
 import { defaultSceneSettings, setSceneSettings, type SceneSettings } from './settings.svelte';
 
 const calibrated = (tier: 'low' | 'medium' | 'high' | 'ultra') => ({ key: '', tier, worstMs: {} });
@@ -69,6 +69,29 @@ describe('the graphics options', () => {
 		expect(currentPreset()).toBe('medium');
 	});
 
+	it('keep the volumetric clouds to a custom set', () => {
+		for (const graphicsQuality of ['low', 'medium', 'high', 'ultra'] as const) {
+			use({ graphicsQuality });
+			expect(cloudVolumePlan()).toBeNull();
+		}
+		use({ graphicsQuality: 'custom', graphicsCustom: { cloudVolume: 'medium' } });
+		expect(cloudVolumePlan()).toMatchObject({ divisor: 4, steps: 32 });
+		use({ graphicsQuality: 'custom', graphicsCustom: { cloudVolume: 'high' } });
+		expect(cloudVolumePlan()).toMatchObject({ divisor: 2, steps: 64 });
+	});
+
+	it("take the clouds' reach from the atmosphere", () => {
+		const reach = (['low', 'medium', 'high', 'ultra'] as const).map((tier) => {
+			const { atmosphereSteps } = GRAPHICS_PRESETS[tier];
+			use({
+				graphicsQuality: 'custom',
+				graphicsCustom: { cloudVolume: 'high', atmosphereSteps }
+			});
+			return cloudVolumePlan()?.reach;
+		});
+		expect(reach).toEqual([1, 1, 1.12, 1.25]);
+	});
+
 	it('hold a preset back where memory is short, but not a custom set', () => {
 		vi.stubGlobal('navigator', { deviceMemory: 2 });
 		use({ graphicsQuality: 'ultra' });
@@ -78,8 +101,11 @@ describe('the graphics options', () => {
 			skyboxFace: 2048
 		});
 		expect(reliefWanted()).toBe(false);
-		use({ graphicsQuality: 'custom', graphicsCustom: GRAPHICS_PRESETS.ultra });
-		expect(currentGraphics()).toEqual(GRAPHICS_PRESETS.ultra);
+		use({
+			graphicsQuality: 'custom',
+			graphicsCustom: { ...GRAPHICS_PRESETS.ultra, cloudVolume: 'high' }
+		});
+		expect(currentGraphics()).toEqual({ ...GRAPHICS_PRESETS.ultra, cloudVolume: 'high' });
 		expect(reliefWanted()).toBe(true);
 	});
 });

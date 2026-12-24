@@ -1732,6 +1732,7 @@
 	"settings_graphics_sunset": "Teintes du crépuscule",
 	"settings_graphics_haze": "Brume en couches",
 	"settings_graphics_air_shadows": "Ombres d'éclipses et d'anneaux",
+	"settings_graphics_cloud_volume": "Nuages volumétriques",
 	"settings_graphics_section_surfaces": "Surfaces",
 	"settings_graphics_textures": "Qualité des textures",
 	"settings_graphics_surface_detail": "Détail des surfaces",

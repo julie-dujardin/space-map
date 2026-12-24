@@ -1355,7 +1355,6 @@ export interface SceneSettings {
 	showSurfaceTexture: boolean;
 	// (undocumented)
 	viewMode: 'map' | 'immersive';
-	volumetricClouds?: boolean;
 }
 
 // @public

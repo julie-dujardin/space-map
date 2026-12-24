@@ -1513,6 +1513,7 @@
 	"settings_graphics_sunset": "Dämmerungsfarben",
 	"settings_graphics_haze": "Geschichteter Dunst",
 	"settings_graphics_air_shadows": "Finsternis- und Ringschatten",
+	"settings_graphics_cloud_volume": "Volumetrische Wolken",
 	"settings_graphics_section_surfaces": "Oberflächen",
 	"settings_graphics_textures": "Texturqualität",
 	"settings_graphics_surface_detail": "Oberflächendetail",

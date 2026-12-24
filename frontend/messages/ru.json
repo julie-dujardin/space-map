@@ -1561,6 +1561,7 @@
 	"settings_graphics_sunset": "Краски заката",
 	"settings_graphics_haze": "Слоистая дымка",
 	"settings_graphics_air_shadows": "Тени затмений и колец",
+	"settings_graphics_cloud_volume": "Объёмные облака",
 	"settings_graphics_section_surfaces": "Поверхности",
 	"settings_graphics_textures": "Качество текстур",
 	"settings_graphics_surface_detail": "Детализация поверхности",

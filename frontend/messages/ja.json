@@ -1602,6 +1602,7 @@
 	"settings_graphics_sunset": "夕焼けの色合い",
 	"settings_graphics_haze": "層状のもや",
 	"settings_graphics_air_shadows": "食と環の影",
+	"settings_graphics_cloud_volume": "立体的な雲",
 	"settings_graphics_section_surfaces": "地表",
 	"settings_graphics_textures": "テクスチャ品質",
 	"settings_graphics_surface_detail": "地表の細かさ",

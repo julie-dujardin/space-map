@@ -81,7 +81,7 @@ export function updateTextureLOD(
 	const activeSystem = ctx.visibility.activeSystemId;
 	const settings = sceneSettings();
 	const showClouds = settings.showClouds;
-	const volume = !!settings.volumetricClouds;
+	const volume = cloudVolumePlan();
 	const tierCap = tierRank(currentGraphics().textures);
 
 	// The bodies whose weather model this pass asks for; the others' is freed.
@@ -186,13 +186,12 @@ export function updateTextureLOD(
 				due?.tiers ?? []
 			);
 			// The volume reads the heights of the cloud tops.
-			const heights = volume && volumeWantsHeights(bo, projScale, !!bo.clouds.tops);
+			const heights = !!volume && volumeWantsHeights(bo, projScale, !!bo.clouds.tops);
 			if (cloudTarget && cloudFrame) {
 				loadCloudTexture(bo.clouds, cloudTarget, cloudFrame, heights && renderer);
 			}
 			// Only the volume reads the model: without it, the model is freed.
-			const modelWidth = volume ? cloudVolumePlan().model : 0;
-			void loadCloudModel(bo.clouds, modelWidth > 0 && heights && renderer, modelWidth);
+			void loadCloudModel(bo.clouds, heights && renderer, volume?.model ?? 0);
 			modelled.add(bo);
 			updateCloudTiles(bo, inView, renderer, devicePx, tiled, heights, invalidate);
 		}

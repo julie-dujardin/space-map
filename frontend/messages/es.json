@@ -1535,6 +1535,7 @@
 	"settings_graphics_sunset": "Tonos del atardecer",
 	"settings_graphics_haze": "Neblina por capas",
 	"settings_graphics_air_shadows": "Sombras de eclipses y anillos",
+	"settings_graphics_cloud_volume": "Nubes volumétricas",
 	"settings_graphics_section_surfaces": "Superficies",
 	"settings_graphics_textures": "Calidad de texturas",
 	"settings_graphics_surface_detail": "Detalle de la superficie",

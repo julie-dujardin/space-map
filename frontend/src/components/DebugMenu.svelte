@@ -215,12 +215,6 @@
 			set: (v) => settings.setPhysicalExposure(v)
 		},
 		{
-			label: 'Volumetric clouds',
-			hint: '(ray-marched near the ground; the medium march on the low tier)',
-			get: () => settings.volumetricClouds,
-			set: (v) => settings.setVolumetricClouds(v)
-		},
-		{
 			label: 'Overexpose rings',
 			hint: '(full stored dynamic range)',
 			get: () => settings.overexposeRings,

@@ -4,12 +4,7 @@ import type { DustPlan } from '#lib/scene/dust/star-dust.ts';
 import type { GlowPlan } from '#lib/scene/glow/glow-sky.ts';
 import type { LiteSkyPlan } from '#lib/scene/galaxy-lite/lite-sky.ts';
 import type { CloudVolumePlan } from '#lib/scene/objects/surface/cloud-volume.ts';
-import {
-	ALL_POINTS,
-	currentGraphics,
-	currentPreset,
-	type GraphicsOptions
-} from '#lib/scene/graphics.ts';
+import { ALL_POINTS, currentGraphics, type GraphicsOptions } from '#lib/scene/graphics.ts';
 
 /** What the renderer reads of the graphics options, each knob in its own unit. */
 
@@ -110,7 +105,10 @@ export function glowPlan(): GlowPlan | null {
 }
 
 /** The volumetric clouds' marches, without the reach. */
-const CLOUD_VOLUME_PLANS: Record<'medium' | 'high', Omit<CloudVolumePlan, 'reach'>> = {
+const CLOUD_VOLUME_PLANS: Record<
+	Exclude<GraphicsOptions['cloudVolume'], 'off'>,
+	Omit<CloudVolumePlan, 'reach'>
+> = {
 	medium: { divisor: 4, steps: 32, lightSteps: 3, weather: 1024, model: 1024, passes: 4 },
 	high: { divisor: 2, steps: 64, lightSteps: 5, weather: 2048, model: 2048, passes: 8 }
 };
@@ -124,13 +122,9 @@ function cloudReach(atmosphereSteps: number): number {
 	return atmosphereSteps >= 16 ? 1.12 : 1;
 }
 
-/** The volumetric clouds' plan. Its callers ask only under the debug flag,
- *  which works on every device. */
-export function cloudVolumePlan(): CloudVolumePlan {
-	const preset = currentPreset();
-	const high = !isLowEndDevice() && (preset === 'high' || preset === 'ultra');
-	return {
-		...CLOUD_VOLUME_PLANS[high ? 'high' : 'medium'],
-		reach: cloudReach(currentGraphics().atmosphereSteps)
-	};
+/** The volumetric clouds' plan; none where they are off. */
+export function cloudVolumePlan(): CloudVolumePlan | null {
+	const { cloudVolume, atmosphereSteps } = currentGraphics();
+	if (cloudVolume === 'off') return null;
+	return { ...CLOUD_VOLUME_PLANS[cloudVolume], reach: cloudReach(atmosphereSteps) };
 }

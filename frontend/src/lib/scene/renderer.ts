@@ -328,7 +328,7 @@ export class SceneRenderer {
 	private composer: EffectComposer;
 	private maxSceneSamples: number;
 	private atmoDepthPass: AtmosphereDepthPass;
-	/** The volumetric clouds, while their debug flag is on. */
+	/** The volumetric clouds, while their option is on. */
 	private cloudVolume: CloudVolume | null = null;
 	private readonly modelDepthPass = new ModelDepthPass();
 	private bloomPass: UnrealBloomPass;
@@ -1840,10 +1840,10 @@ export class SceneRenderer {
 		return false;
 	}
 
-	/** March the volumetric clouds. Free them when their flag is off or the
+	/** March the volumetric clouds. Free them when their option is off or the
 	 *  GPU cannot draw them. `depthReady`: the air's prepass ran. */
 	private updateCloudVolume(starPointLight: PointLight | undefined, depthReady: boolean): void {
-		const plan = sceneSettings().volumetricClouds ? cloudVolumePlan() : null;
+		const plan = cloudVolumePlan();
 		const support = plan && cloudVolumeSupport(this.renderer);
 		if (!plan || !support) {
 			this.cloudVolume?.dispose();

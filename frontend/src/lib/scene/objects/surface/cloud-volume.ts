@@ -130,10 +130,10 @@ import {
  * One body at a time: the nearest that has a weather layer of its own.
  */
 
-/** What a tier affords: the target's divisor of the screen, and how many
- *  times finer it grows from altitude (`marchReach`); the steps of a ray and
- *  of each ray to the Sun, the weather map's edge, the width of the weather
- *  model's fields, passes at rest. */
+/** What a level of the option affords: the target's divisor of the screen, and
+ *  how many times finer it grows from altitude (`marchReach`); the steps of a
+ *  ray and of each ray to the Sun, the weather map's edge, the width of the
+ *  weather model's fields, passes at rest. */
 export interface CloudVolumePlan {
 	divisor: number;
 	reach: number;

@@ -110,7 +110,13 @@
 				steps('atmosphereLightSteps', () => m.settings_graphics_sunlight(), 1, 16),
 				{ kind: 'switch', key: 'sunsetTints', label: () => m.settings_graphics_sunset() },
 				{ kind: 'switch', key: 'layeredHaze', label: () => m.settings_graphics_haze() },
-				{ kind: 'switch', key: 'airShadows', label: () => m.settings_graphics_air_shadows() }
+				{ kind: 'switch', key: 'airShadows', label: () => m.settings_graphics_air_shadows() },
+				{
+					kind: 'choice',
+					key: 'cloudVolume',
+					label: () => m.settings_graphics_cloud_volume(),
+					options: [{ value: 'off', label: off }, ...levels.slice(1)]
+				}
 			]
 		},
 		{

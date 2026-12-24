@@ -1399,6 +1399,7 @@
 	"settings_graphics_sunset": "日落色彩",
 	"settings_graphics_haze": "分层雾霾",
 	"settings_graphics_air_shadows": "日食与光环阴影",
+	"settings_graphics_cloud_volume": "体积云",
 	"settings_graphics_section_surfaces": "地表",
 	"settings_graphics_textures": "纹理质量",
 	"settings_graphics_surface_detail": "地表细节",
