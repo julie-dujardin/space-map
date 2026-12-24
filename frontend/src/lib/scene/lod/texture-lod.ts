@@ -17,7 +17,7 @@ import { reliefTilesServe, updateReliefTiles } from '#lib/scene/objects/surface/
 import { chainSettled } from '#lib/scene/objects/surface/tile-chain.ts';
 import { tilesServe, updateTileOverlay } from '#lib/scene/objects/surface/tile-overlay.ts';
 import { sceneSettings } from '#lib/scene/settings.svelte.ts';
-import { maxTextureTier } from '#lib/scene/render-tier.ts';
+import { currentGraphics } from '#lib/scene/graphics.ts';
 import type { BodyAppearances } from '#lib/scene/objects/body/appearance.ts';
 import { terrainSettled } from './terrain-window';
 
@@ -68,7 +68,7 @@ export function updateTextureLOD(
 	const activeSystem = ctx.visibility.activeSystemId;
 	const settings = sceneSettings();
 	const showClouds = settings.showClouds;
-	const tierCap = tierRank(maxTextureTier());
+	const tierCap = tierRank(currentGraphics().textures);
 
 	// Sync cloud-mesh visibility unconditionally — the LOD gate below skips
 	// bodies outside the active system, but visibility needs to track every
@@ -103,13 +103,15 @@ export function updateTextureLOD(
 		const desiredRank = Math.min(tierRank(desired), bodyCap);
 		const desiredFrame = textureFrameForJd(jd, bo.availableFrames);
 		const frameChanged = desiredFrame !== bo.textureFrame;
-		const wantsUpgrade = desiredRank > currentRank;
+		// A tier goes down only where the option came down under it.
+		const overCap = currentRank > tierCap;
+		const wantsTier = desiredRank > currentRank || overCap;
 
 		// Cloud nudge sits outside this gate so a direct high-zoom load doesn't
 		// strand clouds at low while the surface fetch is in flight.
 		// Debug: with surface texture off, don't let LOD re-load what unload cleared.
-		if (settings.showSurfaceTexture && !bo.textureLoading && (wantsUpgrade || frameChanged)) {
-			const target = wantsUpgrade
+		if (settings.showSurfaceTexture && !bo.textureLoading && (wantsTier || frameChanged)) {
+			const target = wantsTier
 				? highestAvailableTier(desiredRank, bo.availableTiers)
 				: bo.textureTier;
 			if (target) loadBodyTextureTier(bo, target, desiredFrame, textureLoader);
@@ -149,13 +151,14 @@ export function updateTextureLOD(
 		// The surface's tier, as far as the cloud bundle goes; its frame follows
 		// sim time. Clouds have no tiles: under a surface drawn from tiles they
 		// take the tier the screen asks for, up to the medium one, and like the
-		// surface never go down one.
+		// surface go down one only for the option.
 		if (bo.clouds && bo.textureTier) {
-			const cloudRank = Math.max(
-				served
-					? Math.min(tierRank(desired), tierCap, tierRank('medium'))
-					: tierRank(bo.textureTier),
-				tierRank(bo.clouds.textureTier)
+			const cloudRank = Math.min(
+				Math.max(
+					served ? Math.min(tierRank(desired), tierRank('medium')) : tierRank(bo.textureTier),
+					tierRank(bo.clouds.textureTier)
+				),
+				tierCap
 			);
 			const cloudTarget = highestAvailableTier(cloudRank, bo.clouds.availableTiers);
 			const cloudFrame = cloudFrameForJd(

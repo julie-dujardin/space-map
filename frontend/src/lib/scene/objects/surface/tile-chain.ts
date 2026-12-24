@@ -48,7 +48,7 @@ import {
 } from '#lib/scene/lod/tile-window.ts';
 import { type PresenceLoad, tilePresence } from '#lib/scene/lod/tile-presence.ts';
 import type { TilesBlock } from '#lib/scene/types.ts';
-import { MAX_ANISOTROPY } from './anisotropy';
+import { filterAnisotropic } from './anisotropy';
 
 /**
  * A chain of tile windows of one pyramid, kept on the ground under the camera.
@@ -337,8 +337,7 @@ export function createChain(kind: TileKind, spread = false): TileChain {
 function createTextures(
 	kind: TileKind,
 	tileSize: number,
-	layers: number,
-	renderer: WebGLRenderer
+	layers: number
 ): { texture: DataArrayTexture; mask: DataArrayTexture } {
 	const size = tileSize * WINDOW_TILES;
 	const texture = new DataArrayTexture(null, size, size, layers);
@@ -353,7 +352,7 @@ function createTextures(
 	// has one level, so this filter reads the same pixels as a linear one.
 	texture.minFilter = LinearMipmapLinearFilter;
 	texture.generateMipmaps = false;
-	texture.anisotropy = Math.min(MAX_ANISOTROPY, renderer.capabilities.getMaxAnisotropy());
+	filterAnisotropic(texture);
 	texture.needsUpdate = true;
 
 	const mask = new DataArrayTexture(
@@ -372,14 +371,9 @@ function createTextures(
 	return { texture, mask };
 }
 
-function createStore(
-	kind: TileKind,
-	tileSize: number,
-	layers: number,
-	renderer: WebGLRenderer
-): WindowStore {
+function createStore(kind: TileKind, tileSize: number, layers: number): WindowStore {
 	const free = Array.from({ length: layers }, (_, layer) => layer);
-	return { kind, ...createTextures(kind, tileSize, layers, renderer), windows: [], free, tileSize };
+	return { kind, ...createTextures(kind, tileSize, layers), windows: [], free, tileSize };
 }
 
 const whole = new Box3();
@@ -394,7 +388,7 @@ function growStore(store: WindowStore, layers: number, renderer: WebGLRenderer):
 	const renderable =
 		store.kind.type !== FloatType || renderer.extensions.has('EXT_color_buffer_float');
 	if (!uploaded || !renderable) return false;
-	const { texture, mask } = createTextures(store.kind, store.tileSize, layers, renderer);
+	const { texture, mask } = createTextures(store.kind, store.tileSize, layers);
 	whole.min.set(0, 0, 0);
 	whole.max.set(old.image.width, old.image.height, depth);
 	renderer.copyTextureToTexture(old, texture, whole, copyAt.set(0, 0, 0));
@@ -728,10 +722,13 @@ export function updateChain(
 		disposeChain(chain);
 		layers = full;
 	}
-	const store = (chain.store ??= createStore(chain.kind, tiles.tile_size, layers, renderer));
+	const store = (chain.store ??= createStore(chain.kind, tiles.tile_size, layers));
 	chain.uniforms.map.value = store.texture;
 	chain.uniforms.mask.value = store.mask;
-	chain.uniforms.filter.value.set(store.texture.anisotropy, tiles.tile_size);
+	chain.uniforms.filter.value.set(
+		Math.min(store.texture.anisotropy, renderer.capabilities.getMaxAnisotropy()),
+		tiles.tile_size
+	);
 	// The same point near the mesh, with the digits the shader has: the place
 	// of each window is counted from where the shader takes it to be.
 	anchor.set(

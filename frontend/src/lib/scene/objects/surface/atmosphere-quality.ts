@@ -1,5 +1,4 @@
 import { isCoarsePointer, isLowEndDevice } from '#lib/device.ts';
-import { sceneSettings } from '#lib/scene/settings.svelte.ts';
 
 /**
  * Quality knobs for the atmosphere shells. Ray march cost is
@@ -118,9 +117,6 @@ export const QUALITY_FLAGS: readonly AtmosphereQualityFlagSpec[] = [
 export type ResolvedAtmosphereTier = 'low' | 'medium' | 'high' | 'ultra';
 export type AtmosphereQualityTier = 'auto' | ResolvedAtmosphereTier;
 
-/** Step-down ladder for the perf governor, worst → best. */
-const TIER_ORDER: ResolvedAtmosphereTier[] = ['low', 'medium', 'high', 'ultra'];
-
 // March budget is the main degrade lever; sunTint is the exception, since
 // its surface march targets exactly the devices the low tiers are for.
 export const ATMOSPHERE_QUALITY_PRESETS: Record<ResolvedAtmosphereTier, AtmosphereQualityConfig> = {
@@ -190,70 +186,7 @@ export function heuristicAtmosphereTier(): ResolvedAtmosphereTier {
 	return isLowEndDevice() ? 'high' : 'ultra';
 }
 
-/** Resolve 'auto': perf-governor tier wins (cleared each fresh calibration), else boot-benchmark tier, else the device-signal guess. */
-export function resolveAtmosphereTier(tier: AtmosphereQualityTier): ResolvedAtmosphereTier {
-	if (tier !== 'auto') return tier;
-	const s = sceneSettings();
-	return s.atmosphereAutoTier ?? s.atmosphereCalibration?.tier ?? heuristicAtmosphereTier();
-}
-
-/** The effective config right now: resolved tier preset + session debug overrides. */
-export function currentAtmosphereConfig(): AtmosphereQualityConfig {
-	const s = sceneSettings();
-	return {
-		...ATMOSPHERE_QUALITY_PRESETS[resolveAtmosphereTier(s.atmosphereQuality)],
-		...s.atmoQualityOverrides
-	};
-}
-
 /** Identity key: shells rebuild their program when it stops matching. Uniform/CPU-gated fields (sunTint, groundAlbedo, seasonal, refraction) stay out. */
 export function atmosphereConfigKey(c: AtmosphereQualityConfig): string {
 	return `${c.primarySteps}|${c.lightSteps}|${+c.eclipseShadows}|${+c.ringShadows}|${+c.insideView}|${+c.layeredDensity}`;
-}
-
-// Perf governor state. FPS is an EMA (~0.5s) so one dropped frame can't trip
-// it; the low-FPS clock only runs while a shell is prominent, so unrelated
-// jank isn't blamed on the atmosphere.
-const LOW_FPS = 30;
-const OK_FPS = 45;
-const SUSTAIN_MS = 3000;
-const GRACE_MS = 2500;
-const HITCH_MS = 250;
-
-let fpsEma = 60;
-let lowMs = 0;
-let graceMs = GRACE_MS;
-let lastConfigKey = '';
-
-/**
- * Feed one frame to the perf governor. In auto mode, ≥{@link SUSTAIN_MS} of
- * sustained sub-{@link LOW_FPS} frames with a shell prominent steps the tier
- * down one and persists it. Down only — recovering is a manual tier pick.
- * Any config change re-arms a grace period so compile hitches don't count.
- */
-export function recordAtmospherePerf(dtMs: number, shellProminent: boolean): void {
-	const s = sceneSettings();
-	if (s.atmosphereQuality !== 'auto' || dtMs <= 0 || dtMs > HITCH_MS) return;
-	const key = atmosphereConfigKey(currentAtmosphereConfig());
-	if (key !== lastConfigKey) {
-		lastConfigKey = key;
-		graceMs = GRACE_MS;
-		lowMs = 0;
-		fpsEma = 60;
-	}
-	fpsEma += (1000 / dtMs - fpsEma) * Math.min(1, dtMs / 500);
-	if (graceMs > 0) {
-		graceMs -= dtMs;
-		return;
-	}
-	if (!shellProminent || fpsEma > OK_FPS) {
-		lowMs = Math.max(0, lowMs - dtMs);
-		return;
-	}
-	if (fpsEma >= LOW_FPS) return; // between the thresholds: hold, don't decide
-	lowMs += dtMs;
-	if (lowMs < SUSTAIN_MS) return;
-	lowMs = 0;
-	const below = TIER_ORDER[TIER_ORDER.indexOf(resolveAtmosphereTier('auto')) - 1];
-	if (below) s.setAtmosphereAutoTier(below);
 }

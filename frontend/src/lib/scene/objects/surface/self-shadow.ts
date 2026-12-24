@@ -29,7 +29,7 @@ import {
 	SUN_DISC_GLSL,
 	reliefTilesGlsl
 } from './relief-tiles';
-import { reliefShadowSteps } from '#lib/scene/render-tier.ts';
+import { currentGraphics } from '#lib/scene/graphics.ts';
 import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
 
 /** Self-shadow march sample count. */
@@ -123,9 +123,9 @@ export function attachSelfShadowToBody(
 	const sunSize = sunDir ? { value: 0 } : getEclipseSceneUniforms().uSunAngularRadius;
 
 	// The shader with tiles has the samples of its shadow ray as a constant.
-	const mod = tiles ? () => `selfShadowTiles${reliefShadowSteps()}` : 'selfShadow';
+	const mod = tiles ? () => `selfShadowTiles${currentGraphics().terrainShadowSteps}` : 'selfShadow';
 	chainShaderHook(material, mod, (shader) => {
-		const steps = tiles ? reliefShadowSteps() : 0;
+		const steps = tiles ? currentGraphics().terrainShadowSteps : 0;
 		// Unique name: the chained eclipse shader already declares uSunDir.
 		Object.assign(shader.uniforms, uniforms, { uSelfSunDir: sun }, tiles?.uniforms);
 		shader.uniforms.uSelfSunSize = sunSize;

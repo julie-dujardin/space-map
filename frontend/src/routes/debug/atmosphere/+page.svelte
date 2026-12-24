@@ -42,7 +42,6 @@
 	import {
 		ATMOSPHERE_QUALITY_PRESETS,
 		QUALITY_FLAGS,
-		resolveAtmosphereTier,
 		type AtmosphereQualityConfig,
 		type AtmosphereQualityPush,
 		type ResolvedAtmosphereTier
@@ -51,7 +50,7 @@
 		marsSolarLongitudeDeg,
 		seasonalAtmosphereParams
 	} from '#lib/scene/objects/surface/atmosphere-season.ts';
-	import { getSettings } from '#lib/state/settings.svelte.ts';
+	import { currentPreset } from '#lib/scene/graphics.ts';
 	import { replaceState } from '$app/navigation';
 	import { fetchMetadata } from '#lib/fetch/metadata.ts';
 	import { versionedUrl } from '#lib/fetch/data-base.ts';
@@ -174,7 +173,7 @@
 	// Quality: page-local (never writes the app settings) so tiers can be A/B'd
 	// freely, starting from what the app would resolve on this device.
 	const QUALITY_TIERS: ResolvedAtmosphereTier[] = ['low', 'medium', 'high', 'ultra'];
-	const initTier = resolveAtmosphereTier(getSettings().atmosphereQuality);
+	const initTier = currentPreset();
 	let qTier = $state<ResolvedAtmosphereTier>(initTier);
 	let quality = $state<AtmosphereQualityConfig>({ ...ATMOSPHERE_QUALITY_PRESETS[initTier] });
 	// Mars solar longitude the seasonal toggle renders; starts at today's.

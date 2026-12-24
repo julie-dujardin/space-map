@@ -1298,10 +1298,13 @@ export interface SceneSettings {
 	atmosphereAutoTier: ResolvedAtmosphereTier | null;
 	// (undocumented)
 	atmosphereCalibration: AtmosphereCalibration | null;
-	// (undocumented)
-	atmosphereQuality: AtmosphereQualityTier;
+	// @deprecated
+	atmosphereQuality?: AtmosphereQualityTier;
 	clearSky?: boolean;
 	constellationCulture?: string;
+	frameLimit?: number;
+	graphicsCustom?: Partial<GraphicsOptions> | null;
+	graphicsQuality?: GraphicsQuality;
 	// (undocumented)
 	highAmbient: boolean;
 	liteMilkyWay?: boolean;

@@ -7,7 +7,6 @@ import {
 	FloatType,
 	HalfFloatType,
 	PCFShadowMap,
-	PCFSoftShadowMap,
 	PerspectiveCamera,
 	Scene,
 	Vector2,
@@ -20,7 +19,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { AU_SCALE } from '#lib/math/units.ts';
 import { PC_SCENE } from '#lib/scene/starfield/tree.ts';
-import { currentRenderTier, renderPixelRatio } from '#lib/scene/render-tier.ts';
+import { currentGraphics } from '#lib/scene/graphics.ts';
+import { renderPixelRatio } from '#lib/scene/render-tier.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import { ThrottledCSS2DRenderer } from '#lib/scene/label/throttled-renderer.ts';
 import { setTrailResolution } from '#lib/scene/objects/trail/material.ts';
@@ -125,7 +125,7 @@ export function bootThree(
 		console.warn('EXT_clip_control probe mismatch: reversed depth unavailable on main context');
 	}
 	setReversedDepth(renderer.capabilities.reversedDepthBuffer);
-	const tier = currentRenderTier();
+	const graphics = currentGraphics();
 	renderer.setPixelRatio(renderPixelRatio());
 	renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
 	// Shadow maps serve the focused 3D model only: the overlay scene's
@@ -134,7 +134,7 @@ export function bootThree(
 	// `SceneRenderer.updateFocusedMountedModel`). The cost is paid only when a
 	// focused body has a 3D model attached.
 	renderer.shadowMap.enabled = true;
-	renderer.shadowMap.type = tier.softShadows ? PCFSoftShadowMap : PCFShadowMap;
+	renderer.shadowMap.type = PCFShadowMap;
 	// ACES rolls the Sun's HDR output to saturated white. LDR overlays (trails,
 	// halos) are scaled in their own builders to compensate.
 	renderer.toneMapping = ACESFilmicToneMapping;
@@ -152,8 +152,8 @@ export function bootThree(
 	scene.add(ambientLight);
 	const shadowLight = new DirectionalLight(new Color(...SUN_LIGHT_COLOUR), 0);
 	shadowLight.castShadow = false;
-	// A grazing-Sun shadow across a model-tight frustum wants 4096²; low tiers take less.
-	shadowLight.shadow.mapSize.set(tier.shadowMapSize, tier.shadowMapSize);
+	// A grazing-Sun shadow across a model-tight frustum wants 4096².
+	shadowLight.shadow.mapSize.setScalar(graphics.modelShadowSize);
 	shadowLight.shadow.bias = -0.0001;
 	scene.add(shadowLight);
 	scene.add(shadowLight.target);
@@ -183,10 +183,10 @@ export function bootThree(
 	composer.setPixelRatio(renderPixelRatio());
 	composer.setSize(canvas.clientWidth, canvas.clientHeight);
 	composer.addPass(new RenderPass(scene, camera));
-	// Sized in CSS pixels times the tier's scale: the Sun's glow has no detail
-	// to lose, so low tiers blur at half the canvas.
+	// Sized in CSS pixels times the option's scale: the Sun's glow has no detail
+	// to lose, so a weak GPU can blur at half the canvas.
 	const bloomPass = new UnrealBloomPass(
-		new Vector2(canvas.clientWidth * tier.bloomScale, canvas.clientHeight * tier.bloomScale),
+		new Vector2(canvas.clientWidth, canvas.clientHeight).multiplyScalar(graphics.bloomScale),
 		BLOOM_STRENGTH,
 		0.5, // radius
 		BLOOM_THRESHOLD

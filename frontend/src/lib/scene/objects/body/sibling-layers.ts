@@ -4,7 +4,7 @@
  * and each layer declares only what is its own.
  */
 import { type Mesh, type MeshStandardMaterial, type TextureLoader } from 'three';
-import { isLowEndDevice } from '#lib/device.ts';
+import { reliefWanted } from '#lib/scene/render-tier.ts';
 import { kmToScene } from '#lib/math/units.ts';
 import { sceneSettings } from '#lib/scene/settings.svelte.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
@@ -149,9 +149,7 @@ const SIBLING_LAYERS: { [L in SiblingLayer]: LayerSpec<SiblingMetas[L]> } = {
 		meta: (bundles) => bundles.displacement,
 		loaded: (bo) => bo.displacementMap !== null,
 		enabled(bodyId) {
-			// The DEM is the heaviest per-body asset, so low-end clients keep the
-			// flat sphere.
-			if (isLowEndDevice()) {
+			if (!reliefWanted()) {
 				console.info(`Low-end device: skipping DEM relief for ${bodyId}`);
 				return false;
 			}

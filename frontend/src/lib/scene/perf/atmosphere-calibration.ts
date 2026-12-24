@@ -16,7 +16,7 @@ import { calibrationUi } from './calibration-state.svelte';
 /**
  * Boot-time calibration: runs the atmosphere benchmark against a hidden
  * canvas once per device (result persisted in settings, keyed by GPU +
- * resolution) so 'auto' quality starts from a measured tier instead of coarse
+ * resolution) so the 'auto' graphics start from a measured tier instead of coarse
  * device signals. It runs behind the initial loading screen, concurrent with
  * the network loads but never with the live scene.
  */
@@ -88,8 +88,10 @@ function runCalibration(force: boolean): Promise<void> {
 
 async function calibrate(force: boolean): Promise<void> {
 	const s = sceneSettings();
-	// Explicit tier or atmospheres off: the user opted out of auto costs.
-	if (!force && (s.atmosphereQuality !== 'auto' || !s.showAtmospheres)) return;
+	// Explicit preset or atmospheres off: the user opted out of auto costs.
+	const auto =
+		(s.graphicsQuality ?? 'auto') === 'auto' && (s.atmosphereQuality ?? 'auto') === 'auto';
+	if (!force && (!auto || !s.showAtmospheres)) return;
 	let renderer: WebGLRenderer | null = null;
 	try {
 		renderer = new WebGLRenderer({ canvas: document.createElement('canvas'), antialias: true });

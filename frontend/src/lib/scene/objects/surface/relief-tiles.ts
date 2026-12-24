@@ -19,7 +19,8 @@ import {
 	neededLevel
 } from '#lib/scene/lod/tile-window.ts';
 import { loadHeightTile } from '#lib/scene/relief/client.ts';
-import { maxReliefWindows, reliefShadowSteps } from '#lib/scene/render-tier.ts';
+import { currentGraphics } from '#lib/scene/graphics.ts';
+import { maxReliefWindows } from '#lib/scene/render-tier.ts';
 import type { BodyObjects, TilesBlock } from '#lib/scene/types.ts';
 import {
 	MAX_DRAWN,
@@ -491,7 +492,7 @@ export function reliefTilesOf(
 	const relief: ReliefTiles = {
 		tiles,
 		chain,
-		shadowSteps: reliefShadowSteps(),
+		shadowSteps: currentGraphics().terrainShadowSteps,
 		uniforms: {
 			uReliefMap: chain.uniforms.map,
 			uReliefMask: chain.uniforms.mask,
@@ -511,9 +512,9 @@ export function reliefTilesOf(
 
 /** Whether tiles carry this body's relief up close, so the largest
  *  whole-globe height tier need not load. False once the tile host has
- *  failed the pyramid. */
+ *  failed the pyramid, and with no windows to draw. */
 export function reliefTilesServe(bo: BodyObjects): boolean {
-	return !!bo.reliefTiles && !bo.reliefTiles.chain.dead;
+	return !!bo.reliefTiles && !bo.reliefTiles.chain.dead && maxReliefWindows() > 0;
 }
 
 /** Free a body's height windows. Its shader keeps the uniforms, switched off. */
@@ -536,12 +537,13 @@ export function updateReliefTiles(
 	if (!relief) return;
 	const mesh = bo.mesh;
 	// The count is in the shader's text: another one is another shader.
-	if (mesh && relief.shadowSteps !== reliefShadowSteps()) {
-		relief.shadowSteps = reliefShadowSteps();
+	if (mesh && relief.shadowSteps !== currentGraphics().terrainShadowSteps) {
+		relief.shadowSteps = currentGraphics().terrainShadowSteps;
 		(mesh.material as Material).needsUpdate = true;
 	}
 	const { chain, tiles } = relief;
-	const over = mesh && bo.selfShadow && !chain.dead ? pointUnderCamera(mesh, camera) : undefined;
+	const on = bo.selfShadow && reliefTilesServe(bo);
+	const over = mesh && on ? pointUnderCamera(mesh, camera) : undefined;
 	// A device that cannot filter a window of numbers stays on the pyramid.
 	const deep = renderer.extensions.has('OES_texture_float_linear');
 	const level = over

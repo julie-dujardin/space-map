@@ -51,11 +51,8 @@ import {
 	Vector3,
 	Vector4
 } from 'three';
-import {
-	atmosphereConfigKey,
-	currentAtmosphereConfig,
-	type AtmosphereQualityConfig
-} from './atmosphere-quality';
+import { atmosphereConfigKey, type AtmosphereQualityConfig } from './atmosphere-quality';
+import { currentAtmosphereConfig } from '#lib/scene/graphics.ts';
 import { logDepthToEyeGlsl } from '#lib/scene/setup/depth-mode.ts';
 import { ECLIPSE_FACTOR_GLSL, getEclipseSceneUniforms, MAX_OCCLUDERS } from './eclipse-shadow';
 import { RING_SHADOW_GLSL, type PlanetRingShadowUniforms } from './rings';

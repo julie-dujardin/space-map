@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { NestLevel } from './nest';
 import type { Vec3 } from './octahedral';
+import { defaultSceneSettings, setSceneSettings } from '#lib/scene/settings.svelte.ts';
 import { REFRESH_SHARE, RefreshPacer, nearestStructure, refreshReach } from './refresh';
 import { passJitter } from './star-dust';
 
@@ -61,6 +62,18 @@ describe('nearest structure', () => {
 });
 
 describe('refresh pacer', () => {
+	it('takes the frame of a frame limit as no sign of a slow device', () => {
+		setSceneSettings({ ...defaultSceneSettings(), frameLimit: 30 });
+		const pacer = new RefreshPacer();
+		for (let i = 0; i < 50; i++) pacer.note(1000 / 30);
+		expect(pacer.intervalMs).toBe(0);
+		for (let i = 0; i < 50; i++) pacer.note(60);
+		expect(pacer.intervalMs).toBeGreaterThan(0);
+		for (let i = 0; i < 50; i++) pacer.note(1000 / 30);
+		expect(pacer.intervalMs).toBe(0);
+		setSceneSettings(defaultSceneSettings());
+	});
+
 	it('leaves a fast device free', () => {
 		const pacer = new RefreshPacer();
 		for (let i = 0; i < 50; i++) pacer.note(10);

@@ -8,7 +8,7 @@ import { Mesh, MeshStandardMaterial, SphereGeometry, SRGBColorSpace, Texture } f
 import { versionedUrl } from '#lib/fetch/data-base.ts';
 import { jdToDate } from '#lib/time/jd.ts';
 import type { TextureBundleMeta } from '#lib/scene/types.ts';
-import { MAX_ANISOTROPY } from './anisotropy';
+import { filterAnisotropic } from './anisotropy';
 import type { AtmosphereParams } from './atmosphere';
 
 /**
@@ -76,7 +76,7 @@ async function fetchCloudTexture(id: string, tier: string, frame: string): Promi
 		const texture = new Texture(bitmap);
 		texture.flipY = false;
 		texture.colorSpace = SRGBColorSpace;
-		texture.anisotropy = MAX_ANISOTROPY;
+		filterAnisotropic(texture);
 		texture.needsUpdate = true;
 		return texture;
 	} catch (err) {

@@ -1,6 +1,7 @@
 import { DEFAULT_SKY_CULTURE } from '#lib/constants.ts';
 import type { MapLayerId } from '#lib/scene/layers.ts';
 import type { NebulaColour } from '#lib/scene/nebulae/colour.ts';
+import type { GraphicsOptions, GraphicsQuality } from '#lib/scene/graphics.ts';
 import type {
 	AtmosphereCalibration,
 	AtmosphereQualityConfig,
@@ -45,7 +46,16 @@ export interface SceneSettings {
 	 *  line's own. */
 	nebulaColour?: NebulaColour;
 	showAtmospheres: boolean;
-	atmosphereQuality: AtmosphereQualityTier;
+	/** The graphics preset; `auto` takes the one the boot benchmark picks. */
+	graphicsQuality?: GraphicsQuality;
+	/** The options under `custom`. One left out takes the medium preset's. */
+	graphicsCustom?: Partial<GraphicsOptions> | null;
+	/** Most frames drawn in a second; 0 is no limit. */
+	frameLimit?: number;
+	/** The atmospheres' tier under an `auto` {@link SceneSettings.graphicsQuality},
+	 *  which it leaves alone.
+	 *  @deprecated Set `graphicsQuality`. */
+	atmosphereQuality?: AtmosphereQualityTier;
 	atmosphereAutoTier: ResolvedAtmosphereTier | null;
 	atmosphereCalibration: AtmosphereCalibration | null;
 	atmoQualityOverrides: Partial<AtmosphereQualityConfig>;
@@ -129,6 +139,9 @@ export function defaultSceneSettings(): SceneSettings {
 		clearSky: true,
 		nebulaColour: 'narrowband',
 		showAtmospheres: true,
+		graphicsQuality: 'auto',
+		graphicsCustom: null,
+		frameLimit: 0,
 		atmosphereQuality: 'auto',
 		atmosphereAutoTier: null,
 		atmosphereCalibration: storedCalibration(),

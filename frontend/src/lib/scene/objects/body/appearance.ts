@@ -13,7 +13,7 @@
 
 import { SRGBColorSpace, type MeshStandardMaterial, type Texture, type TextureLoader } from 'three';
 import type { BodyObjects } from '#lib/scene/types.ts';
-import { MAX_ANISOTROPY } from '../surface/anisotropy';
+import { filterAnisotropic } from '../surface/anisotropy';
 import { attachEmissiveTexture, detachEmissiveTexture } from '../surface/night-lights';
 import { mountCloudSphere } from '../surface/clouds';
 import { setShapeModelMap, setSurfaceMap } from './model-texture';
@@ -226,7 +226,7 @@ function applyClouds(
 	texture: Texture,
 	url: string
 ): void {
-	texture.anisotropy = MAX_ANISOTROPY;
+	filterAnisotropic(texture);
 	let node = bo.clouds;
 	if (!node) {
 		if (!bo.mesh) return;

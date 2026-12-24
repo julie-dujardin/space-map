@@ -5,7 +5,7 @@
   approach, and a button checks the lens shader against the CPU geodesic.
   The "star points" sky is the real starfield about a hole at a real place,
   lensed point by point, with its own check.
-  The "Milky Way glow" sky adds the app's dust and glow of a render tier to
+  The "Milky Way glow" sky adds the app's dust and glow of a graphics preset to
   it, from the app's data, and the quad draws the glow lensed: its check
   compares that draw with the plain glow along the geodesic.
   The "star system" sky is a star system with a black hole from a fixture
@@ -82,7 +82,8 @@
 	import { LiteGalaxySky } from '#lib/scene/galaxy-lite/lite-sky.ts';
 	import { GlowSky } from '#lib/scene/glow/glow-sky.ts';
 	import { PickRegistry } from '#lib/scene/interaction/pick-registry.ts';
-	import { RENDER_TIER_PRESETS, type RenderTier } from '#lib/scene/render-tier.ts';
+	import { GRAPHICS_PRESETS, type GraphicsPreset } from '#lib/scene/graphics.ts';
+	import { DUST_PLANS, MILKY_WAY_PLANS } from '#lib/scene/render-tier.ts';
 	import { installBloomHighPass } from '#lib/scene/setup/bloom-high-pass.ts';
 	import { installLogDepthChunks, setReversedDepth } from '#lib/scene/setup/depth-mode.ts';
 	import { installOutputDither } from '#lib/scene/setup/output-dither.ts';
@@ -108,7 +109,7 @@
 	const MB = 1024 * 1024;
 	type Sky = 'cube' | 'grid' | 'stars' | 'glow' | 'system';
 	const SKIES: Sky[] = ['cube', 'grid', 'stars', 'glow', 'system'];
-	const TIERS: RenderTier[] = ['low', 'medium', 'high'];
+	const TIERS: GraphicsPreset[] = ['low', 'medium', 'high', 'ultra'];
 	const MARKERS: Marker[] = ['none', 'front', 'behind'];
 	/** Camera distances of the system mode, Schwarzschild radii: the first shows the orbit. */
 	const SYSTEM_PRESETS = [2e7, 1e5, 1e3, 30, 3, R_MIN];
@@ -144,7 +145,7 @@
 	/** Stars drawn at once: the low tier's budget. */
 	const starPoints = num('pts', 1_200_000);
 	let starLens = $state(initial.get('lens') !== '0');
-	// The render tier whose dust and glow the glow sky draws: the light Galaxy on low.
+	// The graphics preset whose dust and glow the glow sky draws: the light Galaxy on low.
 	const glowTier = TIERS.find((t) => t === initial.get('gt')) ?? 'medium';
 	let glowLens = $state(initial.get('glens') !== '0');
 	// A direction (ICRS, degrees) to put behind the hole.
@@ -336,7 +337,7 @@
 	}
 
 	/** The app's starfield about the hole's place: with no dust and no glow,
-	 *  or with those of the render tier `glowTier`. */
+	 *  or with those of the graphics preset `glowTier`. */
 	function buildStarfield(): StarfieldSystem {
 		const at = treeToScene(...icrsToTree(holeRa, holeDec, holePc), { x: 0, y: 0, z: 0 });
 		holeFocus = [at.x, at.y, at.z];
@@ -346,13 +347,14 @@
 			credits: { setStars() {}, setGalaxies() {}, setGalaxyModel() {} },
 			visibility: { systemShare: 0 }
 		} as unknown as ContextManager;
-		const tier = RENDER_TIER_PRESETS[glowTier];
-		const dust = sky === 'glow' ? new StarDust(renderer, tier.dust, () => {}) : null;
+		const options = GRAPHICS_PRESETS[glowTier];
+		const plan = MILKY_WAY_PLANS[options.milkyWay];
+		const dust = sky === 'glow' ? new StarDust(renderer, DUST_PLANS[options.dust], () => {}) : null;
 		const glow =
 			dust &&
-			(tier.glow
-				? new GlowSky(renderer, scene, tier.glow, dust, () => {})
-				: new LiteGalaxySky(renderer, scene, tier.lite, () => {}));
+			(plan.glow
+				? new GlowSky(renderer, scene, plan.glow, dust, () => {})
+				: new LiteGalaxySky(renderer, scene, plan.lite, () => {}));
 		return new StarfieldSystem(
 			ctx,
 			scene,
@@ -1079,7 +1081,7 @@
 					<input type="range" min="-8" max="14" step="0.1" bind:value={diskMag} />
 					<span class="val">M {diskMag.toFixed(1)}</span>
 
-					<span class="lbl" title="The render tier's count of the disk's images">Images</span>
+					<span class="lbl" title="The graphics options' count of the disk's images">Images</span>
 					<label class="wide"
 						><input
 							type="checkbox"
@@ -1153,12 +1155,14 @@
 						{/each}
 					</select>
 
-					<span class="lbl" title="The render tier's switch for the secondary images">Images</span>
+					<span class="lbl" title="The graphics options' switch for the secondary images"
+						>Images</span
+					>
 					<label class="wide"><input type="checkbox" bind:checked={secondImages} /> second</label>
 				{/if}
 
 				{#if sky === 'glow'}
-					<span class="lbl" title="The glow of the render tier in the gt parameter">Glow</span>
+					<span class="lbl" title="The glow of the graphics preset in the gt parameter">Glow</span>
 					<span class="val wide">{glowTier}: {glowState}</span>
 
 					<span class="lbl" title="Off: the glow as the app draws it with no hole">Glow lens</span>
@@ -1174,7 +1178,9 @@
 						><input type="checkbox" bind:checked={starLens} onchange={applyStarLens} /> lensed</label
 					>
 
-					<span class="lbl" title="The render tier's switch for the secondary images">Images</span>
+					<span class="lbl" title="The graphics options' switch for the secondary images"
+						>Images</span
+					>
 					<label class="wide"
 						><input type="checkbox" bind:checked={secondImages} onchange={applyStarLens} /> second</label
 					>
