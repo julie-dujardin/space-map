@@ -12,6 +12,7 @@ import {
 	gravityReading,
 	lightYearsReading,
 	luminosityReading,
+	craftMassReading,
 	massReading,
 	pressureReading,
 	solarMassReading,
@@ -53,6 +54,21 @@ describe('a diameter', () => {
 	it('never reads a body against itself', () => {
 		const jupiter = diameterReading(139_892, { planet: true, self: 'naif-599' });
 		expect(plain(jupiter.tooltip)).toBe('11× Earth');
+	});
+});
+
+describe('the mass of a craft', () => {
+	const mass = (value: number, unit = 'tonne') => plain(craftMassReading({ value, unit }).value);
+
+	it('has tonnes in words, in the plural of the figure it shows', () => {
+		expect(mass(420)).toBe('420 tonnes');
+		expect(mass(1)).toBe('1 tonne');
+		expect(mass(0.99999)).toBe('1 tonne');
+		expect(mass(1.5)).toBe('1.5 tonnes');
+	});
+
+	it('keeps the symbol of the other units', () => {
+		expect(mass(260, 'kilogram')).toBe('260 kg');
 	});
 });
 

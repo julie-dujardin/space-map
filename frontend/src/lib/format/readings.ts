@@ -35,6 +35,7 @@ import {
 	formatQuantity,
 	formatSpan,
 	isolatedQuantity,
+	precisionOptions,
 	quantityParts,
 	sigFigures,
 	type MultipleWords
@@ -104,12 +105,17 @@ export function lightYearsReading(
 	figures: (unit: string) => string,
 	{ card }: Card = {}
 ): Reading {
-	const words = m.spelled_light_years({ count: ly }).replaceAll(' ', '\u00a0');
 	return spelledReading(
-		// Words are too wide to stay on the line of their figure, as a symbol does.
-		figures(words).replaceAll(`\u00a0${words}`, ` ${words}`),
+		inWords(m.spelled_light_years({ count: ly }), figures),
 		card ? figures(m.symbol_light_year()) : undefined
 	);
+}
+
+/** The figures with their unit in words. Words are too wide to stay on the
+ *  line of their figure, as a symbol does, so the line can break before them. */
+function inWords(unit: string, figures: (unit: string) => string): string {
+	const words = unit.replaceAll(' ', '\u00a0');
+	return figures(words).replaceAll(`\u00a0${words}`, ` ${words}`);
 }
 
 /** A hyphen inside a word, where a line would break. */
@@ -186,6 +192,17 @@ export function massReading(
 		value: text ?? formatMass(mass),
 		tooltip: massComparison(mass, upperError, lowerError, { self })
 	};
+}
+
+/** The mass of a craft in the unit of its export, with tonnes in words. */
+export function craftMassReading(mass: { value: number; unit: string }): Reading {
+	if (mass.unit !== 'tonne') return { value: formatQuantity(mass) };
+	const value = formatNumber(mass.value);
+	// The plural follows the rounded figure: 0.9999 reads "1 tonne".
+	const count = Number(mass.value.toFixed(precisionOptions(mass.value).maximumFractionDigits));
+	return spelledReading(
+		inWords(m.spelled_tonnes({ count }), (unit) => isolatedQuantity({ value, unit }))
+	);
 }
 
 /** A mass in solar masses, or a range or a limit of it, as a multiple of the

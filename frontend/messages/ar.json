@@ -2259,6 +2259,20 @@
 	"symbol_radio_surface_brightness": "W m⁻² Hz⁻¹ sr⁻¹",
 	"symbol_jansky": "جانسكي",
 	"symbol_mag": "قدر",
+	"spelled_tonnes": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=zero": "طن",
+				"countPlural=one": "طن",
+				"countPlural=two": "طنان",
+				"countPlural=few": "أطنان",
+				"countPlural=many": "طنًا",
+				"countPlural=other": "طن"
+			}
+		}
+	],
 	"spelled_light_years": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

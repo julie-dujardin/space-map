@@ -2202,6 +2202,18 @@
 	"symbol_radio_surface_brightness": "Вт м⁻² Гц⁻¹ ср⁻¹",
 	"symbol_jansky": "Ян",
 	"symbol_mag": "зв. вел.",
+	"spelled_tonnes": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "тонна",
+				"countPlural=few": "тонны",
+				"countPlural=many": "тонн",
+				"countPlural=other": "тонны"
+			}
+		}
+	],
 	"spelled_light_years": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

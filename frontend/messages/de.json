@@ -2139,6 +2139,16 @@
 	"symbol_light_year": "Lj",
 	"symbol_parsec": "pc",
 	"symbol_radio_surface_brightness": "W m⁻² Hz⁻¹ sr⁻¹",
+	"spelled_tonnes": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Tonne",
+				"countPlural=other": "Tonnen"
+			}
+		}
+	],
 	"spelled_light_years": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

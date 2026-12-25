@@ -2081,6 +2081,18 @@
 	"symbol_radio_surface_brightness": "W m⁻² Hz⁻¹ sr⁻¹",
 	"symbol_jansky": "ינסקי",
 	"symbol_mag": "מגניטודה",
+	"spelled_tonnes": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "טונה",
+				"countPlural=two": "טונות",
+				"countPlural=many": "טונות",
+				"countPlural=other": "טונות"
+			}
+		}
+	],
 	"spelled_light_years": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
