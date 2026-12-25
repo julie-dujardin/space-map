@@ -2967,7 +2967,7 @@
 	"travel_craft_from_ground": "من الأرض",
 	"travel_craft_from_orbit": "من المدار",
 	"travel_craft_loading": "جارٍ تحميل الفهرس…",
-	"travel_craft_with_variant": "{name} ({variant})",
+	"travel_craft_with_variant": "‏{name} ({variant})",
 	"travel_depart_on": "المغادرة في",
 	"travel_departure_axis": "تاريخ المغادرة",
 	"travel_departure_mode": "المغادرة",

@@ -382,8 +382,9 @@
 					{item.when}
 				</span>
 				{#if item.detail}
-					<!-- Wraps: cut, a figure can lose its first digits in RTL text. -->
-					<span class="text-muted-subtle w-full text-xs tabular-nums">
+					<!-- Wraps: cut, a figure can lose its first digits in RTL text. A
+					     windowed row keeps one height as its cards come and go. -->
+					<span class="text-muted-subtle w-full text-xs tabular-nums {windowed ? 'truncate' : ''}">
 						{item.detail}
 					</span>
 				{/if}
