@@ -14,7 +14,7 @@ import {
 
 /** Strips the bidi isolates that wrap a figure. */
 const plain = (s: string | null | undefined) =>
-	s?.replace(/[⁦-⁩]/g, '').replace(/\u00a0/g, ' ') ?? null;
+	s?.replace(/[\u2060⁦-⁩]/g, '').replace(/\u00a0/g, ' ') ?? null;
 
 function row(over: Partial<NebulaRow> = {}): NebulaRow {
 	return {

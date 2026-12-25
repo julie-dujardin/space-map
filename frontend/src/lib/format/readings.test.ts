@@ -58,20 +58,29 @@ describe('a diameter', () => {
 
 describe('a length in light years', () => {
 	it('spells the unit, in the tooltip of a card', () => {
-		const written = (unit: string) => `≥ 170,000 ${unit}`;
-		expect(lightYearsReading(170_000, written)).toEqual({ value: '≥ 170,000 light-years' });
-		expect(lightYearsReading(170_000, written, { card: true })).toEqual({
+		const written = (unit: string) => `≥ 170,000\u00a0${unit}`;
+		expect(plainReading(lightYearsReading(170_000, written))).toEqual({
+			value: '≥ 170,000 light-years',
+			tooltip: undefined
+		});
+		expect(plainReading(lightYearsReading(170_000, written, { card: true }))).toEqual({
 			value: '≥ 170,000 ly',
 			tooltip: '≥ 170,000 light-years'
 		});
+	});
+
+	it('breaks a line before the words, never inside them', () => {
+		const written = (unit: string) => `4.25\u00a0${unit}`;
+		expect(lightYearsReading(4.25, written).value).toBe('4.25 light-\u2060years');
+		expect(lightYearsReading(4.25, written, { card: true }).value).toBe('4.25\u00a0ly');
 	});
 
 	it('spells the unit in the plural of the figure', () => {
 		const base = getLocale;
 		overwriteGetLocale(() => 'ru');
 		try {
-			expect(lightYearsReading(170_000, (unit) => unit).value).toBe('световых лет');
-			expect(lightYearsReading(1.5, (unit) => unit).value).toBe('светового года');
+			expect(plain(lightYearsReading(170_000, (unit) => unit).value)).toBe('световых лет');
+			expect(plain(lightYearsReading(1.5, (unit) => unit).value)).toBe('светового года');
 		} finally {
 			overwriteGetLocale(base);
 		}

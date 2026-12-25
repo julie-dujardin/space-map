@@ -104,15 +104,24 @@ export function lightYearsReading(
 	figures: (unit: string) => string,
 	{ card }: Card = {}
 ): Reading {
+	const words = m.spelled_light_years({ count: ly }).replaceAll(' ', '\u00a0');
 	return spelledReading(
-		figures(m.spelled_light_years({ count: ly })),
+		// Words are too wide to stay on the line of their figure, as a symbol does.
+		figures(words).replaceAll(`\u00a0${words}`, ` ${words}`),
 		card ? figures(m.symbol_light_year()) : undefined
 	);
 }
 
+/** A hyphen inside a word, where a line would break. */
+const WORD_HYPHEN = /(?<=\p{L})-(?=\p{L})/gu;
+
 /** The words, or on a card the short form with the words in its tooltip. */
 export function spelledReading(spelled: string, short = spelled): Reading {
-	return { value: short, tooltip: spelled === short ? undefined : spelled };
+	const words = spelled.replace(WORD_HYPHEN, '-\u2060');
+	return {
+		value: short === spelled ? words : short,
+		tooltip: short === spelled ? undefined : words
+	};
 }
 
 /** Light years past these read in millions and billions of them. */

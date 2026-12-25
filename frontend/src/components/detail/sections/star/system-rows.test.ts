@@ -35,9 +35,9 @@ import type { StarRowEntry, StarSection } from './star-rows';
 import type { Stat } from '../kit/StatCard.svelte';
 
 /** The text without its bidi isolates and with plain spaces. */
-const ISOLATES = new RegExp('[\\u2066-\\u2069]', 'g');
+const INVISIBLES = new RegExp('[\\u2060\\u2066-\\u2069]', 'g');
 const NO_BREAK = new RegExp('\\u00a0', 'g');
-const plain = (s: string) => s.replace(ISOLATES, '').replace(NO_BREAK, ' ');
+const plain = (s: string) => s.replace(INVISIBLES, '').replace(NO_BREAK, ' ');
 
 const section = (sections: StarSection[], key: string) => sections.find((s) => s.key === key);
 const entry = (rows: StarRowEntry[] | undefined, label: string) =>
@@ -464,12 +464,10 @@ describe('a held star', () => {
 			);
 		const middle = heldValues({ mass: 5.9, assumed: ['mass'] });
 		/** The plain text without the word joiner that keeps a span on one line. */
-		const joined = (s: string) => plain(s).replace(new RegExp('\\u2060', 'g'), '');
-
 		it('shows the range of a mass taken from its middle, and flags the mass', () => {
 			const mass = massRow(middle, withBinary())!;
-			expect(joined(mass.value)).toBe('1.17×10³¹ kg (0.46–1.89×10³¹ kg)');
-			expect(joined(mass.tooltip!)).toBe('2.3–9.5× Sun');
+			expect(plain(mass.value)).toBe('1.17×10³¹ kg (0.46–1.89×10³¹ kg)');
+			expect(plain(mass.tooltip!)).toBe('2.3–9.5× Sun');
 			expect(mass.note).toBe('assumed');
 		});
 

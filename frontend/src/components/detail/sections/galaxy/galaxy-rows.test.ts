@@ -190,7 +190,7 @@ describe('the sections of a galaxy', () => {
 				sections().find((s) => s.key === key)!.rows[label].value;
 			// Disc radius: the unit is outside the isolate of the figure.
 			const radius = value('structure', 4);
-			expect(radius.startsWith(`≥ ${FSI}${LRI}84,800${PDI}\u00a0`)).toBe(true);
+			expect(radius.startsWith(`≥ ${FSI}${LRI}84,800${PDI} `)).toBe(true);
 			expect(radius.endsWith(PDI)).toBe(true);
 			// Satellite galaxies: a bare figure.
 			expect(value('companions', 1)).toBe(`≥ ${LRI}65${PDI}`);

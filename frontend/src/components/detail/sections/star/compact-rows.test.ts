@@ -30,9 +30,9 @@ import {
 import { neutronStar } from '#lib/scene/black-hole/compact.ts';
 import { starIdentifiers, starSections, type StarRowEntry, type StarSection } from './star-rows';
 
-const ISOLATES = new RegExp('[\\u2066-\\u2069]', 'g');
+const INVISIBLES = new RegExp('[\\u2060\\u2066-\\u2069]', 'g');
 const NO_BREAK = new RegExp('\\u00a0', 'g');
-const plain = (s: string) => s.replace(ISOLATES, '').replace(NO_BREAK, ' ');
+const plain = (s: string) => s.replace(INVISIBLES, '').replace(NO_BREAK, ' ');
 
 const values = (rows: StarRowEntry[]) => rows.map((r) => [r.label, plain(r.value)]);
 const section = (sections: StarSection[], key: string) => sections.find((s) => s.key === key);
@@ -430,14 +430,14 @@ describe('neutronStarSections', () => {
 		]);
 		const [mass, radius, temperature] = sections(record)[0].rows;
 		expect(plain(mass.tooltip!)).toMatch(/[±–]/);
-		expect(radius.value.replace(ISOLATES, '').replace(NO_BREAK, ' ')).toBe('13.0 ± 1.0 km');
+		expect(radius.value.replace(INVISIBLES, '').replace(NO_BREAK, ' ')).toBe('13.0 ± 1.0 km');
 		expect(temperature.tooltip).toMatch(/age/);
 	});
 
 	it('shows a temperature in the same unit with bounds as without', () => {
 		const temperature = (columns: Record<string, number>) =>
 			sections(pulsar({ surface_temperature: 4e5, ...columns }))[0]
-				.rows[0].value.replace(ISOLATES, '')
+				.rows[0].value.replace(INVISIBLES, '')
 				.replace(NO_BREAK, ' ');
 		const unit = temperature({}).split(' ').at(-1)!;
 		const bounded = temperature({ surface_temperature_lower: 3e5, surface_temperature_upper: 5e5 });
