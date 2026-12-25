@@ -19,7 +19,7 @@ const BOOST: TimelineEntry = {
 
 describe('entryDetail', () => {
 	it('gives the Δv of a burn past c in multiples of c', () => {
-		expect(entryDetail(BOOST)).toContain('1.83 c');
+		expect(entryDetail(BOOST)).toContain('1.83\u00a0c');
 	});
 
 	it('adds the ship clock where it reads differently from the Earth one', () => {

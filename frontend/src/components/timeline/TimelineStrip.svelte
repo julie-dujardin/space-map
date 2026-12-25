@@ -382,7 +382,8 @@
 					{item.when}
 				</span>
 				{#if item.detail}
-					<span class="text-muted-subtle w-full truncate text-xs tabular-nums">
+					<!-- Wraps: cut, a figure can lose its first digits in RTL text. -->
+					<span class="text-muted-subtle w-full text-xs tabular-nums">
 						{item.detail}
 					</span>
 				{/if}
