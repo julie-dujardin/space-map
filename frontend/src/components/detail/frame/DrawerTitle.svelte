@@ -67,7 +67,16 @@
 	}
 </script>
 
-<div class="@container flex min-w-0 flex-1 items-center gap-2">
+<!-- The label shows whole or not at all, with no measuring: when it does not fit
+     beside the title, the title wraps. Lines stack upwards from the top edge, so
+     the title takes the visible line and the label is clipped below it. The
+     chevron is placed on this box and stays. `clip`, because focus on the link
+     would scroll a hidden overflow. -->
+<div
+	class="relative flex h-5.5 min-w-0 flex-1 flex-wrap-reverse content-end gap-2 overflow-clip {crumb
+		? 'ps-7.5'
+		: ''}"
+>
 	{#if crumb}
 		{@const c = crumb}
 		<a
@@ -75,22 +84,22 @@
 			onclick={(e) => onCrumbClick(e, c)}
 			aria-label={c.label}
 			title={c.label}
-			class="text-muted-foreground hover:bg-muted hover:text-foreground bg-muted/50 flex min-w-0 items-center gap-0.5 rounded-md py-0.5 pe-2 ps-1 text-xs transition-colors"
+			class="group text-muted-foreground hover:text-foreground hover:bg-muted -ms-7.5 h-full rounded-md bg-[color-mix(in_oklab,var(--muted),var(--background))] ps-5.5 pe-2 text-xs leading-5.5 whitespace-nowrap outline-none transition-colors"
 		>
-			<ChevronLeftIcon class="size-3.5 shrink-0 rtl:rotate-180" />
-			<span dir="auto" class="max-w-[14ch] truncate">{c.label}</span>
+			<span
+				class="group-focus-visible:ring-ring absolute start-0 top-0 grid size-5.5 place-items-center rounded-md bg-inherit ring-inset group-focus-visible:ring-2"
+			>
+				<ChevronLeftIcon class="size-3.5 rtl:rotate-180" />
+			</span>
+			<bdi>{c.label}</bdi>
 		</a>
 	{/if}
-	<!-- The hidden copy is the heading's minimum width: two fifths of the row, or
-	     the whole title when that is shorter. The crumb truncates into the rest.
-	     Generated content, so the text of the heading is the title once. -->
 	<h2
 		{id}
 		aria-label={ariaLabel}
 		dir="auto"
-		data-title={title}
-		class="grid flex-1 grid-cols-[minmax(min-content,1fr)] text-sm font-semibold before:invisible before:col-start-1 before:row-start-1 before:max-w-[40cqi] before:overflow-hidden before:whitespace-nowrap before:content-[attr(data-title)]"
+		class="h-full max-w-full flex-auto truncate text-sm leading-5.5 font-semibold"
 	>
-		<span dir="auto" class="col-start-1 row-start-1 w-0 min-w-full truncate">{title}</span>
+		{title}
 	</h2>
 </div>
