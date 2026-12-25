@@ -17,7 +17,9 @@
 </script>
 
 <section class="flex flex-col gap-2">
-	<h4 class="truncate text-sm font-medium" title={vehicleName(vehicle)}>{vehicleName(vehicle)}</h4>
+	<h4 dir="auto" class="truncate text-sm font-medium" title={vehicleName(vehicle)}>
+		{vehicleName(vehicle)}
+	</h4>
 	<div class="border-border/60 border-t"></div>
 	{#if specs.length > 0}
 		<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">

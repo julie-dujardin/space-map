@@ -6,6 +6,7 @@
 	import { inceptionYear, optionDomId } from '#lib/search/format.ts';
 	import { formatNumber } from '#lib/format/quantities.ts';
 	import { CHUNK, type SearchModel } from '#lib/search/model.svelte.ts';
+	import type { TextLine } from '#lib/format/bidi.ts';
 	import ResultRow from './ResultRow.svelte';
 	import SearchStatus from './SearchStatus.svelte';
 
@@ -19,7 +20,7 @@
 	}: {
 		model: SearchModel;
 		name: (hit: SearchHit) => string;
-		secondary: (hit: SearchHit) => string;
+		secondary: (hit: SearchHit) => TextLine;
 		onselect: (hit: SearchHit) => void;
 		// Highlight lives in SearchBar so the combobox input's arrow keys and
 		// aria-activedescendant drive the same state as hover.

@@ -31,6 +31,7 @@
 		/** Takes the plain left-click in-session; the href covers the rest. */
 		onclick?: (e: MouseEvent) => void;
 		title?: string;
+		dir?: 'auto';
 		class?: string;
 		children: Snippet;
 	}
@@ -43,6 +44,7 @@
 		rel,
 		onclick,
 		title,
+		dir,
 		class: className = '',
 		children
 	}: Props = $props();
@@ -67,6 +69,7 @@
 		{href}
 		{onclick}
 		{title}
+		{dir}
 		target={external ? '_blank' : undefined}
 		rel={relValue}
 		class="{BASE} {VARIANT[variant]} {showIcon ? 'inline-flex items-center gap-1' : ''} {className}"

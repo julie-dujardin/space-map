@@ -78,7 +78,7 @@
 			class="text-muted-foreground hover:bg-muted hover:text-foreground bg-muted/50 flex min-w-0 items-center gap-0.5 rounded-md py-0.5 pe-2 ps-1 text-xs transition-colors"
 		>
 			<ChevronLeftIcon class="size-3.5 shrink-0 rtl:rotate-180" />
-			<span class="max-w-[14ch] truncate">{c.label}</span>
+			<span dir="auto" class="max-w-[14ch] truncate">{c.label}</span>
 		</a>
 	{/if}
 	<!-- The hidden copy is the heading's minimum width: two fifths of the row, or
@@ -87,9 +87,10 @@
 	<h2
 		{id}
 		aria-label={ariaLabel}
+		dir="auto"
 		data-title={title}
 		class="grid flex-1 grid-cols-[minmax(min-content,1fr)] text-sm font-semibold before:invisible before:col-start-1 before:row-start-1 before:max-w-[40cqi] before:overflow-hidden before:whitespace-nowrap before:content-[attr(data-title)]"
 	>
-		<span class="col-start-1 row-start-1 w-0 min-w-full truncate">{title}</span>
+		<span dir="auto" class="col-start-1 row-start-1 w-0 min-w-full truncate">{title}</span>
 	</h2>
 </div>

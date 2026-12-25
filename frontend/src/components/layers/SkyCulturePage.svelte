@@ -76,7 +76,7 @@
 			: ''}"
 	>
 		<span class="min-w-0 flex-1">
-			<span class="block truncate"><bdi>{name}</bdi></span>
+			<span dir="auto" class="block truncate">{name}</span>
 			{#if region}
 				<span class="text-muted-foreground block truncate text-xs leading-[14px]">{region}</span>
 			{/if}

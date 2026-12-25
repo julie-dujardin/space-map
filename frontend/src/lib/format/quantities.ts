@@ -305,6 +305,21 @@ export function compactParts(n: number, { long = false }: { long?: boolean } = {
 	return { value: text(0, spaced ? word - 1 : word), unit: parts[word].value, tight: !spaced };
 }
 
+/** "+42": how many more there are than the ones on show. */
+export function formatMoreCount(n: number): string {
+	const parts = compactParts(n);
+	return isolatedQuantity({ ...parts, value: `+${parts.value}` });
+}
+
+/** A compact count that stops at `cap`, where it reads "1K+". */
+export function formatCappedCount(n: number, cap: number): string {
+	const parts = compactParts(n);
+	if (n < cap) return isolatedQuantity(parts);
+	return isolatedQuantity(
+		parts.unit ? { ...parts, unit: `${parts.unit}+` } : { ...parts, value: `${parts.value}+` }
+	);
+}
+
 /** Whether the compact form of `n` rounds it. */
 export function compactRounds(n: number): boolean {
 	return Number(n.toPrecision(3)) !== n;

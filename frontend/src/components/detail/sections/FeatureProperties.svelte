@@ -199,7 +199,7 @@
 				     extract and its source link, so the row stays one plain
 				     in-app link. -->
 				<span class="text-muted-foreground flex min-w-0 items-center justify-end">
-					<Link href={quadTarget.href} onclick={openQuad} class="truncate"
+					<Link href={quadTarget.href} onclick={openQuad} dir="auto" class="truncate"
 						>{loc.quadrangle.name}</Link
 					>
 				</span>

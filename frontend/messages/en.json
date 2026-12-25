@@ -3419,7 +3419,6 @@
 	"travel_hazard_shield_all_detail": "Ice this thick all round the craft brings the radiation dose down to {target} per day, the average on the ISS. It also stops the protons of solar storms, so the crew needs no separate storm shelter.",
 	"travel_hazard_craft_nuclear": "The chosen craft does not run on sunlight.",
 	"travel_hazard_craft_entry": "Faster than the chosen craft is published to survive ({value}).",
-	"travel_hazard_more": "+{count}",
 	"feature_type_description_albedo-feature": "Area which shows a contrast in albedo with adjacent areas",
 	"feature_type_description_arcus": "Curved feature",
 	"feature_type_description_astronaut-named-features": "Lunar features at or near Apollo landing sites",

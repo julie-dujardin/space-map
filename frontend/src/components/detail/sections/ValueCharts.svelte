@@ -66,7 +66,7 @@
 			titleHref={refs[chart.key]?.['']?.wikipedia}
 		>
 			{#snippet label(e)}
-				<span class="min-w-0 truncate">
+				<span dir="auto" class="min-w-0 truncate">
 					<Link href={e.href} external>
 						{#if e.hint}<Hinted text={e.text} hint={e.hint} inLink={!!e.href} />{:else}{e.text}{/if}
 					</Link>

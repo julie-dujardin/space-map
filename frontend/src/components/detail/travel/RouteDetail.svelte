@@ -634,8 +634,13 @@
 			<span>{m.travel_spec_sources()}</span>
 			{#each sources as source (source.url)}
 				<div class="flex">
-					<Link href={source.url} external icon={false} title={source.title} class="truncate"
-						>{source.title}</Link
+					<Link
+						href={source.url}
+						external
+						icon={false}
+						title={source.title}
+						dir="auto"
+						class="truncate">{source.title}</Link
 					>
 				</div>
 			{/each}

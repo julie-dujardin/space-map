@@ -22,7 +22,8 @@ import {
 	toHit,
 	type PlanetHit
 } from './client';
-import { secondaryText } from './format';
+import { dotted } from '#lib/format/bidi.ts';
+import { secondaryLine } from './format';
 
 /** The search documents of the extrasolar export, as the index stores them. */
 const PLANET = {
@@ -63,9 +64,9 @@ describe('extrasolar search hits', () => {
 			host_name: 'Proxima Centauri',
 			class: 'planet'
 		});
-		expect(secondaryText(hit, resolve)).toBe('planet of Proxima Centauri');
+		expect(secondaryLine(hit, resolve).text).toBe('planet of Proxima Centauri');
 		const dwarf = toHit({ ...PLANET, planet: { ...PLANET.planet, class: 'brown dwarf' } });
-		expect(secondaryText(dwarf, resolve)).toBe('brown dwarf of Proxima Centauri');
+		expect(secondaryLine(dwarf, resolve).text).toBe('brown dwarf of Proxima Centauri');
 	});
 
 	it("names a planet's star in the language of the reader, else by its global name", () => {
@@ -85,19 +86,19 @@ describe('extrasolar search hits', () => {
 			extrasolar: true,
 			planet_count: 3
 		});
-		expect(secondaryText(hit, resolve)).toBe('star with 3 planets');
+		expect(secondaryLine(hit, resolve).text).toBe('star with 3 planets');
 		const pulsar = toHit({
 			...HOST,
 			planet_count: 1,
 			object: { ...HOST.object, type: 'pulsar' }
 		});
-		expect(secondaryText(pulsar, resolve)).toBe('pulsar with 1 planet');
+		expect(secondaryLine(pulsar, resolve).text).toBe('pulsar with 1 planet');
 		const hole = toHit({
 			...HOST,
 			planet_count: undefined,
 			object: { ...HOST.object, type: 'black_hole' }
 		});
-		expect(secondaryText(hole, resolve)).toBe('black hole');
+		expect(secondaryLine(hole, resolve).text).toBe('black hole');
 	});
 
 	it('tells the stars and planets of other systems from the rest', () => {
@@ -142,16 +143,24 @@ describe('endpoint search', () => {
 			system_id: 'x-1',
 			system_name: 'Kepler-16'
 		};
-		expect(secondaryText(toHit({ ...HOST, object }), resolve)).toBe('star in Kepler-16');
+		expect(secondaryLine(toHit({ ...HOST, object }), resolve).text).toBe('star in Kepler-16');
 		const described = toHit({ ...HOST, object, description_en: 'A dwarf star' });
-		expect(secondaryText(described, resolve)).toBe('star in Kepler-16 · A dwarf star');
+		expect(secondaryLine(described, resolve).text).toBe(
+			dotted(['star in Kepler-16', 'A dwarf star'])
+		);
+	});
+
+	it('gives its own direction to a lone description, and to no composed line', () => {
+		const alone = toHit({ ...HOST, description_en: 'A dwarf star' });
+		expect(secondaryLine(alone, resolve)).toEqual({ text: 'A dwarf star', dir: 'auto' });
+		expect(secondaryLine(toHit(HOST), resolve).dir).toBeUndefined();
 	});
 
 	it('counts the stars of a system, with its planets', () => {
 		const object = { ...HOST.object, type: 'binary_star' };
 		const system = { ...HOST, object, planet_count: undefined, star_count: 2 };
-		expect(secondaryText(toHit(system), resolve)).toBe('binary star · 2 stars');
-		expect(secondaryText(toHit({ ...system, planet_count: 1 }), resolve)).toBe(
+		expect(secondaryLine(toHit(system), resolve).text).toBe('binary star · 2 stars');
+		expect(secondaryLine(toHit({ ...system, planet_count: 1 }), resolve).text).toBe(
 			'binary star · 2 stars · 1 planet'
 		);
 	});
@@ -160,17 +169,17 @@ describe('endpoint search', () => {
 		const object = { id: 'naif-5', type: 'barycenter' };
 		const system = { id: 'b-naif-5', kind: 'object', name: 'Jupiter system', object };
 		const hit = toHit({ ...system, moon_count: 116, description_en: 'barycenter' });
-		expect(secondaryText(hit, resolve)).toBe('116 moons');
+		expect(secondaryLine(hit, resolve).text).toBe('116 moons');
 	});
 
 	it('gives a star with a companion alone no planets', () => {
 		const star = { ...HOST, planet_count: undefined };
-		expect(secondaryText(toHit(star), resolve)).toBe('star');
+		expect(secondaryLine(toHit(star), resolve).text).toBe('star');
 	});
 
 	it('leaves the line of a star in no system, and of a system with no name', () => {
 		const object = { ...HOST.object, system_id: 'x-1', system_name: null };
-		expect(secondaryText(toHit({ ...HOST, object }), resolve)).toBe('star with 3 planets');
+		expect(secondaryLine(toHit({ ...HOST, object }), resolve).text).toBe('star with 3 planets');
 	});
 
 	it('leaves out every extrasolar class before the result limit, but the Sun', async () => {

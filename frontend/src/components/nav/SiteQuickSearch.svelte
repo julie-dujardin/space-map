@@ -159,10 +159,13 @@
 																? 'bg-muted'
 																: ''}"
 														>
-															<span class="block truncate text-sm">{qs.name(hit)}</span>
-															{#if secondary}
-																<span class="block truncate text-xs text-muted-foreground">
-																	{secondary}
+															<span dir="auto" class="block truncate text-sm">{qs.name(hit)}</span>
+															{#if secondary.text}
+																<span
+																	dir={secondary.dir}
+																	class="block truncate text-xs text-muted-foreground"
+																>
+																	{secondary.text}
 																</span>
 															{/if}
 														</a>

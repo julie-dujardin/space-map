@@ -252,8 +252,13 @@
 		<span>{m.metadata_sources_prefix()}</span>
 		{#each sources as source (source.key)}
 			<div class="flex">
-				<Link href={source.url} external icon={false} title={source.label} class="truncate"
-					>{source.label}</Link
+				<Link
+					href={source.url}
+					external
+					icon={false}
+					title={source.label}
+					dir="auto"
+					class="truncate">{source.label}</Link
 				>
 				{#if source.note}<span class="text-muted-subtle ms-1 shrink-0">({source.note})</span>{/if}
 			</div>

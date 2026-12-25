@@ -79,7 +79,7 @@ const FEATURE_LINE_H = 16;
  *  IAU descriptor codes — see `FEATURE_TYPES` in the data package. */
 const NON_CIRCULAR_TYPE_CODES = new Set([
 	'CA', // catena — crater chains
-	'CH', // chasma — deep elongated depressions
+	'CM', // chasma — deep elongated depressions
 	'DO', // dorsum — ridges
 	'FL', // fluctus — flow terrain
 	'FO', // fossa — long narrow depressions
@@ -88,6 +88,18 @@ const NON_CIRCULAR_TYPE_CODES = new Set([
 	'RU', // rupes — scarps
 	'VA' // vallis — valleys
 ]);
+
+/** The diameter a feature's label is sized and ranked by. 0 for a non-circular
+ *  feature: it fails every size check, which leaves only the selected-feature
+ *  exemption. */
+export function labelDiameterM(
+	feature: { typeCode: string; diameterM: number },
+	hostRadiusKm: number
+): number {
+	return NON_CIRCULAR_TYPE_CODES.has(feature.typeCode)
+		? 0
+		: featureDiameterM(feature.diameterM, hostRadiusKm);
+}
 
 /** Click on a feature label: the feature's id, the lat/lon to fly to, and its
  *  IAU diameter (0 when unknown) for the zoom. */
@@ -113,10 +125,9 @@ export async function attachNomenclatureLabels(
 	if (bo.nomenclatureLabels) return;
 
 	const radiusKm = effectiveRadiusKm(bo.body.data);
-	// 0 fails every size check, leaving only the selected-feature exemption.
-	const drawnDiameterM = (f: (typeof features)[number]) =>
-		NON_CIRCULAR_TYPE_CODES.has(f.typeCode) ? 0 : featureDiameterM(f.diameterM, radiusKm);
-	const renderable = [...features].sort((a, b) => drawnDiameterM(b) - drawnDiameterM(a));
+	const renderable = [...features].sort(
+		(a, b) => labelDiameterM(b, radiusKm) - labelDiameterM(a, radiusKm)
+	);
 	const n = renderable.length;
 
 	// Per-feature radial label distance in parent-local units, and the parent
@@ -201,7 +212,7 @@ export async function attachNomenclatureLabels(
 		obj.position.set(rf * ux, rf * uy, rf * uz);
 		parent.add(obj);
 		labels[i] = obj;
-		diamsM[i] = drawnDiameterM(feature);
+		diamsM[i] = labelDiameterM(feature, radiusKm);
 	}
 
 	if (fallbackCount > 0) {

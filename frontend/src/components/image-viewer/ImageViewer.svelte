@@ -18,6 +18,7 @@
 		type ShelfLink,
 		type StarChartPicture
 	} from '#lib/fetch/objects/galleries.ts';
+	import { ltrSeparator } from '#lib/format/bidi.ts';
 	import { detailPanelPx } from '#lib/drawer.ts';
 	import type { LabelBox } from '#lib/star-chart/labels.ts';
 	import StarChart from '../detail/frame/StarChart.svelte';
@@ -163,6 +164,7 @@
 				arrowPrevTitle: m.image_previous(),
 				arrowNextTitle: m.image_next(),
 				errorMsg: m.image_error(),
+				indexIndicatorSep: ltrSeparator(' / '),
 				// Desktop reserves the start edge for the object sidebar; tell
 				// PhotoSwipe the inset width so its image fit math doesn't
 				// oversize past the visible viewer area.
