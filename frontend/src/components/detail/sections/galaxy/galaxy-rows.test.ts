@@ -66,18 +66,18 @@ describe('the sections of a galaxy', () => {
 			['Right ascension', '17ʰ 45ᵐ 40.03ˢ', undefined],
 			['Declination', '-29° 00′ 28.2″', undefined],
 			['Epoch', 'J2017.5', undefined],
-			['Distance to the centre', '27,000 ± 110 ly', undefined]
+			['Distance to the centre', '27,000 ± 110 light-years', undefined]
 		]);
 	});
 
 	it('show a length that a paper gives in parsecs in light years', () => {
 		expect(rowsOf(sections(), 'structure')).toEqual([
-			['Half-light radius', '18,800 ± 1,200 ly', undefined],
-			['Disc scale length', '8,610 ± 420 ly', undefined],
-			['Thin disc scale height', '980 ± 200 ly', undefined],
-			['Thick disc scale height', '2,940 ± 590 ly', undefined],
-			['Disc radius', '≥ 84,800 ly', undefined],
-			['Bar half-length', '16,310 ± 650 ly', undefined]
+			['Half-light radius', '18,800 ± 1,200 light-years', undefined],
+			['Disc scale length', '8,610 ± 420 light-years', undefined],
+			['Thin disc scale height', '980 ± 200 light-years', undefined],
+			['Thick disc scale height', '2,940 ± 590 light-years', undefined],
+			['Disc radius', '≥ 84,800 light-years', undefined],
+			['Bar half-length', '16,310 ± 650 light-years', undefined]
 		]);
 	});
 
@@ -150,7 +150,7 @@ describe('the sections of a galaxy', () => {
 		overwriteGetLocale(() => locale);
 		try {
 			const radius = sections().find((s) => s.key === 'structure')!.rows[4];
-			expect(plain(radius.tooltip!)).toBe(text);
+			expect(plain(radius.value)).toBe(text);
 		} finally {
 			overwriteGetLocale(base);
 		}
@@ -176,15 +176,8 @@ describe('the sections of a galaxy', () => {
 		const tooltips = rows.filter((r) => r.tooltip !== undefined);
 		expect(tooltips.map((r) => [r.label, plain(r.tooltip!)])).toEqual([
 			['Age', 'Formed 13 billion years ago'],
-			['Half-light radius', '18,800 ± 1,200 light-years'],
-			['Disc scale length', '8,610 ± 420 light-years'],
-			['Thin disc scale height', '980 ± 200 light-years'],
-			['Thick disc scale height', '2,940 ± 590 light-years'],
-			['Disc radius', '≥ 84,800 light-years'],
-			['Bar half-length', '16,310 ± 650 light-years'],
 			['Stars', '100–200 billion'],
-			['Planets', '80–500 billion'],
-			['Distance to the centre', '27,000 ± 110 light-years']
+			['Planets', '80–500 billion']
 		]);
 	});
 
@@ -270,7 +263,7 @@ describe('the sections of a galaxy', () => {
 		]);
 		expect(rowsOf(all, 'position').at(-1)).toEqual([
 			'Distance to the centre',
-			'27,000 ly',
+			'27,000 light-years',
 			undefined
 		]);
 	});
@@ -293,7 +286,7 @@ describe('a galaxy of the catalogues', () => {
 			'position'
 		]);
 		expect(rowsOf(all, 'distance')).toEqual([
-			['Distance', '2.495 ± 0.036 Mly', undefined],
+			['Distance', '2.495 ± 0.036 million light-years', undefined],
 			['Method', 'Cepheid variables', undefined],
 			['Light travel time', '2.5 Ma', undefined],
 			['Redshift', '-0.001001 ± 0.000013', 'heliocentric']
@@ -310,10 +303,10 @@ describe('a galaxy of the catalogues', () => {
 		]);
 	});
 
-	it('spells out a distance in millions of light years, and when its light left', () => {
+	it('says when the light of its distance left', () => {
 		const rows = galaxySections(andromeda(), null).find((s) => s.key === 'distance')!.rows;
 		expect(rows.map((r) => r.tooltip && plain(r.tooltip))).toEqual([
-			'2.495 ± 0.036 million light years',
+			undefined,
 			undefined,
 			'2.5 million years ago',
 			undefined
@@ -332,7 +325,7 @@ describe('a galaxy of the catalogues', () => {
 		const keys = galaxySections(row(), MILKY_WAY_ENTRY, { home: true }).map((s) => s.key);
 		expect(keys).not.toContain('distance');
 		const away = galaxySections(row(), MILKY_WAY_ENTRY);
-		expect(rowsOf(away, 'distance')[0]).toEqual(['Distance', '27,000 ly', undefined]);
+		expect(rowsOf(away, 'distance')[0]).toEqual(['Distance', '27,000 light-years', undefined]);
 		expect(rowsOf(away, 'position').map(([label]) => label)).not.toContain(
 			'Distance to the centre'
 		);

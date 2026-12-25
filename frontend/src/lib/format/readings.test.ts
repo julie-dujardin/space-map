@@ -57,8 +57,10 @@ describe('a diameter', () => {
 });
 
 describe('a length in light years', () => {
-	it('spells the unit in the tooltip, with the bounds of the value', () => {
-		expect(lightYearsReading(170_000, (unit) => `≥ 170,000 ${unit}`)).toEqual({
+	it('spells the unit, in the tooltip of a card', () => {
+		const written = (unit: string) => `≥ 170,000 ${unit}`;
+		expect(lightYearsReading(170_000, written)).toEqual({ value: '≥ 170,000 light-years' });
+		expect(lightYearsReading(170_000, written, { card: true })).toEqual({
 			value: '≥ 170,000 ly',
 			tooltip: '≥ 170,000 light-years'
 		});
@@ -68,8 +70,8 @@ describe('a length in light years', () => {
 		const base = getLocale;
 		overwriteGetLocale(() => 'ru');
 		try {
-			expect(lightYearsReading(170_000, (unit) => unit).tooltip).toBe('световых лет');
-			expect(lightYearsReading(1.5, (unit) => unit).tooltip).toBe('светового года');
+			expect(lightYearsReading(170_000, (unit) => unit).value).toBe('световых лет');
+			expect(lightYearsReading(1.5, (unit) => unit).value).toBe('светового года');
 		} finally {
 			overwriteGetLocale(base);
 		}
@@ -79,7 +81,8 @@ describe('a length in light years', () => {
 		const base = getLocale;
 		overwriteGetLocale(() => 'ja');
 		try {
-			expect(lightYearsReading(170_000, (unit) => `170,000 ${unit}`).tooltip).toBeUndefined();
+			const card = lightYearsReading(170_000, (unit) => `170,000 ${unit}`, { card: true });
+			expect(card.tooltip).toBeUndefined();
 		} finally {
 			overwriteGetLocale(base);
 		}

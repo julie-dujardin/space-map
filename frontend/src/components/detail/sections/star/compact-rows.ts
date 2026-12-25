@@ -33,6 +33,7 @@ import {
 import {
 	distanceKmReading,
 	fieldReading,
+	lengthReading,
 	luminosityReading,
 	massReading,
 	solarMassReading,
@@ -40,7 +41,7 @@ import {
 	type Reading
 } from '#lib/format/readings.ts';
 import type { Stat } from '../kit/StatCard.svelte';
-import { distanceCard, distanceRows, lengthReading, positionRows } from '../galaxy/place-rows';
+import { distanceCard, distanceRows, positionRows } from '../galaxy/place-rows';
 import { formatPeriod } from '#lib/format/duration.ts';
 import {
 	distanceReason,

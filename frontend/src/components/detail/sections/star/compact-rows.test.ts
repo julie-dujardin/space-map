@@ -218,7 +218,7 @@ describe('the mass of a central black hole', () => {
 		expect(values(scaled)).toEqual([
 			['Mass', '39 million times the Sun'],
 			['Method', 'Water maser disc'],
-			['Distance in the paper', '24.8 Mly']
+			['Distance in the paper', '24.8 million light-years']
 		]);
 		expect(plain(scaled[2].tooltip!)).toContain('a mass of 40 million times the Sun');
 	});
@@ -245,7 +245,7 @@ describe('the mass of a central black hole', () => {
 		const rows = massRows(4e7, 7.6e6, 9.1e6, false, 'reverberation');
 		expect(values(rows).slice(1)).toEqual([
 			['Method', 'Reverberation mapping'],
-			['Distance in the paper', '24.8 Mly']
+			['Distance in the paper', '24.8 million light-years']
 		]);
 		expect(rows[2].tooltip).toBe("The mass here is the paper's, as measured at this distance.");
 	});
@@ -348,9 +348,9 @@ describe('a ULX candidate', () => {
 			['Earlier ULX catalogues', 'Swartz et al. 2004, Liu & Mirabel 2005']
 		]);
 		expect(values(section(sections, 'distance')!.rows)).toEqual([
-			['Distance', '22.02 ± 0.36 Mly'],
+			['Distance', '22.02 ± 0.36 million light-years'],
 			['Method', 'Distance of its host galaxy'],
-			['Distance in the paper', '22.7 Mly']
+			['Distance in the paper', '22.7 million light-years']
 		]);
 		expect(values(section(sections, 'position')!.rows)).toEqual([
 			['Right ascension', '14ʰ 03ᵐ 32.392ˢ'],

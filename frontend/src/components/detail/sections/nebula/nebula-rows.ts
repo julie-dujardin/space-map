@@ -35,17 +35,17 @@ import {
 	sigFigures,
 	type Parts
 } from '#lib/format/quantities.ts';
+import {
+	lengthReading,
+	lightYearsReading,
+	shownLightYears,
+	type Reading
+} from '#lib/format/readings.ts';
+import { PC_LY } from '#lib/math/units.ts';
 import { formatDeclination, formatRightAscension } from '#lib/format/star.ts';
 import { drawnBands, ionOf } from '#lib/scene/nebulae/colour.ts';
 import type { Stat } from '../kit/StatCard.svelte';
-import {
-	surfaceReason,
-	PC_LY,
-	rows,
-	units,
-	type StarRowEntry,
-	type StarSection
-} from '../star/star-rows';
+import { surfaceReason, rows, type StarRowEntry, type StarSection } from '../star/star-rows';
 
 const ARCSEC_PER_ARCMIN = 60;
 const ARCSEC_PER_DEG = 3600;
@@ -148,48 +148,57 @@ export function angularSize(row: NebulaRow): string | null {
 	return null;
 }
 
-/** The size in space at the adopted distance, in light years: both axes, or
- *  with `majorOnly` the major axis, which a card has room for. */
-export function physicalSize(row: NebulaRow, majorOnly = false): string | null {
+/** The size in space at the adopted distance: both axes, or on a card the
+ *  major axis, which it has room for. */
+export function physicalSize(row: NebulaRow, { card }: { card?: boolean } = {}): Reading | null {
 	const axes = nebulaSemiAxesPc(row);
 	if (!axes) return null;
 	const [major, minor] = axes.map((semi) => sigFigures(2 * semi * PC_LY));
-	const value = majorOnly || major === minor ? major : `${major} × ${minor}`;
-	return ltrIsolate(joinParts({ value, unit: units().ly }));
+	if (card || major === minor) return lengthReading(2 * axes[0], { card });
+	return lightYearsReading(shownLightYears(2 * axes[1]), (unit) =>
+		ltrIsolate(joinParts({ value: `${major} × ${minor}`, unit }))
+	);
 }
 
-function distanceValue({ pc, errorPc }: NebulaDistance): string {
-	const value = sigFigures(pc * PC_LY);
-	const error = errorPc ? ` ± ${sigFigures(errorPc * PC_LY, 2)}` : '';
-	return ltrIsolate(joinParts({ value: `${value}${error}`, unit: units().ly }));
+/** The nebula's own distance, with its method where the source states one. */
+function ownReading({ pc, errorPc, method }: NebulaDistance): Reading {
+	const reading = lengthReading(pc, { error: errorPc });
+	return method
+		? {
+				...reading,
+				value: m.nebula_own_distance_method({
+					distance: reading.value,
+					method: methodLabel(method)!
+				})
+			}
+		: reading;
 }
 
 /** The tooltip of a distance that its source marks as of low accuracy. */
-function accuracy(distance: NebulaDistance): string | undefined {
-	return (
-		[
-			distance.lowAccuracy && m.nebula_distance_low_accuracy(),
-			distance.depth && surfaceReason(distance.depth)
-		]
-			.filter(Boolean)
-			.join(' ') || undefined
-	);
+function accuracy(distance: NebulaDistance): { tooltip?: string } {
+	const tooltip = [
+		distance.lowAccuracy && m.nebula_distance_low_accuracy(),
+		distance.depth && surfaceReason(distance.depth)
+	]
+		.filter(Boolean)
+		.join(' ');
+	return tooltip ? { tooltip } : {};
 }
 
 /** The cards, one row: its size on the sky, in space, and its distance. */
 export function nebulaStats(row: NebulaRow | null): Stat[][] {
 	if (!row) return [];
 	const apparent = angularSize(row);
-	const size = physicalSize(row, true);
+	const size = physicalSize(row, { card: true });
 	const adopted = row.adopted?.value;
 	const cards: (Stat | null)[] = [
 		apparent ? { label: m.nebula_stat_apparent_size(), value: apparent } : null,
-		size ? { label: m.nebula_stat_size(), value: size } : null,
+		size && { label: m.nebula_stat_size(), ...size },
 		adopted
 			? {
 					label: m.star_stat_distance(),
-					value: joinParts({ value: sigFigures(adopted.pc * PC_LY), unit: units().ly }),
-					tooltip: accuracy(adopted)
+					...lengthReading(adopted.pc, { card: true }),
+					...accuracy(adopted)
 				}
 			: null
 	];
@@ -237,6 +246,7 @@ export function nebulaSections(
 	const { ra, dec } = row;
 	const adopted = row.adopted?.value;
 	const own = ownDistance(row);
+	const size = physicalSize(row);
 	const place = ra !== null && dec !== null;
 	const status = row.status?.value;
 	const sections: StarSection[] = [
@@ -267,10 +277,7 @@ export function nebulaSections(
 					const value = angularSize(row);
 					return value ? { label: m.nebula_stat_apparent_size(), value } : null;
 				})(),
-				(() => {
-					const value = physicalSize(row);
-					return value ? { label: m.nebula_stat_size(), value } : null;
-				})(),
+				size && { label: m.nebula_stat_size(), ...size },
 				cited(m.nebula_row_position_angle(), row.positionAngle, (deg) =>
 					joinParts({ value: sigFigures(deg), unit: m.symbol_degree(), tight: true })
 				)
@@ -310,8 +317,8 @@ export function nebulaSections(
 				adopted
 					? {
 							label: m.star_row_distance(),
-							value: distanceValue(adopted),
-							tooltip: accuracy(adopted)
+							...lengthReading(adopted.pc, { error: adopted.errorPc }),
+							...accuracy(adopted)
 						}
 					: null,
 				adopted?.method
@@ -320,18 +327,11 @@ export function nebulaSections(
 							value: methodLabel(adopted.method, host)!
 						}
 					: null,
-				own
-					? {
-							label: m.nebula_row_own_distance(),
-							value: own.value.method
-								? m.nebula_own_distance_method({
-										distance: distanceValue(own.value),
-										method: methodLabel(own.value.method)!
-									})
-								: distanceValue(own.value),
-							tooltip: accuracy(own.value)
-						}
-					: null
+				own && {
+					label: m.nebula_row_own_distance(),
+					...ownReading(own.value),
+					...accuracy(own.value)
+				}
 			])
 		},
 		...shapeSections(row, shape)

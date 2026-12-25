@@ -8,6 +8,7 @@
  */
 
 import * as m from '#lib/paraglide/messages.js';
+import { PC_LY } from '#lib/math/units.ts';
 import type {
 	CatalogueCounts,
 	DiameterDefinition,
@@ -31,7 +32,6 @@ import { ltrIsolate } from '#lib/format/bidi.ts';
 import {
 	compactParts,
 	compactRounds,
-	errorDecimals,
 	formatAtLeast,
 	formatNumber,
 	isolatedQuantity,
@@ -42,27 +42,17 @@ import { published, written, type Quantity, type Written } from '#lib/format/pub
 import {
 	ageReading,
 	COMPACT_COUNT,
+	lengthReading,
 	lightYearsReading,
+	shownLightYears,
 	solarMassReading,
 	type Reading
 } from '#lib/format/readings.ts';
-import {
-	boundErrors,
-	formatDeclination,
-	formatRightAscension,
-	withBounds
-} from '#lib/format/star.ts';
+import { formatDeclination, formatRightAscension, withBounds } from '#lib/format/star.ts';
 import { RENDER_EPOCH } from '#lib/scene/starfield/record.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import { distanceCard, distanceRows, magnitudeValue } from './place-rows';
-import {
-	PC_LY,
-	epochLabel,
-	rows,
-	units,
-	type StarRowEntry,
-	type StarSection
-} from '../star/star-rows';
+import { epochLabel, rows, units, type StarRowEntry, type StarSection } from '../star/star-rows';
 
 /** What the panel reads of a galaxy's object entry. */
 export type GalaxyEntry = Pick<GlobalObjectData, 'references' | 'facts'>;
@@ -85,17 +75,6 @@ function lightYears(unit: string): Quantity {
 				? isolatedQuantity(figure(value))
 				: withBounds(value * PC_LY, lower * PC_LY, upper * PC_LY, unit, true)
 	};
-}
-
-/** Light years of `pc` at the digits that `lightYears` writes them, for the
- *  plural of the unit. A value with bounds rounds at the decimals of its
- *  smaller error. */
-function shownLightYears(pc: number, lower: number | null = null, upper: number | null = null) {
-	const ly = pc * PC_LY;
-	const errors = lower !== null && upper !== null && boundErrors(ly, lower * PC_LY, upper * PC_LY);
-	if (!errors) return Number(ly.toPrecision(3));
-	const scale = 10 ** errorDecimals(Math.min(errors.upperError, errors.lowerError), true);
-	return Math.round(ly * scale) / scale;
 }
 
 /** A number of objects, written out. */
@@ -481,10 +460,7 @@ function citedSections(
 				groupRow(
 					m.galaxy_row_centre_distance(),
 					distance
-						? lightYearsReading(
-								shownLightYears(distance.value, distance.lower, distance.upper),
-								(unit) => lightYears(unit).reading(distance)
-							)
+						? lengthReading(distance.value, { lower: distance.lower, upper: distance.upper })
 						: null,
 					'distance',
 					entry
@@ -563,10 +539,14 @@ export function galaxyWorks(
 function discDiameter({ value, lower, upper }: GalaxyFact): Reading | null {
 	const radius = value ?? (upper === undefined ? lower : undefined);
 	if (radius === undefined) return null;
-	return lightYearsReading(shownLightYears(2 * radius), (unit) => {
-		const figure = isolatedQuantity(lightYears(unit).figure(2 * radius));
-		return value === undefined ? formatAtLeast(figure) : figure;
-	});
+	return lightYearsReading(
+		shownLightYears(2 * radius),
+		(unit) => {
+			const figure = isolatedQuantity(lightYears(unit).figure(2 * radius));
+			return value === undefined ? formatAtLeast(figure) : figure;
+		},
+		{ card: true }
+	);
 }
 
 const MAX_CARDS = 3;

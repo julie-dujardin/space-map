@@ -10,6 +10,7 @@
 
 import * as m from '#lib/paraglide/messages.js';
 import { SUN_TEFF } from '#lib/constants.ts';
+import { PC_LY } from '#lib/math/units.ts';
 import type { AtmospherePressure, Measurement } from '#lib/fetch/objects/object-data.ts';
 import { fieldParts, fieldStrengthNote, headline, measurement } from './activity';
 import { formedAgo } from './age';
@@ -25,6 +26,7 @@ import {
 	compactRounds,
 	earthRatio,
 	earthRatioSpan,
+	errorDecimals,
 	formatAtLeast,
 	formatBound,
 	formatCompactNumber,
@@ -34,8 +36,10 @@ import {
 	formatSpan,
 	isolatedQuantity,
 	quantityParts,
+	sigFigures,
 	type MultipleWords
 } from './quantities';
+import { boundErrors, withBounds } from './star';
 import { formatTemperature } from './temperature';
 
 export interface Reading {
@@ -92,13 +96,69 @@ export function diameterReading(
 }
 
 /** A length past the bodies of `diameterReading`, in light years, with no
- *  comparison. `figures` writes the figure and its bounds in a unit. The
- *  tooltip spells the unit where the value gives its symbol. `ly` is the
- *  figure as `figures` writes it, and sets the plural of the spelled unit. */
-export function lightYearsReading(ly: number, figures: (unit: string) => string): Reading {
-	const value = figures(m.symbol_light_year());
-	const spelled = figures(m.spelled_light_years({ count: ly }));
-	return { value, tooltip: spelled === value ? undefined : spelled };
+ *  comparison. `figures` writes the figure and its bounds in a unit. A `card`
+ *  has room for the symbol only, and spells the unit in its tooltip. `ly` is
+ *  the figure as `figures` writes it, and sets the plural of the spelled unit. */
+export function lightYearsReading(
+	ly: number,
+	figures: (unit: string) => string,
+	{ card }: Card = {}
+): Reading {
+	return spelledReading(
+		figures(m.spelled_light_years({ count: ly })),
+		card ? figures(m.symbol_light_year()) : undefined
+	);
+}
+
+/** The words, or on a card the short form with the words in its tooltip. */
+export function spelledReading(spelled: string, short = spelled): Reading {
+	return { value: short, tooltip: spelled === short ? undefined : spelled };
+}
+
+/** Light years past these read in millions and billions of them. */
+const LY_SCALES = [
+	{ per: 1e9, unit: m.symbol_billion_light_years, spelled: m.spelled_billion_light_years },
+	{ per: 1e6, unit: m.symbol_million_light_years, spelled: m.spelled_million_light_years }
+];
+
+/** Light years of `pc` at the digits that `lengthReading` writes them, for the
+ *  plural of the unit. A value with bounds rounds at the decimals of its
+ *  smaller error. */
+export function shownLightYears(
+	pc: number,
+	lower: number | null = null,
+	upper: number | null = null
+): number {
+	const ly = pc * PC_LY;
+	const errors = lower !== null && upper !== null && boundErrors(ly, lower * PC_LY, upper * PC_LY);
+	if (!errors) return Number(ly.toPrecision(3));
+	const scale = 10 ** errorDecimals(Math.min(errors.upperError, errors.lowerError), true);
+	return Math.round(ly * scale) / scale;
+}
+
+/** A length in parsecs with its error or its bounds, in light years: "2.54 ±
+ *  0.11 million light-years", or "2.54 Mly" on a card. */
+export function lengthReading(
+	pc: number,
+	{
+		error,
+		lower = error ? pc - error : null,
+		upper = error ? pc + error : null,
+		card
+	}: { error?: number | null } & Omit<Bounds, 'value'> & Card = {}
+): Reading {
+	const shown = Number((pc * PC_LY).toPrecision(3));
+	const scale = LY_SCALES.find(({ per }) => shown >= per);
+	const ly = PC_LY / (scale?.per ?? 1);
+	const write = (unit: string) =>
+		lower !== null && upper !== null && upper > lower
+			? withBounds(pc * ly, lower * ly, upper * ly, unit, true)
+			: isolatedQuantity({ value: sigFigures(pc * ly), unit });
+	if (!scale) return lightYearsReading(shownLightYears(pc, lower, upper), write, { card });
+	return spelledReading(
+		scale.spelled({ value: write('') }),
+		card ? write(scale.unit()) : undefined
+	);
 }
 
 /** A mass in kilograms against the Sun, Jupiter, Earth or the Moon, other

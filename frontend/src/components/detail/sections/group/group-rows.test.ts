@@ -27,7 +27,7 @@ function rowsOf(all: StarSection[], key: string): [string, string, string?][] {
 describe('the sections of a cluster of galaxies', () => {
 	it('show its distance, redshift and modulus', () => {
 		expect(rowsOf(groupSections(virgo()), 'distance')).toEqual([
-			['Distance', '53.8 ± 2.6 Mly', undefined],
+			['Distance', '53.8 ± 2.6 million light-years', undefined],
 			['Method', 'Measured', undefined],
 			['Redshift', '0.003600 ± 0.000090', 'in the frame of the cosmic microwave background'],
 			['Distance modulus', '31.09 ± 0.05', undefined]
@@ -39,7 +39,7 @@ describe('the sections of a cluster of galaxies', () => {
 			['Members in the catalogue', '1,386', undefined],
 			['Mass', '(630 ± 120) trillion times the Sun', 'virial'],
 			['Velocity dispersion', '757 km/s', undefined],
-			['R500 radius', '2.52 Mly', undefined],
+			['R500 radius', '2.52 million light-years', undefined],
 			['Richness', '88', undefined],
 			['Richness class', '1', undefined]
 		]);
@@ -65,7 +65,7 @@ describe('the cards of a cluster of galaxies', () => {
 			['Members', '3', undefined],
 			['Mass', '630T× Sun', undefined]
 		]);
-		expect(plain(cards[0].tooltip!)).toBe('53.8 million light years');
+		expect(plain(cards[0].tooltip!)).toBe('53.8 million light-years');
 		expect(plain(cards[2].tooltip!)).toBe('630 trillion times the Sun');
 	});
 

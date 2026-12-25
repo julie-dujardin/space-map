@@ -760,7 +760,7 @@ describe('a binary pulsar', () => {
 		const [cards] = systemStats(heldRecord(PULSAR), held, 0, system);
 		expect(cards.find((c) => c.label === 'Distance')).toBeDefined();
 		const position = section(systemSections(heldRecord(PULSAR), held, system), 'position')?.rows;
-		expect(plain(entry(position, 'Distance')!.value)).toBe('4,890 ly');
+		expect(plain(entry(position, 'Distance')!.value)).toBe('4,890 light-years');
 		expect(entry(position, 'Distance')!.tooltip).toMatch(/YMW16/);
 		expect(systemStats(heldRecord(COMPANION), held, 0, null)[0].map((c) => c.label)).not.toContain(
 			'Distance'
@@ -791,7 +791,7 @@ describe('a binary pulsar', () => {
 	it('gives a distance from YMW16 an accuracy card, as a lone pulsar has', () => {
 		const accuracy = (cards: Stat[]) => {
 			expect(cards.map((c) => c.label)).toContain('Distance');
-			expect(cards.find((c) => c.label === 'Distance')!.tooltip).toBeUndefined();
+			expect(plain(cards.find((c) => c.label === 'Distance')!.tooltip!)).toMatch(/ light-years$/);
 			const card = cards.at(-1)!;
 			expect([card.label, card.value]).toEqual(['Position accuracy', 'Low']);
 			expect(card.tooltip).toMatch(/YMW16/);
