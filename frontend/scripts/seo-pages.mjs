@@ -19,14 +19,17 @@ async function get(path) {
 	return res;
 }
 
-const [metadata, pages, about] = await Promise.all([
+const [metadata, pages, home] = await Promise.all([
 	get('/v1/metadata.json').then((res) => res.json()),
 	get('/v1/seo/pages.json.gz').then(async (res) =>
 		JSON.parse(gunzipSync(Buffer.from(await res.arrayBuffer())).toString())
 	),
-	get('/v1/about-data.json').then((res) => res.json())
+	get('/v1/about-data.json')
+		.then(async (res) => ({ objects: aboutFigures(await res.json(), []).objects }))
+		// One number on one card is no reason to stop a deploy.
+		.catch((e) => console.warn('seo-pages: no count of objects for the home page:', e))
 ]);
-pages.home = { objects: aboutFigures(about, []).objects };
+if (home) pages.home = home;
 // The token of the images the records name, as the bundles' readers get it.
 const v = metadata.versions?.images;
 
