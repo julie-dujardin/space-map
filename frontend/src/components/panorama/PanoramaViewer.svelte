@@ -26,8 +26,10 @@
 	import { formatNumber } from '#lib/format/quantities.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
+		arrowsOf,
 		findPanorama,
 		panoramaAt,
+		type ArrowKey,
 		type Neighbour,
 		type Neighbours
 	} from '#lib/panorama/traverse.ts';
@@ -45,7 +47,7 @@
 	import { entryJd } from '#lib/panorama/minimap.ts';
 	import { bodyTraverses, traverseName } from '#lib/panorama/traverses.ts';
 	import { gyroAvailability } from '#lib/panorama/gyro.ts';
-	import { PanoramaView, type ArrowKey, type ScreenAnchor } from '#lib/panorama/view.ts';
+	import { PanoramaView, type ScreenAnchor } from '#lib/panorama/view.ts';
 	import { lockPageZoom } from '#lib/page-zoom.ts';
 	import PanoramaMinimap from './PanoramaMinimap.svelte';
 	import TraverseCards from './TraverseCards.svelte';
@@ -113,12 +115,7 @@
 	/** A comet has no map to draw a traverse on. */
 	const hasMap = $derived(!!detail?.global?.map_texture_available);
 	/** The arrows the view drew, each with the neighbour it points at. */
-	const arrowTargets = $derived(
-		(['previous', 'next'] as const).flatMap((key) => {
-			const n = neighbours?.[key];
-			return n && anchors[key] ? [{ key, n }] : [];
-		})
-	);
+	const arrowTargets = $derived(arrowsOf(neighbours).filter(({ key }) => anchors[key]));
 
 	$effect(() => {
 		const id = bodyId;
@@ -225,6 +222,12 @@
 	/** A rover position to the metre, which three significant figures are not. */
 	function formatCoordinate(deg: number): string {
 		return `${deg.toLocaleString(getLocale(), { maximumFractionDigits: 5 })}${m.symbol_degree()}`;
+	}
+
+	/** What the arrow does, where its label does not say so. */
+	function stepName(key: ArrowKey): string | undefined {
+		if (key === 'previous') return m.panorama_previous();
+		if (key === 'next') return m.panorama_next();
 	}
 
 	function stepLabel(n: Neighbour): string {
@@ -386,7 +389,7 @@
 							href={panoramaHref(bodyId, n.entry)}
 							class="absolute -translate-x-1/2 -translate-y-[calc(100%+1.6rem)] rounded-full bg-black/55 px-2.5 py-1 text-xs whitespace-nowrap backdrop-blur-sm hover:bg-black/75"
 							style="left:{anchor.x}px; top:{anchor.y}px"
-							aria-label={key === 'previous' ? m.panorama_previous() : m.panorama_next()}
+							aria-label={stepName(key)}
 						>
 							{stepLabel(n)}
 						</a>

@@ -151,6 +151,7 @@
 
 		<script type="module">
 			import {
+				arrowsOf,
 				createPanorama,
 				fetchPanoramaIndex,
 				fetchPanoramas,
@@ -299,15 +300,15 @@
 			// Labels beside the arrows, placed from where the view says they are.
 			const labels = {};
 			view.on('arrows', (anchors) => {
-				for (const key of ['previous', 'next']) {
+				const shown = arrowsOf(view.getNeighbours()).filter(({ key }) => anchors[key]?.visible);
+				for (const key of Object.keys(labels)) {
+					if (shown.some((a) => a.key === key)) continue;
+					labels[key].remove();
+					delete labels[key];
+				}
+				for (const { key, n } of shown) {
 					const anchor = anchors[key];
-					const n = view.getNeighbours()?.[key];
 					let label = labels[key];
-					if (!anchor?.visible || !n) {
-						label?.remove();
-						delete labels[key];
-						continue;
-					}
 					if (!label) {
 						label = document.createElement('div');
 						label.className = 'demo-arrow';

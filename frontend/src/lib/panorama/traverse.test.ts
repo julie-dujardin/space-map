@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { PanoramaEntry } from '#lib/fetch/objects/object-data.ts';
-import { bearingDeg, findPanorama, groundDistanceM, neighboursOf, panoramaAt } from './traverse';
+import {
+	arrowsOf,
+	bearingDeg,
+	findPanorama,
+	groundDistanceM,
+	neighboursOf,
+	panoramaAt,
+	spreadBearings
+} from './traverse';
 
 const MARS_RADIUS_KM = 3389.5;
 
@@ -71,6 +79,107 @@ describe('neighboursOf', () => {
 
 	it('has no neighbour where the rest of the traverse is the same spot', () => {
 		const list = [1, 2].map((n) => entry({ id: `p${n}`, mission: 'm' }));
-		expect(neighboursOf(list, list[0], MARS_RADIUS_KM)).toEqual({ previous: null, next: null });
+		expect(neighboursOf(list, list[0], MARS_RADIUS_KM)).toEqual({
+			previous: null,
+			next: null,
+			crossings: []
+		});
+	});
+});
+
+/** A traverse through places given in metres east and north. */
+function track(...places: [id: string, east: number, north: number][]): PanoramaEntry[] {
+	const deg = 180 / Math.PI / (MARS_RADIUS_KM * 1000);
+	return places.map(([id, east, north]) =>
+		entry({ id, mission: 'm', lon: east * deg, lat: north * deg })
+	);
+}
+
+function arrowIds(entries: PanoramaEntry[], id: string): Record<string, string> {
+	const at = entries.find((e) => e.id === id)!;
+	return Object.fromEntries(
+		arrowsOf(neighboursOf(entries, at, MARS_RADIUS_KM)).map(({ key, n }) => [key, n.entry.id])
+	);
+}
+
+describe('crossings', () => {
+	/** South to north through `x`, then west to east 2 m north of it. */
+	const cross = track(
+		['s', 0, -30],
+		['x', 0, 0],
+		['n', 0, 30],
+		['far', -60, 60],
+		['w', -40, 2],
+		['e', 50, 2],
+		['end', 300, 2]
+	);
+
+	it('leads both ways along the other pass, the nearer first', () => {
+		expect(arrowIds(cross, 'x')).toEqual({
+			previous: 's',
+			next: 'n',
+			'crossing-0': 'w',
+			'crossing-1': 'e'
+		});
+	});
+
+	it('leads back from a panorama that only another pass leads to', () => {
+		expect(Object.values(arrowIds(cross, 'w'))).toContain('x');
+		expect(Object.values(arrowIds(cross, 'e'))).toContain('x');
+	});
+
+	it('offers nothing past the reach', () => {
+		const list = track(['s', 0, -30], ['x', 0, 0], ['n', 0, 30], ['w', -140, 0], ['e', 50, 0]);
+		expect(Object.values(arrowIds(list, 'x'))).toEqual(['s', 'n', 'e']);
+	});
+
+	it('leaves out a pass that does not come through the place', () => {
+		const list = track(['s', 0, -30], ['x', 0, 0], ['n', 0, 30], ['w', -40, 8], ['e', 50, 8]);
+		expect(Object.keys(arrowIds(list, 'x'))).toEqual(['previous', 'next']);
+	});
+
+	it('leaves out a direction a nearer neighbour already has', () => {
+		const list = track(['s', 0, -30], ['x', 0, 0], ['n', 0, 30], ['ne', 20, 50], ['sw', -40, -10]);
+		// The way in from the north-east runs alongside `n`.
+		expect(Object.values(arrowIds(list, 'x'))).not.toContain('ne');
+	});
+
+	it('goes on from a spur driven out and back', () => {
+		const list = track(['a', -20, 0], ['x', 0, 0], ['spur', 0, 20], ['x2', 0, 0], ['b', 25, 0]);
+		expect(arrowIds(list, 'x')).toEqual({ previous: 'a', next: 'spur', 'crossing-0': 'b' });
+		expect(arrowIds(list, 'x2')).toEqual({ previous: 'spur', next: 'b', 'crossing-0': 'a' });
+	});
+
+	it('opens the widest panorama of a stop, and none with an unknown heading', () => {
+		const list = cross.flatMap((e): PanoramaEntry[] =>
+			e.id === 'w'
+				? [
+						{ ...e, id: 'w-strip', horizon_deg: 40 },
+						{ ...e, id: 'w-full', horizon_deg: 360 },
+						{ ...e, id: 'w-lost', horizon_deg: 360, orientation: 'unknown' }
+					]
+				: [e]
+		);
+		expect(arrowIds(list, 'x')['crossing-0']).toBe('w-full');
+	});
+});
+
+describe('spreadBearings', () => {
+	const rounded = (b: number[], gap: number) => spreadBearings(b, gap).map((x) => Math.round(x));
+
+	it('leaves arrows that are far enough apart', () => {
+		expect(rounded([350, 90, 200], 20)).toEqual([350, 90, 200]);
+		expect(rounded([], 20)).toEqual([]);
+		expect(rounded([42], 20)).toEqual([42]);
+	});
+
+	it('parts a pair evenly, across north too', () => {
+		expect(rounded([100, 100], 20)).toEqual([90, 110]);
+		expect(rounded([358, 6], 20)).toEqual([352, 12]);
+		expect(rounded([6, 358], 20)).toEqual([12, 352]);
+	});
+
+	it('pushes on an arrow that the parting reaches', () => {
+		expect(rounded([100, 104, 118], 20)).toEqual([87, 107, 127]);
 	});
 });
