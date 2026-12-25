@@ -382,8 +382,12 @@
 					{#if anchor?.visible}
 						<a
 							href={panoramaHref(bodyId, n.entry)}
-							class="absolute -translate-x-1/2 -translate-y-[calc(100%+1.6rem)] rounded-full bg-black/55 px-2.5 py-1 text-xs whitespace-nowrap backdrop-blur-sm hover:bg-black/75"
-							style="left:{anchor.x}px; top:{anchor.y}px"
+							class="absolute -translate-x-1/2 -translate-y-[calc(100%+0.375rem)] rounded-full bg-black/55 px-2.5 py-1 text-xs whitespace-nowrap backdrop-blur-sm hover:bg-black/75"
+							style="left:{anchor.x}px; top:{anchor.top}px"
+							onpointerenter={() => view?.highlightArrow(key)}
+							onpointerleave={() => view?.highlightArrow(null)}
+							onfocus={() => view?.highlightArrow(key)}
+							onblur={() => view?.highlightArrow(null)}
 							aria-label={stepName(key)}
 						>
 							{stepLabel(n)}

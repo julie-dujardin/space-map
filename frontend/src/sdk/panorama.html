@@ -96,7 +96,7 @@
 			/* A label the page hangs beside each arrow, from the `arrows` event. */
 			.demo-arrow {
 				position: fixed;
-				transform: translate(-50%, calc(-100% - 26px));
+				transform: translate(-50%, calc(-100% - 6px));
 				padding: 2px 8px;
 				border-radius: 10px;
 				background: rgba(10, 20, 40, 0.85);
@@ -316,7 +316,7 @@
 						labels[key] = label;
 					}
 					label.style.left = `${anchor.x}px`;
-					label.style.top = `${anchor.y}px`;
+					label.style.top = `${anchor.top}px`;
 					label.textContent = `sol ${n.entry.sol} · ${n.distanceM.toFixed(1)} m`;
 				}
 			});

@@ -622,10 +622,11 @@ await view.step('next');
 Pressing an arrow opens the panorama it points at, unless `followArrows` is
 false: then only the `step` event fires, for a page that keeps the panorama in
 its own URL. The `arrows` event says where each arrow landed on screen, for a
-label beside it. `interactive: false` turns the drag, pinch, wheel and arrow
-keys off; `arrows: false` and `setArrowsVisible` hide the arrows.
+label beside it: its centre, and its upper edge as `top`. `interactive: false`
+turns the drag, pinch, wheel and arrow keys off; `arrows: false` and
+`setArrowsVisible` hide the arrows.
 
-Where the track passes through one place more than once, fainter arrows lead
+Where the track passes through one place more than once, more arrows lead
 along the other passes: `crossings` in the neighbours, under the keys
 `crossing-0`, `crossing-1` and so on. `arrowsOf` lists every neighbour with its
 key:

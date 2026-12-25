@@ -10,18 +10,15 @@
  */
 
 import {
+	Box2,
 	Color,
-	DoubleSide,
 	Euler,
 	Group,
 	Mesh,
 	MeshBasicMaterial,
 	PerspectiveCamera,
 	Quaternion,
-	Raycaster,
 	Scene,
-	Shape,
-	ShapeGeometry,
 	SphereGeometry,
 	SRGBColorSpace,
 	Texture,
@@ -38,6 +35,7 @@ import {
 } from '#lib/fetch/objects/object-data.ts';
 import { meanRadiusKm } from '#lib/fetch/objects/physical.ts';
 import { ControlHost, type Control, type ControlPosition } from '#lib/scene/controls.ts';
+import { ArrowMark, MARK_RADIUS } from './arrow-mark';
 import { gyroAvailability, requestGyroPermission } from './gyro';
 import { aimAtCoverage, coverageMask } from './coverage';
 import { hasHeading } from './minimap';
@@ -54,6 +52,8 @@ import {
 export interface ScreenAnchor {
 	x: number;
 	y: number;
+	/** The arrow's upper edge, which moves off `y` as the view zooms in. */
+	top: number;
 	/** In front of the camera and inside the frame. */
 	visible: boolean;
 }
@@ -126,8 +126,8 @@ const ARROW_PITCH_DEG = -22;
 const ARROW_DISTANCE = 9;
 /** Arrows closer than this move apart, so that each keeps its own label. */
 const ARROW_GAP_DEG = 18;
-const ARROW_OPACITY = 0.85;
-const CROSSING_OPACITY = 0.65;
+/** The least width and height of an arrow's target, a fingertip. */
+const MIN_TARGET_PX = 44;
 const CLICK_SLOP_PX = 6;
 const ANGLE_STEP_DEG = 10;
 const ANGLE_SAMPLE_STEP_DEG = 1;
@@ -161,19 +161,6 @@ function direction(headingDeg: number, pitchDeg: number, out = new Vector3()): V
 	return out.set(Math.sin(h) * Math.cos(p), Math.sin(p), -Math.cos(h) * Math.cos(p));
 }
 
-function arrowShape(): Shape {
-	const s = new Shape();
-	s.moveTo(0, 1);
-	s.lineTo(0.85, 0.05);
-	s.lineTo(0.38, 0.05);
-	s.lineTo(0.38, -0.9);
-	s.lineTo(-0.38, -0.9);
-	s.lineTo(-0.38, 0.05);
-	s.lineTo(-0.85, 0.05);
-	s.closePath();
-	return s;
-}
-
 export class PanoramaView {
 	private readonly bodyId: string;
 	private readonly openAt: string | undefined;
@@ -201,8 +188,7 @@ export class PanoramaView {
 	private readonly angleContext = this.angleCanvas.getContext('2d')!;
 	private angleGridVisible = false;
 	private readonly arrows = new Group();
-	private readonly arrowGeometry = new ShapeGeometry(arrowShape());
-	private readonly raycaster = new Raycaster();
+	private marks: ArrowMark[] = [];
 	private readonly loader = new TextureLoader();
 	private texture: Texture | null = null;
 	private loadToken = 0;
@@ -302,6 +288,7 @@ export class PanoramaView {
 			el.addEventListener('pointermove', this.onPointerMove);
 			el.addEventListener('pointerup', this.onPointerUp);
 		}
+		el.addEventListener('pointerleave', this.onPointerLeave);
 	}
 
 	/** Fetch the body's list and open the panorama asked for, or its first. */
@@ -352,6 +339,7 @@ export class PanoramaView {
 			el.removeEventListener('pointermove', this.onPointerMove);
 			el.removeEventListener('pointerup', this.onPointerUp);
 			el.removeEventListener('pointercancel', this.onPointerCancel);
+			el.removeEventListener('pointerleave', this.onPointerLeave);
 			el.removeEventListener('wheel', this.onWheel);
 			el.removeEventListener('keydown', this.onKeyDown);
 		}
@@ -359,7 +347,6 @@ export class PanoramaView {
 		this.texture?.dispose();
 		this.sphere.geometry.dispose();
 		this.sphere.material.dispose();
-		this.arrowGeometry.dispose();
 		this.renderer?.dispose();
 		this.renderer = null;
 		this.root.remove();
@@ -578,52 +565,53 @@ export class PanoramaView {
 	}
 
 	private setArrowTargets(neighbours: Neighbours | null): void {
-		for (const child of [...this.arrows.children]) {
-			this.arrows.remove(child);
-			child.traverse((o) => {
-				if (o instanceof Mesh) (o.material as MeshBasicMaterial).dispose();
-			});
-		}
+		this.highlightArrow(null);
+		for (const mark of this.marks) mark.dispose();
+		this.marks = [];
+		this.arrows.clear();
 		const targets = arrowsOf(neighbours);
 		const places = spreadBearings(
 			targets.map(({ n }) => n.bearingDeg),
 			ARROW_GAP_DEG
 		);
 		for (const [i, { key, n }] of targets.entries()) {
-			const group = new Group();
-			group.name = key;
-			const opacity = key === 'previous' || key === 'next' ? ARROW_OPACITY : CROSSING_OPACITY;
-			const halo = new Mesh(
-				this.arrowGeometry,
-				new MeshBasicMaterial({
-					color: '#000000',
-					transparent: true,
-					opacity: 0.45,
-					side: DoubleSide,
-					depthWrite: false
-				})
-			);
-			halo.scale.setScalar(1.3);
-			const face = new Mesh(
-				this.arrowGeometry,
-				new MeshBasicMaterial({
-					color: '#ffffff',
-					transparent: true,
-					opacity,
-					side: DoubleSide,
-					depthWrite: false
-				})
-			);
-			face.position.y = 0.02;
-			// Flat on the ground with its tip toward north, then turned to bear.
-			for (const mesh of [halo, face]) mesh.rotation.x = -Math.PI / 2;
-			group.add(halo, face);
-			group.position.copy(direction(places[i], ARROW_PITCH_DEG)).multiplyScalar(ARROW_DISTANCE);
+			const mark = new ArrowMark();
+			mark.name = key;
+			mark.position.copy(direction(places[i], ARROW_PITCH_DEG)).multiplyScalar(ARROW_DISTANCE);
 			// Moved aside or not, it still points the way the target bears.
-			group.rotation.y = -n.bearingDeg * DEG;
-			this.arrows.add(group);
+			mark.rotation.y = -n.bearingDeg * DEG;
+			this.marks.push(mark);
+			this.arrows.add(mark);
 		}
 		this.invalidate();
+	}
+
+	/** @internal Light up one arrow, or none, as when the pointer is over it: the
+	 *  host calls this for the label it hangs there. */
+	highlightArrow(key: ArrowKey | null): void {
+		if (key === this.hovered) return;
+		this.hovered = key;
+		if (this.renderer) this.renderer.domElement.style.cursor = key ? 'pointer' : '';
+		for (const mark of this.marks) mark.hovered = mark.name === key;
+		this.invalidate();
+	}
+
+	/** The box on screen of the circle that holds a mark, in CSS pixels; null
+	 *  where part of it is behind the camera. */
+	private markBox(mark: ArrowMark): Box2 | null {
+		const { clientWidth: w, clientHeight: h } = this.root;
+		const box = new Box2();
+		for (let i = 0; i < 16; i++) {
+			const angle = (i / 16) * 2 * Math.PI;
+			this.ndc
+				.set(Math.cos(angle), 0, Math.sin(angle))
+				.multiplyScalar(MARK_RADIUS)
+				.add(mark.position)
+				.project(this.camera);
+			if (this.ndc.z > 1) return null;
+			box.expandByPoint(new Vector2(((this.ndc.x + 1) / 2) * w, ((1 - this.ndc.y) / 2) * h));
+		}
+		return box;
 	}
 
 	private invalidate(): void {
@@ -646,10 +634,7 @@ export class PanoramaView {
 	setArrowsVisible(visible: boolean): void {
 		if (visible === this.arrows.visible) return;
 		this.arrows.visible = visible;
-		if (!visible) {
-			this.hovered = null;
-			if (this.renderer) this.renderer.domElement.style.cursor = '';
-		}
+		if (!visible) this.highlightArrow(null);
 		this.invalidate();
 	}
 
@@ -677,12 +662,15 @@ export class PanoramaView {
 
 		if (this.listeners.arrows.size === 0) return;
 		const anchors: Partial<Record<ArrowKey, ScreenAnchor>> = {};
-		for (const group of this.arrows.visible ? this.arrows.children : []) {
-			this.ndc.copy(group.position).project(this.camera);
-			anchors[group.name as ArrowKey] = {
-				x: ((this.ndc.x + 1) / 2) * w,
-				y: ((1 - this.ndc.y) / 2) * h,
-				visible: this.ndc.z < 1 && Math.abs(this.ndc.x) < 0.98 && Math.abs(this.ndc.y) < 0.98
+		for (const mark of this.arrows.visible ? this.marks : []) {
+			this.ndc.copy(mark.position).project(this.camera);
+			const { x, y, z } = this.ndc;
+			const top = this.markBox(mark)?.min.y;
+			anchors[mark.name as ArrowKey] = {
+				x: ((x + 1) / 2) * w,
+				y: ((1 - y) / 2) * h,
+				top: top ?? ((1 - y) / 2) * h,
+				visible: z < 1 && Math.abs(x) < 0.98 && Math.abs(y) < 0.98
 			};
 		}
 		this.emit('arrows', anchors);
@@ -789,16 +777,27 @@ export class PanoramaView {
 		return this.view.fov / Math.max(1, this.root.clientHeight);
 	}
 
-	private arrowAt(x: number, y: number): ArrowKey | null {
-		if (!this.renderer || !this.arrows.visible || this.arrows.children.length === 0) return null;
+	/** The arrow whose target holds a point of the page. The whole box counts,
+	 *  so the gaps in a mark are part of it; where two overlap, the nearer. */
+	private arrowAt(clientX: number, clientY: number): ArrowKey | null {
+		if (!this.renderer || !this.arrows.visible) return null;
 		const rect = this.renderer.domElement.getBoundingClientRect();
-		const point = new Vector2(
-			((x - rect.left) / rect.width) * 2 - 1,
-			-((y - rect.top) / rect.height) * 2 + 1
-		);
-		this.raycaster.setFromCamera(point, this.camera);
-		const hit = this.raycaster.intersectObjects(this.arrows.children, true)[0];
-		return hit ? (hit.object.parent!.name as ArrowKey) : null;
+		const point = new Vector2(clientX - rect.left, clientY - rect.top);
+		const least = new Vector2(MIN_TARGET_PX, MIN_TARGET_PX);
+		const size = new Vector2();
+		const centre = new Vector2();
+		let found: ArrowKey | null = null;
+		let nearest = Infinity;
+		for (const mark of this.marks) {
+			const box = this.markBox(mark);
+			if (!box) continue;
+			box.setFromCenterAndSize(box.getCenter(centre), box.getSize(size).max(least));
+			const distance = point.distanceTo(centre);
+			if (!box.containsPoint(point) || distance >= nearest) continue;
+			nearest = distance;
+			found = mark.name as ArrowKey;
+		}
+		return found;
 	}
 
 	private pressArrow(key: ArrowKey): void {
@@ -823,11 +822,7 @@ export class PanoramaView {
 	private readonly onPointerMove = (e: PointerEvent): void => {
 		const prev = this.pointers.get(e.pointerId);
 		if (!prev) {
-			const over = this.arrowAt(e.clientX, e.clientY);
-			if (over !== this.hovered && this.renderer) {
-				this.hovered = over;
-				this.renderer.domElement.style.cursor = over ? 'pointer' : '';
-			}
+			this.highlightArrow(this.arrowAt(e.clientX, e.clientY));
 			return;
 		}
 		const dx = e.clientX - prev.x;
@@ -859,6 +854,8 @@ export class PanoramaView {
 		const key = this.arrowAt(e.clientX, e.clientY);
 		if (key) this.pressArrow(key);
 	};
+
+	private readonly onPointerLeave = (): void => this.highlightArrow(null);
 
 	private readonly onPointerCancel = (e: PointerEvent): void => {
 		this.pointers.delete(e.pointerId);
