@@ -18,7 +18,9 @@ jobs:
       matrix:
         include:
           - part: extrasolar export
-            tests: tests/extrasolar/test_export*.py
+            tests: tests/extrasolar/test_export.py
+          - part: extrasolar export of a kind
+            tests: tests/extrasolar/test_export_*.py
           - part: extrasolar
             tests: tests/extrasolar --ignore-glob=*/extrasolar/test_export*.py
           - part: export
