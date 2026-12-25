@@ -194,6 +194,16 @@ describe('ChunkLoader.processChebyshev, a planet about the Sun', () => {
 	it('takes the GM of the Sun alone for a body with no GM', () => {
 		expect(body(7, SUN_GM).helioElements!.a).toBeCloseTo(5.2, 9);
 	});
+
+	it('gives a planet the Sun-centred orbit of its system, and its moon none', () => {
+		const bodies = loaded([record(10, 0, ObjectType.STAR, MID, 0, 0), ...FIRST]);
+		const [system, earth, moon] = ['naif-3', 'naif-399', 'naif-301'].map(
+			(id) => bodies.find((b) => b.data.id === id)!.data
+		);
+		expect(earth.helioElements).toEqual(system.helioElements);
+		expect(earth.helioElements!.a).toBeCloseTo(1, 4);
+		expect(moon.helioElements).toBeUndefined();
+	});
 });
 
 describe('ChunkLoader.processChebyshev, a date before the ephemeris', () => {

@@ -454,8 +454,11 @@
 	// Bodies whose `data` holds no usable elements — probes carry a=e=i=…=0,
 	// page-only stand-ins carry NaN — must not reach the Orbital panel, which
 	// would warn (or throw on the epoch) once a frame.
+	// The panels quote an orbit about the Sun; `orbitElements` is the drawn curve,
+	// which the ephemeris fits about the barycentre of the Solar System.
 	let drawerOrbitElements = $derived.by(() => {
 		if (!body) return undefined;
+		if (body.data.helioElements) return body.data.helioElements;
 		if (body.orbitElements) return body.orbitElements;
 		if (body.data.pageOnly || body.data.orbitalSource === OrbitalSource.SPICE_PROBE) {
 			return undefined;

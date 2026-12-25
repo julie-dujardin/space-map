@@ -74,8 +74,8 @@ function chebyshevOsculatingElements(
 
 /**
  * The Sun-centred orbit of a body that the ephemeris places against the
- * barycentre, for the planner. A fit against the barycentre puts the Sun's
- * wobble into the semi-major axis. Motion relative to the Sun runs on the GM of
+ * barycentre, for the planner and the detail panels. A fit against the
+ * barycentre puts the Sun's wobble into the semi-major axis and the period. Motion relative to the Sun runs on the GM of
  * the Sun plus the GM of the body. A barycentre's GM is that of its whole system.
  */
 function chebyshevHelioElements(
@@ -222,6 +222,11 @@ export class ChunkLoader {
 			// so dividing by AU_SCALE recovers AU magnitude. Otherwise prefer
 			// the derived |a| so high-e snapshots don't read as small-orbit.
 			const fallbackA = Math.hypot(offset[0], offset[1], offset[2]) / AU_SCALE;
+			// A planet goes round the Sun with its system: its own record is the wobble.
+			const system =
+				objType === ObjectType.PLANET || objType === ObjectType.DWARF_PLANET
+					? chebBodiesByNaif.get(body.parentId)
+					: undefined;
 			const data: BodyData = {
 				id: body.id,
 				name: pickLabel(labels, body.id),
@@ -239,7 +244,7 @@ export class ChunkLoader {
 				n: elements?.n ?? 0,
 				epoch: elements?.epoch ?? 0,
 				equatorial: false,
-				helioElements: chebyshevHelioElements(body, elementsJd, sun) ?? undefined,
+				helioElements: chebyshevHelioElements(system ?? body, elementsJd, sun) ?? undefined,
 				validityStart: startJd,
 				validityEnd: endJd,
 				orbitalSource: OrbitalSource.SPICE,
