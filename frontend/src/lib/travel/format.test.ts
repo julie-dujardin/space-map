@@ -25,6 +25,9 @@ import {
 	shipDuration
 } from './format';
 
+const ISOLATES = new RegExp('[\\u2066-\\u2069]', 'g');
+const plain = (s: string) => s.replace(ISOLATES, '');
+
 describe('formatEndOrbit', () => {
 	const circle = (km: number) => ({ rPeriKm: km, rApoKm: km });
 
@@ -34,8 +37,8 @@ describe('formatEndOrbit', () => {
 	});
 
 	it('reads au at the scale of an orbit about a star', () => {
-		expect(formatEndOrbit(circle(5 * AU_KM), 0)).toBe('5 AU');
-		expect(formatEndOrbit(circle(1000 * AU_KM), 0)).toBe('1,000 AU');
+		expect(plain(formatEndOrbit(circle(5 * AU_KM), 0))).toBe('5 AU');
+		expect(plain(formatEndOrbit(circle(1000 * AU_KM), 0))).toBe('1,000 AU');
 		expect(formatEndOrbit({ rPeriKm: AU_KM, rApoKm: 600 * AU_KM }, 0)).toBe('1–600 AU');
 	});
 });

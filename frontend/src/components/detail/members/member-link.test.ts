@@ -32,16 +32,18 @@ describe('systemMemberNames', () => {
 });
 
 const ISOLATES = new RegExp('[\\u2066-\\u2069]', 'g');
+const plain = (s: string | undefined) => s?.replace(ISOLATES, '');
 
 describe('entryFigures', () => {
 	it('gives a diameter its comparison', () => {
 		const { diameter } = entryFigures({ name: 'Ganymede', diameter_km: 5268.2 });
-		expect(diameter?.value).toBe('5,268 km');
-		expect(diameter?.tooltip?.replace(ISOLATES, '')).toBe("41% of Earth's");
+		expect(plain(diameter?.value)).toBe('5,268 km');
+		expect(plain(diameter?.tooltip)).toBe("41% of Earth's");
 	});
 
 	it('gives a body too small for the ladder its diameter alone', () => {
 		const { diameter } = entryFigures({ name: 'Dactyl', diameter_km: 1.4 });
-		expect(diameter).toEqual({ value: '1.4 km', tooltip: undefined });
+		expect(plain(diameter?.value)).toBe('1.4 km');
+		expect(diameter?.tooltip).toBeUndefined();
 	});
 });
