@@ -1,13 +1,23 @@
 import json
+import shutil
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from space_map_data.export.sidecar_io import write_atomic
 from space_map_data.ingest.providers.textures.earth_quarterly import QUARTERS
 from space_map_data.launch_imagery.cap import CapBox
 from space_map_data.launch_imagery.grid import TILE, Box
-from space_map_data.launch_imagery.served import Served, _tile, frame, save_tile
+from space_map_data.launch_imagery.served import (
+    Served,
+    _copy,
+    _draw,
+    _tile,
+    frame,
+    save_tile,
+)
 from space_map_data.launch_imagery.sites import ImagerySite, Plan
 
 
@@ -20,10 +30,11 @@ def served(tmp_path: Path) -> Served:
     descriptor = tmp_path / "metadata.json"
     info = {"version": "map", "max_level": 9, "ocean": [13, 25, 38]}
     descriptor.write_text(json.dumps(info))
+    root = tmp_path / "v1/tiles/naif-399"
     for quarter in QUARTERS:
         for level in (7, 8, 9):
-            save_tile(frame(tmp_path / "map", quarter), level, 0, 0, _flat(40))
-    return Served(tmp_path / "map", descriptor)
+            save_tile(frame(root, quarter), level, 0, 0, _flat(40))
+    return Served(root, descriptor)
 
 
 def _built(folder: Path, slug: str, column: int, value: int, pyramid="map") -> Path:
@@ -45,6 +56,69 @@ def _built(folder: Path, slug: str, column: int, value: int, pyramid="map") -> P
         json.dumps({"pyramid": pyramid, "patches": [patch]})
     )
     return folder
+
+
+def _standing(built: Path, **files: str) -> Path:
+    """The site of ``_built``, with mesh tiles."""
+    site = json.loads((built / "site.json").read_text())
+    [patch] = site["patches"]
+    patch["structures"] = {"version": "-".join(files.values())}
+    (built / "site.json").write_text(json.dumps(site))
+    (built / "structures/16").mkdir(parents=True)
+    for name, text in files.items():
+        (built / "structures/16" / f"{name}.glb").write_text(text)
+    return built
+
+
+def _meshes(served: Served) -> dict[str, str]:
+    """Each mesh tile that is served, and what is in it."""
+    return {
+        str(path.relative_to(served.structures)): path.read_text()
+        for path in served.structures.rglob("*.glb")
+    }
+
+
+def _listed(served: Served) -> str | None:
+    """The version of the mesh tiles that the descriptor names."""
+    patches = json.loads(served.descriptor.read_text())["patches"]
+    return patches[0]["structures"]["version"] if patches else None
+
+
+def _served_as(served: Served) -> tuple[dict[str, str], int]:
+    """The mesh tiles of the site ``a``, and the value of its photo."""
+    folder = served.structures / "a-10m"
+    meshes = {path.stem: path.read_text() for path in folder.rglob("*.glb")}
+    [value] = {
+        10 * round(int(_tile(path)[100, 100, 0]) / 10)
+        for quarter in QUARTERS
+        for path in frame(served.root, quarter).glob("1[01]/*/*.webp")
+    }
+    return meshes, value
+
+
+def _stop_at(patched: pytest.MonkeyPatch, last: int) -> list[str]:
+    """Stop an install before its step ``last``, and list those it began. The
+    copies of its tiles count as one until something else is done."""
+    steps = []
+
+    def counted(name: str, do: Callable) -> Callable:
+        def step(*args, **options):
+            if name != "_copy" or steps[-1:] != [name]:
+                steps.append(name)
+            if len(steps) > last:
+                raise KeyboardInterrupt
+            return do(*args, **options)
+
+        return step
+
+    module = "space_map_data.launch_imagery.served"
+    patched.setattr(f"{module}.write_atomic", counted("write_atomic", write_atomic))
+    patched.setattr(f"{module}._copy", counted("_copy", _copy))
+    patched.setattr(f"{module}._draw", counted("_draw", _draw))
+    patched.setattr("shutil.copytree", counted("copytree", shutil.copytree))
+    patched.setattr("shutil.rmtree", counted("rmtree", shutil.rmtree))
+    patched.setattr(Path, "rename", counted("rename", Path.rename))
+    return steps
 
 
 def _install(served: Served, built: Path, slug: str) -> None:
@@ -214,6 +288,107 @@ class TestInstall:
         with pytest.raises(ValueError, match="build it again"):
             _install(served, built, "a")
         assert "patches" not in json.loads(served.descriptor.read_text())
+
+
+class TestStructures:
+    def test_come_and_go_with_the_site(self, served, tmp_path):
+        built = _standing(_built(tmp_path / "a", "a", 0, 200), one="old", two="old")
+        _install(served, built, "a")
+        assert _meshes(served) == {
+            "a-10m/16/one.glb": "old",
+            "a-10m/16/two.glb": "old",
+        }
+        built = _standing(_built(tmp_path / "a", "a", 0, 90), one="new")
+        _install(served, built, "a")
+        assert _meshes(served) == {"a-10m/16/one.glb": "new"}
+        served.keep([ImagerySite("a", "A", ())])
+        assert _meshes(served) == {"a-10m/16/one.glb": "new"}
+        served.keep([])
+        assert not [*served.structures.iterdir()]
+
+    def test_go_when_the_site_has_none_anymore(self, served, tmp_path):
+        built = _standing(_built(tmp_path / "a", "a", 0, 200), one="old")
+        _install(served, built, "a")
+        _install(served, _built(tmp_path / "a", "a", 0, 90), "a")
+        assert not [*served.structures.iterdir()]
+
+    def test_a_stop_at_any_step_leaves_no_mix(self, served, tmp_path, monkeypatch):
+        # One season is enough, and the pictures are made once: they are slow.
+        for module in (f"{__name__}", "space_map_data.launch_imagery.served"):
+            monkeypatch.setattr(f"{module}.QUARTERS", QUARTERS[:1])
+        site = ImagerySite("a", "A", ())
+        before = _built(tmp_path / "before", "a", 0, 200)
+        _install(served, _standing(before, one="old", two="old"), "a")
+        shutil.copytree(tmp_path / "v1", tmp_path / "old")
+        listing = served.descriptor.read_bytes()
+        after = _built(tmp_path / "after", "a", 0, 90)
+        _standing(after, one="new", three="new")
+        ends = set()
+        for step in range(100):
+            shutil.rmtree(tmp_path / "v1")
+            shutil.copytree(tmp_path / "old", tmp_path / "v1")
+            served.descriptor.write_bytes(listing)
+            built = tmp_path / "a"
+            shutil.copytree(after, built, dirs_exist_ok=True)
+            with monkeypatch.context() as patched:
+                steps = _stop_at(patched, step)
+                try:
+                    _install(served, built, "a")
+                except KeyboardInterrupt:
+                    pass
+                else:
+                    break
+            listed = _listed(served)
+            ends.add(listed)
+            if listed == "old-old":
+                assert _served_as(served) == ({"one": "old", "two": "old"}, 200)
+            elif listed == "new-new":
+                assert _served_as(served) == ({"one": "new", "three": "new"}, 90)
+            served.keep([site])
+            left = [path.name for path in served.structures.iterdir()]
+            assert left == (["a-10m"] if _listed(served) else [])
+            if _listed(served) != "new-new":
+                _install(served, built, "a")
+            assert _served_as(served) == ({"one": "new", "three": "new"}, 90)
+            assert [path.name for path in served.structures.iterdir()] == ["a-10m"]
+        assert ends == {"old-old", None, "new-new"}
+        assert {"copytree", "_copy", "rename", "_draw", "rmtree"} <= {*steps}
+
+    def test_what_cannot_be_deleted_stops_nothing(self, served, tmp_path, monkeypatch):
+        built = _standing(_built(tmp_path / "a", "a", 0, 200), one="old")
+        _install(served, built, "a")
+        (served.structures / "notes.txt").touch()
+        (served.structures / ".gone.retired").mkdir()
+        rmtree = shutil.rmtree
+
+        def busy(path: Path) -> None:
+            if served.structures in path.parents:
+                raise OSError("busy")
+            rmtree(path)
+
+        with monkeypatch.context() as patched:
+            patched.setattr("shutil.rmtree", busy)
+            served.keep([ImagerySite("a", "A", ())])
+            built = _standing(_built(tmp_path / "a", "a", 0, 90), one="new")
+            _install(served, built, "a")
+        assert _served_as(served) == ({"one": "new"}, 90)
+        served.keep([ImagerySite("a", "A", ())])
+        names = {path.name for path in served.structures.iterdir()}
+        assert names == {"a-10m", "notes.txt"}
+
+    def test_come_back_on_a_new_pyramid(self, served, tmp_path):
+        site = ImagerySite("a", "A", ())
+        built = _standing(_built(tmp_path / "a", "a", 0, 200), one="old", two="old")
+        _install(served, built, "a")
+        info = {"version": "newer", "max_level": 9, "ocean": [13, 25, 38]}
+        served.descriptor.write_text(json.dumps(info))
+        served.keep([site])
+        built = _standing(_built(tmp_path / "a", "a", 0, 90, "newer"), one="new")
+        _install(served, built, "a")
+        assert _meshes(served) == {"a-10m/16/one.glb": "new"}
+        served.descriptor.write_text(json.dumps(info))
+        served.keep([])
+        assert not [*served.structures.iterdir()]
 
 
 class TestCap:

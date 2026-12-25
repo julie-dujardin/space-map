@@ -9,6 +9,9 @@ line where it meets Sentinel-2 runs where the ground hides it. The water mask
 of the season is made anew from the near infrared (`water`), as that of the
 pyramid is 92 m wide.
 
+The buildings and trees of a photo can stand on it as mesh tiles
+(`structures`), which are served and leave with it.
+
 A site is made from the served pyramid, so a new pyramid needs its sites built
 and installed again.
 """

@@ -133,6 +133,11 @@ interface Map extends Credit {
       height_km?: number;
       tiles: number;               // all levels of the patch
       size_bytes: number;
+      structures?: {               // the buildings and trees on its ground
+        tiles: number;             // mesh tiles, all levels
+        size_bytes: number;
+        credits: Credit[];         // the works that they are made from
+      };
     }>;
   };
 }
@@ -151,7 +156,7 @@ Notes:
 - **The coarser of `height_step_m` and `height_accuracy_m` limits the heights of a pyramid.** The step is a property of the tile format, so on its own it does not tell how good the heights are. Without `height_accuracy_m`, the accuracy of the source is unknown.
 - **`sources` are the `layers` of the pyramid descriptor.** `base` is the first one and covers the whole body. An `inset` replaces it over a band. A `detail` source is a brightness layer: the colour stays that of the base. An alpha mask is not a source: it is listed as its own map.
 - **The credit of a map is that of its pyramid** where it has one, because a pyramid can come from another source than the whole-globe images. A map with no pyramid has the credit of its bundle. A patch has its own. The fields are those of `credits.json`, without the licence.
-- **Sizes do not overlap.** `tiers[].size_bytes`, `tiles.size_bytes` and each `patches[].size_bytes` count different files. The page adds the tiers and the pyramid for the row of a map, and gives each patch a row of its own.
+- **Sizes do not overlap.** `tiers[].size_bytes`, `tiles.size_bytes`, each `patches[].size_bytes` and each `patches[].structures.size_bytes` count different files. The page adds the tiers and the pyramid for the row of a map, and gives each patch a row of its own.
 - **Worlds are in the order of the page**: the systems from Mercury to Pluto, the planet before its moons, the moons by number, then the bodies in no system.
 - A bundle whose id is not an object, such as the star map, has no row.
 - **`km_per_sample` counts the two edges of a ring bundle as samples**: `(outer_radius_km - inner_radius_km) / (samples - 1)`.

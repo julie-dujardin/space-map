@@ -76,9 +76,10 @@ EXPORT_DIR = PROJECT_ROOT.parent / "space-map-export"
 # exactly; use sidecar_io.mirror_path to translate between the two.
 EXPORT_METADATA_DIR = PROJECT_ROOT.parent / "space-map-export-metadata"
 
-# The surface tile pyramids (v1/tiles/) and the extrasolar export (v1/x/,
-# v1/dust/, v1/glow/): millions of files, which the export's host caps, so the
-# tile host serves them. Like DOWNLOAD_DIR this may sit on a network mount.
+# The surface tile pyramids (v1/tiles/), the mesh tiles of the launch sites
+# (v1/structures/) and the extrasolar export (v1/x/, v1/dust/, v1/glow/):
+# millions of files, which the export's host caps, so the tile host serves them.
+# Like DOWNLOAD_DIR this may sit on a network mount.
 TILES_DIR = PROJECT_ROOT.parent / "space-map-tiles"
 # Scratch of the extrasolar export into TILES_DIR, tens of GB that it writes
 # and reads back: on local disk, as TILES_DIR may sit on a network mount.

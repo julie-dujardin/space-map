@@ -6,7 +6,9 @@ import pytest
 from space_map_data.ingest.providers.textures.tiles import signature_version
 from space_map_data.launch_imagery import build, sources
 from space_map_data.launch_imagery.build import SiteBuilder
-from space_map_data.launch_imagery.sites import ImagerySite
+from space_map_data.launch_imagery.sites import ImagerySite, _naip
+from space_map_data.launch_imagery.structures import files
+from space_map_data.launch_imagery.structures.config import CAPE_CANAVERAL
 
 SITES = [ImagerySite(slug, slug, ()) for slug in ("bad", "new", "same", "absent")]
 
@@ -55,15 +57,19 @@ def served(tmp_path, monkeypatch):
     return Served
 
 
+def _builder(site: ImagerySite) -> SiteBuilder:
+    class Served:
+        info: ClassVar[dict] = {"version": "v1"}
+
+    # The builder reads only the info of a Served.
+    return SiteBuilder(site, Served())  # ty: ignore[invalid-argument-type]
+
+
 class TestVersion:
     def test_a_site_without_structures_signs_nothing_of_them(
         self, tmp_path, monkeypatch
     ):
         monkeypatch.setattr(sources, "SOURCES_TEXTURES_DIR", tmp_path)
-
-        class Served:
-            info: ClassVar[dict] = {"version": "v1"}
-
         site = ImagerySite("cape", "Cape", ((-80.6, 28.6),))
         # A key more, even an empty one, builds all sites anew.
         signature = {
@@ -77,9 +83,20 @@ class TestVersion:
             },
             "files": [],
         }
-        # The builder reads only the info of a Served.
-        builder = SiteBuilder(site, Served())  # ty: ignore[invalid-argument-type]
-        assert builder.version == signature_version(signature)
+        assert _builder(site).version == signature_version(signature)
+
+    def test_structures_are_made_again_on_other_heights(self, tmp_path, monkeypatch):
+        heights = tmp_path / "heights.tif"
+        monkeypatch.setattr(sources, "SOURCES_TEXTURES_DIR", tmp_path)
+        monkeypatch.setattr(files, "HEIGHTS", heights)
+        photo = _naip(2025, 16, 0.3, ("Q2",))
+        place = (-80.6, 28.6)
+        site = ImagerySite("cape", "Cape", (place,), photo, CAPE_CANAVERAL)
+        versions = {_builder(site).version}
+        for text in ("a", "a longer one"):
+            heights.write_text(text)
+            versions.add(_builder(site).version)
+        assert len(versions) == 3
 
 
 class TestRefresh:

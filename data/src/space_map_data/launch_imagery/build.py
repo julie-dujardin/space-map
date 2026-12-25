@@ -29,7 +29,7 @@ from .grid import (
     to_linear,
     to_srgb,
 )
-from .served import Served, frame, save_tile
+from .served import STRUCTURES, Served, frame, save_tile
 from .sites import (
     BLOCK_LEVEL,
     MAP_LEVELS,
@@ -41,6 +41,8 @@ from .sites import (
 )
 from .sources import INFRARED, Sources, moved
 from .store import Store
+from .structures import buildings, pack, tiles
+from .structures.credits import photo_attribution, structure_credits
 from .structures.survey import Survey
 from .structures.upright import straighten
 
@@ -118,6 +120,17 @@ class SiteBuilder:
         if done.exists():
             log.info("%s %s is already built", self.site.slug, self.version)
             return
+        standing: dict = {}
+        if self.survey:
+            # What can fail on a new download or on another machine does so
+            # before the hours of work.
+            pack.check()
+            buildings.check(self.survey)
+            files, picture = self.sources.structures, self.sources.photo
+            standing = {
+                "attribution": photo_attribution(files, picture),
+                STRUCTURES: {"credits": structure_credits(files, picture)},
+            }
         self.store.folder.mkdir(parents=True, exist_ok=True)
         for quarter in QUARTERS:
             self._ground(quarter)
@@ -127,6 +140,8 @@ class SiteBuilder:
             self._overview()
             for quarter in QUARTERS:
                 self._photo(quarter)
+            if self.survey:
+                standing[STRUCTURES] |= tiles.cut(self.survey, self.out / STRUCTURES)
         self._water()
         wide: Counter[tuple[int, str]] = Counter()
         fine: Counter[tuple[int, str]] = Counter()
@@ -137,7 +152,7 @@ class SiteBuilder:
             log.info("%s %s: cut", self.site.slug, quarter)
         site = {
             "pyramid": self.served.info["version"],
-            "patches": self._patches(wide, fine),
+            "patches": self._patches(wide, fine, standing),
         }
         done.write_text(json.dumps(site, indent=2))
         shutil.rmtree(self.store.folder)
@@ -348,8 +363,13 @@ class SiteBuilder:
         return counts
 
     def _patches(
-        self, wide: Counter[tuple[int, str]], fine: Counter[tuple[int, str]]
+        self,
+        wide: Counter[tuple[int, str]],
+        fine: Counter[tuple[int, str]],
+        standing: dict,
     ) -> list[dict]:
+        """``standing`` is what the patch of the photo says of its structures."""
+
         def patch(box: Box, level: int, counts: Counter, metres: float) -> dict:
             x0, y0, x1, y1 = box.at(level).tiles()
             edges = zip(("west", "south", "east", "north"), box.bounds, strict=True)
@@ -407,6 +427,7 @@ class SiteBuilder:
                         "level": BLOCK_LEVEL,
                         "x": [list(span) for span in spans.values()],
                     },
+                    **standing,
                 }
             )
         return patches

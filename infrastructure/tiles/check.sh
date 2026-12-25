@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Checks the tile host against the tile tree, which holds the surface tiles and
-# the extrasolar export. The host serves the tree as it is (compose/), so
-# neither has an upload step: this is their whole deploy.
+# Checks the tile host against the tile tree, which holds the surface tiles, the
+# mesh tiles of the launch sites and the extrasolar export. The host serves the
+# tree as it is (compose/), so none has an upload step: this is their whole
+# deploy.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -62,6 +63,23 @@ edge_caches() {
   esac
 }
 edge_caches tiles
+
+# The list of the mesh tiles of each launch site, and one of those tiles.
+for list in "$TILES_DIR"/v1/structures/*/site.json; do
+  [[ -f "$list" ]] || continue
+  mesh=$(find "$(dirname "$list")" -name '*.glb' | sort | sed -n 1p)
+  for file in "$list" "$mesh"; do
+    path="${file#"$TILES_DIR"/}"
+    headers=$(curl -fsS --retry 5 --retry-delay 3 --retry-all-errors \
+      -o "$scratch/body" -D - "$TILES_URL/$path?deploy-check=$stamp" | tr -d '\r')
+    cmp -s "$scratch/body" "$file" \
+      || { echo "ERROR: /$path differs from the tile tree" >&2; exit 1; }
+    expect "$path" cache-control "public, max-age=31536000, immutable"
+    expect "$path" access-control-allow-origin "*"
+    echo "structures verified: /$path"
+    edge_caches "/$path"
+  done
+done
 
 # A browser's request: an encoding added to a .gz file would have the browser
 # decode it before the client does.

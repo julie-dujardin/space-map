@@ -4,6 +4,9 @@ The last levels of the map show the sites too, so a view that goes in does not
 change one picture for another. There, the tile that the pyramid was built
 with stands aside in ``.map/{z}/{x}/{y}.webp`` of its frame, and the served one
 is made from it and from the tiles of each site.
+
+What stands on the ground of a photo is beside the pyramids, in
+``v1/structures/{id of its patch}``.
 """
 
 import json
@@ -38,6 +41,8 @@ log = logging.getLogger(__name__)
 _EARTH = "naif-399"
 _DESCRIPTOR = mirror_path(config.TILES_METADATA_DIR / _EARTH / "metadata.json")
 _OWN_DIR = ".map"
+# The folder of the mesh tiles, in a build and beside the pyramids.
+STRUCTURES = "structures"
 # The patches of the install that runs, or that stopped.
 _JOURNAL = ".installing.json"
 # The mask of a map tile has few steps; that of a site is an edge.
@@ -79,6 +84,11 @@ def _tile(path: Path) -> np.ndarray:
 class Served:
     root: Path = config.TILES_PROCESSED_DIR / _EARTH
     descriptor: Path = _DESCRIPTOR
+
+    @property
+    def structures(self) -> Path:
+        """Where the mesh tiles of each patch are."""
+        return self.root.parents[1] / STRUCTURES
 
     @property
     def info(self) -> dict:
@@ -145,6 +155,10 @@ class Served:
         wanted = {name for site in sites for name in (site.wide_id, site.slug)}
         if gone := [p["id"] for p in self._patches() if p["id"] not in wanted]:
             self._replace(gone, [], None)
+        # A new pyramid lists no patch, but the meshes are not in it.
+        for folder in self.structures.glob("*"):
+            if folder.name not in wanted:
+                _discard(folder)
 
     def _replace(self, ids: list[str], new: list[dict], built: Path | None) -> None:
         """Put the patches ``new`` in place of those named ``ids``."""
@@ -157,11 +171,40 @@ class Served:
         state = {"ids": ids, "old": old, "new": new}
         write_atomic(self._journal, json.dumps(state).encode())
         if built:
+            standing = [patch["id"] for patch in new if STRUCTURES in patch]
+            for name in standing:
+                _discard(self._aside(name))
+                shutil.copytree(built / STRUCTURES, self._aside(name))
+            # A stop from here on leaves files of two versions.
+            self._list(ids, [])
             for quarter in QUARTERS:
                 source, root = frame(built, quarter), frame(self.root, quarter)
                 for path in sorted(source.rglob("*.webp")):
                     _copy(path, root / path.relative_to(source))
+            for name in standing:
+                served, retired = self.structures / name, self._retired(name)
+                _discard(retired)
+                if served.exists():
+                    served.rename(retired)
+                self._aside(name).rename(served)
         self._show(state)
+
+    def _aside(self, name: str) -> Path:
+        """Where the mesh tiles of a patch wait until all are there."""
+        return self.structures / f".{name}"
+
+    def _retired(self, name: str) -> Path:
+        """Where those that they replace wait to be deleted."""
+        return self.structures / f".{name}.retired"
+
+    def _list(self, ids: list[str], new: list[dict]) -> list[dict]:
+        """Name ``new`` in the descriptor in place of the patches ``ids``, and
+        return all that it has."""
+        info = self.info
+        others = [patch for patch in self._patches() if patch["id"] not in ids]
+        info["patches"] = others + new
+        write_atomic(self.descriptor, json.dumps(info, indent=2).encode())
+        return info["patches"]
 
     @property
     def _journal(self) -> Path:
@@ -182,10 +225,7 @@ class Served:
         """List the new patches, whose tiles are in place, and let the old go.
         Once they are listed, a stop here is finished by the next run."""
         ids, old, new = state["ids"], state["old"], state["new"]
-        info = self.info
-        others = [patch for patch in self._patches() if patch["id"] not in ids]
-        info["patches"] = others + new
-        write_atomic(self.descriptor, json.dumps(info, indent=2).encode())
+        listed = self._list(ids, new)
         for quarter in QUARTERS:
             root = frame(self.root, quarter)
             for chart in ("", *CAP_FOLDERS):
@@ -193,13 +233,30 @@ class Served:
                     root / chart,
                     *(
                         [patch for patch in group if patch.get("cap", "") == chart]
-                        for group in (info["patches"], old + new)
+                        for group in (listed, old + new)
                     ),
                 )
             for name in _names(old) - _names(new):
                 (root / name).unlink(missing_ok=True)
+        standing = {patch["id"] for patch in new if STRUCTURES in patch}
+        for name in ids:
+            _discard(self._aside(name))
+            _discard(self._retired(name))
+            if name not in standing:
+                _discard(self.structures / name)
         self._journal.unlink()
         log.info("%s: %s", ", ".join(ids), "served" if new else "taken out")
+
+
+def _discard(folder: Path) -> None:
+    """Delete a folder that no patch lists. One that cannot go takes only
+    space, so it stops nothing."""
+    if not folder.exists():
+        return
+    try:
+        shutil.rmtree(folder)
+    except OSError as error:
+        log.warning("%s is not deleted: %s", folder, error)
 
 
 def _copy(source: Path, target: Path) -> None:

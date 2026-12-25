@@ -47,6 +47,24 @@ configs:
       		file_server
       	}
 
+      	# The buildings and trees of the launch sites, each file with the ?v=
+      	# token of its site. An install in progress is in a dotted folder.
+      	@structures {
+      		method GET HEAD
+      		path_regexp ^/v1/structures/[\w-]+/(site\.json|\d+/\d+/\d+\.glb)$$
+      	}
+      	handle @structures {
+      		# GLB is not among the types that Caddy compresses by default.
+      		encode gzip {
+      			match {
+      				header Content-Type application/json*
+      				header Content-Type model/gltf-binary*
+      			}
+      		}
+      		import immutable
+      		file_server
+      	}
+
       	# The extrasolar files, each with the ?v= token of its table. No
       	# Content-Encoding: the client decodes the gzip itself. Segments that
       	# start with a dot are an export's staging and are left out.

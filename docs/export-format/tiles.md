@@ -120,9 +120,42 @@ A launch site whose pads are all at or above 62° of latitude has its 10 m patch
 
 The colours of a site are those of its own quarter. Where the satellite mosaic of a quarter has a hole, the site shows the quarter before, then the quarters after, as the map around it does. In a quarter whose sun stays below 20° at noon, slopes in shadow look like water. There, the mask has water only where a quarter with a higher sun shows water too. A lake that is under ice in one or two quarters keeps its water in the others.
 
-`space-map-download --sources launch_imagery` fetches the photos of the sites. `space-map-ingest --targets tiles` then builds each site that the pyramid does not have, or has from other sources, other pads or another `version` of the pyramid, and takes out the sites that are gone. A site is made from the tiles of the pyramid, so a new pyramid for Earth has no patches until that ingest runs.
+A tall building leans in an aerial photo, and hides ground. A launch site can have a survey of its buildings: lidar, mapped outlines and the photos of other years. The builder then puts each roof back over its walls and takes the ground that it hid from the other photos. The credit line of the patch names all these works. Such a site also has its buildings and trees as meshes: see *Structures*.
+
+`space-map-download --sources launch_imagery` fetches the photos of the sites, and the survey of a site that has one. `space-map-ingest --targets tiles` then builds each site that the pyramid does not have, or has from other sources, other pads or another `version` of the pyramid, and takes out the sites that are gone. A site is made from the tiles of the pyramid, so a new pyramid for Earth has no patches until that ingest runs.
 
 A patch can also be on a polar cap. Its files are then in the polar stereographic projection about that pole, and the patch continues the cap past `max_level` in the same way: `tiles/{id}/{cap}/{z}/{x}/{y}.webp`, with `x` and `y` on the grid of the cap. Its tiles of the cap's own levels and the `.map` and `.over` directories are in the directory of the cap. A renderer draws such a patch when its own windows are on that cap, which is above approximately 60° latitude.
+
+## Structures
+
+The patch of a launch site can have the buildings and trees that stand on its ground, as mesh tiles. They are on the tile host, beside the pyramids: `structures/{patch id}/{z}/{x}/{y}.glb`, and one list of them, `structures/{patch id}/site.json`. Ingest installs them with the photo tiles of the patch, and takes them out with the patch.
+
+A mesh tile is on the grid of the map: `{z}/{x}/{y}` is the ground of the photo tile of that name. A building is made of parts: one for each height of its roof, with the walls under it. Each part is whole in the tile that has its middle, so it can reach over the edge, and the parts of one building can be in different tiles. A part that reaches more than one finest tile from its middle is cut. The levels go from `top` to the finest level of the lidar. A tile has all that the tiles under it have, with less detail, so a renderer draws a tile or those under it, never both. A tile above the finest level with no tiles under it already has every detail of its ground.
+
+```json
+{
+  "lat": 28.56995,
+  "lon": -80.62317,
+  "top": 13,
+  "error": {"13": 8, "14": 3.5, "15": 1.5, "16": 0},
+  "tiles": {
+    "16/36168/22362": {"triangles": 31608, "box": [-3580, -3.2, 2116.5, -3311.4, 19.2, 2421.6], "bytes": 281492}
+  }
+}
+```
+
+- `lat`, `lon` — the origin of the meshes, on the ellipsoid. Positions are in metres: x to the east, y up, z to the south, at the origin.
+- `top` — the coarsest level.
+- `error` — for each level, the number of metres that a renderer compares with the size of a pixel to decide if it draws the tiles under a tile. It is not a limit on what a level leaves out. Level 13 has only the parts that are higher than 25 m or larger than 2500 m², and no trees. Level 14 has those higher than 10 m or larger than 300 m². Levels 15 and 16 have all of them. The trees have a coarser surface at each level above 16. The pictures of walls have a quarter of their width at level 13 and half at level 14.
+- `tiles` — every tile: its number of `triangles`, its `box` (least corner, then greatest) and the `bytes` of its file. The box of a tile holds the boxes of the tiles under it. A tile with 0 triangles is only there for those under it, and has no file.
+
+A GLB has Meshopt geometry (`EXT_meshopt_compression`, `KHR_mesh_quantization`) and WebP pictures (`EXT_texture_webp`). Its material tells how a mesh gets its colour:
+
+- `photo` — roofs and trees. They have no picture: they show the colour tiles that the map has at their place. These are the photo tiles of the patch where it has them, and coarser tiles of the map around it. `TEXCOORD_0` is the place on the map, counted in tiles from the north-west corner of this tile. It can reach into the tiles around it, so -1 to 2 is packed in 0 to 1: `place = 3 · uv - 1`.
+- `walls` — walls, towers and tanks. `COLOR_0` is a linear colour. Where the material has a picture, it holds the walls that an aerial photo shows from the side, and `COLOR_0` is white there.
+- Any other material belongs to a model that was placed by hand.
+
+The heights are over the ellipsoid, on the ground of the height pyramid. A renderer must thus displace the ground by that pyramid at full scale.
 
 ## Tile content
 
@@ -230,7 +263,7 @@ Build metadata. It is in the metadata mirror, not in the tile tree.
 - `frames` — maps with frames only: the number of frames, which divide the year into equal parts from January. `levels` and `cap_levels` count the tiles of all frames.
 - `alpha` — the layer that the alpha of the tiles holds: `specular`. Absent when the tiles have no alpha.
 - `ocean` — sparse pyramids only: the colour `[r, g, b]` (sRGB, 0–255) of the tiles that do not exist and of the ground with no data in the tiles that exist. See *Sparse pyramids*. `levels` and `cap_levels` count only the tiles that exist.
-- `patches` — present when the pyramid has patches. Each has an `id`, a display `name`, its own credit fields (`source`, `organisation`, `license`, `attribution`), a `version`, its `max_level`, the tile ranges `x` and `y` at that level, its `map_levels`, its source `files` (absent for the launch sites) and its `levels`. `cap` is `north` or `south` for a patch on a cap, and is absent for a patch on the map. `full_width` is that of its finest file, as on a layer. `bounds` are the `west`, `east`, `south` and `north` edges of its files together, in degrees. For a file on a cap they are the edges of the ground along its border.
+- `patches` — present when the pyramid has patches. Each has an `id`, a display `name`, its own credit fields (`source`, `organisation`, `license`, `attribution`), a `version`, its `max_level`, the tile ranges `x` and `y` at that level, its `map_levels`, its source `files` (absent for the launch sites) and its `levels`. `cap` is `north` or `south` for a patch on a cap, and is absent for a patch on the map. `structures` is for a patch with meshes on its ground: the `version` of their files, their number of `tiles`, their `size_bytes` and their `credits`. `full_width` is that of its finest file, as on a layer. `bounds` are the `west`, `east`, `south` and `north` edges of its files together, in degrees. For a file on a cap they are the edges of the ground along its border.
 - `displacement_bias_km`, `displacement_scale_km`, `absolute_radius` — height pyramids only. See *Tile content*.
 - `height_accuracy_m`, `height_accuracy_nearby_m` — the vertical accuracy that the source of a height pyramid states, and the same between nearby points on gentle slopes; `null` or absent where it states none. From the manifest.
 - `light_gamma` — the star map only: the exponent of the curve of its tiles. See *Tile content*.
@@ -275,6 +308,22 @@ A pyramid with patches has a `patches` array in the block. Each patch has `id`, 
     "attribution": "…"
   }
 ]
+```
+
+A patch with meshes on its ground has `structures`: the `version` that the files under `structures/{patch id}/` take in `?v=`, which changes with any byte of them, and their `credits`. A credit has the fields `source`, `organisation`, `license` and `attribution`. One of them can have the `source` of the patch:
+
+```json
+"structures": {
+  "version": "9d2f6b01c4",
+  "credits": [
+    {
+      "organisation": "OpenStreetMap contributors",
+      "source": "https://www.openstreetmap.org/copyright",
+      "license": "ODbL 1.0",
+      "attribution": "…"
+    }
+  ]
+}
 ```
 
 The tiles of a patch use the `version` of the patch in `?v=`, not that of the pyramid. A patch also changes tiles of the pyramid: the tiles of the map that are in its range at the last `map_levels` levels of the pyramid, with the range found as for the levels of the patch. Such a tile uses the versions of the patches that have it, in the order of the array, with a `.` between them. A patch on a cap changes the tiles of that cap in the same way.

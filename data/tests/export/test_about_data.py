@@ -295,6 +295,27 @@ class TestPatchRow:
             "Site credit",
         )
 
+    def test_states_its_structures_and_whom_they_are_from(self):
+        work = {
+            "organisation": "USGS",
+            "source": "https://example.org/lidar",
+            "license": "Public domain",
+            "attribution": "Lidar credit",
+        }
+        standing = {
+            "version": "abcdef0123",
+            "tiles": 486,
+            "size_bytes": 9_000_000,
+            "credits": [work],
+        }
+        row = patch_row({**_patch(), "structures": standing}, 1024, MARS_KM)
+        del work["license"]
+        assert row["structures"] == {
+            "tiles": 486,
+            "size_bytes": 9_000_000,
+            "credits": [work],
+        }
+
 
 class TestMapRow:
     """One map of a world."""

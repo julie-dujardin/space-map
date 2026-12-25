@@ -205,6 +205,12 @@ def patch_row(patch: dict, tile_size: int, radius_km: float | None) -> dict:
             * math.cos(math.radians(row["lat"]))
         )
         row["height_km"] = _figures((bounds["north"] - bounds["south"]) * per_degree)
+    if standing := patch.get("structures"):
+        row["structures"] = {
+            "tiles": standing["tiles"],
+            "size_bytes": standing["size_bytes"],
+            "credits": [credit(work) for work in standing["credits"]],
+        }
     return row
 
 

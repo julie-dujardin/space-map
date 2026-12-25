@@ -473,6 +473,21 @@ class TestTilesBlock:
         assert block["cap"] == "north"
         assert "files" not in block and "bounds" not in block and "name" not in block
 
+    def test_patch_states_its_structures(self):
+        work = {
+            "organisation": "USGS",
+            "source": "https://example.com/lidar",
+            "license": "Public domain",
+            "attribution": "USGS",
+        }
+        standing = {"version": "abcdef0123", "credits": [work]}
+        patch = {
+            "id": "cape",
+            "structures": {**standing, "tiles": 486, "size_bytes": 9_000_000},
+        }
+        (block,) = tiles_block({**self.DESCRIPTOR, "patches": [patch]})["patches"]
+        assert block["structures"] == standing
+
     def test_patch_on_a_wider_one_states_its_rows(self):
         patch = {
             "id": "pad",

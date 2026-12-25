@@ -213,6 +213,7 @@ _PATCH_KEYS = (
     "organisation",
     "license",
     "attribution",
+    "structures",
 )
 
 
@@ -261,6 +262,11 @@ def tiles_block(meta: dict) -> dict:
             {key: patch[key] for key in _PATCH_KEYS if patch.get(key) is not None}
             for patch in meta["patches"]
         ]
+        for patch in block["patches"]:
+            if standing := patch.get("structures"):
+                patch["structures"] = {
+                    key: standing[key] for key in ("version", "credits")
+                }
     return block
 
 
