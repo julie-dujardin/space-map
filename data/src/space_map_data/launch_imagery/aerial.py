@@ -9,14 +9,19 @@ import io
 import math
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
+from contextlib import contextmanager
 from functools import lru_cache, partial
 
 import httpx
 import numpy as np
 import rasterio
 from PIL import Image
-from rasterio.enums import Resampling
+from rasterio.enums import ColorInterp, Resampling
+from rasterio.io import MemoryFile
+
+# Compiled, so ty cannot see it.
+from rasterio.shutil import copy  # ty: ignore[unresolved-import]
 from rasterio.transform import from_origin
 from rasterio.vrt import WarpedVRT
 from rasterio.warp import reproject, transform_bounds
@@ -110,7 +115,7 @@ def _from_files(
                 # Each of the workers has its own.
                 **{**GDAL, "GDAL_HTTP_MAX_TOTAL_CONNECTIONS": 1},
             ),
-            rasterio.open(f"/vsicurl/{link}") as source,
+            _opened(f"/vsicurl/{link}") as source,
         ):
             # LINZ's have a fifth band, of alpha, and NAIP's have not.
             with warped(source, box, Resampling.cubic, source.count == 4) as view:
@@ -127,6 +132,21 @@ def _from_files(
         if colour[3].all():
             break
     return [colour, infrared]
+
+
+@contextmanager
+def _opened(path: str) -> Generator[rasterio.DatasetReader]:
+    """A photo. NAIP has years whose near infrared says that it is alpha."""
+    with rasterio.open(path) as source:
+        if source.count != 4 or source.colorinterp[3] != ColorInterp.alpha:
+            yield source
+            return
+        with MemoryFile(ext="vrt") as said:
+            copy(source, said.name, driver="VRT")
+            with rasterio.open(said.name, "r+") as view:
+                view.colorinterp = (*source.colorinterp[:3], ColorInterp.undefined)
+            with rasterio.open(said.name) as view:
+                yield view
 
 
 def _items(

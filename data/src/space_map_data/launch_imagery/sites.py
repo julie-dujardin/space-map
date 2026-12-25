@@ -21,6 +21,7 @@ from space_map_data.utils.paths import SOURCES_POSITION_DIR
 
 from .cap import CapBox
 from .grid import CAP_LAT, DEGREE_M, TILE, Box, shrunk
+from .structures.config import CAPE_CANAVERAL, Structures
 
 log = logging.getLogger(__name__)
 
@@ -86,6 +87,8 @@ class ImagerySite:
     # Its pads, and what else it shows: longitude, latitude.
     places: tuple[tuple[float, float], ...]
     photo: Photo | None = None
+    # Only on ground that the photo shows, and for one with infrared.
+    structures: Structures | None = None
 
     @property
     def wide_id(self) -> str:
@@ -130,6 +133,7 @@ class _Pictured:
     name: str
     photo: Photo
     also: tuple[tuple[float, float], ...] = ()
+    structures: Structures | None = None
 
 
 _PICTURED = {
@@ -138,6 +142,7 @@ _PICTURED = {
         _naip(2025, 16, 0.3, ("Q2", "Q3")),
         # The Vehicle Assembly Building: rockets roll out from it.
         also=((-80.6509, 28.5861),),
+        structures=CAPE_CANAVERAL,
     ),
     "wallops": _Pictured("Wallops Island", _naip(2025, 16, 0.3, ("Q2",))),
     "starbase": _Pictured(
@@ -232,6 +237,7 @@ def launch_sites() -> list[ImagerySite]:
                 own.name if own else name,
                 tuple(sorted(places | set(own.also if own else ()))),
                 own.photo if own else None,
+                own.structures if own else None,
             )
         )
     return sites

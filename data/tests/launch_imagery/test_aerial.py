@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import rasterio
 from PIL import Image
-from rasterio.enums import ColorInterp
+from rasterio.enums import ColorInterp, Resampling
 from rasterio.transform import from_origin
 from rasterio.warp import transform_bounds
 
@@ -119,3 +119,27 @@ class TestFromFiles:
         rows, columns = (side // 2 for side in infrared.shape[1:])
         assert (infrared[:, rows, columns // 2] == (100, 31)).all()
         assert (infrared[:, rows, columns * 3 // 2] == (100, 30)).all()
+
+
+def test_an_infrared_that_says_it_is_alpha_is_a_band(tmp_path):
+    path = str(tmp_path / "naip.tif")
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=8,
+        height=8,
+        count=4,
+        dtype="uint8",
+        crs="EPSG:4326",
+        transform=from_origin(0, 8, 1, 1),
+        photometric="RGB",
+        alpha="yes",
+    ) as file:
+        file.write(np.full((4, 8, 8), 40, np.uint8))
+    box = Box(0, 1030, 480, 1060, 510)
+    with (
+        aerial._opened(path) as source,
+        aerial.warped(source, box, Resampling.nearest, True) as view,
+    ):
+        assert view.read([4, 5]).max((1, 2)).tolist() == [40, 255]

@@ -1,4 +1,5 @@
-"""Download the satellite and aerial photos of the launch sites.
+"""Download the satellite and aerial photos of the launch sites, and what says
+which structures stand there.
 
 ``space_map_data.launch_imagery`` finds the sites, from GCAT's pads and the
 served map of Earth, and its ``sources`` hold the layout on disk. Sentinel-2

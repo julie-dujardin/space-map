@@ -47,6 +47,8 @@ log = logging.getLogger(__name__)
 BUILD_DIR = CACHE_DIR / "launch-sites"
 # Bumped when a change to the build changes the bytes of the tiles.
 _RECIPE = 2
+# The same for the sites with structures alone.
+_STRUCTURES_RECIPE = 1
 # Processes that cut tiles, of 1.6 GB each.
 _WORKERS = 3
 # Light added to both sides of a ratio, so that black is not noise.
@@ -113,14 +115,18 @@ class SiteBuilder:
         self.served = served
         self.sources = Sources(site)
         self.wide = self.sources.wide
-        self.version = signature_version(
-            {
-                "recipe": _RECIPE,
-                "pyramid": served.info["version"],
-                "site": asdict(site),
-                "files": self.sources.signature(),
-            }
-        )
+        signature = {
+            "recipe": _RECIPE,
+            "pyramid": served.info["version"],
+            "site": asdict(site),
+            "files": self.sources.signature(),
+        }
+        if site.structures:
+            signature["structures"] = _STRUCTURES_RECIPE
+        else:
+            # A key more would build every site again.
+            del signature["site"]["structures"]
+        self.version = signature_version(signature)
         self.out = BUILD_DIR / site.slug / self.version
         self.store = _Store(BUILD_DIR / site.slug / f"{self.version}.work")
 

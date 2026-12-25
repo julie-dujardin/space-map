@@ -7,6 +7,8 @@ from space_map_data.launch_imagery import sites, sources
 from space_map_data.launch_imagery.grid import Box
 from space_map_data.launch_imagery.sites import ImagerySite
 from space_map_data.launch_imagery.sources import Sources
+from space_map_data.launch_imagery.structures.config import CAPE_CANAVERAL
+from space_map_data.launch_imagery.structures.files import StructureFiles
 
 PLACE = (-80.6, 28.6)
 PHOTO = sites._naip(2025, 16, 0.3, ("Q2",))
@@ -64,6 +66,35 @@ class TestComplete:
         assert Sources(replace(site, photo=None)).complete
 
 
+class TestStructures:
+    @pytest.fixture
+    def built(self, site) -> ImagerySite:
+        """The site with structures, whose own files are all there."""
+        built = replace(site, structures=CAPE_CANAVERAL)
+        files = Sources(built)
+        for year in files._other_years:
+            for block in files.surveyed:
+                _touch(files.flight(year)._block_path("colour", *block))
+                _touch(files.flight(year)._block_path("infrared", *block))
+        return built
+
+    def test_needs_its_own_files_and_every_flight(self, built, monkeypatch):
+        files = Sources(built)
+        assert not files.complete
+        monkeypatch.setattr(StructureFiles, "complete", property(lambda self: True))
+        assert files.complete
+        files.flight(2013)._block_path("infrared", *files.surveyed[0]).unlink()
+        assert not files.complete
+
+    def test_signs_every_flight_and_only_with_structures(self, site, built):
+        plain, more = Sources(site).signature(), Sources(built).signature()
+        extra = [entry[0] for entry in more if entry not in plain]
+        assert [entry for entry in more if entry in plain] == plain
+        assert {name.split("/")[0] for name in extra} == {
+            f"naip-{year}-16" for year in (2013, 2017, 2022, 2023)
+        }
+
+
 class TestSea:
     def test_mud_that_one_season_takes_for_land_is_sea(self, monkeypatch):
         files = Sources(ImagerySite("cape", "Cape", (PLACE,), None))
@@ -99,7 +130,7 @@ class TestReadInfrared:
         bands[3, :50] = 0
         path = files._block_path("colour", column, row)
         path.parent.mkdir(parents=True)
-        sources._write(path, bands, box)
+        sources.write_block(path, bands, box)
         infrared, seen = files.read_infrared(box)
         assert infrared[:, :100].max() < infrared[:, 100:].min()
         assert not seen[:50].any() and seen[50:].all()

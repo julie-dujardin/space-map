@@ -1,0 +1,116 @@
+"""The mapped buildings, parts of buildings and works, from Overture Maps."""
+
+import io
+import re
+import tempfile
+from pathlib import Path
+
+import httpx
+import pyarrow as pa
+import pyarrow.parquet as pq
+import shapely
+
+from ..grid import Box
+from .fetch import fetched
+
+KINDS = ("building", "building_part", "infrastructure")
+
+# Only the releases of the last two months are there.
+_RELEASES = (
+    "https://overturemaps-us-west-2.s3.amazonaws.com/"
+    "?list-type=2&prefix=release/&delimiter=/"
+)
+
+
+def fetch(client: httpx.Client, box: Box) -> dict[str, bytes]:
+    """For each kind, a parquet file of all that touches ``box`` in the newest
+    release, which its metadata name."""
+    listing = fetched(client, _RELEASES).decode()
+    release = max(
+        re.findall(r"<Prefix>release/([^/<]+)/</Prefix>", listing),
+        key=lambda name: [int(part) for part in re.split(r"[-.]", name)],
+    )
+    url = f"https://stac.overturemaps.org/{release}/collections.parquet"
+    index = pq.read_table(pa.BufferReader(fetched(client, url))).to_pylist()
+    out = {}
+    for kind in KINDS:
+        parts = [
+            _rows(client, part["assets"]["aws"], box)
+            for part in index
+            if part["collection"] == kind and _touches(box, **part["bbox"])
+        ]
+        table = pa.concat_tables(parts).sort_by("id")
+        table = table.replace_schema_metadata(
+            {**(table.schema.metadata or {}), "release": release}
+        )
+        sink = io.BytesIO()
+        pq.write_table(table, sink)
+        out[kind] = sink.getvalue()
+    return out
+
+
+def read(path: Path) -> list[dict]:
+    """The rows of a file, with their ``geometry`` in shapely, in degrees."""
+    rows = pq.read_table(path).to_pylist()
+    shapes = shapely.from_wkb([row["geometry"] for row in rows])
+    return [row | {"geometry": shape} for row, shape in zip(rows, shapes, strict=True)]
+
+
+def _touches(box: Box, xmin: float, ymin: float, xmax: float, ymax: float) -> bool:
+    west, south, east, north = box.bounds
+    return xmin < east and xmax > west and ymin < north and ymax > south
+
+
+def _rows(client: httpx.Client, asset: dict, box: Box) -> pa.Table:
+    """The rows of a file of some hundred MB that touch ``box``. Arrow can
+    hang on exit after its threads read a Python file, so it gets a true one
+    with only the bytes it needs."""
+    url, size = asset["href"], asset["file:size"]
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "part.parquet"
+        with path.open("wb") as file:
+            file.truncate(size)
+
+            def fill(start: int, end: int) -> bytes:
+                values = fetched(client, url, (start, end))
+                file.seek(start)
+                file.write(values)
+                file.flush()
+                return values
+
+            # The length of the footer, before the last four bytes.
+            tail = fill(size - 8, size)
+            fill(size - 8 - int.from_bytes(tail[:4], "little"), size - 8)
+            with pq.ParquetFile(path) as part:
+                groups = [
+                    number
+                    for number in range(part.num_row_groups)
+                    if _touches(box, **_reach(part.metadata.row_group(number)))
+                ]
+                for number in groups:
+                    fill(*_span(part.metadata.row_group(number)))
+                table = part.read_row_groups(groups)
+    keep = [_touches(box, **bounds) for bounds in table["bbox"].to_pylist()]
+    return table.filter(pa.array(keep, pa.bool_()))
+
+
+def _columns(group: pq.RowGroupMetaData) -> list[pq.ColumnChunkMetaData]:
+    return [group.column(number) for number in range(group.num_columns)]
+
+
+def _reach(group: pq.RowGroupMetaData) -> dict[str, float]:
+    """The box around the rows of a group, from its statistics."""
+    of = {column.path_in_schema: column.statistics for column in _columns(group)}
+    return {
+        side: getattr(of[f"bbox.{side}"], side[1:])
+        for side in ("xmin", "ymin", "xmax", "ymax")
+    }
+
+
+def _span(group: pq.RowGroupMetaData) -> tuple[int, int]:
+    spans = [
+        (start, start + column.total_compressed_size)
+        for column in _columns(group)
+        for start in (column.dictionary_page_offset or column.data_page_offset,)
+    ]
+    return min(start for start, _ in spans), max(end for _, end in spans)

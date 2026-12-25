@@ -1,0 +1,209 @@
+import io
+import json
+from dataclasses import replace
+
+import httpx
+import laspy
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+import shapely
+from pyproj import Transformer
+
+from space_map_data.download.downloader import DownloadError
+from space_map_data.launch_imagery.grid import Box
+from space_map_data.launch_imagery.structures import fetch, lidar, outlines
+from space_map_data.launch_imagery.structures.config import CAPE_CANAVERAL
+from space_map_data.launch_imagery.structures.files import StructureFiles
+
+AREA = Box.of_tiles(16, 36168, 22358, 36168, 22358)
+GROUND = Box.of_tiles(12, 36168 >> 4, 22358 >> 4, 36168 >> 4, 22358 >> 4)
+
+
+def _client(answer) -> httpx.Client:
+    return httpx.Client(transport=httpx.MockTransport(answer))
+
+
+class TestFetched:
+    def test_asks_again_while_the_host_is_busy(self, monkeypatch):
+        monkeypatch.setattr(fetch.time, "sleep", lambda _: None)
+        answers = [httpx.Response(503), httpx.Response(200, content=b"all")]
+        with _client(lambda _: answers.pop(0)) as client:
+            assert fetch.fetched(client, "https://host/file") == b"all"
+
+    @pytest.mark.parametrize("asked", ["7", "86400"])
+    def test_waits_as_asked_up_to_a_limit_and_not_after_the_last(
+        self, monkeypatch, asked
+    ):
+        waits = []
+        monkeypatch.setattr(fetch.time, "sleep", waits.append)
+        busy = httpx.Response(429, headers={"Retry-After": asked})
+        with _client(lambda _: busy) as client, pytest.raises(DownloadError):
+            fetch.fetched(client, "https://host/file")
+        wait = min(int(asked), fetch._LONGEST)
+        assert [pause for pause in waits if pause] == [wait] * (fetch._ATTEMPTS - 1)
+
+    def test_refuses_a_whole_file_in_place_of_a_part(self):
+        with (
+            _client(lambda _: httpx.Response(200, content=b"whole")) as client,
+            pytest.raises(DownloadError),
+        ):
+            fetch.fetched(client, "https://host/file", (0, 2))
+
+
+class TestOutlines:
+    @pytest.fixture
+    def rows(self) -> bytes:
+        """A file of many groups, of which one row is on the ground."""
+        west, south, _, _ = GROUND.bounds
+        places = [(west - 5 + i * 0.5 + 0.01, south + 0.01) for i in range(20)]
+        table = pa.table(
+            {
+                "id": [str(i) for i in range(20)],
+                "geometry": [shapely.Point(x, y).buffer(0.001).wkb for x, y in places],
+                "bbox": [
+                    {"xmin": x, "xmax": x + 0.001, "ymin": y, "ymax": y + 0.001}
+                    for x, y in places
+                ],
+                "pad": [bytes(np.random.default_rng(i).bytes(9000)) for i in range(20)],
+            }
+        )
+        sink = io.BytesIO()
+        pq.write_table(table, sink, row_group_size=2)
+        return sink.getvalue()
+
+    def test_reads_only_the_groups_of_the_ground_from_the_newest_release(
+        self, rows, tmp_path
+    ):
+        west, south, east, north = GROUND.bounds
+        near = {"xmin": west, "ymin": south, "xmax": east, "ymax": north}
+        far = {"xmin": 0.0, "ymin": 0.0, "xmax": 1.0, "ymax": 1.0}
+
+        def part(kind: str, bbox: dict, host: str) -> dict:
+            asset = {"href": f"https://{host}/{kind}", "file:size": len(rows)}
+            return {"collection": kind, "bbox": bbox, "assets": {"aws": asset}}
+
+        index = io.BytesIO()
+        parts = [part(kind, near, "near") for kind in outlines.KINDS]
+        parts.append(part("building", far, "far"))
+        pq.write_table(pa.Table.from_pylist(parts), index)
+        sent = []
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            if "amazonaws" in request.url.host:
+                names = ("2026-09-23.0", "2026-10-21.10", "2026-10-21.2")
+                listing = "".join(f"<Prefix>release/{n}/</Prefix>" for n in names)
+                return httpx.Response(200, text=f"<Prefix>release/</Prefix>{listing}")
+            if "stac" in request.url.host:
+                assert "/2026-10-21.10/" in request.url.path
+                return httpx.Response(200, content=index.getvalue())
+            assert request.url.host == "near"
+            first, last = request.headers["Range"].removeprefix("bytes=").split("-")
+            sent.append(int(last) + 1 - int(first))
+            return httpx.Response(206, content=rows[int(first) : int(last) + 1])
+
+        with _client(answer) as client:
+            found = outlines.fetch(client, GROUND)
+        assert sum(sent) < len(rows)
+        path = tmp_path / "building.parquet"
+        path.write_bytes(found["building"])
+        assert pq.read_schema(path).metadata[b"release"] == b"2026-10-21.10"
+        (row,) = outlines.read(path)
+        assert row["id"] == "10"
+        assert row["geometry"].geom_type == "Polygon"
+
+
+def _cloud(path, points: list[tuple[float, float, float, int]]) -> None:
+    """Points of longitude, latitude, height and class."""
+    lon, lat, height, kind = map(np.array, zip(*points, strict=True))
+    header = laspy.LasHeader(version="1.4", point_format=6)
+    header.scales = np.full(3, 0.01)
+    cloud = laspy.LasData(header)
+    to_metres = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True)
+    cloud.x, cloud.y = to_metres.transform(lon, lat)
+    cloud.z, cloud.classification = height, kind
+    cloud.write(path)
+
+
+class TestLidar:
+    def test_walks_the_pages_of_the_hierarchy_over_the_box(self):
+        side = 20037508.0
+        pages = {
+            "0-0-0-0": {"0-0-0-0": 5, "1-0-1-0": -1, "1-1-1-0": 7},
+            # The area is in the north-west quarter of the map.
+            "1-0-1-0": {"1-0-1-0": 3, "2-1-2-0": 0},
+        }
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            name = request.url.path.rpartition("/")[2].removesuffix(".json")
+            if name == "ept":
+                low, high = [-side] * 3, [side] * 3
+                return httpx.Response(200, json={"bounds": low + high})
+            return httpx.Response(200, json=pages[name])
+
+        with _client(answer) as client:
+            assert lidar.nodes(client, "cloud", AREA) == ["0-0-0-0", "1-0-1-0"]
+
+    def test_heights_are_over_the_ground_and_without_noise(self, tmp_path):
+        x0, y0 = AREA.at(15).x0, AREA.at(15).y0
+        box = Box(15, x0, y0, x0 + 40, y0 + 40)
+        west, _, _, north = box.bounds
+        points = []
+        for row in range(40):
+            for column in range(40):
+                place = (
+                    west + (column + 0.5) * box.degrees,
+                    north - (row + 0.5) * box.degrees,
+                )
+                roof = 10 <= row < 20 and 10 <= column < 20
+                points.append((*place, 15.0 if roof else 5.0, 6 if roof else 2))
+                if row == column == 30:
+                    points.append((*place, 900.0, 18))
+        _cloud(tmp_path / "a.laz", points)
+        heights = lidar.heights([tmp_path / "a.laz"], box)
+        assert heights[14, 14] == pytest.approx(10, abs=0.05)
+        assert np.abs(heights[25:]).max() < 0.05
+
+
+class TestStructureFiles:
+    @pytest.fixture
+    def files(self, tmp_path) -> StructureFiles:
+        """Every file there but empty."""
+        structures = replace(CAPE_CANAVERAL, area=AREA, mapped=GROUND)
+        files = StructureFiles(structures, tmp_path)
+        paths = [files._outline(kind) for kind in outlines.KINDS]
+        paths += [files.model(name) for name in structures.models]
+        paths += [files._node("0-0-0-0"), files._node("1-0-0-0")]
+        for path in paths:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        files._list.write_text(json.dumps(["0-0-0-0", "1-0-0-0"]))
+        return files
+
+    def test_is_complete_when_every_file_is_there(self, files):
+        assert files.complete
+        assert len(files.all()) == 6
+
+    def test_other_ground_does_not_reuse_the_outlines(self, files):
+        other = replace(files.structures, mapped=Box.of_tiles(12, 0, 0, 0, 0))
+        assert not replace(files, structures=other).complete
+
+    def test_a_missing_node_or_list_is_seen(self, files):
+        files._node("1-0-0-0").unlink()
+        assert not files.complete
+        files._node("1-0-0-0").touch()
+        files._list.unlink()
+        assert not files.complete
+
+    def test_a_stopped_download_leaves_no_file(self, files):
+        files._node("0-0-0-0").unlink()
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            raise httpx.ReadError("cut")
+
+        with _client(answer) as client, pytest.MonkeyPatch.context() as patch:
+            patch.setattr(fetch.time, "sleep", lambda _: None)
+            with pytest.raises(DownloadError):
+                files.download(client, force=False)
+        assert files._missing_nodes() == ["0-0-0-0"]

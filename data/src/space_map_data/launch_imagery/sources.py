@@ -12,6 +12,9 @@ On disk, under ``sources/textures/launch-sites/<site>/``::
         the same block in green and near infrared, at level 15 at the finest,
         for a photo that has it
 
+A site with structures has the photo of other years too, only over its lidar,
+and the files of ``structures.files``.
+
 Sentinel-2 comes from the quarterly mosaics that the pyramid is made from, at
 their full 10 m. The photos come from the hosts that ``aerial`` reads.
 """
@@ -19,7 +22,7 @@ their full 10 m. The photos come from the hosts that ``aerial`` reads.
 import logging
 import os
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 from pathlib import Path
 
@@ -44,13 +47,16 @@ from . import aerial
 from .grid import Box
 from .ground import find_sea, has_high_sun, is_water
 from .sites import BLOCK_LEVEL, ImagerySite, Photo, PhotoBlocks, Plan
+from .structures.files import StructureFiles
 
 log = logging.getLogger(__name__)
 
 COLOUR, INFRARED = ("B04", "B03", "B02"), ("B08",)
 
 
-def _write(path: Path, bands: np.ndarray, box: Box) -> None:
+def write_block(path: Path, bands: np.ndarray, box: Box) -> None:
+    """One file of a block, its bands first."""
+    path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_suffix(".partial")
     count, height, width = bands.shape
     with rasterio.open(
@@ -107,8 +113,16 @@ class Sources:
 
     @property
     def complete(self) -> bool:
-        return not self._missing_sentinel() and not (
-            self.site.photo and self._missing_blocks()
+        if self._missing_sentinel():
+            return False
+        if self.site.photo and self._missing_blocks(self.blocks.all):
+            return False
+        return not self.site.structures or (
+            self.structures.complete
+            and not any(
+                self.flight(year)._missing_blocks(self.surveyed)
+                for year in self._other_years
+            )
         )
 
     def download(self, client: httpx.Client, *, force: bool) -> None:
@@ -117,9 +131,11 @@ class Sources:
             client, self._mosaics if force else self._missing_sentinel()
         )
         if self.site.photo:
-            self._download_photo(
-                client, self.blocks.all if force else self._missing_blocks()
-            )
+            self._download_photo(client, self.blocks.all, force=force)
+        if self.site.structures:
+            for year in self._other_years:
+                self.flight(year)._download_photo(client, self.surveyed, force=force)
+            self.structures.download(client, force=force)
 
     @property
     def _mosaics(self) -> list[tuple[str, tuple[str, ...]]]:
@@ -135,6 +151,28 @@ class Sources:
     def photo(self) -> Photo:
         assert self.site.photo is not None
         return self.site.photo
+
+    @property
+    def structures(self) -> StructureFiles:
+        assert self.site.structures is not None
+        return StructureFiles(self.site.structures, self._folder)
+
+    @property
+    def surveyed(self) -> list[tuple[int, int]]:
+        """The blocks that the lidar touches."""
+        x0, y0, x1, y1 = self.structures.structures.area.at(BLOCK_LEVEL).tiles()
+        return [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
+
+    @property
+    def _other_years(self) -> list[int]:
+        flights = self.structures.structures.flights
+        return [flight.year for flight in flights if flight.year != self.photo.year]
+
+    def flight(self, year: int) -> Sources:
+        """The photo as it was taken in a year. That of another year is only on
+        ``surveyed``."""
+        photo = replace(self.photo, year=year)
+        return Sources(replace(self.site, photo=photo))
 
     def _block_path(self, kind: str, column: int, row: int) -> Path:
         photo = self.photo
@@ -162,8 +200,11 @@ class Sources:
         """What tells the files of the site from any other download of them."""
         files = [self._sentinel_path(*mosaic) for mosaic in self._mosaics]
         if self.site.photo:
-            for kind in self._photo_levels:
-                files += sorted(self._block_path(kind, 0, 0).parent.glob("*.tif"))
+            files += self._photo_files()
+        if self.site.structures:
+            for year in self._other_years:
+                files += self.flight(year)._photo_files()
+            files += self.structures.all()
         return [
             [str(path.relative_to(self._folder)), stat.st_size, stat.st_mtime_ns]
             for path in files
@@ -178,12 +219,17 @@ class Sources:
             if not self._sentinel_path(*mosaic).exists()
         ]
 
-    def _missing_blocks(self) -> list[tuple[int, int]]:
+    def _photo_files(self) -> list[Path]:
+        return [
+            path
+            for kind in self._photo_levels
+            for path in sorted(self._block_path(kind, 0, 0).parent.glob("*.tif"))
+        ]
+
+    def _missing_blocks(self, blocks: list[tuple[int, int]]) -> list[tuple[int, int]]:
         last = list(self._photo_levels)[-1]
         return [
-            block
-            for block in self.blocks.all
-            if not self._block_path(last, *block).exists()
+            block for block in blocks if not self._block_path(last, *block).exists()
         ]
 
     def block(self, column: int, row: int) -> np.ndarray:
@@ -203,7 +249,7 @@ class Sources:
             colours, seen = self.read_photo(box)
             red, _, blue = np.moveaxis(colours.astype(np.float32), -1, 0)
             return red - blue, seen
-        infrared = self._read("infrared", box, (2,), box.level)
+        infrared = self._read("infrared", box, (2,), self.photo.edge_level)
         items = self._read("colour", box, (4,), self.photo.level)
         return infrared[..., 0].astype(np.float32), items[..., 0] > 0
 
@@ -300,13 +346,15 @@ class Sources:
             )
 
     def _download_photo(
-        self, client: httpx.Client, todo: list[tuple[int, int]]
+        self, client: httpx.Client, blocks: list[tuple[int, int]], *, force: bool
     ) -> None:
+        todo = blocks if force else self._missing_blocks(blocks)
         log.info(
-            "%s: %d of %d blocks to fetch",
+            "%s %d: %d of %d blocks to fetch",
             self.site.slug,
+            self.photo.year,
             len(todo),
-            len(self.blocks.all),
+            len(blocks),
         )
         if not todo:
             return
@@ -315,14 +363,12 @@ class Sources:
             BLOCK_LEVEL, min(columns), min(rows), max(columns), max(rows)
         )
         read = aerial.reader(self.photo, client, ground)
-        for kind in self._photo_levels:
-            self._block_path(kind, 0, 0).parent.mkdir(parents=True, exist_ok=True)
 
         def fetch(block: tuple[int, int]) -> None:
             tile = Box.of_tiles(BLOCK_LEVEL, *block, *block)
             kinds = self._photo_levels.items()
             for (kind, level), bands in zip(kinds, read(tile), strict=True):
-                _write(self._block_path(kind, *block), bands, tile.at(level))
+                write_block(self._block_path(kind, *block), bands, tile.at(level))
 
         with ThreadPoolExecutor(aerial.WORKERS) as pool:
             list(pool.map(fetch, todo))
