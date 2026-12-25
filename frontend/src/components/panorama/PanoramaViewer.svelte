@@ -11,6 +11,7 @@
 	import { page } from '$app/state';
 	import XIcon from '@lucide/svelte/icons/x';
 	import Share2Icon from '@lucide/svelte/icons/share-2';
+	import { MD_UP } from '#lib/breakpoint.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import {
@@ -82,7 +83,7 @@
 	let neighbours = $state.raw<Neighbours | null>(null);
 	let timelineOpen = $state(false);
 	/** From `md` up the timeline lays out beside the minimap. */
-	const wide = new MediaQuery('(min-width: 768px)');
+	const wide = new MediaQuery(MD_UP);
 	/** Below that there is no room beside it: the open timeline takes the
 	 *  whole screen, panorama included. */
 	const covering = $derived(timelineOpen && !wide.current);

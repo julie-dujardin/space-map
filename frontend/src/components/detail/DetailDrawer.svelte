@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getContext, untrack, type Snippet } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
 	import { isDiscless, ObjectType } from '#lib/types/objects.ts';
@@ -16,7 +17,8 @@
 	import MoonDiscRow from './charts/MoonDiscRow.svelte';
 	import SurfaceMapBar from './charts/SurfaceMapBar.svelte';
 	import MobileSheet from './frame/MobileSheet.svelte';
-	import { DRAWER_MQ, topSnapPx } from '#lib/drawer.ts';
+	import { MD_UP } from '#lib/breakpoint.ts';
+	import { topSnapPx } from '#lib/drawer.ts';
 	import { DetailLoad } from './state/detail-load.svelte';
 	import TabsBar from './frame/TabsBar.svelte';
 	import ActiveHero from './panels/ActiveHero.svelte';
@@ -176,17 +178,8 @@
 		probeId: () => (body?.data.id.startsWith('probe-') ? body.data.id : undefined)
 	});
 
-	// Read up front, not on the first effect: the two frames differ by the whole
-	// width of the panel, and starting on the wrong one reflows the page.
-	let isMobile = $state(typeof window !== 'undefined' && window.matchMedia(DRAWER_MQ).matches);
-
-	$effect(() => {
-		const mq = window.matchMedia(DRAWER_MQ);
-		isMobile = mq.matches;
-		const handler = (e: MediaQueryListEvent) => (isMobile = e.matches);
-		mq.addEventListener('change', handler);
-		return () => mq.removeEventListener('change', handler);
-	});
+	const desktop = new MediaQuery(MD_UP);
+	const isMobile = $derived(!desktop.current);
 
 	// The sheet height, held here so it survives a mobile↔desktop flip
 	// unmounting the sheet (see MobileSheet.svelte).

@@ -18,6 +18,7 @@
 		type ShelfLink,
 		type StarChartPicture
 	} from '#lib/fetch/objects/galleries.ts';
+	import { MD_UP } from '#lib/breakpoint.ts';
 	import { ltrSeparator } from '#lib/format/bidi.ts';
 	import { detailPanelPx } from '#lib/drawer.ts';
 	import type { LabelBox } from '#lib/star-chart/labels.ts';
@@ -169,7 +170,7 @@
 				// PhotoSwipe the inset width so its image fit math doesn't
 				// oversize past the visible viewer area.
 				getViewportSizeFn: () => ({
-					x: window.matchMedia('(min-width: 768px)').matches
+					x: window.matchMedia(MD_UP).matches
 						? Math.max(0, window.innerWidth - detailPanelPx())
 						: window.innerWidth,
 					y: window.innerHeight
@@ -390,7 +391,7 @@
 
 	/* Desktop: leave the sidebar's width clear at the start edge. Drop the
 	   default `width: 100%` too, or the overlay overflows past the viewport. */
-	@media (min-width: 768px) {
+	@media (min-width: 48rem) {
 		:global(.pswp.pswp-space-map) {
 			inset-inline-start: var(--detail-panel);
 			inset-inline-end: 0;
@@ -412,7 +413,7 @@
 		-webkit-backdrop-filter: blur(10px);
 		backdrop-filter: blur(10px);
 	}
-	@media (min-width: 768px) {
+	@media (min-width: 48rem) {
 		:global(.pswp-space-map .pswp-sm-caption-root) {
 			flex-direction: row;
 			align-items: flex-end;
@@ -433,7 +434,7 @@
 		line-height: 1.25;
 		color: rgba(255, 255, 255, 0.85);
 	}
-	@media (min-width: 768px) {
+	@media (min-width: 48rem) {
 		:global(.pswp-space-map .pswp-sm-caption-desc-wrap) {
 			width: fit-content;
 			max-width: 50%;
@@ -514,7 +515,7 @@
 		overflow: hidden;
 		justify-content: end;
 	}
-	@media (min-width: 768px) {
+	@media (min-width: 48rem) {
 		:global(.pswp-space-map .pswp-sm-caption-credits) {
 			align-self: flex-end;
 			margin-inline-start: auto;
@@ -536,7 +537,7 @@
 	:global(.pswp-space-map .pswp-sm-caption-credits.is-drawn .pswp-sm-caption-sep) {
 		margin-inline: 0.375rem;
 	}
-	@media (min-width: 768px) {
+	@media (min-width: 48rem) {
 		:global(.pswp-space-map .pswp-sm-caption-credits.is-drawn) {
 			max-width: 65%;
 			text-align: end;
