@@ -129,17 +129,25 @@
 		// Listeners first: mounting builds the renderer, which settles the opening
 		// focus synchronously — a deep link's only `focuschange` fires in there.
 		const off = [
-			map.on('focuschange', ({ body, initial, feature }) => {
+			map.on('focuschange', ({ body, initial, feature, picked }) => {
 				// A move onto a feature focuses its host — the URL/drawer are set by
 				// the setFeature caller, so just report the host upward and skip the
 				// generic body auto-setFocus below. The map reports its own view of a
 				// body; the app works on the scene's.
 				onFocusChange?.(body && ctx.getBody(body.id));
 				if (feature || initial || isNavigatingBack || !body) return;
+				const inActiveGroup =
+					appState.view.type === UrlType.Group &&
+					appState.view.groupSlug !== null &&
+					ctx.isMemberOfActiveGroup(body.id);
+				const pageStays = inActiveGroup || body.id === appState.view.pageId;
+				// A page over the view hides the page of the camera's own body: a click
+				// on that body opens it.
+				const uncovers = picked && isOverView(appState.view) && !pageStays;
 				// Programmatic navigators (search, deep links) push their target state
 				// first: landing on the body the URL names keeps it. A camera that left
 				// a feature for its host has left the feature, though.
-				if (body.id === appState.view.id) {
+				if (body.id === appState.view.id && !uncovers) {
 					if (appState.view.featureId === null) return;
 					if (isOverView(appState.view)) appState.setPageFocus(body.id);
 					else
@@ -156,11 +164,7 @@
 					}
 					return;
 				}
-				const inActiveGroup =
-					appState.view.type === UrlType.Group &&
-					appState.view.groupSlug !== null &&
-					ctx.isMemberOfActiveGroup(body.id);
-				if (inActiveGroup || body.id === appState.view.pageId) {
+				if (pageStays) {
 					// The page stays. The URL records what the camera moved to.
 					appState.setPageFocus(body.id);
 					return;

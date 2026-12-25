@@ -658,6 +658,8 @@ export interface FocusChange {
 	body: Body_2 | undefined;
 	feature: boolean;
 	initial: boolean;
+	// @internal
+	picked: boolean;
 }
 
 // @public

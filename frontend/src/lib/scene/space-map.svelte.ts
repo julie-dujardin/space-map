@@ -222,6 +222,8 @@ export interface FocusChange {
 	initial: boolean;
 	/** The camera moved onto a surface feature of `body`. */
 	feature: boolean;
+	/** @internal The reader clicked `body`, which can be the focus already. */
+	picked: boolean;
 }
 
 export interface FeatureSelect extends FeatureRef {
@@ -914,13 +916,13 @@ export class SpaceMap {
 				notify: (notice) => this.emit('notice', notice),
 				dismiss: (topic) => this.emit('noticedismiss', topic)
 			},
-			onFocusChange: (body, orbited) => {
+			onFocusChange: (body, orbited, picked) => {
 				const initial = this.initialFocusPending;
 				this.initialFocusPending = false;
 				this.focusedBody = body;
 				this.cameraBody = orbited;
 				const feature = this.movingToFeature;
-				this.emit('focuschange', { body: this.getFocusedBody(), initial, feature });
+				this.emit('focuschange', { body: this.getFocusedBody(), initial, feature, picked });
 			},
 			onFrame: (jd, dtMs) => {
 				if (this.listeners.frame.size > 0) this.emit('frame', { jd, dtMs });
