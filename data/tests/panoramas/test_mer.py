@@ -158,12 +158,16 @@ def test_a_mosaic_spanning_two_stops_carries_both_ends():
     assert mer.nav_stops(spanning) == ((23, 7), (23, 9))
 
 
-def test_counter_fields_carry_on_in_base_36():
-    """Sites ran past 99, and the archive numbers them the same way everywhere."""
+def test_counter_fields_run_on_past_two_digits():
+    """The ranges of the camera SIS, and a frame whose pointing file states 1122."""
     assert mer.counter_field("00") == 0
     assert mer.counter_field("99") == 99
     assert mer.counter_field("A0") == 100
     assert mer.counter_field("B2") == 138
+    assert mer.counter_field("ZZ") == 1035
+    assert mer.counter_field("0A") == 1036
+    assert mer.counter_field("3I") == 1122
+    assert mer.counter_field("9Z") == 1295
 
 
 def test_source_frames_name_the_stop_when_no_pointing_file_does():
