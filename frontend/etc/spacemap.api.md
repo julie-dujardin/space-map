@@ -37,8 +37,14 @@ import { WebGLRenderTarget } from 'three';
 // @public (undocumented)
 export type Anchor = InertialAnchor | SurfaceAnchor;
 
-// @public (undocumented)
-export type ArrowKey = 'previous' | 'next';
+// @public
+export type ArrowKey = 'previous' | 'next' | `crossing-${number}`;
+
+// @public
+export function arrowsOf(neighbours: Neighbours | null): {
+	key: ArrowKey;
+	n: Neighbour;
+}[];
 
 // @public
 export interface ArtistImpressionNotice {
@@ -936,6 +942,7 @@ export interface Neighbour {
 
 // @public (undocumented)
 export interface Neighbours {
+	crossings: Neighbour[];
 	// (undocumented)
 	next: Neighbour | null;
 	// (undocumented)

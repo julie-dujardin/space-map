@@ -522,7 +522,6 @@ export type {
 
 // -- the panoramas ------------------------------------------------------------
 export type {
-	ArrowKey,
 	PanoramaViewEvents,
 	PanoramaViewLimits,
 	PanoramaViewOptions,
@@ -533,8 +532,9 @@ export type { PanoramaEntry } from '#lib/fetch/objects/object-data.ts';
 export { fetchPanoramaIndex, fetchPanoramas } from '#lib/fetch/panoramas.ts';
 export { isViewable } from '#lib/fetch/objects/object-data.ts';
 export type { PanoramaBodySummary, PanoramaMissionSummary } from '#lib/fetch/panoramas.ts';
-export type { Neighbour, Neighbours } from '#lib/panorama/traverse.ts';
+export type { ArrowKey, Neighbour, Neighbours } from '#lib/panorama/traverse.ts';
 export {
+	arrowsOf,
 	bearingDeg,
 	findPanorama,
 	groundDistanceM,

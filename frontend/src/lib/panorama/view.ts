@@ -41,9 +41,14 @@ import { ControlHost, type Control, type ControlPosition } from '#lib/scene/cont
 import { gyroAvailability, requestGyroPermission } from './gyro';
 import { aimAtCoverage, coverageMask } from './coverage';
 import { hasHeading } from './minimap';
-import { findPanorama, neighboursOf, type Neighbours } from './traverse';
-
-export type ArrowKey = 'previous' | 'next';
+import {
+	arrowsOf,
+	findPanorama,
+	neighboursOf,
+	spreadBearings,
+	type ArrowKey,
+	type Neighbours
+} from './traverse';
 
 /** Where an arrow sits on screen, for a label the host hangs beside it. */
 export interface ScreenAnchor {
@@ -88,7 +93,7 @@ export interface PanoramaViewOptions {
 	interactive?: boolean;
 	/** Bounds on the view; none unless said otherwise. */
 	limits?: PanoramaViewLimits;
-	/** Draw the arrows to the previous and next panorama. True unless said
+	/** Draw the arrows to the neighbouring panoramas. True unless said
 	 *  otherwise. */
 	arrows?: boolean;
 	/** Whether pressing an arrow opens the panorama it points at. True unless
@@ -119,6 +124,10 @@ const DEFAULT_FOV = 75;
  *  parallax against the sphere as the view turns, like a step to take. */
 const ARROW_PITCH_DEG = -22;
 const ARROW_DISTANCE = 9;
+/** Arrows closer than this move apart, so that each keeps its own label. */
+const ARROW_GAP_DEG = 18;
+const ARROW_OPACITY = 0.85;
+const CROSSING_OPACITY = 0.65;
 const CLICK_SLOP_PX = 6;
 const ANGLE_STEP_DEG = 10;
 const ANGLE_SAMPLE_STEP_DEG = 1;
@@ -346,7 +355,7 @@ export class PanoramaView {
 			el.removeEventListener('wheel', this.onWheel);
 			el.removeEventListener('keydown', this.onKeyDown);
 		}
-		this.setArrowTargets([]);
+		this.setArrowTargets(null);
 		this.texture?.dispose();
 		this.sphere.geometry.dispose();
 		this.sphere.material.dispose();
@@ -369,7 +378,7 @@ export class PanoramaView {
 	}
 
 	/** The nearest panoramas before and after the current one that stand
-	 *  elsewhere on its traverse. */
+	 *  elsewhere on its traverse, and those on other passes of the track. */
 	getNeighbours(): Neighbours | null {
 		return this.neighbours;
 	}
@@ -393,14 +402,7 @@ export class PanoramaView {
 		if (opening) this.setView({ heading: opening.heading, pitch: opening.pitch ?? 0 });
 		// An arrow sits at the neighbour's true bearing, which only lands on the
 		// right piece of ground once the sphere knows where north is.
-		this.setArrowTargets(
-			this.neighbours && hasHeading(entry)
-				? (['previous', 'next'] as const)
-						.map((key) => ({ key, n: this.neighbours?.[key] ?? null }))
-						.filter((a) => a.n)
-						.map((a) => ({ key: a.key, bearingDeg: a.n!.bearingDeg }))
-				: []
-		);
+		this.setArrowTargets(hasHeading(entry) ? this.neighbours : null);
 		await this.loadTexture(
 			versionedUrl(`/v1/panoramas/${entry.id}.webp`, 'panoramas'),
 			entry.north_offset_deg,
@@ -409,10 +411,14 @@ export class PanoramaView {
 		if (this.current === entry) this.emit('load', entry);
 	}
 
-	/** Open the previous or next neighbour on the traverse, when there is one. */
+	/** Open the neighbour an arrow points at, when there is one. */
 	async step(key: ArrowKey): Promise<void> {
-		const n = this.neighbours?.[key];
+		const n = this.neighbourAt(key);
 		if (n) await this.open(n.entry);
+	}
+
+	private neighbourAt(key: ArrowKey) {
+		return arrowsOf(this.neighbours).find((a) => a.key === key)?.n;
 	}
 
 	private byKey(key: string): PanoramaEntry | null {
@@ -571,16 +577,22 @@ export class PanoramaView {
 		});
 	}
 
-	private setArrowTargets(targets: { key: ArrowKey; bearingDeg: number }[]): void {
+	private setArrowTargets(neighbours: Neighbours | null): void {
 		for (const child of [...this.arrows.children]) {
 			this.arrows.remove(child);
 			child.traverse((o) => {
 				if (o instanceof Mesh) (o.material as MeshBasicMaterial).dispose();
 			});
 		}
-		for (const target of targets) {
+		const targets = arrowsOf(neighbours);
+		const places = spreadBearings(
+			targets.map(({ n }) => n.bearingDeg),
+			ARROW_GAP_DEG
+		);
+		for (const [i, { key, n }] of targets.entries()) {
 			const group = new Group();
-			group.name = target.key;
+			group.name = key;
+			const opacity = key === 'previous' || key === 'next' ? ARROW_OPACITY : CROSSING_OPACITY;
 			const halo = new Mesh(
 				this.arrowGeometry,
 				new MeshBasicMaterial({
@@ -597,7 +609,7 @@ export class PanoramaView {
 				new MeshBasicMaterial({
 					color: '#ffffff',
 					transparent: true,
-					opacity: 0.85,
+					opacity,
 					side: DoubleSide,
 					depthWrite: false
 				})
@@ -606,10 +618,9 @@ export class PanoramaView {
 			// Flat on the ground with its tip toward north, then turned to bear.
 			for (const mesh of [halo, face]) mesh.rotation.x = -Math.PI / 2;
 			group.add(halo, face);
-			group.position
-				.copy(direction(target.bearingDeg, ARROW_PITCH_DEG))
-				.multiplyScalar(ARROW_DISTANCE);
-			group.rotation.y = -target.bearingDeg * DEG;
+			group.position.copy(direction(places[i], ARROW_PITCH_DEG)).multiplyScalar(ARROW_DISTANCE);
+			// Moved aside or not, it still points the way the target bears.
+			group.rotation.y = -n.bearingDeg * DEG;
 			this.arrows.add(group);
 		}
 		this.invalidate();
@@ -791,7 +802,7 @@ export class PanoramaView {
 	}
 
 	private pressArrow(key: ArrowKey): void {
-		const n = this.neighbours?.[key];
+		const n = this.neighbourAt(key);
 		if (!n) return;
 		this.emit('step', { key, entry: n.entry });
 		// A failed load has already gone out as an `error` event.

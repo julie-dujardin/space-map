@@ -611,7 +611,7 @@ const view = await createPanorama({
 });
 
 view.getPanoramas(); // every panorama of the body, mission by mission in time order
-view.getNeighbours(); // the previous and next one on this traverse, with bearing and distance
+view.getNeighbours(); // previous, next and crossings on this traverse, with bearing and distance
 view.on('load', (entry) => console.log(entry.sol, entry.time, entry.lat, entry.lon));
 view.on('viewchange', ({ heading, pitch, fov }) => {});
 view.setView({ heading: 90 });
@@ -624,6 +624,21 @@ false: then only the `step` event fires, for a page that keeps the panorama in
 its own URL. The `arrows` event says where each arrow landed on screen, for a
 label beside it. `interactive: false` turns the drag, pinch, wheel and arrow
 keys off; `arrows: false` and `setArrowsVisible` hide the arrows.
+
+Where the track passes through one place more than once, fainter arrows lead
+along the other passes: `crossings` in the neighbours, under the keys
+`crossing-0`, `crossing-1` and so on. `arrowsOf` lists every neighbour with its
+key:
+
+```js
+import { arrowsOf } from 'spacemap';
+
+view.on('arrows', (anchors) => {
+	for (const { key, n } of arrowsOf(view.getNeighbours())) {
+		console.log(key, anchors[key], n.entry.sol, n.distanceM);
+	}
+});
+```
 
 Limits keep the reader inside part of the sweep, or at one zoom. Headings run
 clockwise from the first to the second, so `[300, 60]` is the arc across
