@@ -2216,6 +2216,7 @@
 	"lineup_compare": "Сравнить в полном размере",
 	"compare_empty": "Добавьте объект, чтобы начать сравнение.",
 	"compare_loading": "Загрузка",
+	"compare_load_error": "Не удалось загрузить все объекты",
 	"compare_presets": "Наборы",
 	"compare_preset_group_worlds": "Миры",
 	"compare_preset_group_stars": "Звёзды",

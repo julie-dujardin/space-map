@@ -2038,6 +2038,7 @@
 	"lineup_compare": "全尺寸比较",
 	"compare_empty": "添加对象以开始比较。",
 	"compare_loading": "加载中",
+	"compare_load_error": "未能加载全部对象",
 	"compare_presets": "预设",
 	"compare_preset_group_worlds": "天体",
 	"compare_preset_group_stars": "恒星",

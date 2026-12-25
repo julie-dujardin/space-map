@@ -6,7 +6,7 @@
   does, so it takes the payload already resolved.
 -->
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { MediaQuery } from 'svelte/reactivity';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
@@ -16,6 +16,7 @@
 	import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
 	import { ltrIsolate } from '#lib/format/bidi.ts';
 	import { SITE_GUTTER } from './site';
+	import LoadError from '../LoadError.svelte';
 	import SubwayDiagram from './SubwayDiagram.svelte';
 	import BodySearch from './BodySearch.svelte';
 	import VehicleField from '../detail/travel/VehicleField.svelte';
@@ -434,7 +435,7 @@
 		</p>
 	{/if}
 	{#if data.failed}
-		<p class="text-sm text-muted-foreground">{m.delta_v_error()}</p>
+		<LoadError title={m.delta_v_error()} body={m.search_error_hint()} onretry={refreshAll} />
 	{:else if craft}
 		<p class="text-muted-foreground mb-4 text-xs">
 			<span class="cursor-help" title={m.delta_v_craft_note_hint()}>

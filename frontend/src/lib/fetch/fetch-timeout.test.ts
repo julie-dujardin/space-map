@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
+import { fetchPreloaded, fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
 
 const TIMEOUT_MS = 1000;
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -100,5 +100,40 @@ describe('fetchWithTimeout', () => {
 		const outcome = expect(res).rejects.toMatchObject({ name: 'AbortError' });
 		caller.abort();
 		await outcome;
+	});
+});
+
+describe('fetchPreloaded', () => {
+	const failed = () => Promise.resolve(new Response('', { status: 503 }));
+	const answered = (...names: string[]) =>
+		vi
+			.spyOn(performance, 'getEntriesByType')
+			.mockReturnValue(names.map((name) => ({ name }) as PerformanceEntry));
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
+
+	it.each([
+		['with an error status', failed],
+		['with no answer', () => Promise.reject(new TypeError('Failed to fetch'))]
+	])('asks the server past a preload that failed %s', async (_, preload) => {
+		answered('https://example.com/data/x');
+		const fetch = vi.fn().mockImplementationOnce(preload).mockResolvedValue(new Response('{}'));
+		vi.stubGlobal('fetch', fetch);
+		expect((await fetchPreloaded('/data/x')).ok).toBe(true);
+		expect(fetch).toHaveBeenCalledTimes(2);
+	});
+
+	it.each([
+		['the preload is still under way', []],
+		['the preload has been read', ['https://example.com/data/x', 'https://example.com/data/x']]
+	])('asks once when %s', async (_, names) => {
+		answered(...names);
+		const fetch = vi.fn(failed);
+		vi.stubGlobal('fetch', fetch);
+		expect((await fetchPreloaded('/data/x')).status).toBe(503);
+		expect(fetch).toHaveBeenCalledTimes(1);
 	});
 });

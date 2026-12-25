@@ -2123,6 +2123,7 @@
 	"lineup_compare": "השוואה בגודל מלא",
 	"compare_empty": "הוסיפו עצם כדי להתחיל השוואה.",
 	"compare_loading": "טוען",
+	"compare_load_error": "לא ניתן היה לטעון את כל העצמים",
 	"compare_presets": "ערכות",
 	"compare_preset_group_worlds": "עולמות",
 	"compare_preset_group_stars": "כוכבים",

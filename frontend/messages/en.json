@@ -2713,6 +2713,7 @@
 	"lineup_compare": "Compare at full size",
 	"compare_empty": "Add an object to start a comparison.",
 	"compare_loading": "Loading",
+	"compare_load_error": "Couldn't load every object",
 	"compare_presets": "Presets",
 	"compare_preset_group_worlds": "Worlds",
 	"compare_preset_group_stars": "Stars",

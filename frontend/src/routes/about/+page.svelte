@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { refreshAll } from '$app/navigation';
 	import * as m from '#lib/paraglide/messages.js';
+	import LoadError from '../../components/LoadError.svelte';
 	import SitePage from '../../components/nav/SitePage.svelte';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { locales } from '#lib/paraglide/runtime.js';
@@ -262,6 +264,9 @@
 {/snippet}
 
 <SitePage current="about" title={m.nav_about()}>
+	{#if figures.error}
+		<LoadError onretry={refreshAll} class="pb-8" />
+	{/if}
 	<!-- The README's own words, so the page is English in every locale. -->
 	<div
 		lang="en"

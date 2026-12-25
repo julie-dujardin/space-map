@@ -2270,6 +2270,7 @@
 	"lineup_compare": "المقارنة بالحجم الكامل",
 	"compare_empty": "أضف جسماً لبدء المقارنة.",
 	"compare_loading": "جارٍ التحميل",
+	"compare_load_error": "تعذّر تحميل جميع الأجسام",
 	"compare_presets": "مجموعات جاهزة",
 	"compare_preset_group_worlds": "أجرام",
 	"compare_preset_group_stars": "النجوم",

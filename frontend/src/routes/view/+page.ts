@@ -35,8 +35,6 @@ export interface CoveredBody {
 export interface GalleryData {
 	bodies: CoveredBody[];
 	summary: GallerySummary;
-	/** The index answered with coverage, but nothing behind it did. */
-	failed: boolean;
 }
 
 /**
@@ -59,22 +57,15 @@ function gallery(fetch: typeof globalThis.fetch): Promise<GalleryData> {
 	if (held) return held;
 	const pending = buildGallery(fetch);
 	held = pending;
-	// A pass that found nothing is a blip to retry, not an answer to keep.
-	void pending.then(
-		(data) => {
-			if (held === pending && data.bodies.length === 0) held = null;
-		},
-		() => {
-			if (held === pending) held = null;
-		}
-	);
+	// A failure is not an answer to keep: the next load reads it all again.
+	pending.catch(() => {
+		if (held === pending) held = null;
+	});
 	return pending;
 }
 
 async function buildGallery(fetch: typeof globalThis.fetch): Promise<GalleryData> {
-	const summaries = await fetchPanoramaIndex(fetch).catch(() => null);
-	if (!summaries)
-		return { bodies: [], summary: { panoramas: 0, probes: 0, worlds: 0 }, failed: true };
+	const summaries = await fetchPanoramaIndex(fetch);
 
 	// The craft that drove each traverse, so a card can borrow its name. Keyed
 	// the way traverses are grouped — by body and mission both, since a slug is
@@ -89,6 +80,9 @@ async function buildGallery(fetch: typeof globalThis.fetch): Promise<GalleryData
 		Promise.all(summaries.map((body) => fetchObjectDetail(body.id).catch(() => null))),
 		Promise.all(summaries.map((body) => traverseCrewNames(body)))
 	]);
+	// A body with no panoramas left is data moving on; no body at all is a failure.
+	if (summaries.length && !details.some((detail) => detail?.global))
+		throw new Error('No body of the panorama index loaded');
 	const bodies: CoveredBody[] = [];
 	// A craft counts once however many bodies or traverses carry it; a traverse
 	// with no probe on record stands for itself.
@@ -115,12 +109,10 @@ async function buildGallery(fetch: typeof globalThis.fetch): Promise<GalleryData
 			traverses
 		});
 	}
-	// A body that answered with no panoramas is data moving on; nothing
-	// answering at all is a failure worth saying out loud.
 	const summary: GallerySummary = {
 		panoramas,
 		probes: counted.size,
 		worlds: bodies.length
 	};
-	return { bodies, summary, failed: bodies.length === 0 && summaries.length > 0 };
+	return { bodies, summary };
 }

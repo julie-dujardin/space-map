@@ -2204,6 +2204,7 @@
 	"lineup_compare": "Confronta a grandezza intera",
 	"compare_empty": "Aggiungi un oggetto per iniziare un confronto.",
 	"compare_loading": "Caricamento",
+	"compare_load_error": "Impossibile caricare tutti gli oggetti",
 	"compare_presets": "Preimpostazioni",
 	"compare_preset_group_worlds": "Mondi",
 	"compare_preset_group_stars": "Stelle",

@@ -2179,6 +2179,7 @@
 	"lineup_compare": "In voller Größe vergleichen",
 	"compare_empty": "Fügen Sie ein Objekt hinzu, um einen Vergleich zu beginnen.",
 	"compare_loading": "Wird geladen",
+	"compare_load_error": "Nicht alle Objekte konnten geladen werden",
 	"compare_presets": "Voreinstellungen",
 	"compare_preset_group_worlds": "Welten",
 	"compare_preset_group_stars": "Sterne",

@@ -15,6 +15,7 @@
 	import { setContext, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { toast } from 'svelte-sonner';
 	import AlignCenterHorizontalIcon from '@lucide/svelte/icons/align-center-horizontal';
 	import AlignEndHorizontalIcon from '@lucide/svelte/icons/align-end-horizontal';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
@@ -25,6 +26,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import * as m from '#lib/paraglide/messages.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import LoadError from '../../components/LoadError.svelte';
 	import SiteNav from '../../components/nav/SiteNav.svelte';
 	import DrawerSkeleton from '../../components/detail/DrawerSkeleton.svelte';
 	import CompareMenu, { type ListedObject } from '../../components/compare/CompareMenu.svelte';
@@ -150,29 +152,54 @@
 	/** Names from the search hit that added an object, so a row can be labelled
 	 *  before its bundle lands. */
 	const seeds = new Map<string, { name: string; type?: string; diameter_km?: number }>();
-	const asked = new Set<string>();
-	/** Ids whose bundle has answered, with an object or without one. */
-	let answered = $state<Record<string, true>>({});
+	/** Ids asked for: `pending` until the bundle answers, `done` with an object
+	 *  or without one, `failed` where it did not load. */
+	let requests = $state<Record<string, 'pending' | 'done' | 'failed'>>({});
+
+	function request(id: string): void {
+		requests[id] = 'pending';
+		resolveObject(id, seeds.get(id) ?? { name: '' }).then(
+			(object) => {
+				if (object) resolved[object.id] = object;
+				requests[id] = 'done';
+			},
+			(err: unknown) => {
+				console.warn(`[compare] ${id} did not load:`, err);
+				requests[id] = 'failed';
+			}
+		);
+	}
 
 	$effect(() => {
-		for (const id of selected) {
-			if (asked.has(id)) continue;
-			asked.add(id);
-			resolveObject(id, seeds.get(id) ?? { name: '' })
-				.then((object) => {
-					if (object) resolved[object.id] = object;
-				})
-				.catch(() => asked.delete(id))
-				.finally(() => (answered[id] = true));
-		}
+		for (const id of selected) if (!untrack(() => requests[id])) request(id);
 	});
+
+	const failed = $derived(selected.filter((id) => requests[id] === 'failed'));
+	function retryFailed(): void {
+		failed.forEach(request);
+	}
 
 	const objects = $derived(
 		selected.map((id) => resolved[id]).filter((o): o is CompareObject => !!o)
 	);
 	/** Every object has answered, so the pages and their scales are final: up to
 	 *  then each one that lands rescales the row. */
-	const whole = $derived(selected.every((id) => answered[id]));
+	const whole = $derived(
+		selected.every((id) => requests[id] === 'done' || requests[id] === 'failed')
+	);
+	/** The row stands without some of its objects. With none there is no row, and
+	 *  the stage says so itself. */
+	const partial = $derived(whole && failed.length > 0 && objects.length > 0);
+	$effect(() => {
+		if (!partial) return;
+		const id = toast.error(m.compare_load_error(), {
+			description: m.search_error_hint(),
+			duration: Number.POSITIVE_INFINITY,
+			closeButton: true,
+			action: { label: m.retry(), onClick: retryFailed }
+		});
+		return () => toast.dismiss(id);
+	});
 	const bands = $derived(bandsBySize(objects, (o) => o.radiusKm));
 	/** Sorted for the side list: the row's own order, largest first. */
 	const listed = $derived([...objects].sort((a, b) => b.radiusKm - a.radiusKm));
@@ -762,9 +789,19 @@
 						/>
 					</div>
 				{:else}
-					<p class="flex h-full items-center justify-center text-sm text-muted-foreground">
-						{objects.length === 0 && selected.length > 0 ? m.compare_loading() : m.compare_empty()}
-					</p>
+					<div class="flex h-full items-center justify-center text-sm text-muted-foreground">
+						{#if whole && failed.length && !objects.length}
+							<LoadError
+								title={m.compare_load_error()}
+								body={m.search_error_hint()}
+								onretry={retryFailed}
+							/>
+						{:else}
+							{objects.length === 0 && selected.length > 0
+								? m.compare_loading()
+								: m.compare_empty()}
+						{/if}
+					</div>
 				{/if}
 
 				{#if ghost}

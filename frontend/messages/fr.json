@@ -2382,6 +2382,7 @@
 	"lineup_compare": "Comparer en grand format",
 	"compare_empty": "Ajoutez un objet pour commencer une comparaison.",
 	"compare_loading": "Chargement",
+	"compare_load_error": "Impossible de charger tous les objets",
 	"compare_presets": "Préréglages",
 	"compare_preset_group_worlds": "Mondes",
 	"compare_preset_group_stars": "Étoiles",

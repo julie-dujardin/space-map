@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { refreshAll } from '$app/navigation';
 	import * as m from '#lib/paraglide/messages.js';
+	import LoadError from '../../components/LoadError.svelte';
 	import SitePage from '../../components/nav/SitePage.svelte';
 	import SitePending from '../../components/nav/SitePending.svelte';
 	import { SITE_GUTTER } from '../../components/nav/site';
@@ -24,7 +26,7 @@
 	{#if subway.value}
 		<SubwayMapPage data={subway.value} />
 	{:else if subway.error}
-		<p class="{SITE_GUTTER} text-sm text-muted-foreground">{m.delta_v_error()}</p>
+		<LoadError title={m.delta_v_error()} body={m.search_error_hint()} onretry={refreshAll} />
 	{:else}
 		<div class={SITE_GUTTER}><SitePending lead={false} rows={7} /></div>
 	{/if}

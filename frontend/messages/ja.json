@@ -2241,6 +2241,7 @@
 	"lineup_compare": "全画面で比較",
 	"compare_empty": "オブジェクトを追加すると比較が始まる。",
 	"compare_loading": "読み込み中",
+	"compare_load_error": "読み込めなかったオブジェクトがあります",
 	"compare_presets": "プリセット",
 	"compare_preset_group_worlds": "天体",
 	"compare_preset_group_stars": "恒星",
