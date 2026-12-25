@@ -26,7 +26,7 @@ import {
 } from './format';
 
 const ISOLATES = new RegExp('[\\u2066-\\u2069]', 'g');
-const plain = (s: string) => s.replace(ISOLATES, '');
+const plain = (s: string) => s.replace(ISOLATES, '').replace(/\u00a0/g, ' ');
 
 describe('formatEndOrbit', () => {
 	const circle = (km: number) => ({ rPeriKm: km, rApoKm: km });

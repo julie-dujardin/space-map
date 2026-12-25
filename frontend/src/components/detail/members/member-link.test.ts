@@ -32,7 +32,7 @@ describe('systemMemberNames', () => {
 });
 
 const ISOLATES = new RegExp('[\\u2066-\\u2069]', 'g');
-const plain = (s: string | undefined) => s?.replace(ISOLATES, '');
+const plain = (s: string | undefined) => s?.replace(ISOLATES, '').replace(/\u00a0/g, ' ');
 
 describe('entryFigures', () => {
 	it('gives a diameter its comparison', () => {
