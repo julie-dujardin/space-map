@@ -69,15 +69,17 @@ describe('the graphics options', () => {
 		expect(currentPreset()).toBe('medium');
 	});
 
-	it('keep the volumetric clouds to a custom set', () => {
-		for (const graphicsQuality of ['low', 'medium', 'high', 'ultra'] as const) {
+	it('turn the volumetric clouds on from the high preset up', () => {
+		for (const graphicsQuality of ['low', 'medium'] as const) {
 			use({ graphicsQuality });
 			expect(cloudVolumePlan()).toBeNull();
 		}
+		use({ graphicsQuality: 'high' });
+		expect(cloudVolumePlan()).toMatchObject({ divisor: 4, steps: 32 });
+		use({ graphicsQuality: 'ultra' });
+		expect(cloudVolumePlan()).toMatchObject({ divisor: 2, steps: 64 });
 		use({ graphicsQuality: 'custom', graphicsCustom: { cloudVolume: 'medium' } });
 		expect(cloudVolumePlan()).toMatchObject({ divisor: 4, steps: 32 });
-		use({ graphicsQuality: 'custom', graphicsCustom: { cloudVolume: 'high' } });
-		expect(cloudVolumePlan()).toMatchObject({ divisor: 2, steps: 64 });
 	});
 
 	it("take the clouds' reach from the atmosphere", () => {
@@ -98,7 +100,8 @@ describe('the graphics options', () => {
 		expect(currentGraphics()).toMatchObject({
 			textures: 'low',
 			surfaceWindows: 0,
-			skyboxFace: 2048
+			skyboxFace: 2048,
+			cloudVolume: 'off'
 		});
 		expect(reliefWanted()).toBe(false);
 		use({

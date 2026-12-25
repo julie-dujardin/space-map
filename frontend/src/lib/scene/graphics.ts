@@ -37,7 +37,7 @@ export interface GraphicsOptions {
 	/** Eclipse and ring shadows through the air. */
 	airShadows: boolean;
 	/** March of the volumetric clouds near the ground; `off` is the flat layer
-	 *  alone. Off in every preset: the served clouds have no heights yet. */
+	 *  alone, which also draws where the served clouds have no heights. */
 	cloudVolume: 'off' | 'medium' | 'high';
 	/** Highest surface texture tier to decode; the 16k tier is 512 MB of RGBA. */
 	textures: GraphicsLevel;
@@ -126,7 +126,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsOptions> = {
 	},
 	high: {
 		...shellOptions('high'),
-		cloudVolume: 'off',
+		cloudVolume: 'medium',
 		pixelRatio: 1.75,
 		msaaSamples: 4,
 		bloomScale: 1,
@@ -145,7 +145,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsOptions> = {
 	},
 	ultra: {
 		...shellOptions('ultra'),
-		cloudVolume: 'off',
+		cloudVolume: 'high',
 		pixelRatio: 2,
 		msaaSamples: 4,
 		bloomScale: 1,
