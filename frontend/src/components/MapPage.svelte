@@ -140,6 +140,7 @@
 	import { calibrationUi } from '#lib/scene/perf/calibration-state.svelte.ts';
 	import LoadingBar from './LoadingBar.svelte';
 	import ReloadButton from './ReloadButton.svelte';
+	import { READ_MS, endLastingToast, showLastingToast } from '#lib/lasting-toast.ts';
 	import { lazyImport } from '#lib/lazy-import.ts';
 	import { kmToScene, sceneToKm } from '#lib/math/units.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
@@ -200,6 +201,14 @@
 		]);
 	}
 
+	const NO_POSITION_TOAST = 'object-no-position';
+	const GROUP_FILTER_TOAST = 'group-filter-failed';
+	// They tell of the map's view, so they go with the map.
+	onMount(() => () => {
+		endLastingToast(NO_POSITION_TOAST);
+		endLastingToast(GROUP_FILTER_TOAST);
+	});
+
 	/** Say what a navigation did that the reader did not ask for: it changed
 	 *  the date, the object has no place, or its data did not load. */
 	async function reportArrival(arrival: Arrival, id: string, name?: string): Promise<void> {
@@ -213,9 +222,6 @@
 			arrival.body?.data.name ??
 			(viewed && appState.view.name ? appState.view.name : undefined);
 		const label = known ?? (await exportedName(id, arrival.outcome === 'failed')) ?? id;
-		// Persistent: they fire during the load, whose main-thread churn would eat
-		// a timed toast before it paints. The next one replaces it.
-		const sticky = { duration: Number.POSITIVE_INFINITY, closeButton: true };
 		if (arrival.clockMoved) {
 			toast.info(m.clock_moved_title(), {
 				id: 'clock-moved',
@@ -224,7 +230,7 @@
 					from: formatJulianDate(arrival.clockMoved.from),
 					to: formatJulianDate(arrival.clockMoved.to)
 				}),
-				...sticky
+				duration: READ_MS
 			});
 		}
 		const noPosition =
@@ -235,12 +241,14 @@
 					: arrival.outcome === 'missing'
 						? m.object_not_found({ name: label })
 						: null;
-		if (noPosition) toast.warning(noPosition, { id: 'object-no-position', ...sticky });
-		else toast.dismiss('object-no-position');
+		// Each arrival says it again, also where the reader closed the last one.
+		endLastingToast(NO_POSITION_TOAST);
+		if (noPosition) showLastingToast('warning', NO_POSITION_TOAST, noPosition);
 		// Its own id: the out-of-range notice clears it once the date places the object.
+		endLastingToast(UNPLACED_TOAST);
 		if (arrival.outcome === 'unplaced') {
-			toast.warning(m.object_no_position({ name: label }), { id: UNPLACED_TOAST, ...sticky });
-		} else toast.dismiss(UNPLACED_TOAST);
+			showLastingToast('warning', UNPLACED_TOAST, m.object_no_position({ name: label }));
+		}
 	}
 
 	/** A system barycenter has no radius of its own, and for every planet but
@@ -783,7 +791,7 @@
 	function reportFailed(arrival: Arrival, id: string): void {
 		if (arrival.outcome === 'failed') void reportArrival(arrival, id);
 		// The message of an earlier failure goes once a navigation ends well.
-		else if (arrival.outcome !== 'superseded') toast.dismiss('object-no-position');
+		else if (arrival.outcome !== 'superseded') endLastingToast(NO_POSITION_TOAST);
 	}
 
 	// Look at a body without touching the URL. On /nav the trip owns the URL, so
@@ -915,6 +923,25 @@
 	const featuredStart = $derived(
 		sidebarOpen ? 'calc(var(--detail-panel) + 3.5rem)' : 'calc(240px + 2rem)'
 	);
+
+	// The toasts are the layout's, so the map tells them where its controls leave
+	// room: beside the button column, below the top rows and the pills.
+	let pillsPx = $state(0);
+	$effect(() => {
+		const row = isMobileViewport ? '7.5rem' : '4rem';
+		const pills = mapPillShown ? `4.125rem + ${pillsPx}px + 0.5rem` : '0rem';
+		const panel = sidebarOpen && !isMobileViewport ? 'var(--detail-panel)' : 'var(--safe-start)';
+		const place = {
+			'--toast-top': `calc(var(--safe-top) + max(${row}, ${pills}))`,
+			'--toast-start': `calc(${panel} + 1rem)`,
+			'--toast-end': 'calc(var(--safe-end) + 4.5rem)'
+		};
+		const { style } = document.documentElement;
+		for (const [name, value] of Object.entries(place)) style.setProperty(name, value);
+		return () => {
+			for (const name of Object.keys(place)) style.removeProperty(name);
+		};
+	});
 
 	// Desktop shows the sidebar or search, never both: the one opened last stays.
 	$effect(() => {
@@ -1062,9 +1089,7 @@
 	// tokens): on a tab-refocus version change or repeated refresher failures.
 	onMount(() => {
 		const showStale = () =>
-			toast.warning(m.new_data_available(), {
-				id: 'data-stale',
-				duration: Number.POSITIVE_INFINITY,
+			showLastingToast('warning', 'data-stale', m.new_data_available(), {
 				action: { label: m.reload(), onClick: () => location.reload() }
 			});
 		const off = map.on('datastale', showStale);
@@ -1240,17 +1265,14 @@
 
 	function applyGroupFilter(slug: string | null): void {
 		const name = untrack(() => appState.view.name) || (slug ?? '');
-		toast.dismiss('group-filter-failed');
+		endLastingToast(GROUP_FILTER_TOAST);
 		ctx.applyGroupFilter(slug).catch((e) => {
 			// On the opening view this is the load's failure, shown as one. A group
 			// the reader left has nothing to say.
 			if (ctx.loading || ctx.error || slug !== groupSlug) return;
 			console.warn(`[map] group filter for ${slug} did not load:`, e);
 			// The scene shows every object till then, so the way back is on the toast.
-			toast.warning(m.object_load_failed({ name }), {
-				id: 'group-filter-failed',
-				duration: Number.POSITIVE_INFINITY,
-				closeButton: true,
+			showLastingToast('warning', GROUP_FILTER_TOAST, m.object_load_failed({ name }), {
 				action: { label: m.retry(), onClick: () => applyGroupFilter(slug) }
 			});
 		});
@@ -1646,6 +1668,7 @@
 				     only leaves centre when the panel would otherwise cover it. -->
 				<div
 					inert={bgInert}
+					bind:offsetHeight={pillsPx}
 					style:--panel-inset={!isMobileViewport && sidebarOpen
 						? 'calc(var(--detail-panel) + 0.75rem)'
 						: '0px'}

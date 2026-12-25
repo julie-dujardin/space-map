@@ -1,10 +1,10 @@
 /** Proof for the search key endpoint that a person is at the page: a Turnstile
  *  token. Cloudflare makes it and the endpoint checks it. */
 
-import { toast } from 'svelte-sonner';
 import { PUBLIC_TURNSTILE_SITEKEY } from '$app/env/public';
 import * as m from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
+import { endLastingToast, showLastingToast } from '#lib/lasting-toast.ts';
 
 /** Cloudflare serves the script from this address only. */
 const SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
@@ -97,13 +97,10 @@ function settle(): void {
 		run.place(next);
 	}
 	if (!proofState.asking || run.slot.shown) {
-		toast.dismiss(TOAST_ID);
+		endLastingToast(TOAST_ID);
 	} else if (!told) {
 		told = true;
-		toast.info(m.search_proof_prompt(), {
-			id: TOAST_ID,
-			duration: Number.POSITIVE_INFINITY,
-			closeButton: true,
+		showLastingToast('info', TOAST_ID, m.search_proof_prompt(), {
 			action: openSearch
 				? { label: m.search_proof_open(), onClick: () => openSearch?.() }
 				: undefined
@@ -278,7 +275,7 @@ export async function startProof(): Promise<ProofRun | null> {
 			answer(null);
 			run = null;
 			proofState.asking = null;
-			toast.dismiss(TOAST_ID);
+			endLastingToast(TOAST_ID);
 			if (widget) api.remove(widget);
 			widget = null;
 		}

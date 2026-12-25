@@ -225,6 +225,8 @@
 			for (const stop of off) stop();
 			map.unmount();
 			onImpression?.(null);
+			dismissNotice('out-of-range');
+			dismissNotice('coverage-pause');
 		};
 	});
 

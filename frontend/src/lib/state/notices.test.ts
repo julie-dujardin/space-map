@@ -44,6 +44,24 @@ describe('unplaced arrival toast', () => {
 	});
 });
 
+describe('closed out-of-range notice', () => {
+	const bodies = (name: string): UncoveredBodies[] => [
+		{ side: 'after', jd: 2470000, ids: [name], names: [name] }
+	];
+
+	it('returns for a new kind, not for another body', () => {
+		dismissNotice('out-of-range');
+		vi.clearAllMocks();
+		showNotice({ ...quiet, focusedOutOfRange: false, bodies: bodies('Pan') });
+		toast.warning.mock.lastCall![1].onDismiss();
+		showNotice({ ...quiet, focusedOutOfRange: false, bodies: bodies('Atlas') });
+		expect(toast.warning).toHaveBeenCalledTimes(1);
+		showNotice({ ...quiet, focusedOutOfRange: true, bodies: bodies('Atlas') });
+		expect(toast.warning).toHaveBeenCalledTimes(2);
+		dismissNotice('out-of-range');
+	});
+});
+
 /** The lines name the bodies whose own kernels end, and stay short. */
 describe('out-of-range lines', () => {
 	beforeEach(() => vi.clearAllMocks());

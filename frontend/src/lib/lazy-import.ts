@@ -1,6 +1,6 @@
-import { toast } from 'svelte-sonner';
 import * as m from '#lib/paraglide/messages.js';
 import { readyToRetry } from '#lib/fetch/online.ts';
+import { endLastingToast, showLastingToast } from '#lib/lasting-toast.ts';
 
 const TOAST_ID = 'chunk-load-failed';
 
@@ -47,13 +47,13 @@ export async function lazyImport<T>(load: () => Promise<T>): Promise<T | null> {
 		const mod = await importWithRetry(load, () => {
 			failed = true;
 			failing++;
-			toast.error(m.page_part_load_failed(), {
-				id: TOAST_ID,
-				duration: Number.POSITIVE_INFINITY,
+			// Another part of the page is news to a reader who closed the toast.
+			endLastingToast(TOAST_ID);
+			showLastingToast('error', TOAST_ID, m.page_part_load_failed(), {
 				action: { label: m.reload(), onClick: () => location.reload() }
 			});
 		});
-		if (failed && --failing === 0) toast.dismiss(TOAST_ID);
+		if (failed && --failing === 0) endLastingToast(TOAST_ID);
 		return mod;
 	} catch {
 		return null;
