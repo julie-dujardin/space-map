@@ -10,6 +10,21 @@ on:
 
 jobs:
   pytest:
+    name: pytest (${{ matrix.part }})
+    # The parts share out the export tests, the longest by far. Each other part
+    # is a complement, so a new test file always falls in one.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: extrasolar export
+            tests: tests/extrasolar/test_export*.py
+          - part: extrasolar
+            tests: tests/extrasolar --ignore-glob=*/extrasolar/test_export*.py
+          - part: export
+            tests: tests/export
+          - part: rest
+            tests: tests --ignore=tests/extrasolar --ignore=tests/export
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -26,9 +41,9 @@ jobs:
       - name: Install dependencies
         run: cd data && uv sync --locked --dev
 
-      # The suite takes about ten minutes; past fifteen, a test is doing heavy
-      # work. The durations name the slowest tests. worksteal: a worker left
-      # with long export tests at the end hands them to idle ones.
+      # Past ten minutes, a test is doing heavy work. The durations name the
+      # slowest tests. worksteal: a worker left with long export tests at the
+      # end hands them to idle ones.
       - name: Run tests
-        timeout-minutes: 15
-        run: cd data && uv run pytest -n auto --dist worksteal --durations=20
+        timeout-minutes: 10
+        run: cd data && uv run pytest ${{ matrix.tests }} -n auto --dist worksteal --durations=20
