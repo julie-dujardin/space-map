@@ -65,78 +65,40 @@
 			appState.setTab(t.tab);
 		}
 	}
-
-	// Show the label only when it plus a readable slice of the title fit;
-	// otherwise collapse to the chevron. The offscreen probe is always full
-	// pill width, so measuring it can't oscillate with what's currently shown.
-	let rowEl = $state<HTMLDivElement | null>(null);
-	let titleEl = $state<HTMLHeadingElement | null>(null);
-	let probeEl = $state<HTMLSpanElement | null>(null);
-	let showLabel = $state(false);
-
-	const GAP_PX = 8;
-	const MIN_TITLE_PX = 72; // ~10 chars of the title kept readable beside the pill
-
-	function measure() {
-		if (!rowEl || !titleEl || !probeEl || !crumb) {
-			showLabel = false;
-			return;
-		}
-		const pill = probeEl.getBoundingClientRect().width;
-		const titleNeed = Math.min(MIN_TITLE_PX, titleEl.scrollWidth);
-		showLabel = pill + GAP_PX + titleNeed <= rowEl.clientWidth;
-	}
-
-	$effect(() => {
-		void crumb?.label;
-		void title;
-		let raf = requestAnimationFrame(measure);
-		const ro = new ResizeObserver(() => {
-			cancelAnimationFrame(raf);
-			raf = requestAnimationFrame(measure);
-		});
-		if (rowEl) ro.observe(rowEl);
-		return () => {
-			cancelAnimationFrame(raf);
-			ro.disconnect();
-		};
-	});
 </script>
 
-<div bind:this={rowEl} class="flex min-w-0 flex-1 items-center gap-2">
+<!-- The label shows whole or not at all, with no measuring: when it does not fit
+     beside the title, the title wraps. Lines stack upwards from the top edge, so
+     the title takes the visible line and the label is clipped below it. The
+     chevron is placed on this box and stays. `clip`, because focus on the link
+     would scroll a hidden overflow. -->
+<div
+	class="relative flex h-5.5 min-w-0 flex-1 flex-wrap-reverse content-end gap-2 overflow-clip {crumb
+		? 'ps-7.5'
+		: ''}"
+>
 	{#if crumb}
 		{@const c = crumb}
-		<!-- Offscreen probe: always the full pill, out of flow + invisible, so the
-		     expanded width is known before deciding whether to show the label. -->
-		<span
-			bind:this={probeEl}
-			aria-hidden="true"
-			class="invisible pointer-events-none absolute flex w-max items-center gap-0.5 rounded-md py-0.5 pe-2 ps-1 text-xs whitespace-nowrap"
-		>
-			<ChevronLeftIcon class="size-3.5 shrink-0 rtl:rotate-180" />
-			<span dir="auto" class="max-w-[14ch] truncate">{c.label}</span>
-		</span>
 		<a
 			href={crumbHref(c)}
 			onclick={(e) => onCrumbClick(e, c)}
 			aria-label={c.label}
 			title={c.label}
-			class="text-muted-foreground hover:bg-muted hover:text-foreground bg-muted/50 flex shrink-0 items-center gap-0.5 rounded-md text-xs transition-colors {showLabel
-				? 'py-0.5 pe-2 ps-1'
-				: 'p-1'}"
+			class="group text-muted-foreground hover:text-foreground hover:bg-muted -ms-7.5 h-full rounded-md bg-[color-mix(in_oklab,var(--muted),var(--background))] ps-5.5 pe-2 text-xs leading-5.5 whitespace-nowrap outline-none transition-colors"
 		>
-			<ChevronLeftIcon class="size-3.5 shrink-0 rtl:rotate-180" />
-			{#if showLabel}
-				<span dir="auto" class="max-w-[14ch] truncate">{c.label}</span>
-			{/if}
+			<span
+				class="group-focus-visible:ring-ring absolute start-0 top-0 grid size-5.5 place-items-center rounded-md bg-inherit ring-inset group-focus-visible:ring-2"
+			>
+				<ChevronLeftIcon class="size-3.5 rtl:rotate-180" />
+			</span>
+			<bdi>{c.label}</bdi>
 		</a>
 	{/if}
 	<h2
 		{id}
 		aria-label={ariaLabel}
-		bind:this={titleEl}
 		dir="auto"
-		class="min-w-0 flex-1 truncate text-sm font-semibold"
+		class="h-full max-w-full flex-auto truncate text-sm leading-5.5 font-semibold"
 	>
 		{title}
 	</h2>
