@@ -55,14 +55,14 @@ export const UNPLACED_TOAST = 'object-unplaced';
 type ToastNotice = Exclude<Notice, Impression>;
 type ToastTopic = ToastNotice['topic'];
 
-/** The kinds of thing out of range. A closed notice returns for a new kind, not
- *  for each moon the running clock takes past its kernel. */
+/** What is out of range, by kind and side. A closed notice returns for a new one,
+ *  not for each moon the running clock takes past its kernel. */
 function outOfRangeKinds(notice: OutOfRangeNotice): string[] {
 	const kinds: string[] = [];
 	if (notice.focusedOutOfRange) kinds.push('selected');
-	if (notice.satellites) kinds.push('satellites');
-	if (notice.majorBodies) kinds.push('major-bodies');
-	if (notice.bodies.length > 0) kinds.push('bodies');
+	if (notice.satellites) kinds.push(`satellites ${notice.satellites.side}`);
+	if (notice.majorBodies) kinds.push(`major-bodies ${notice.majorBodies.side}`);
+	for (const group of notice.bodies) kinds.push(`bodies ${group.side}`);
 	return kinds;
 }
 

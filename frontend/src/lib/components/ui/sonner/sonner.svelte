@@ -20,6 +20,7 @@
 	closeButton
 	closeButtonAriaLabel={m.close()}
 	mobileOffset={0}
+	pauseWhenPageIsHidden
 	{...restProps}
 >
 	{#snippet loadingIcon()}
@@ -45,8 +46,7 @@
 		top: var(--toast-top);
 		inset-inline: auto var(--toast-end);
 		width: min(var(--width), calc(100vw - var(--toast-start) - var(--toast-end)));
-		/* Over a phone's sheets and search, under its fullscreen menus. */
-		z-index: 58;
+		z-index: var(--toast-z);
 	}
 	:global(.toaster [data-sonner-toast][data-styled]) {
 		width: 100%;
@@ -56,11 +56,5 @@
 		content: '';
 		position: absolute;
 		inset: -8px;
-	}
-	@media (width >= 48rem) {
-		/* Under the menus, which open as popovers over the same corner. */
-		:global(.toaster[data-sonner-toaster][data-y-position]) {
-			z-index: 40;
-		}
 	}
 </style>

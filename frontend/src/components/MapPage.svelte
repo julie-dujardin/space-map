@@ -203,6 +203,7 @@
 
 	const NO_POSITION_TOAST = 'object-no-position';
 	const GROUP_FILTER_TOAST = 'group-filter-failed';
+	const DATA_STALE_TOAST = 'data-stale';
 	// They tell of the map's view, so they go with the map.
 	onMount(() => () => {
 		endLastingToast(NO_POSITION_TOAST);
@@ -241,14 +242,12 @@
 					: arrival.outcome === 'missing'
 						? m.object_not_found({ name: label })
 						: null;
-		// Each arrival says it again, also where the reader closed the last one.
-		endLastingToast(NO_POSITION_TOAST);
 		if (noPosition) showLastingToast('warning', NO_POSITION_TOAST, noPosition);
+		else endLastingToast(NO_POSITION_TOAST);
 		// Its own id: the out-of-range notice clears it once the date places the object.
-		endLastingToast(UNPLACED_TOAST);
 		if (arrival.outcome === 'unplaced') {
 			showLastingToast('warning', UNPLACED_TOAST, m.object_no_position({ name: label }));
-		}
+		} else endLastingToast(UNPLACED_TOAST);
 	}
 
 	/** A system barycenter has no radius of its own, and for every planet but
@@ -934,7 +933,10 @@
 		const place = {
 			'--toast-top': `calc(var(--safe-top) + max(${row}, ${pills}))`,
 			'--toast-start': `calc(${panel} + 1rem)`,
-			'--toast-end': 'calc(var(--safe-end) + 4.5rem)'
+			'--toast-end': 'calc(var(--safe-end) + 4.5rem)',
+			// Over a phone's sheets and search, under its fullscreen menus. On a
+			// desktop, under the menus that open as popovers over the same corner.
+			'--toast-z': isMobileViewport ? '58' : '40'
 		};
 		const { style } = document.documentElement;
 		for (const [name, value] of Object.entries(place)) style.setProperty(name, value);
@@ -1089,7 +1091,7 @@
 	// tokens): on a tab-refocus version change or repeated refresher failures.
 	onMount(() => {
 		const showStale = () =>
-			showLastingToast('warning', 'data-stale', m.new_data_available(), {
+			showLastingToast('warning', DATA_STALE_TOAST, m.new_data_available(), {
 				action: { label: m.reload(), onClick: () => location.reload() }
 			});
 		const off = map.on('datastale', showStale);
@@ -1097,6 +1099,7 @@
 		return () => {
 			off();
 			stopWatch();
+			endLastingToast(DATA_STALE_TOAST);
 		};
 	});
 

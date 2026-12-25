@@ -60,6 +60,19 @@ describe('closed out-of-range notice', () => {
 		expect(toast.warning).toHaveBeenCalledTimes(2);
 		dismissNotice('out-of-range');
 	});
+
+	it('returns on a jump past the other end of the data', () => {
+		showNotice({ ...quiet, focusedOutOfRange: false, majorBodies: { side: 'after', jd: 2470000 } });
+		toast.warning.mock.lastCall![1].onDismiss();
+		vi.clearAllMocks();
+		showNotice({
+			...quiet,
+			focusedOutOfRange: false,
+			majorBodies: { side: 'before', jd: 2400000 }
+		});
+		expect(toast.warning).toHaveBeenCalledTimes(1);
+		dismissNotice('out-of-range');
+	});
 });
 
 /** The lines name the bodies whose own kernels end, and stay short. */

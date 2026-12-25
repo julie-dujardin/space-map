@@ -11,9 +11,10 @@ const live = new Map<string, { about: Set<string>; closed: boolean }>();
 
 /**
  * Shows a state for as long as it lasts: until {@link endLastingToast}, or until
- * the reader closes it. A repeat updates the toast in place. A closed one comes
- * back when `about` holds something it did not, or when the state ends and
- * starts again.
+ * the reader closes it. A repeat updates the toast in place, and brings back a
+ * closed one. For a state that repeats itself as it goes on, `about` says what it
+ * holds: a closed toast then waits for something new, or for the state to end and
+ * start again.
  */
 export function showLastingToast(
 	type: 'info' | 'warning' | 'error',
@@ -21,10 +22,10 @@ export function showLastingToast(
 	message: string,
 	options: Pick<ExternalToast, 'description' | 'action'> & { about?: string[] } = {}
 ): void {
-	const { about: subjects = [], ...rest } = options;
+	const { about, ...rest } = options;
 	const before = live.get(id);
-	const closed = before?.closed === true && subjects.every((s) => before.about.has(s));
-	const state = { about: new Set(subjects), closed };
+	const closed = before?.closed === true && about?.every((s) => before.about.has(s)) === true;
+	const state = { about: new Set(about), closed };
 	live.set(id, state);
 	if (closed) return;
 	toast[type](message, {

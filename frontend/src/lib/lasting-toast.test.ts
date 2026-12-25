@@ -36,6 +36,13 @@ describe('lasting toast', () => {
 		expect(toast.warning).toHaveBeenCalledTimes(1);
 	});
 
+	it('comes back for each report that does not say what it is about', () => {
+		showLastingToast('warning', 'id', 'text');
+		close();
+		showLastingToast('warning', 'id', 'text');
+		expect(toast.warning).toHaveBeenCalledTimes(2);
+	});
+
 	it('comes back for something new', () => {
 		show('a');
 		close();

@@ -47,8 +47,6 @@ export async function lazyImport<T>(load: () => Promise<T>): Promise<T | null> {
 		const mod = await importWithRetry(load, () => {
 			failed = true;
 			failing++;
-			// Another part of the page is news to a reader who closed the toast.
-			endLastingToast(TOAST_ID);
 			showLastingToast('error', TOAST_ID, m.page_part_load_failed(), {
 				action: { label: m.reload(), onClick: () => location.reload() }
 			});
