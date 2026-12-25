@@ -153,11 +153,12 @@
 	 *  before its bundle lands. */
 	const seeds = new Map<string, { name: string; type?: string; diameter_km?: number }>();
 	/** Ids asked for: `pending` until the bundle answers, `done` with an object
-	 *  or without one, `failed` where it did not load. */
-	let requests = $state<Record<string, 'pending' | 'done' | 'failed'>>({});
+	 *  or without one, `failed` where it did not load, `retrying` when that one
+	 *  is asked for again. */
+	let requests = $state<Record<string, 'pending' | 'done' | 'failed' | 'retrying'>>({});
 
 	function request(id: string): void {
-		requests[id] = 'pending';
+		requests[id] = requests[id] === 'failed' ? 'retrying' : 'pending';
 		resolveObject(id, seeds.get(id) ?? { name: '' }).then(
 			(object) => {
 				if (object) resolved[object.id] = object;
@@ -170,12 +171,14 @@
 		);
 	}
 
-	// Untracked, so that a failure does not ask for itself again: the next
-	// change of the selection does, or the reader.
+	// Each navigation gives a new array, one that only opens an object too: an id
+	// that failed is asked for again when it joins the selection, not each time.
+	let asked: readonly string[] = [];
 	$effect(() => {
-		const ids = selected;
+		const joined = selected.filter((id) => !asked.includes(id));
+		asked = selected;
 		untrack(() => {
-			for (const id of ids) if (!requests[id] || requests[id] === 'failed') request(id);
+			for (const id of joined) if (!requests[id] || requests[id] === 'failed') request(id);
 		});
 	});
 
@@ -189,9 +192,7 @@
 	);
 	/** Every object has answered, so the pages and their scales are final: up to
 	 *  then each one that lands rescales the row. */
-	const whole = $derived(
-		selected.every((id) => requests[id] === 'done' || requests[id] === 'failed')
-	);
+	const whole = $derived(selected.every((id) => requests[id] && requests[id] !== 'pending'));
 	/** The row stands without some of its objects. With none there is no row, and
 	 *  the stage says so itself. */
 	const partial = $derived(whole && failed.length > 0 && objects.length > 0);
