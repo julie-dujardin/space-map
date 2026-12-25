@@ -1,5 +1,6 @@
 // Writes the export's SEO page records into the built site's static assets, one
-// file per page, where the Worker reads them (src/lib/seo/meta.ts). Runs after
+// file per page, where the Worker reads them (src/lib/seo/meta.ts). The home
+// page's record has the count of objects that the about page gives. Runs after
 // `vite build`; the records then show the export as it was at build time.
 //
 // Usage: node scripts/seo-pages.mjs [data origin, default https://static.spacemap.co]
@@ -7,6 +8,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
+import { aboutFigures } from '../src/lib/about/about-figures.ts';
 
 const origin = (process.argv[2] ?? 'https://static.spacemap.co').replace(/\/$/, '');
 const out = fileURLToPath(new URL('../.svelte-kit/cloudflare/client/_seo/', import.meta.url));
@@ -17,12 +19,14 @@ async function get(path) {
 	return res;
 }
 
-const [metadata, pages] = await Promise.all([
+const [metadata, pages, about] = await Promise.all([
 	get('/v1/metadata.json').then((res) => res.json()),
 	get('/v1/seo/pages.json.gz').then(async (res) =>
 		JSON.parse(gunzipSync(Buffer.from(await res.arrayBuffer())).toString())
-	)
+	),
+	get('/v1/about-data.json').then((res) => res.json())
 ]);
+pages.home = { objects: aboutFigures(about, []).objects };
 // The token of the images the records name, as the bundles' readers get it.
 const v = metadata.versions?.images;
 

@@ -37,6 +37,7 @@ import {
 	type BundlePairDescriptor
 } from '#lib/fetch/bundle-pair.ts';
 import { heroImage } from '#lib/fetch/objects/galleries.ts';
+import { shortCount } from '#lib/about/about-figures.ts';
 import { diameterKmFromH } from '#lib/math/h-magnitude.ts';
 import { formatKm } from '#lib/format/distance.ts';
 import { localName } from '#lib/format/name.ts';
@@ -154,11 +155,13 @@ export function configureSeoPages(read: ((path: string) => Promise<Response>) | 
 	readAsset = read;
 }
 
-async function readSeoPage<G, L>(key: string): Promise<SeoPage<G, L> | null> {
+async function readRecord<T>(key: string): Promise<T | null> {
 	if (!readAsset) return null;
 	const res = await readAsset(`/_seo/${key}.json`);
-	return res.ok ? ((await res.json()) as SeoPage<G, L>) : null;
+	return res.ok ? ((await res.json()) as T) : null;
 }
+
+const readSeoPage = <G, L>(key: string) => readRecord<SeoPage<G, L>>(key);
 
 /** Where a card image resolves: its URL, and its credit when it needs one. */
 interface CardSource {
@@ -560,12 +563,17 @@ export function minimalSeo(url: URL, href: string): SeoMeta {
 const HOME_IMAGE = '/og-home.jpg';
 const HOME_VIDEO = '/og-home.mp4';
 
-/** Meta for the home page, which has the whole map for its subject. */
-export function homeSeo(url: URL): SeoMeta {
+/** Meta for the home page, which has the whole map for its subject. Its record
+ *  has the number of objects; without one the card gives no number. */
+export async function homeSeo(url: URL): Promise<SeoMeta> {
+	const record = await readRecord<{ objects: number }>('home').catch((e) => {
+		console.warn('[seo] home record not readable:', e);
+		return null;
+	});
+	const count = record ? `${shortCount(record.objects)} ` : '';
 	return {
 		title: pageTitle(''),
-		description:
-			'A real-time, real-scale 3D map of the solar system and the Milky Way: 182 million mapped objects & locations, navigation, streetview, and more.',
+		description: `A real-time, real-scale 3D map of the solar system and the Milky Way: ${count}mapped objects & locations, navigation, streetview, and more.`,
 		canonical: absoluteHref('/', url),
 		image: absoluteHref(HOME_IMAGE, url),
 		video: { url: absoluteHref(HOME_VIDEO, url), width: 1280, height: 720 },
