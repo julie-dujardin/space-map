@@ -147,7 +147,7 @@ from space_map_data.export.seo_pages import write_seo_pages
 from space_map_data.export.sitemap import available_planet_pages, write_sitemap
 from space_map_data.export.small_body_color import log_color_stats
 from space_map_data.export.solar_planets import (
-    page_families,
+    page_fields,
     planet_discovery_years,
     solar_planet_records,
 )
@@ -1244,7 +1244,7 @@ def _export(engine: Engine, names_session: Session, limit_per_zone: int) -> None
         moon_sources=load_moon_sources(session, units),
         ring_moons=ring_moons,
         ring_metadata=ring_metadata,
-        planet_families=page_families(
+        planet_fields=page_fields(
             solar_planet_records(
                 radii, body_masses, load_planet_elements(DOWNLOAD_DIR), planet_years
             )
