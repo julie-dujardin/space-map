@@ -62,7 +62,7 @@ describe('densityRow', () => {
 	it('shows the density the export computed', () => {
 		const row = densityRow(body({ mass_kg: 6.4171e23, mean_density_g_cm3: 3.934 }));
 		expect(row?.label).toBe('density');
-		expect(plain(row!.value)).toBe('3.93 gram per cubic centimetre');
+		expect(plain(row!.value)).toBe('3.93 g/cm³');
 		expect(plain(row!.valueTooltip!)).toBe('1.46× crustal rock');
 		expect(row?.note).toBeUndefined();
 	});

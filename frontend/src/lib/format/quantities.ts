@@ -331,7 +331,7 @@ export function quantityParts(q: { value: number; unit: string }): Parts {
 }
 
 export function formatQuantity(q: { value: number; unit: string }): string {
-	return joinParts(quantityParts(q));
+	return isolatedQuantity(quantityParts(q));
 }
 
 export interface MeasuredQuantity {

@@ -3579,11 +3579,13 @@
 	"unit_symbol_centimetre": "ס\"מ",
 	"unit_symbol_degree_celsius": "℃",
 	"unit_symbol_gram": "ג'",
+	"unit_symbol_gram_per_cubic_centimetre": "גרם/סמ\"ק",
 	"unit_symbol_kilogram": "ק\"ג",
 	"unit_symbol_kilometre": "ק\"מ",
 	"unit_symbol_kilometre_per_second": "ק\"מ/שנייה",
 	"unit_symbol_magnitude": "מגניטודה",
 	"unit_symbol_metre": "מ'",
 	"unit_symbol_millimetre": "מ\"מ",
-	"unit_symbol_square_kilometre": "קמ\"ר"
+	"unit_symbol_square_kilometre": "קמ\"ר",
+	"unit_symbol_tonne": "טונה"
 }
