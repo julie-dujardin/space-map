@@ -83,6 +83,8 @@ def write_block(path: Path, bands: np.ndarray, box: Box) -> None:
 @dataclass(frozen=True)
 class Sources:
     site: ImagerySite
+    # A folder of blocks that are read in place of those of the photo.
+    upright: Path | None = None
 
     @cached_property
     def plan(self) -> Plan:
@@ -232,9 +234,14 @@ class Sources:
             block for block in blocks if not self._block_path(last, *block).exists()
         ]
 
+    def _shown_path(self, kind: str, column: int, row: int) -> Path:
+        path = self._block_path(kind, column, row)
+        own = self.upright / kind / path.name if self.upright else path
+        return own if own.exists() else path
+
     def block(self, column: int, row: int) -> np.ndarray:
         """One block of the photo, its bands last."""
-        with rasterio.open(self._block_path("colour", column, row)) as file:
+        with rasterio.open(self._shown_path("colour", column, row)) as file:
             return file.read().transpose(1, 2, 0)
 
     def read_photo(self, box: Box) -> tuple[np.ndarray, np.ndarray]:
@@ -264,7 +271,7 @@ class Sources:
         step = 1 << (level - box.level)
         for row in range(box.y0 // side, (box.y1 - 1) // side + 1):
             for column in range(box.x0 // side, (box.x1 - 1) // side + 1):
-                path = self._block_path(kind, column, row)
+                path = self._shown_path(kind, column, row)
                 if not path.exists():
                     continue
                 block = Box.of_tiles(BLOCK_LEVEL, column, row, column, row).at(

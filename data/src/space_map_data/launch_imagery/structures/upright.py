@@ -1,0 +1,181 @@
+"""The photo with its buildings upright.
+
+A roof goes back onto its building, and the ground that it hid comes from the
+flights that see it, in the colours of the photo.
+"""
+
+import logging
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+
+from ..grid import TILE, Box, blur, enlarged, ramp, shrunk
+from ..sites import BLOCK_LEVEL
+from ..sources import write_block
+from .survey import Grade, Survey, View
+
+log = logging.getLogger(__name__)
+
+# What it costs to take a cell from a flight without data there, from one that
+# does not see it, from one that shows a building on it, and from one that has
+# it in shadow.
+_ABSENT, _HIDDEN, _COVERED, _SHADED = 100, 10, 5, 1.5
+# Metres of sunlit ground that say how light a shadow can become.
+_SUN_M = 40
+
+
+@dataclass(frozen=True)
+class _Layer:
+    """What a flight gives, on the cells of the survey."""
+
+    view: View
+    grade: Grade
+    infrared: Grade
+    # The gain that takes a shadow out, and how much of its blue goes.
+    lift: np.ndarray
+    fade: np.ndarray
+    share: np.ndarray
+
+
+def straighten(survey: Survey) -> None:
+    """Write the blocks that ``survey.sources`` reads in place of those of the
+    photo."""
+    folder = survey.sources.upright
+    assert folder is not None
+    photo = survey.views[0].sources
+    level = photo.photo.edge_level
+    done = [
+        folder / kind / f"{column}_{row}.tif"
+        for kind in ("colour", "infrared")
+        for column, row in photo.surveyed
+    ]
+    if all(path.exists() for path in done):
+        return
+    pick = _best(survey)
+    changed = (pick > 0) | (survey.solid > 0) | ~survey.views[0].lit
+    changed = cv2.dilate(changed.astype(np.uint8), np.ones((7, 7))) > 0
+    tint, layers = _layers(survey, pick)
+    for column, row in photo.surveyed:
+        block = Box.of_tiles(BLOCK_LEVEL, column, row, column, row)
+        colours = photo.block(column, row)
+        coarse = block.at(level)
+        infrared, _ = photo.read_infrared(coarse)
+        x0, y0, x1, y1 = block.at(survey.area.level).overlap(survey.area).tiles()
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                box = Box.of_tiles(survey.area.level, x, y, x, y)
+                cells = box.at(survey.box.level)
+                new = changed[cells.within(survey.box)]
+                if not new.any():
+                    continue
+                part = colours[box.within(block.at(box.level))]
+                fine = np.repeat(np.repeat(new, 2, 0), 2, 1)
+                part[fine, :3] = _filled(survey, layers, tint, box)[fine]
+                # The infrared can be coarser than the cells.
+                there = box.at(level)
+                part = infrared[there.within(coarse)]
+                near = shrunk(_filled_infrared(survey, layers, cells), there.shape)
+                touched = shrunk(new.astype(np.float32), there.shape) > 0
+                part[touched] = near[touched]
+        green = shrunk(colours[..., 1], coarse.shape)
+        bands = np.rint(np.stack([green, infrared])).clip(0, 255).astype(np.uint8)
+        name = f"{column}_{row}.tif"
+        write_block(
+            folder / "colour" / name,
+            colours.transpose(2, 0, 1),
+            block.at(survey.area.level),
+        )
+        write_block(folder / "infrared" / name, bands, coarse)
+
+
+def _best(survey: Survey) -> np.ndarray:
+    """The index of the flight that each cell is best taken from."""
+    cost = np.stack(
+        [
+            view.flight.cost
+            + _ABSENT * ~view.there
+            + _HIDDEN * ~view.seen
+            + _COVERED * (~view.seen & (view.cover > survey.solid))
+            + _SHADED * ~view.lit
+            for view in survey.views
+        ]
+    ).astype(np.float32)
+    pick = cost.argmin(0)
+    log.info(
+        "ground and roofs from %s, and %.3f%% that no flight sees",
+        ", ".join(
+            f"{view.flight.year} {100 * (pick == index).mean():.2f}%"
+            for index, view in enumerate(survey.views)
+        ),
+        100 * (cost.min(0) >= _HIDDEN).mean(),
+    )
+    return pick
+
+
+def _layers(survey: Survey, pick: np.ndarray) -> tuple[np.ndarray, list[_Layer]]:
+    """The hue of sunlit ground around each cell, and the layer of each view."""
+    first = survey.views[0]
+    clear = (first.seen & first.lit).astype(np.float32)
+    sigma = _SUN_M / survey.box.metres
+    share = np.maximum(blur(clear, sigma), 1e-2)[..., None]
+    sun = blur(survey.light(first, "colour") * clear[..., None], sigma) / share
+    goal = np.maximum(sun.mean(-1), 0.02)
+    layers = []
+    for index, view in enumerate(survey.views):
+        grade = survey.grade(view, "colour")
+        light = grade.of(survey.light(view, "colour"), survey.box).mean(-1)
+        dark = blur((~view.lit).astype(np.float32), 1.5)
+        # To the light of the sunlit ground around it, and no further.
+        gain = 0.95 * goal / np.maximum(blur(light, 3), 0.02)
+        gain = np.clip(gain, 1, np.exp(1.3 * view.flight.dark))
+        layers.append(
+            _Layer(
+                view,
+                grade,
+                survey.grade(view, "infrared"),
+                1 + (gain - 1) * dark,
+                0.7 * dark * ramp(gain, 1, 1.4),
+                blur((pick == index).astype(np.float32), 1.2) * view.there,
+            )
+        )
+    return sun / goal[..., None], layers
+
+
+def _filled(
+    survey: Survey, layers: list[_Layer], tint: np.ndarray, box: Box
+) -> np.ndarray:
+    """The colours on a tile, 0..255."""
+    out = np.zeros((TILE, TILE, 3), np.float32)
+    total = np.zeros((TILE, TILE, 1), np.float32)
+    part = box.within(survey.area)
+    hue = enlarged(tint, survey.box, box)
+    for layer in layers:
+        lift, fade, share = (
+            enlarged(values, survey.box, box)[..., None]
+            for values in (layer.lift, layer.fade, layer.share)
+        )
+        if not (share := share.clip(0, 1)).any():
+            continue
+        colours = survey.upright(layer.view, "colour")[part].astype(np.float32) / 255
+        colours = layer.grade.of(colours, box) * lift
+        plain = colours.mean(-1, keepdims=True) * hue
+        out += (colours + (plain - colours) * fade).clip(0, 1) * share
+        total += share
+    return np.rint(255 * out / np.maximum(total, 1e-3)).clip(0, 255).astype(np.uint8)
+
+
+def _filled_infrared(survey: Survey, layers: list[_Layer], box: Box) -> np.ndarray:
+    """The near infrared on some cells, 0..255."""
+    part = box.within(survey.box)
+    out = np.zeros(box.shape, np.float32)
+    total = np.zeros(box.shape, np.float32)
+    for layer in layers:
+        share = layer.share[part]
+        if not share.any():
+            continue
+        near = survey.upright(layer.view, "infrared")[part].astype(np.float32) / 255
+        near = layer.infrared.of(near[..., None], box)[..., 0] * layer.lift[part]
+        out += near.clip(0, 1) * share
+        total += share
+    return 255 * out / np.maximum(total, 1e-3)

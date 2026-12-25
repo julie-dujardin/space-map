@@ -5,9 +5,8 @@ import logging
 import multiprocessing
 import shutil
 from collections import Counter
-from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -41,6 +40,9 @@ from .sites import (
     coarser,
 )
 from .sources import INFRARED, Sources, moved
+from .store import Store
+from .structures.survey import Survey
+from .structures.upright import straighten
 
 log = logging.getLogger(__name__)
 
@@ -55,30 +57,6 @@ _WORKERS = 3
 _FLOOR = 0.01
 _SENTINEL_M = 10
 _EQUATOR_M = 40_075_017
-
-
-@dataclass(frozen=True)
-class _Store:
-    """Arrays kept on disk: a site does not fit in memory, and a stopped build
-    goes on from them."""
-
-    folder: Path
-
-    def path(self, name: str) -> Path:
-        return self.folder / f"{name}.npy"
-
-    def get(self, name: str) -> np.ndarray:
-        return np.load(self.path(name), mmap_mode="r")
-
-    def keep(self, name: str, values: np.ndarray) -> None:
-        partial_path = self.folder / f"{name}.partial.npy"
-        np.save(partial_path, values)
-        partial_path.replace(self.path(name))
-
-    def made(self, name: str, make: Callable[[], np.ndarray]) -> np.ndarray:
-        if not self.path(name).exists():
-            self.keep(name, make())
-        return self.get(name)
 
 
 def refresh() -> None:
@@ -128,7 +106,11 @@ class SiteBuilder:
             del signature["site"]["structures"]
         self.version = signature_version(signature)
         self.out = BUILD_DIR / site.slug / self.version
-        self.store = _Store(BUILD_DIR / site.slug / f"{self.version}.work")
+        self.store = Store(BUILD_DIR / site.slug / f"{self.version}.work")
+        self.survey = None
+        if site.structures:
+            self.sources = replace(self.sources, upright=self.store.folder / "upright")
+            self.survey = Survey(self.sources, self.store)
 
     def build(self, workers: int) -> None:
         """Build what is missing of the folder to install, ``out``."""
@@ -139,6 +121,8 @@ class SiteBuilder:
         self.store.folder.mkdir(parents=True, exist_ok=True)
         for quarter in QUARTERS:
             self._ground(quarter)
+        if self.survey:
+            straighten(self.survey)
         if self.site.photo:
             self._overview()
             for quarter in QUARTERS:
@@ -449,7 +433,7 @@ def _infrared(
 
 def _cut_block(
     sources: Sources,
-    store: _Store,
+    store: Store,
     wide: Box,
     work: Box,
     quarter: str,
