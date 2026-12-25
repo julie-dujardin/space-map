@@ -863,6 +863,7 @@
 	"back": "Wstecz",
 	"share": "Udostępnij",
 	"link_copied": "Skopiowano link",
+	"link_copy_failed": "Nie udało się skopiować linku. Skopiuj go z paska adresu.",
 	"panorama_sol": "Sol {sol}",
 	"panorama_previous": "Poprzednia panorama",
 	"panorama_next": "Następna panorama",

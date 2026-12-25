@@ -864,6 +864,7 @@
 	"back": "戻る",
 	"share": "共有",
 	"link_copied": "リンクをコピーしました",
+	"link_copy_failed": "リンクをコピーできませんでした。アドレスバーからコピーしてください。",
 	"panorama_sol": "ソル {sol}",
 	"panorama_previous": "前のパノラマ",
 	"panorama_next": "次のパノラマ",

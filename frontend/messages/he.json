@@ -755,6 +755,7 @@
 	"back": "חזרה",
 	"share": "שתף",
 	"link_copied": "הקישור הועתק",
+	"link_copy_failed": "לא ניתן היה להעתיק את הקישור. העתיקו אותו משורת הכתובת.",
 	"panorama_sol": "סול {sol}",
 	"panorama_previous": "הפנורמה הקודמת",
 	"panorama_next": "הפנורמה הבאה",

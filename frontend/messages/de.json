@@ -847,6 +847,7 @@
 	"back": "Zurück",
 	"share": "Teilen",
 	"link_copied": "Link kopiert",
+	"link_copy_failed": "Der Link konnte nicht kopiert werden. Kopieren Sie ihn aus der Adresszeile.",
 	"panorama_sol": "Sol {sol}",
 	"panorama_previous": "Vorheriges Panorama",
 	"panorama_next": "Nächstes Panorama",

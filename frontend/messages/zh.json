@@ -661,6 +661,7 @@
 	"back": "返回",
 	"share": "分享",
 	"link_copied": "链接已复制",
+	"link_copy_failed": "无法复制链接。请从地址栏复制。",
 	"panorama_sol": "Sol {sol}",
 	"panorama_previous": "上一幅全景",
 	"panorama_next": "下一幅全景",

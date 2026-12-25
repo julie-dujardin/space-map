@@ -810,6 +810,7 @@
 	"back": "رجوع",
 	"share": "مشاركة",
 	"link_copied": "تم نسخ الرابط",
+	"link_copy_failed": "تعذّر نسخ الرابط. انسخه من شريط العنوان.",
 	"panorama_sol": "سول {sol}",
 	"panorama_previous": "البانوراما السابقة",
 	"panorama_next": "البانوراما التالية",

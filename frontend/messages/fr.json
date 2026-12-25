@@ -979,6 +979,7 @@
 	"back": "Retour",
 	"share": "Partager",
 	"link_copied": "Lien copié",
+	"link_copy_failed": "Impossible de copier le lien. Copiez-le depuis la barre d'adresse.",
 	"panorama_sol": "Sol {sol}",
 	"panorama_previous": "Panorama précédent",
 	"panorama_next": "Panorama suivant",

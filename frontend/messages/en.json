@@ -993,6 +993,7 @@
 	"back": "Back",
 	"share": "Share",
 	"link_copied": "Link copied",
+	"link_copy_failed": "Couldn't copy the link. Copy it from the address bar.",
 	"panorama_sol": "Sol {sol}",
 	"panorama_previous": "Previous panorama",
 	"panorama_next": "Next panorama",

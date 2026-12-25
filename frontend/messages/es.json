@@ -855,6 +855,7 @@
 	"back": "Atrás",
 	"share": "Compartir",
 	"link_copied": "Enlace copiado",
+	"link_copy_failed": "No se pudo copiar el enlace. Cópielo de la barra de direcciones.",
 	"panorama_sol": "Sol {sol}",
 	"panorama_previous": "Panorama anterior",
 	"panorama_next": "Panorama siguiente",
