@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getContext, onDestroy, untrack } from 'svelte';
+	import LoadError from '../../LoadError.svelte';
 	import MemberRow, { memberFigures } from './MemberRow.svelte';
 	import { entryDiameterKm, memberDiameter, yearOf, type MemberFigures } from './member-link';
 	import { targetClick, targetHref } from '#lib/state/focus-link.ts';
@@ -14,6 +15,7 @@
 	import { memberEntryKey, type NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
 	import type { PickedThumbnail } from '#lib/fetch/objects/images.ts';
 	import {
+		endKeyHold,
 		isSearchEnabled,
 		localizedName,
 		searchBodyFeatures,
@@ -121,11 +123,12 @@
 		return { rows: page.hits.map((h) => hitRow(h, locale)), total: page.estimatedTotalHits };
 	}
 
-	/** An ID that the host may not show, that the export lacks, or whose
-	 *  lookup fails, has no row. */
+	/** An ID that the host may not show, or that the export lacks, has no row.
+	 *  One whose lookup fails fails the page. */
 	async function idsPage(ids: readonly number[], offset: number, limit: number): Promise<Page> {
 		const slice = ids.slice(offset, offset + limit);
 		const found = await extrasolarLookup.many(slice, { data: false });
+		if (found.includes(null)) throw new Error('a lookup of the page failed');
 		const rows = found.flatMap((result, i): Row[] => {
 			if (result?.kind !== 'live') return [];
 			const { record } = result;
@@ -222,6 +225,8 @@
 	// Refined by estimatedTotalHits once a search page lands; the $effect seeds it.
 	let total = $state(0);
 	let loading = $state(false);
+	/** The last page asked for did not load. The list waits for a retry. */
+	let failed = $state(false);
 	let searchBacked = $state(false);
 	/** Where the next page of IDs starts. */
 	let next = $state(0);
@@ -239,24 +244,22 @@
 			generation++;
 			total = seedTotal;
 			searchBacked = false;
-			// The old source's request no longer owns the flag.
+			// The old source's request no longer owns the flags.
 			loading = false;
-			// Restore deep-linked depth; untracked so our setMemberPage writes
-			// don't re-trigger this reload.
-			const targetPages = Math.max(1, appState?.view[PAGED_LISTS[list]] ?? 1);
+			failed = false;
 			if (isList) {
-				rows = seed.slice(0, targetPages * PAGE_SIZE);
+				rows = seed.slice(0, deepLinkedPages() * PAGE_SIZE);
 				return;
 			}
 			next = 0;
 			if (isIds) {
 				rows = [];
-				void loadInitial(targetPages);
+				void loadInitial();
 				return;
 			}
 			rows = seed;
 			// A fully-baked list (small group exported whole) needs no search backend.
-			if (seed.length < seedTotal && isSearchEnabled()) void loadInitial(targetPages);
+			if (seed.length < seedTotal && isSearchEnabled()) void loadInitial();
 		});
 	});
 
@@ -266,19 +269,24 @@
 		destroyed = true;
 	});
 
-	async function loadInitial(targetPages: number) {
+	/** The depth the URL asks for. */
+	function deepLinkedPages(): number {
+		return Math.max(1, appState?.view[PAGED_LISTS[list]] ?? 1);
+	}
+
+	async function loadInitial() {
 		const src = untrack(() => source);
 		if (src.kind === 'list') return;
 		const gen = generation;
 		loading = true;
 		const locale = getLocale();
 		// One request, not N round-trips.
-		const limit = Math.min(targetPages * PAGE_SIZE, HARD_CAP);
+		const limit = Math.min(deepLinkedPages() * PAGE_SIZE, HARD_CAP);
 		let page: Page;
 		try {
 			page = await fetchPage(src, 0, limit, locale);
-		} catch {
-			if (gen === generation) loading = false;
+		} catch (e) {
+			pageFailed(gen, e);
 			return;
 		}
 		// A reseed may have superseded this request: its flag and rows are the
@@ -294,8 +302,22 @@
 		loading = false;
 	}
 
+	function pageFailed(gen: number, error: unknown) {
+		if (gen !== generation || destroyed) return;
+		console.warn(`[members] a page of ${sourceKey} did not load:`, error);
+		loading = false;
+		failed = true;
+	}
+
+	/** Asks for the page that failed again; the rows before it stay. */
+	function retry() {
+		endKeyHold();
+		failed = false;
+		void (searchBacked ? loadMore() : loadInitial());
+	}
+
 	async function loadMore() {
-		if (loading) return;
+		if (loading || failed) return;
 		const gen = generation;
 		const src = source;
 		if (src.kind === 'list') {
@@ -310,8 +332,8 @@
 		let page: Page;
 		try {
 			page = await fetchPage(src, offset, PAGE_SIZE, locale);
-		} catch {
-			if (gen === generation) loading = false;
+		} catch (e) {
+			pageFailed(gen, e);
 			return;
 		}
 		if (gen !== generation) return;
@@ -381,13 +403,20 @@
 			</MemberRow>
 		{/each}
 	</ul>
-	{#if hasMore && isIds && !loading}
+	{#if failed}
+		<LoadError
+			title={m.members_load_error()}
+			body={m.search_error_hint()}
+			onretry={retry}
+			class="px-1 py-6"
+		/>
+	{:else if hasMore && isIds && !loading}
 		<!-- An overview lists IDs: a button, so its footer stays in reach. -->
 		<Button variant="ghost" size="sm" class="self-start" onclick={loadMore}>
 			{m.members_load_more()}
 		</Button>
 	{/if}
-	{#if hasMore}
+	{#if hasMore || loading}
 		<!-- bottom sentinel: scrolling near it pulls the next page -->
 		<div bind:this={sentinel}>
 			{#if loading}
