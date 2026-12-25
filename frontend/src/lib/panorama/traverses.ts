@@ -1,15 +1,19 @@
 /** A body's panorama coverage as the galleries draw it: one traverse per craft,
  *  carrying only the stops a reader can open. */
 
-import { fetchObjectDetail, type PanoramaEntry } from '#lib/fetch/objects/object-data.ts';
+import {
+	fetchObjectDetail,
+	localizeLink,
+	type PanoramaEntry
+} from '#lib/fetch/objects/object-data.ts';
 import { fetchPanoramaIndex, type PanoramaBodySummary } from '#lib/fetch/panoramas.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { capitalize } from '#lib/search/format.ts';
 
 export interface Traverse {
 	mission: string;
-	/** The craft's own name where the spacecraft table describes it, else the
-	 *  slug the pipeline minted. */
+	/** The name of the mission's page, or of the craft where the mission has
+	 *  none, else the slug the pipeline minted. */
 	name: string;
 	/** In the order the bundle publishes them, which is time order. */
 	entries: PanoramaEntry[];
@@ -38,8 +42,8 @@ export function traversesOf(
 	}));
 }
 
-/** The craft behind each of a body's traverses, by mission — the index points
- *  at their pages, and the name is the page's. */
+/** What to call each of a body's traverses, by mission. The index points at the
+ *  craft, and the craft's page at its mission. */
 export async function traverseCrewNames(
 	summary: PanoramaBodySummary | undefined
 ): Promise<Map<string, string>> {
@@ -65,6 +69,8 @@ export async function crewName(bodyId: string, mission: string): Promise<string 
 
 async function probeName(probe: string): Promise<string | undefined> {
 	const detail = await fetchObjectDetail(probe).catch(() => null);
+	const mission = detail?.global?.mission ?? detail?.global?.part_of_mission;
+	if (mission) return localizeLink(mission, detail?.localized).name;
 	return detail?.localized?.name ?? detail?.global?.name;
 }
 

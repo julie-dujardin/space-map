@@ -170,11 +170,16 @@
 		data: () => data,
 		appState: () => appState
 	});
-	// The traverse this probe drove, where it drove one: its panoramas live on
-	// the body's bundle, so the tab resolves the link itself.
-	const traverse = new TraverseState({
-		probeId: () => (body?.data.id.startsWith('probe-') ? body.data.id : undefined)
+	// The traverse of this probe, or of a craft of this mission: its panoramas live
+	// on the body's bundle, so the tab resolves the link itself.
+	let traverseProbes = $derived.by(() => {
+		if (isGroupMode)
+			return groupDetail?.global?.type === 'mission'
+				? (groupDetail.global.notable_members ?? []).map((member) => member.id)
+				: [];
+		return body?.data.id.startsWith('probe-') ? [body.data.id] : [];
 	});
+	const traverse = new TraverseState({ probeIds: () => traverseProbes });
 
 	// Read up front, not on the first effect: the two frames differ by the whole
 	// width of the panel, and starting on the wrong one reflows the page.
