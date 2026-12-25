@@ -1004,8 +1004,7 @@ export type OrbitClass = 'inner' | 'main-belt' | 'trojan' | 'centaur' | 'tno';
 // @public
 export interface OutOfRangeNotice {
 	bodies: UncoveredBodies[];
-	// (undocumented)
-	focusedOutOfRange: boolean;
+	focusedOutOfRange: string | null;
 	majorBodies: CoverageEdge | null;
 	satellites:
 		| {
