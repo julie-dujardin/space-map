@@ -61,7 +61,7 @@ describe("a star's distance", () => {
 		]);
 		const rows = position(star);
 		const distance = rows.find((r) => r.label === 'Distance');
-		expect(plain(distance!.value)).toBe('20,400 light-years (15,700–27,800 light-years)');
+		expect(plain(distance!.value)).toBe('20,400 (15,700–27,800) light-years');
 		expect(distance!.tooltip).toBe(UNCERTAIN);
 		expect(rows.find((r) => r.label === 'Distance source')).toBeUndefined();
 	});
@@ -910,19 +910,19 @@ describe("a star's sections", () => {
 		// The same fits stand for a star that is not compact.
 		const notWhiteDwarf = { ...sampleWhiteDwarf, compact: false, mass_literature: null };
 		expect(section(notWhiteDwarf, 'surface').Diameter).toBe('626,000 km');
-		expect(section(notWhiteDwarf, 'classification').Age).toBe('9.00 billion years');
+		expect(section(notWhiteDwarf, 'classification').Age).toBe('9 billion years');
 	});
 
-	it('give the age with its bounds, in billions of years', () => {
+	it('give the age with its bounds, at the scale of its value', () => {
 		const age = (values: Values) => section(values, 'classification').Age;
 		expect(age(flame)).toBe('4.5 (2.0–8.0) billion years');
 		const young = { ...flame, age_flame: 0.35, age_flame_lower: 0.2, age_flame_upper: 0.6 };
-		expect(age(young)).toBe('0.35 (0.20–0.60) billion years');
+		expect(age(young)).toBe('350 (200–600) million years');
 		const unbounded = { ...flame, age_flame_lower: null, age_flame_upper: null };
-		expect(age(unbounded)).toBe('4.50 billion years');
-		expect(age({ ...unbounded, age_flame: 0.9996 })).toBe('1.00 billion years');
-		expect(age({ ...flame, age_flame: null, host_age: 0.4 })).toBe('0.4 billion years');
-		expect(age({ ...flame, host_age: 0.4 })).toBe('0.4 billion years');
+		expect(age(unbounded)).toBe('4.5 billion years');
+		expect(age({ ...unbounded, age_flame: 0.9996 })).toBe('1 billion years');
+		expect(age({ ...flame, age_flame: null, host_age: 0.4 })).toBe('400 million years');
+		expect(age({ ...flame, host_age: 0.4 })).toBe('400 million years');
 	});
 
 	it('compare a metallicity and a density with the Sun and with materials', () => {
@@ -1030,7 +1030,7 @@ describe("a star's sections", () => {
 		expect(section(spec, 'interior').Mass).toBe('1.93×10³⁰ kg');
 		expect(section(spec, 'classification')).toEqual({
 			'Evolutionary stage': 'Main sequence',
-			Age: '3.90 billion years'
+			Age: '3.9 billion years'
 		});
 	});
 
@@ -1052,7 +1052,7 @@ describe("a star's sections", () => {
 		};
 		expect(section({ ...low, ...spec }, 'classification')).toMatchObject({
 			'Evolutionary stage': 'Main sequence',
-			Age: '3.90 billion years'
+			Age: '3.9 billion years'
 		});
 		// FLAME flags the age of a mass under 0.5 M☉ as very uncertain.
 		expect(section(low, 'classification')).toEqual({ 'Evolutionary stage': 'Red giant' });

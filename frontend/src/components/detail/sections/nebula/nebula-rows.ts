@@ -153,11 +153,10 @@ export function angularSize(row: NebulaRow): string | null {
 export function physicalSize(row: NebulaRow, { card }: { card?: boolean } = {}): Reading | null {
 	const axes = nebulaSemiAxesPc(row);
 	if (!axes) return null;
-	const [major, minor] = axes.map((semi) => sigFigures(2 * semi * PC_LY));
+	const figures = (factor: number) => axes.map((semi) => sigFigures(2 * semi * PC_LY * factor));
+	const [major, minor] = figures(1);
 	if (card || major === minor) return lengthReading(2 * axes[0], { card });
-	return lightYearsReading(shownLightYears(2 * axes[1]), (unit) =>
-		ltrIsolate(joinParts({ value: `${major} × ${minor}`, unit }))
-	);
+	return lightYearsReading(shownLightYears(2 * axes[1]), (factor) => figures(factor).join(' × '));
 }
 
 /** The nebula's own distance, with its method where the source states one. */

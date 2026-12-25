@@ -10,7 +10,7 @@ import type {
 	GlobalObjectData,
 	QuantityWithUnit
 } from '#lib/fetch/objects/object-data.ts';
-import { timeReading } from '#lib/format/age.ts';
+import { PAPER_YEARS, timeReading } from '#lib/format/age.ts';
 import { published, written } from '#lib/format/published.ts';
 import { densityReading, massReading } from '#lib/format/readings.ts';
 
@@ -111,11 +111,12 @@ export function ageRows(ages: readonly BodyAge[] | undefined): BodyValueRow[] {
 		const write = written(age);
 		if (!kind || !write) return [];
 		const afterCais = age.frame === 'after_cais';
-		const { value } = timeReading((symbol) => write(published(symbol)), {
-			unit: age.unit,
-			count: (age.value ?? age.upper ?? age.lower)!,
-			ago: kind.event && !afterCais
-		});
+		const years = PAPER_YEARS[age.unit];
+		const { value } = timeReading(
+			(age.value ?? age.upper ?? age.lower)! * years,
+			(factor) => write(published('', { factor: years * factor })),
+			{ ago: kind.event && !afterCais }
+		);
 		return [
 			{
 				label: age.feature ? m.body_age_surface_of({ feature: age.feature }) : kind.label(),

@@ -45,7 +45,7 @@ import {
 	fractionDigits,
 	powerOfTen
 } from '#lib/format/quantities.ts';
-import { printedAge, timeReading } from '#lib/format/age.ts';
+import { printedAge, timeReading, yearsReading } from '#lib/format/age.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
 import {
 	formatKelvin,
@@ -558,10 +558,11 @@ function ageRow(ps: TableRow, name: string): StarRowEntry | null {
 	const gyr = ps.number(name);
 	if (gyr === null) return null;
 	const [lower, upper] = [ps.number(`${name}_lower`), ps.number(`${name}_upper`)];
-	return {
-		label: m.star_row_age(),
-		...timeReading((unit) => withBounds(gyr, lower, upper, unit), { unit: 'Gyr', count: gyr })
-	};
+	const label = m.star_row_age();
+	if (lower === null || upper === null) return { label, ...yearsReading(gyr * 1e9) };
+	const figures = (factor: number) =>
+		withBounds(gyr * 1e9 * factor, lower * 1e9 * factor, upper * 1e9 * factor);
+	return { label, ...timeReading(gyr * 1e9, figures) };
 }
 
 /** A paper's age of the star, or of its system for a star that the paper
@@ -583,12 +584,8 @@ function catalogueAgeRow(ps: TableRow): StarRowEntry | null {
 
 /** A planet catalogue's age of its host in Gyr. */
 export function hostAgeRow(age: number | null): StarRowEntry | null {
-	const gyr = float32Value(age);
-	if (gyr === null) return null;
-	return {
-		label: m.star_row_age(),
-		...timeReading((unit) => cataloguedValue(gyr, null, unit, 1), { unit: 'Gyr', count: gyr })
-	};
+	const printed = printedAge({ value: age, lower: null, upper: null });
+	return printed && { label: m.star_row_age(), ...printed };
 }
 
 /** The percentiles of a temperature (K), where they do not round alike. */

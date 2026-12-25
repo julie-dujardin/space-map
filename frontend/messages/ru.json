@@ -206,12 +206,6 @@
 	"symbol_arcsecond": "″",
 	"symbol_kiloelectronvolt": "кэВ",
 	"activity_dynamo_ended": "Магнитное динамо прекратилось",
-	"spelled_billion_years": "{value} млрд лет",
-	"ago_billion_years": "{value} млрд лет назад",
-	"ago_under_billion_years": "Менее {value} млрд лет назад",
-	"spelled_million_years": "{value} млн лет",
-	"ago_million_years": "{value} млн лет назад",
-	"ago_under_million_years": "Менее {value} млн лет назад",
 	"spelled_years": [
 		{
 			"declarations": ["input value", "input count", "local countPlural = count: plural"],
@@ -241,10 +235,10 @@
 			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "Менее {value} год назад",
-				"countPlural=few": "Менее {value} года назад",
-				"countPlural=many": "Менее {value} лет назад",
-				"countPlural=other": "Менее {value} года назад"
+				"countPlural=one": "Менее чем {value} год назад",
+				"countPlural=few": "Менее чем {value} года назад",
+				"countPlural=many": "Менее чем {value} лет назад",
+				"countPlural=other": "Менее чем {value} года назад"
 			}
 		}
 	],
@@ -1939,8 +1933,6 @@
 	"galaxy_row_position_angle": "Позиционный угол",
 	"symbol_million_light_years": "млн св. лет",
 	"symbol_billion_light_years": "млрд св. лет",
-	"spelled_million_light_years": "{value} млн световых лет",
-	"spelled_billion_light_years": "{value} млрд световых лет",
 	"galaxy_method_trgb": "Вершина ветви красных гигантов",
 	"galaxy_method_cepheid": "Цефеиды",
 	"galaxy_method_maser": "Водяные мазеры",
@@ -2233,25 +2225,25 @@
 	"symbol_mag": "зв. вел.",
 	"spelled_tonnes": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "тонна",
-				"countPlural=few": "тонны",
-				"countPlural=many": "тонн",
-				"countPlural=other": "тонны"
+				"countPlural=one": "{value} тонна",
+				"countPlural=few": "{value} тонны",
+				"countPlural=many": "{value} тонн",
+				"countPlural=other": "{value} тонны"
 			}
 		}
 	],
 	"spelled_light_years": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "световой год",
-				"countPlural=few": "световых года",
-				"countPlural=many": "световых лет",
-				"countPlural=other": "светового года"
+				"countPlural=one": "{value} световой год",
+				"countPlural=few": "{value} световых года",
+				"countPlural=many": "{value} световых лет",
+				"countPlural=other": "{value} светового года"
 			}
 		}
 	],

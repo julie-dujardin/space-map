@@ -28,7 +28,7 @@ import type {
 	GlobalObjectData,
 	ValueReference
 } from '#lib/fetch/objects/object-data.ts';
-import { timeReading } from '#lib/format/age.ts';
+import { PAPER_YEARS, timeReading } from '#lib/format/age.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
 import {
 	compactParts,
@@ -65,15 +65,16 @@ export const HOME_GALAXY_TILES = [
 	CAT_PLANETARY_SYSTEMS
 ];
 
-/** A length that its paper gives in parsecs, in light years, in `unit`. */
-function lightYears(unit: string): Quantity {
-	const figure = (pc: number): Parts => ({ value: sigFigures(pc * PC_LY), unit });
+/** A length that its paper gives in parsecs, in light years times `factor`. */
+function lightYears(factor: number): Quantity {
+	const ly = PC_LY * factor;
+	const figure = (pc: number): Parts => ({ value: sigFigures(pc * ly), unit: '' });
 	return {
 		figure,
 		reading: ({ value, lower, upper }) =>
 			lower === null || upper === null
 				? isolatedQuantity(figure(value))
-				: withBounds(value * PC_LY, lower * PC_LY, upper * PC_LY, unit, true)
+				: withBounds(value * ly, lower * ly, upper * ly, '', true)
 	};
 }
 
@@ -107,19 +108,19 @@ interface FactRow {
 const plain =
 	(quantity: () => Quantity): FactReading =>
 	(write) => ({ value: write(quantity()) });
-/** The length of a time. The plural follows the value, else the end of the range. */
+/** The length of a time. Its scale and its plural follow the value, else the
+ *  end of the range. */
 const time =
-	(unit: 'Gyr' | 'Myr'): FactReading =>
+	(paper: keyof typeof PAPER_YEARS): FactReading =>
 	(write, { value, lower, upper }) =>
-		timeReading((symbol) => write(published(symbol)), {
-			unit,
-			count: (value ?? upper ?? lower)!
-		});
-/** The plural of the unit follows the value, else the end of the range. */
+		timeReading((value ?? upper ?? lower)! * PAPER_YEARS[paper], (factor) =>
+			write(published('', { factor: PAPER_YEARS[paper] * factor }))
+		);
+/** Scaled as `time` is. */
 const length: FactReading = (write, { value, lower, upper }) =>
 	lightYearsReading(
 		value === undefined ? shownLightYears((upper ?? lower)!) : shownLightYears(value, lower, upper),
-		(unit) => write(lightYears(unit))
+		(factor) => write(lightYears(factor))
 	);
 const mass: FactReading = (_, fact) => solarMassReading(fact);
 /** A count as `countReading` writes it. The value or the end of its range
@@ -548,8 +549,8 @@ function discDiameter({ value, lower, upper }: GalaxyFact): Reading | null {
 	if (radius === undefined) return null;
 	return lightYearsReading(
 		shownLightYears(2 * radius),
-		(unit) => {
-			const figure = isolatedQuantity(lightYears(unit).figure(2 * radius));
+		(factor) => {
+			const figure = isolatedQuantity(lightYears(factor).figure(2 * radius));
 			return value === undefined ? formatAtLeast(figure) : figure;
 		},
 		{ card: true }

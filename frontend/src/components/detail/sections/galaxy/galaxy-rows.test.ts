@@ -182,13 +182,12 @@ describe('the sections of a galaxy', () => {
 		const base = getLocale;
 		overwriteGetLocale(() => 'ar');
 		try {
-			const [LRI, FSI, PDI] = [0x2066, 0x2068, 0x2069].map((code) => String.fromCharCode(code));
+			const [LRI, PDI] = [0x2066, 0x2069].map((code) => String.fromCharCode(code));
 			const value = (key: string, label: number) =>
 				sections().find((s) => s.key === key)!.rows[label].value;
 			// Disc radius: the unit is outside the isolate of the figure.
 			const radius = value('structure', 4);
-			expect(radius.startsWith(`≥ ${FSI}${LRI}84,800${PDI} `)).toBe(true);
-			expect(radius.endsWith(PDI)).toBe(true);
+			expect(radius.startsWith(`${LRI}≥ ${LRI}84,800${PDI}${PDI} `)).toBe(true);
 			// Satellite galaxies: a bare figure.
 			expect(value('companions', 1)).toBe(`≥ ${LRI}65${PDI}`);
 		} finally {
@@ -485,7 +484,7 @@ describe('the cards of a galaxy', () => {
 			const [LRI, FSI, PDI] = [0x2066, 0x2068, 0x2069].map((code) => String.fromCharCode(code));
 			// The word is outside the isolate of the figures, so it follows them in reading order.
 			expect(cards[0].value).toBe(`${FSI}${LRI}100–\u2060200${PDI}\u00a0مليار${PDI}`);
-			expect(cards[1].value).toContain(`${FSI}${LRI}170,000${PDI}`);
+			expect(cards[1].value).toContain(`${LRI}≥ ${LRI}170,000${PDI}${PDI}\u00a0`);
 		} finally {
 			overwriteGetLocale(base);
 		}

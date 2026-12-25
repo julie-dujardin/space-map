@@ -147,9 +147,9 @@ describe('ageRows', () => {
 	});
 	const shown = (...ages: BodyAge[]) => ageRows(ages).map((r) => [r.label, plain(r.value)]);
 
-	it('writes a value with its bounds at the decimals of the paper', () => {
+	it('writes a value with its bounds at the digits of the paper', () => {
 		const sun = age({ unit: 'Myr', value: 4567.35, lower: 4567.07, upper: 4567.63 });
-		expect(shown(sun)).toEqual([['Formed', '4,567.35 ± 0.28 million years ago']]);
+		expect(shown(sun)).toEqual([['Formed', '4.56735 ± 0.00028 billion years ago']]);
 	});
 
 	it('writes a range and limits as such, with "ago" for an event and not for an age', () => {

@@ -206,49 +206,13 @@
 	"symbol_arcsecond": "″",
 	"symbol_kiloelectronvolt": "keV",
 	"activity_dynamo_ended": "Fim do dínamo magnético",
-	"spelled_billion_years": "{value} mil milhões de anos",
-	"ago_billion_years": "Há {value} mil milhões de anos",
-	"ago_under_billion_years": "Há menos de {value} mil milhões de anos",
-	"spelled_million_years": [
-		{
-			"declarations": ["input value", "input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{value} milhão de anos",
-				"countPlural=many": "{value} milhões de anos",
-				"countPlural=other": "{value} milhões de anos"
-			}
-		}
-	],
-	"ago_million_years": [
-		{
-			"declarations": ["input value", "input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "Há {value} milhão de anos",
-				"countPlural=many": "Há {value} milhões de anos",
-				"countPlural=other": "Há {value} milhões de anos"
-			}
-		}
-	],
-	"ago_under_million_years": [
-		{
-			"declarations": ["input value", "input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "Há menos de {value} milhão de anos",
-				"countPlural=many": "Há menos de {value} milhões de anos",
-				"countPlural=other": "Há menos de {value} milhões de anos"
-			}
-		}
-	],
 	"spelled_years": [
 		{
 			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
 				"countPlural=one": "{value} ano",
-				"countPlural=many": "{value} anos",
+				"countPlural=many": "{value} de anos",
 				"countPlural=other": "{value} anos"
 			}
 		}
@@ -259,7 +223,7 @@
 			"selectors": ["countPlural"],
 			"match": {
 				"countPlural=one": "Há {value} ano",
-				"countPlural=many": "Há {value} anos",
+				"countPlural=many": "Há {value} de anos",
 				"countPlural=other": "Há {value} anos"
 			}
 		}
@@ -270,7 +234,7 @@
 			"selectors": ["countPlural"],
 			"match": {
 				"countPlural=one": "Há menos de {value} ano",
-				"countPlural=many": "Há menos de {value} anos",
+				"countPlural=many": "Há menos de {value} de anos",
 				"countPlural=other": "Há menos de {value} anos"
 			}
 		}
@@ -1931,18 +1895,6 @@
 	"galaxy_row_position_angle": "Ângulo de posição",
 	"symbol_million_light_years": "M a.l.",
 	"symbol_billion_light_years": "G a.l.",
-	"spelled_million_light_years": [
-		{
-			"declarations": ["input value", "input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{value} milhão de anos-luz",
-				"countPlural=many": "{value} milhões de anos-luz",
-				"countPlural=other": "{value} milhões de anos-luz"
-			}
-		}
-	],
-	"spelled_billion_light_years": "{value} mil milhões de anos-luz",
 	"galaxy_method_trgb": "Ponta do ramo das gigantes vermelhas",
 	"galaxy_method_cepheid": "Variáveis cefeidas",
 	"galaxy_method_maser": "Máseres de água",
@@ -2231,23 +2183,23 @@
 	"symbol_radio_surface_brightness": "W m⁻² Hz⁻¹ sr⁻¹",
 	"spelled_tonnes": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "tonelada",
-				"countPlural=many": "toneladas",
-				"countPlural=other": "toneladas"
+				"countPlural=one": "{value} tonelada",
+				"countPlural=many": "{value} de toneladas",
+				"countPlural=other": "{value} toneladas"
 			}
 		}
 	],
 	"spelled_light_years": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "ano-luz",
-				"countPlural=many": "anos-luz",
-				"countPlural=other": "anos-luz"
+				"countPlural=one": "{value} ano-luz",
+				"countPlural=many": "{value} de anos-luz",
+				"countPlural=other": "{value} anos-luz"
 			}
 		}
 	],

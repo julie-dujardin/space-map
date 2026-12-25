@@ -23,6 +23,7 @@ import { formatEarthRatio, formatPressure, pressureLevelTooltip } from './pressu
 import {
 	compactParts,
 	compactRounds,
+	countedReading,
 	earthRatio,
 	earthRatioSpan,
 	errorDecimals,
@@ -95,45 +96,25 @@ export function diameterReading(
 	return { value, tooltip: sizeComparison(km / 2, { planet, self }) };
 }
 
+const LIGHT_YEARS = {
+	words: m.spelled_light_years,
+	symbols: [
+		[1e9, m.symbol_billion_light_years],
+		[1e6, m.symbol_million_light_years],
+		[1, m.symbol_light_year]
+	]
+} as const;
+
 /** A length past the bodies of `diameterReading`, in light years, with no
- *  comparison. `figures` writes the figure and its bounds in a unit. A `card`
- *  has room for the symbol only, and spells the unit in its tooltip. `ly` is
- *  the figure as `figures` writes it, and sets the plural of the spelled unit. */
+ *  comparison. `figures` writes the figure and its bounds, each in light years
+ *  times `factor`. `ly` is the figure as `figures` writes it. */
 export function lightYearsReading(
 	ly: number,
-	figures: (unit: string) => string,
-	{ card }: Card = {}
+	figures: (factor: number) => string,
+	card?: Card
 ): Reading {
-	return spelledReading(
-		inWords(m.spelled_light_years({ count: ly }), figures),
-		card ? figures(m.symbol_light_year()) : undefined
-	);
+	return countedReading(ly, figures, LIGHT_YEARS, card);
 }
-
-/** The figures with their unit in words. Words are too wide to stay on the
- *  line of their figure, as a symbol does, so the line can break before them. */
-function inWords(unit: string, figures: (unit: string) => string): string {
-	const words = unit.replaceAll(' ', '\u00a0');
-	return figures(words).replaceAll(`\u00a0${words}`, ` ${words}`);
-}
-
-/** A hyphen inside a word, where a line would break. */
-const WORD_HYPHEN = /(?<=\p{L})-(?=\p{L})/gu;
-
-/** The words, or on a card the short form with the words in its tooltip. */
-export function spelledReading(spelled: string, short = spelled): Reading {
-	const words = spelled.replace(WORD_HYPHEN, '-\u2060');
-	return {
-		value: short === spelled ? words : short,
-		tooltip: short === spelled ? undefined : words
-	};
-}
-
-/** Light years past these read in millions and billions of them. */
-const LY_SCALES = [
-	{ per: 1e9, unit: m.symbol_billion_light_years, spelled: m.spelled_billion_light_years },
-	{ per: 1e6, unit: m.symbol_million_light_years, spelled: m.spelled_million_light_years }
-];
 
 /** Light years of `pc` at the digits that `lengthReading` writes them, for the
  *  plural of the unit. A value with bounds rounds at the decimals of its
@@ -161,17 +142,15 @@ export function lengthReading(
 		card
 	}: { error?: number | null } & Omit<Bounds, 'value'> & Card = {}
 ): Reading {
-	const shown = Number((pc * PC_LY).toPrecision(3));
-	const scale = LY_SCALES.find(({ per }) => shown >= per);
-	const ly = PC_LY / (scale?.per ?? 1);
-	const write = (unit: string) =>
-		lower !== null && upper !== null && upper > lower
-			? withBounds(pc * ly, lower * ly, upper * ly, unit, true)
-			: isolatedQuantity({ value: sigFigures(pc * ly), unit });
-	if (!scale) return lightYearsReading(shownLightYears(pc, lower, upper), write, { card });
-	return spelledReading(
-		scale.spelled({ value: write(''), count: pc * ly }),
-		card ? write(scale.unit()) : undefined
+	return lightYearsReading(
+		shownLightYears(pc, lower, upper),
+		(factor) => {
+			const ly = PC_LY * factor;
+			return lower !== null && upper !== null && upper > lower
+				? withBounds(pc * ly, lower * ly, upper * ly, '', true)
+				: sigFigures(pc * ly);
+		},
+		{ card }
 	);
 }
 
@@ -196,12 +175,9 @@ export function massReading(
 /** The mass of a craft in the unit of its export, with tonnes in words. */
 export function craftMassReading(mass: { value: number; unit: string }): Reading {
 	if (mass.unit !== 'tonne') return { value: formatQuantity(mass) };
-	const value = formatNumber(mass.value);
 	// The plural follows the rounded figure: 0.9999 reads "1 tonne".
 	const count = Number(mass.value.toFixed(precisionOptions(mass.value).maximumFractionDigits));
-	return spelledReading(
-		inWords(m.spelled_tonnes({ count }), (unit) => isolatedQuantity({ value, unit }))
-	);
+	return { value: m.spelled_tonnes({ value: ltrIsolate(formatNumber(mass.value)), count }) };
 }
 
 /** A mass in solar masses, or a range or a limit of it, as a multiple of the

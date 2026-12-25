@@ -206,49 +206,13 @@
 	"symbol_arcsecond": "″",
 	"symbol_kiloelectronvolt": "keV",
 	"activity_dynamo_ended": "Fin de la dinamo magnética",
-	"spelled_billion_years": "{value} mil millones de años",
-	"ago_billion_years": "Hace {value} mil millones de años",
-	"ago_under_billion_years": "Hace menos de {value} mil millones de años",
-	"spelled_million_years": [
-		{
-			"declarations": ["input value", "input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{value} millón de años",
-				"countPlural=many": "{value} millones de años",
-				"countPlural=other": "{value} millones de años"
-			}
-		}
-	],
-	"ago_million_years": [
-		{
-			"declarations": ["input value", "input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "Hace {value} millón de años",
-				"countPlural=many": "Hace {value} millones de años",
-				"countPlural=other": "Hace {value} millones de años"
-			}
-		}
-	],
-	"ago_under_million_years": [
-		{
-			"declarations": ["input value", "input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "Hace menos de {value} millón de años",
-				"countPlural=many": "Hace menos de {value} millones de años",
-				"countPlural=other": "Hace menos de {value} millones de años"
-			}
-		}
-	],
 	"spelled_years": [
 		{
 			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
 				"countPlural=one": "{value} año",
-				"countPlural=many": "{value} años",
+				"countPlural=many": "{value} de años",
 				"countPlural=other": "{value} años"
 			}
 		}
@@ -259,7 +223,7 @@
 			"selectors": ["countPlural"],
 			"match": {
 				"countPlural=one": "Hace {value} año",
-				"countPlural=many": "Hace {value} años",
+				"countPlural=many": "Hace {value} de años",
 				"countPlural=other": "Hace {value} años"
 			}
 		}
@@ -270,7 +234,7 @@
 			"selectors": ["countPlural"],
 			"match": {
 				"countPlural=one": "Hace menos de {value} año",
-				"countPlural=many": "Hace menos de {value} años",
+				"countPlural=many": "Hace menos de {value} de años",
 				"countPlural=other": "Hace menos de {value} años"
 			}
 		}
@@ -1931,18 +1895,6 @@
 	"galaxy_row_position_angle": "Ángulo de posición",
 	"symbol_million_light_years": "Mal",
 	"symbol_billion_light_years": "Gal",
-	"spelled_million_light_years": [
-		{
-			"declarations": ["input value", "input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{value} millón de años luz",
-				"countPlural=many": "{value} millones de años luz",
-				"countPlural=other": "{value} millones de años luz"
-			}
-		}
-	],
-	"spelled_billion_light_years": "{value} mil millones de años luz",
 	"galaxy_method_trgb": "Punta de la rama de gigantes rojas",
 	"galaxy_method_cepheid": "Variables cefeidas",
 	"galaxy_method_maser": "Máseres de agua",
@@ -2231,23 +2183,23 @@
 	"symbol_radio_surface_brightness": "W m⁻² Hz⁻¹ sr⁻¹",
 	"spelled_tonnes": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "tonelada",
-				"countPlural=many": "toneladas",
-				"countPlural=other": "toneladas"
+				"countPlural=one": "{value} tonelada",
+				"countPlural=many": "{value} de toneladas",
+				"countPlural=other": "{value} toneladas"
 			}
 		}
 	],
 	"spelled_light_years": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "año luz",
-				"countPlural=many": "años luz",
-				"countPlural=other": "años luz"
+				"countPlural=one": "{value} año luz",
+				"countPlural=many": "{value} de años luz",
+				"countPlural=other": "{value} años luz"
 			}
 		}
 	],

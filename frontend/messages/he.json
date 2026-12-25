@@ -98,12 +98,6 @@
 	"symbol_arcsecond": "″",
 	"symbol_kiloelectronvolt": "keV",
 	"activity_dynamo_ended": "הדינמו המגנטי פסק",
-	"spelled_billion_years": "{value} מיליארד שנה",
-	"ago_billion_years": "לפני {value} מיליארד שנה",
-	"ago_under_billion_years": "לפני פחות מ־{value} מיליארד שנה",
-	"spelled_million_years": "{value} מיליון שנה",
-	"ago_million_years": "לפני {value} מיליון שנה",
-	"ago_under_million_years": "לפני פחות מ־{value} מיליון שנה",
 	"spelled_years": [
 		{
 			"declarations": ["input value", "input count", "local countPlural = count: plural"],
@@ -1818,8 +1812,6 @@
 	"galaxy_row_position_angle": "זווית מצב",
 	"symbol_million_light_years": "מיליון ש״א",
 	"symbol_billion_light_years": "מיליארד ש״א",
-	"spelled_million_light_years": "{value} מיליון שנות אור",
-	"spelled_billion_light_years": "{value} מיליארד שנות אור",
 	"galaxy_method_trgb": "קצה ענף הענקים האדומים",
 	"galaxy_method_cepheid": "משתנים קפאידיים",
 	"galaxy_method_maser": "מייזרי מים",
@@ -2112,25 +2104,25 @@
 	"symbol_mag": "מגניטודה",
 	"spelled_tonnes": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "טונה",
-				"countPlural=two": "טונות",
-				"countPlural=many": "טונות",
-				"countPlural=other": "טונות"
+				"countPlural=one": "{value} טונה",
+				"countPlural=two": "{value} טונות",
+				"countPlural=many": "{value} טונות",
+				"countPlural=other": "{value} טונות"
 			}
 		}
 	],
 	"spelled_light_years": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "שנת אור",
-				"countPlural=two": "שנות אור",
-				"countPlural=many": "שנות אור",
-				"countPlural=other": "שנות אור"
+				"countPlural=one": "{value} שנת אור",
+				"countPlural=two": "{value} שנות אור",
+				"countPlural=many": "{value} שנות אור",
+				"countPlural=other": "{value} שנות אור"
 			}
 		}
 	],
