@@ -187,6 +187,10 @@ export interface PositionedBody {
 	 *  date: the caller keeps the elements it has. `planner`: read as the trip
 	 *  planner does, which for a probe also sees the chunks it pinned. */
 	rederiveElements?: (jd: number, planner?: boolean) => OrbitalElements | null;
+	/** The Sun-centred orbit at `jd` or at the nearest date the ephemeris covers:
+	 *  {@link BodyData.helioElements} for any date. Null for a body that goes
+	 *  round another, and while the Sun's record is not loaded. */
+	helioElementsAt?: (jd: number) => OrbitalElements | null;
 	/** A probe's trail, sampled from its ephemeris when drawn. Takes
 	 *  precedence over `orbitElements` in the trail builder. */
 	probeTrail?: ProbeTrail;

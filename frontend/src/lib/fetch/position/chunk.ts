@@ -183,7 +183,6 @@ export class ChunkLoader {
 		});
 
 		const cheb = this.cheb;
-		const sun = cheb.body(`naif-${SUN_NAIF_ID}`, jd);
 		for (const { body, startJd, endJd } of all) {
 			// Off the record's span the body is still built, with the orbit of the
 			// nearest covered date: its curve, size and borrowed barycentre need
@@ -227,6 +226,12 @@ export class ChunkLoader {
 				objType === ObjectType.PLANET || objType === ObjectType.DWARF_PLANET
 					? chebBodiesByNaif.get(body.parentId)
 					: undefined;
+			const helioRecord = system ?? body;
+			const helioElementsAt = (newJd: number): OrbitalElements | null => {
+				const fresh = cheb.body(helioRecord.id, newJd) ?? helioRecord;
+				const at = nearestCoveredJd(fresh, newJd);
+				return chebyshevHelioElements(fresh, at, cheb.body(`naif-${SUN_NAIF_ID}`, at));
+			};
 			const data: BodyData = {
 				id: body.id,
 				name: pickLabel(labels, body.id),
@@ -244,7 +249,7 @@ export class ChunkLoader {
 				n: elements?.n ?? 0,
 				epoch: elements?.epoch ?? 0,
 				equatorial: false,
-				helioElements: chebyshevHelioElements(system ?? body, elementsJd, sun) ?? undefined,
+				helioElements: helioElementsAt(elementsJd) ?? undefined,
 				validityStart: startJd,
 				validityEnd: endJd,
 				orbitalSource: OrbitalSource.SPICE,
@@ -259,7 +264,8 @@ export class ChunkLoader {
 					position: null,
 					orbitElements: elements ?? undefined,
 					orbitCenterId: parentKey,
-					rederiveElements: ownRederive
+					rederiveElements: ownRederive,
+					helioElementsAt
 				});
 				continue;
 			}
@@ -295,7 +301,8 @@ export class ChunkLoader {
 					// The borrowed curve traces the orbit of the barycenter, so the
 					// bright end of the trail belongs on the barycenter.
 					trailAnchorId: borrowedFromParent ? parentKey : undefined,
-					rederiveElements
+					rederiveElements,
+					helioElementsAt
 				});
 			} else {
 				result.push({
@@ -303,7 +310,8 @@ export class ChunkLoader {
 					position: null,
 					orbitElements: elements ?? undefined,
 					orbitCenterId: parentKey,
-					rederiveElements: ownRederive
+					rederiveElements: ownRederive,
+					helioElementsAt
 				});
 			}
 		}

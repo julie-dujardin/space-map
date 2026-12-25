@@ -204,6 +204,19 @@ describe('ChunkLoader.processChebyshev, a planet about the Sun', () => {
 		expect(earth.helioElements!.a).toBeCloseTo(1, 4);
 		expect(moon.helioElements).toBeUndefined();
 	});
+
+	it('reads the Sun-centred orbit of a planet at another date', () => {
+		const orbit = (midJd: number) => [
+			record(10, 0, ObjectType.STAR, midJd, 0, 0),
+			...chunk(midJd, NEAR_KM)
+		];
+		const earth = loaded([...orbit(MID), ...orbit(utcToTdb(LATER))]).find(
+			(b) => b.data.id === 'naif-399'
+		)!;
+		const later = earth.helioElementsAt!(LATER)!;
+		expect(later.epoch).toBe(utcToTdb(LATER));
+		expect(later.a).toBeCloseTo(1, 4);
+	});
 });
 
 describe('ChunkLoader.processChebyshev, a date before the ephemeris', () => {
