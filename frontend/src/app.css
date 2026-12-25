@@ -423,6 +423,13 @@ body {
 	html {
 		@apply font-sans;
 	}
+	/* `dir="auto"` is for text that can be in another script than the UI, such
+	   as a name. The ellipsis then cuts its end, and this rule aligns the text
+	   with the UI around it. Blink and WebKit know the value by its prefix. */
+	:where([dir='auto']:not(input)) {
+		text-align: -webkit-match-parent;
+		text-align: match-parent;
+	}
 	/* Preflight sets buttons to the default cursor, so every hand-rolled
 	   control had to remember cursor-pointer and most did not — one row of the
 	   drawer's header offered it on one control of four. Anything that is not

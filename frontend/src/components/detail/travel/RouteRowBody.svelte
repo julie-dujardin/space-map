@@ -17,7 +17,7 @@
 	import MoveRightIcon from '@lucide/svelte/icons/move-right';
 	import { formatJulianDate } from '#lib/format/date.ts';
 	import { formatDurationNarrow } from '#lib/format/duration.ts';
-	import { formatNumber } from '#lib/format/quantities.ts';
+	import { formatMoreCount } from '#lib/format/quantities.ts';
 	import {
 		formatAcceleration,
 		formatDvBrief,
@@ -240,9 +240,7 @@
 				</span>
 			{/each}
 			{#if hazards.length > fits}
-				<span class="text-muted-foreground shrink-0"
-					>{m.travel_hazard_more({ count: formatNumber(hazards.length - fits) })}</span
-				>
+				<span class="text-muted-foreground shrink-0">{formatMoreCount(hazards.length - fits)}</span>
 			{/if}
 		</span>
 	{/if}

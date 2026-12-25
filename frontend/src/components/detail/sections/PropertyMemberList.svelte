@@ -68,7 +68,7 @@
 						{/if}
 					</div>
 					<div class="min-w-0">
-						<div class="truncate text-sm leading-tight">{name}</div>
+						<div dir="auto" class="truncate text-sm leading-tight">{name}</div>
 						{#if reading}
 							<div class="text-muted-foreground text-xs tabular-nums">
 								{#if reading.tooltip}

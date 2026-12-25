@@ -17,6 +17,7 @@
 		type PanoramaEntry
 	} from '#lib/fetch/objects/object-data.ts';
 	import { panoramaPreviewUrl } from '#lib/fetch/panoramas.ts';
+	import { dotted } from '#lib/format/bidi.ts';
 	import { formatIsoDate } from '#lib/format/date.ts';
 	import { capitalize } from '#lib/search/format.ts';
 	import type { SpaceMap } from '#lib/scene/space-map.svelte.ts';
@@ -125,7 +126,7 @@
 				caption.textContent = when;
 				shown = entry.id;
 				void crewName(body, mission).then((name) => {
-					if (shown === entry.id) caption.textContent = `${name ?? capitalize(mission)} · ${when}`;
+					if (shown === entry.id) caption.textContent = dotted([name ?? capitalize(mission), when]);
 				});
 			}
 		};

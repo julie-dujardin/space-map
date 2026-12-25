@@ -2999,7 +2999,6 @@
 	"travel_hazard_shield_all_detail": "この厚さの氷で機体の全周を覆うと、放射線の線量が1日あたり {target} まで下がります。これはISSでの平均値です。太陽嵐の陽子も止めるため、乗員のための退避場所を別に設ける必要はありません。",
 	"travel_hazard_craft_nuclear": "選んだ機体は太陽光では動きません。",
 	"travel_hazard_craft_entry": "選んだ機体が耐えるとされる速度（{value}）を超えます。",
-	"travel_hazard_more": "+{count}",
 	"feature_type_description_albedo-feature": "隣接する領域とアルベドの差を示す領域",
 	"feature_type_description_arcus": "湾曲した地形",
 	"feature_type_description_astronaut-named-features": "アポロ着陸地点またはその付近の月の地形",
