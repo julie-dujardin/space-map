@@ -9,16 +9,13 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import {
-		fetchObjectNames,
-		localizedName,
-		searchBodies,
-		type ObjectHit
-	} from '#lib/search/client.ts';
+	import { fetchObjectNames, localizedName, searchBodies } from '#lib/search/client.ts';
 	import { secondaryText } from '#lib/search/format.ts';
+	import { LiveSearch } from '#lib/search/live.svelte.ts';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
 	import { isCoarsePointer } from '#lib/device.ts';
 	import SearchProof from '../search/SearchProof.svelte';
+	import SearchStatus from '../search/SearchStatus.svelte';
 
 	interface Props {
 		/** Accessible name: two of these on one page announce apart. */
@@ -58,48 +55,14 @@
 		return `${listboxId}-${index}`;
 	}
 
-	/** Long enough that a one-letter keystroke doesn't fan out to the index. */
-	const MIN_QUERY = 2;
-	const DEBOUNCE_MS = 180;
 	/** Over-fetch so the exclusions below can't empty a full page of results. */
 	const FETCH_LIMIT = 12;
 	const SHOW_LIMIT = 7;
 
-	let query = $state('');
-	let hits = $state<ObjectHit[]>([]);
-	let searching = $state(false);
+	const live = new LiveSearch((query, locale) => searchBodies(query, locale, FETCH_LIMIT));
 	let input = $state<HTMLInputElement | null>(null);
 
-	// Newest query wins — stale results are dropped, never flashed over newer ones.
-	let token = 0;
-
-	$effect(() => {
-		const q = query.trim();
-		if (q.length < MIN_QUERY) {
-			hits = [];
-			searching = false;
-			return;
-		}
-		const mine = ++token;
-		searching = true;
-		const timer = setTimeout(() => {
-			searchBodies(q, getLocale(), FETCH_LIMIT)
-				.then((found) => {
-					if (mine !== token) return;
-					hits = found;
-					searching = false;
-				})
-				.catch((e) => {
-					if (mine !== token) return;
-					console.warn('[nav] body search failed:', e);
-					hits = [];
-					searching = false;
-				});
-		}, DEBOUNCE_MS);
-		return () => clearTimeout(timer);
-	});
-
-	let visible = $derived(hits.filter((h) => !excludeIds.has(h.id)).slice(0, SHOW_LIMIT));
+	let visible = $derived(live.hits.filter((h) => !excludeIds.has(h.id)).slice(0, SHOW_LIMIT));
 
 	// Same second line as the main search. Parents arrive as ids; the page's own
 	// names cover the ones already drawn, the index the rest.
@@ -164,7 +127,7 @@
 		     heavier than the rest. -->
 		<input
 			bind:this={input}
-			bind:value={query}
+			bind:value={live.query}
 			type="text"
 			{placeholder}
 			aria-label={label}
@@ -178,11 +141,11 @@
 			spellcheck="false"
 			class="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-sm outline-none"
 		/>
-		{#if query}
+		{#if live.query}
 			<button
 				type="button"
 				onclick={() => {
-					query = '';
+					live.query = '';
 					input?.focus();
 				}}
 				aria-label={m.search_clear_search()}
@@ -193,9 +156,9 @@
 		{/if}
 	</div>
 
-	<SearchProof shown={query.trim().length >= MIN_QUERY} />
+	<SearchProof shown={live.active} />
 
-	{#if query.trim().length >= MIN_QUERY}
+	{#if live.active}
 		{#if visible.length > 0}
 			<!-- Tall enough for all SHOW_LIMIT rows — a scrollbar for nothing shorter. -->
 			<ScrollArea viewportClasses="max-h-72">
@@ -225,12 +188,14 @@
 					{/each}
 				</ul>
 			</ScrollArea>
-		{:else if searching}
+		{:else if live.searching}
 			<p class="text-muted-foreground px-2 text-xs">{m.travel_searching()}</p>
+		{:else if live.failed}
+			<SearchStatus status="error" query={live.query} onretry={live.retry} />
 		{:else}
 			<p class="text-muted-foreground px-2 text-xs">{m.travel_search_empty()}</p>
 		{/if}
-	{:else if query.trim().length > 0}
+	{:else if live.trimmed}
 		<!-- One letter in: silence here reads as a search that found nothing. -->
 		<p class="text-muted-foreground px-2 text-xs">{m.travel_search_more()}</p>
 	{:else if browse}

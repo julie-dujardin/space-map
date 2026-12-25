@@ -13,6 +13,7 @@
 	import { isSearchShortcut, searchShortcutLabel } from '#lib/search/shortcut.ts';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
 	import SearchProof from '../search/SearchProof.svelte';
+	import SearchStatus from '../search/SearchStatus.svelte';
 	import { SITE_COLUMN, SITE_GUTTER } from './site';
 
 	const uid = $props.id();
@@ -32,6 +33,12 @@
 	function close(refocus: boolean) {
 		open = false;
 		if (refocus) trigger?.focus();
+	}
+
+	// The button goes with the error, and the keys of the panel are the field's.
+	function retry() {
+		qs.retry();
+		input?.focus();
 	}
 
 	function onWindowKey(e: KeyboardEvent) {
@@ -175,6 +182,8 @@
 							</ScrollArea>
 						{:else if qs.searching}
 							<p class="px-4 py-3 text-sm text-muted-foreground">{m.travel_searching()}</p>
+						{:else if qs.failed}
+							<SearchStatus status="error" query={qs.query} onretry={retry} />
 						{:else}
 							<p class="px-4 py-3 text-sm text-muted-foreground">{m.travel_search_empty()}</p>
 						{/if}

@@ -6,24 +6,25 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import LoadError from '../LoadError.svelte';
 
 	// Varied bar widths so skeleton rows read as real text, not a grid.
 	const SKELETON_ROWS = [82, 64, 73, 58, 78, 67, 71, 60];
 
 	let {
 		status,
-		query
+		query,
+		onretry
 	}: {
 		status: 'loading' | 'error' | 'unavailable' | 'empty';
 		query: string;
+		/** Asks again after an error. */
+		onretry: () => void;
 	} = $props();
 </script>
 
 {#if status === 'error'}
-	<div role="alert" class="px-3 py-10 text-center">
-		<div class="mb-1 text-sm text-foreground">{m.search_error()}</div>
-		<div class="text-xs text-muted-foreground">{m.search_error_hint()}</div>
-	</div>
+	<LoadError title={m.search_error()} body={m.search_error_hint()} {onretry} class="px-3 py-6" />
 {:else if status === 'unavailable'}
 	<div class="px-3 py-10 text-center">
 		<div class="text-sm text-foreground">{m.search_catalog_unavailable()}</div>

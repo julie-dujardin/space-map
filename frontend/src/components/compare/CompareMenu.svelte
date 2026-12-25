@@ -21,8 +21,8 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { tilesBase } from '#lib/fetch/data-base.ts';
 	import { isSearchEnabled, searchDrawable, type ObjectHit } from '#lib/search/client.ts';
-	import { getLocale } from '#lib/host.ts';
 	import { typeLabel } from '#lib/search/format.ts';
+	import { LiveSearch } from '#lib/search/live.svelte.ts';
 	import { formatKm } from '#lib/format/distance.ts';
 	import {
 		comparePresetGroups,
@@ -91,10 +91,8 @@
 	let impressionsPreset = $state<ComparePreset | null>(null);
 	const presetGroups = $derived(comparePresetGroups([starsPreset, impressionsPreset]));
 
-	let query = $state('');
-	let hits = $state<ObjectHit[]>([]);
-	let searching = $state(false);
-	let failed = $state(false);
+	// From the first letter: a query takes the body of the card over.
+	const live = new LiveSearch((query, locale) => searchDrawable(query, locale, MAX_HITS), 1);
 	/** The body holds one thing at a time: the sets, or what is in the row. */
 	let open = $state<Section | null>(null);
 
@@ -108,7 +106,7 @@
 		)
 	);
 	/** A query takes the body over; whatever was open comes back once it is cleared. */
-	const showHits = $derived(query.trim() !== '');
+	const showHits = $derived(live.active);
 
 	$effect(() => {
 		onextend?.(showHits || open !== null);
@@ -121,36 +119,6 @@
 		loadStarsPreset()
 			.then((preset) => (starsPreset = preset))
 			.catch((err) => console.warn('[compare] stars preset failed:', err));
-	});
-
-	/** One request per settled query: typing fires this on every keystroke, and
-	 *  a stale answer must never overwrite a newer one. */
-	let token = 0;
-	$effect(() => {
-		const q = query.trim();
-		const mine = ++token;
-		hits = [];
-		failed = false;
-		if (!q) {
-			searching = false;
-			return;
-		}
-		searching = true;
-		const timer = setTimeout(() => {
-			searchDrawable(q, getLocale(), MAX_HITS)
-				.then((found) => {
-					if (mine !== token) return;
-					hits = found;
-					searching = false;
-				})
-				.catch((err) => {
-					if (mine !== token) return;
-					console.warn('[search] compare query failed:', err);
-					failed = true;
-					searching = false;
-				});
-		}, 180);
-		return () => clearTimeout(timer);
 	});
 
 	function sizeText(hit: ObjectHit): string | null {
@@ -200,7 +168,7 @@
 				<input
 					id="compare-search"
 					type="search"
-					bind:value={query}
+					bind:value={live.query}
 					placeholder={m.compare_search_placeholder()}
 					class="min-w-0 flex-1 bg-transparent text-sm outline-none"
 				/>
@@ -226,11 +194,15 @@
 	{#if showHits || open}
 		<ScrollArea class="min-h-0 flex-1 border-t border-border">
 			{#if showHits}
-				{#if hits.length === 0}
-					<SearchStatus status={failed ? 'error' : searching ? 'loading' : 'empty'} {query} />
+				{#if live.hits.length === 0}
+					<SearchStatus
+						status={live.failed ? 'error' : live.searching ? 'loading' : 'empty'}
+						query={live.query}
+						onretry={live.retry}
+					/>
 				{:else}
 					<ul class="px-2 py-2">
-						{#each hits as hit (hit.id)}
+						{#each live.hits as hit (hit.id)}
 							{@const already = selected.includes(hit.id)}
 							{@const size = sizeText(hit)}
 							<li>

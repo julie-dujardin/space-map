@@ -14,6 +14,7 @@ vi.mock('$app/env/public', () => ({
 
 import { configureHost } from '#lib/host.ts';
 import {
+	endKeyHold,
 	isExtrasolarHit,
 	planetHostName,
 	searchBodies,
@@ -256,5 +257,25 @@ describe('endpoint search', () => {
 		await searchGroupMembers('cat-solar-system', 0, 10, 'en');
 
 		expect(search.mock.lastCall?.[1].filter).toContain('object.type NOT IN ["star"');
+	});
+});
+
+describe('a key that the endpoint does not give', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('is not asked for again at each letter, but at once when the reader tries again', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		env.PUBLIC_MEILI_URL = 'http://search.example';
+		env.PUBLIC_MEILI_SEARCH_KEY = undefined;
+		const fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+		vi.stubGlobal('fetch', fetch);
+
+		await expect(searchBodies('ce', 'en')).rejects.toThrow();
+		await expect(searchBodies('cer', 'en')).rejects.toThrow();
+		expect(fetch).toHaveBeenCalledTimes(1);
+
+		endKeyHold();
+		await expect(searchBodies('cer', 'en')).rejects.toThrow();
+		expect(fetch).toHaveBeenCalledTimes(2);
 	});
 });

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import LoadError from '../../LoadError.svelte';
 	import MapIcon from '@lucide/svelte/icons/map';
 	import PanelSkeleton from '../frame/skeleton/PanelSkeleton.svelte';
 	import GroupStatCards from '../sections/GroupStatCards.svelte';
@@ -575,11 +575,7 @@
 </script>
 
 {#if load.loadError}
-	<div role="alert" class="flex flex-col items-center gap-3 px-4 py-16 text-center">
-		<p class="text-sm font-medium text-foreground">{m.detail_error_title()}</p>
-		<p class="max-w-xs text-xs text-muted-foreground">{m.detail_error_body()}</p>
-		<Button variant="secondary" size="sm" onclick={load.retry}>{m.retry()}</Button>
-	</div>
+	<LoadError onretry={load.retry} />
 {:else if load.loading}
 	<PanelSkeleton />
 {:else}

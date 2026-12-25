@@ -968,6 +968,8 @@
 								<Skeleton class="h-3 w-10 rounded" />
 								<Skeleton class="h-3 w-16 rounded opacity-70" />
 							</span>
+						{:else if model.error}
+							<!-- The results panel says it; a "0" here would read as no match. -->
 						{:else if model.hasResults}
 							<span class="font-medium text-foreground"
 								>{formatCompactNumber(model.total)}{model.total >= MAX_TOTAL_HITS ? '+' : ''}</span

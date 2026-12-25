@@ -16,6 +16,7 @@
 		type EndpointHit
 	} from '#lib/search/client.ts';
 	import { secondaryText } from '#lib/search/format.ts';
+	import { LiveSearch } from '#lib/search/live.svelte.ts';
 	import { fetchGroupIndex } from '#lib/fetch/groups/registry.ts';
 	import { featureTypeLabel as featureTypeName } from '#lib/format/feature-type.ts';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
@@ -24,6 +25,7 @@
 	import { isCoarsePointer } from '#lib/device.ts';
 	import type { TravelEndpointPick } from '#lib/travel/endpoint.ts';
 	import SearchProof from '../../search/SearchProof.svelte';
+	import SearchStatus from '../../search/SearchStatus.svelte';
 	import SearchBox from './SearchBox.svelte';
 
 	interface Props {
@@ -43,49 +45,15 @@
 		return `${listboxId}-${index}`;
 	}
 
-	/** Long enough that a one-letter keystroke doesn't fan out to the index. */
-	const MIN_QUERY = 2;
-	const DEBOUNCE_MS = 180;
 	/** Over-fetch so the exclusions below can't empty a full page of results. */
 	const FETCH_LIMIT = 12;
 	const SHOW_LIMIT = 7;
 
-	let query = $state('');
-	let hits = $state<EndpointHit[]>([]);
-	let searching = $state(false);
+	const live = new LiveSearch((query, locale) => searchEndpoints(query, locale, FETCH_LIMIT));
 	let input = $state<HTMLInputElement | null>(null);
 
-	// Newest query wins — stale results are dropped, never flashed over newer ones.
-	let token = 0;
-
-	$effect(() => {
-		const q = query.trim();
-		if (q.length < MIN_QUERY) {
-			hits = [];
-			searching = false;
-			return;
-		}
-		const mine = ++token;
-		searching = true;
-		const timer = setTimeout(() => {
-			searchEndpoints(q, getLocale(), FETCH_LIMIT)
-				.then((found) => {
-					if (mine !== token) return;
-					hits = found;
-					searching = false;
-				})
-				.catch((e) => {
-					if (mine !== token) return;
-					console.warn('[travel] endpoint search failed:', e);
-					hits = [];
-					searching = false;
-				});
-		}, DEBOUNCE_MS);
-		return () => clearTimeout(timer);
-	});
-
 	// A feature is excluded by its host: you can't fly to a crater on the body you're leaving from.
-	let visible = $derived(hits.filter((h) => !excludeIds.has(hostOf(h))).slice(0, SHOW_LIMIT));
+	let visible = $derived(live.hits.filter((h) => !excludeIds.has(hostOf(h))).slice(0, SHOW_LIMIT));
 
 	/** The body a hit prices against: a feature's host, a pad's planet, or itself. */
 	function hostOf(hit: EndpointHit): string {
@@ -194,7 +162,7 @@
 	<div class="flex min-h-0 flex-col gap-2 {fullscreen ? 'flex-1' : ''}">
 		<SearchBox
 			bind:input
-			bind:value={query}
+			bind:value={live.query}
 			{label}
 			role="combobox"
 			aria-expanded={visible.length > 0}
@@ -204,9 +172,9 @@
 			onkeydown={onKey}
 		/>
 
-		<SearchProof shown={query.trim().length >= MIN_QUERY} />
+		<SearchProof shown={live.active} />
 
-		{#if query.trim().length >= MIN_QUERY}
+		{#if live.active}
 			{#if visible.length > 0}
 				<!-- Tall enough for all SHOW_LIMIT rows — a scrollbar for nothing shorter.
 				     Given the whole screen, it takes what is left of it instead. -->
@@ -246,12 +214,14 @@
 						{/each}
 					</ul>
 				</ScrollArea>
-			{:else if searching}
+			{:else if live.searching}
 				<p class="text-muted-foreground px-2 text-xs">{m.travel_searching()}</p>
+			{:else if live.failed}
+				<SearchStatus status="error" query={live.query} onretry={live.retry} />
 			{:else}
 				<p class="text-muted-foreground px-2 text-xs">{m.travel_search_empty()}</p>
 			{/if}
-		{:else if query.trim().length > 0}
+		{:else if live.trimmed}
 			<!-- One letter in: silence here reads as a search that found nothing. -->
 			<p class="text-muted-foreground px-2 text-xs">{m.travel_search_more()}</p>
 		{/if}
