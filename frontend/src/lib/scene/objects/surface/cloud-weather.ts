@@ -18,12 +18,11 @@ import {
 	WebGLRenderTarget
 } from 'three';
 import { CLOUD_TILES, CLOUD_TOP_PARS, cloudTierGrey } from './cloud-tiles';
-import { bindChain } from './cloud-shadow';
 import type { CloudModel } from './cloud-model';
 import { CLOUD_SHAPE_GLSL, WEATHER_KM, glslFloat } from './cloud-volume-shape';
 import type { CloudNode } from './clouds';
 import { setDefine } from '#lib/scene/shaders/program-cache-key.ts';
-import { chainHeightsIn, createChain } from './tile-chain';
+import { bindChain, chainHeightsIn, createChain } from './tile-chain';
 
 /**
  * The weather map of a volumetric cloud layer about the point under the

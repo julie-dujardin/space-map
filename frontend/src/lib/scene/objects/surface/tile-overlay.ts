@@ -1,17 +1,25 @@
 import {
+	DataTexture,
 	type MeshStandardMaterial,
 	type PerspectiveCamera,
 	RGBAFormat,
 	SRGBColorSpace,
 	Texture,
 	UnsignedByteType,
+	Vector2,
 	type Vector3,
 	type WebGLRenderer
 } from 'three';
 import { tilesBase } from '#lib/fetch/data-base.ts';
 import { opaqueWebpBlob } from '#lib/fetch/webp-opaque.ts';
 import { textureAllowed } from '#lib/host.ts';
-import { FIRST_TILE_LEVEL, WINDOW_TILES, neededLevel } from '#lib/scene/lod/tile-window.ts';
+import {
+	FIRST_TILE_LEVEL,
+	MAP,
+	WINDOW_TILES,
+	chartPoint,
+	neededLevel
+} from '#lib/scene/lod/tile-window.ts';
 import { currentGraphics } from '#lib/scene/graphics.ts';
 import { maxEmissiveWindows } from '#lib/scene/render-tier.ts';
 import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
@@ -23,6 +31,7 @@ import {
 	type LoadedTile,
 	type TileChain,
 	type TileKind,
+	bindChain,
 	chainLength,
 	createChain,
 	disposeChain,
@@ -68,7 +77,8 @@ export interface TileOverlay extends TileLayer {
  * blends the tiles at anchor + off over the map's own value. It also gives the
  * share of the fragment they cover and the alpha they carry there. With
  * `heights`, it gives the red of the height plane too, as the tiles blend it.
- * The caller adds the uncovered share of its own height.
+ * The caller adds the uncovered share of its own height. `${fn}At` does the same
+ * for a fragment whose place on the charts is known.
  */
 export function layerGlsl(name: string, fn: string, heights = false): string {
 	return /* glsl */ `
@@ -82,16 +92,10 @@ uniform vec2 u${name}Home[ ${MAX_DRAWN} ];
 uniform vec3 u${name}Anchor;
 uniform vec2 u${name}Filter;
 ${TILE_CHAIN_GLSL}
-vec3 ${fn}( vec3 off, vec3 below, out float covered, out float carried${heights ? ', out float height' : ''} ) {
+vec3 ${fn}At( mat3x2 map, mat3x2 cap, float side, vec3 below, out float covered, out float carried${heights ? ', out float height' : ''} ) {
 	covered = 0.0;
 	carried = 0.0;
 	${heights ? 'height = 0.0;' : ''}
-	if ( u${name}Window[ 0 ].w < 0.5 ) return below;
-	mat3x2 map;
-	mat3x2 cap;
-	float side;
-	tileChartsFrom( u${name}Anchor, off, map, cap, side );
-
 	float rows = ${WINDOW_TILES.toFixed(1)};
 	vec3 colour = vec3( 0.0 );
 	for ( int i = 0; i < ${MAX_DRAWN}; i ++ ) {
@@ -116,6 +120,13 @@ vec3 ${fn}( vec3 off, vec3 below, out float covered, out float carried${heights 
 		if ( covered > 0.995 ) break;
 	}
 	return colour + ( 1.0 - covered ) * below;
+}
+vec3 ${fn}( vec3 off, vec3 below, out float covered, out float carried${heights ? ', out float height' : ''} ) {
+	mat3x2 map = mat3x2( 0.0 );
+	mat3x2 cap = mat3x2( 0.0 );
+	float side = 1.0;
+	if ( u${name}Window[ 0 ].w > 0.5 ) tileChartsFrom( u${name}Anchor, off, map, cap, side );
+	return ${fn}At( map, cap, side, below, covered, carried${heights ? ', height' : ''} );
 }
 `;
 }
@@ -233,6 +244,84 @@ function createOverlay(material: MeshStandardMaterial): TileOverlay {
 			.replace('#include <map_fragment>', MAP_FRAGMENT)
 	);
 	return { material, chain, water };
+}
+
+/** The ground's own picture on what stands on the ground: roofs and trees. */
+export interface GroundPhoto {
+	material: MeshStandardMaterial;
+	tiles: TileChain['uniforms'];
+	/** What `tiles` holds where the ground draws no windows. */
+	idle: TileChain['uniforms'];
+	map: { value: Texture };
+	/** The windows' anchor on the map, as fractions of it. */
+	anchor: { value: Vector2 };
+	/** From there to the point that the `photo` attribute counts from. */
+	from: { value: Vector2 };
+}
+
+const PHOTO_PARS = /* glsl */ `
+varying vec2 vPhoto;
+uniform sampler2D uPhotoMap;
+uniform vec2 uPhotoAnchor;
+${layerGlsl('Tile', 'tileLayer')}
+vec3 groundPhoto() {
+	vec2 at = uPhotoAnchor + vPhoto;
+	vec3 below = texture2D( uPhotoMap, vec2( at.x, 1.0 - at.y ) ).rgb;
+	float covered;
+	float carried;
+	// Off every cap: the place is on the map.
+	return tileLayerAt( mat3x2( vPhoto, dFdx( vPhoto ), dFdy( vPhoto ) ), mat3x2( vec2( - 10.0 ), vec2( 0.0 ), vec2( 0.0 ) ), 1.0, below, covered, carried );
+}
+`;
+
+/** For a ground of one colour: an empty sampler reads black. */
+const WHITE = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+WHITE.needsUpdate = true;
+
+/** Colour `material` by the ground's picture, at the place its geometry's
+ *  `photo` attribute gives: fractions of the map, from a point of the caller's. */
+export function attachGroundPhoto(material: MeshStandardMaterial): GroundPhoto {
+	const photo: GroundPhoto = {
+		material,
+		tiles: createChain(COLOUR_TILES).uniforms,
+		idle: createChain(COLOUR_TILES).uniforms,
+		map: { value: WHITE },
+		anchor: { value: new Vector2() },
+		from: { value: new Vector2() }
+	};
+	const uniforms = { uPhotoMap: photo.map, uPhotoAnchor: photo.anchor, uPhotoFrom: photo.from };
+	hookChain(material, 'groundPhoto', 'Tile', { uniforms: photo.tiles }, uniforms, (fragment) =>
+		fragment
+			.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${PHOTO_PARS}`)
+			.replace('#include <map_fragment>', 'diffuseColor.rgb *= groundPhoto();')
+	);
+	chainShaderHook(material, 'groundPhotoPlace', (shader) => {
+		shader.vertexShader = shader.vertexShader
+			.replace(
+				'#include <common>',
+				'#include <common>\nattribute vec2 photo;\nuniform vec2 uPhotoFrom;\nvarying vec2 vPhoto;'
+			)
+			.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPhoto = photo + uPhotoFrom;');
+	});
+	return photo;
+}
+
+/** Per-frame, after {@link updateTileOverlay}: read the picture `bo`'s ground
+ *  has now. `from` is the point that the `photo` attribute counts from. */
+export function updateGroundPhoto(
+	photo: GroundPhoto,
+	bo: BodyObjects,
+	from: { x: number; y: number }
+): void {
+	const ground = bo.mesh!.material as MeshStandardMaterial;
+	photo.map.value = ground.map ?? WHITE;
+	photo.material.color.copy(ground.color);
+	bindChain(photo.tiles, bo.tileOverlay?.chain.uniforms ?? photo.idle);
+	const { x, y, z } = photo.tiles.anchor.value;
+	const range = Math.hypot(x, y, z);
+	const at = chartPoint(MAP, x / range, y / range, z / range);
+	photo.anchor.value.set(at.x, at.y);
+	photo.from.value.set(from.x - at.x, from.y - at.y);
 }
 
 function createEmissiveLayer(material: MeshStandardMaterial): TileLayer {

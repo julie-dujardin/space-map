@@ -1,4 +1,13 @@
-import type { Group, Line, Mesh, Object3D, Points, Sprite, Texture } from 'three';
+import type {
+	Group,
+	Line,
+	Mesh,
+	MeshStandardMaterial,
+	Object3D,
+	Points,
+	Sprite,
+	Texture
+} from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
 import type { LaunchLabel } from '#lib/fetch/groups/launch-labels.ts';
@@ -60,6 +69,9 @@ export interface TilePatch extends CreditFields {
 	/** How many of the pyramid's own levels, from its finest up, show the
 	 *  patch in the tiles under it. Those tiles take the patch's token too. */
 	map_levels?: number;
+	/** The buildings and trees on its ground, as mesh tiles with their own cache
+	 *  token and credits (docs/export-format/tiles.md). */
+	structures?: { version: string; credits: CreditFields[] };
 }
 
 /**
@@ -121,6 +133,8 @@ export interface BodyObjects {
 	root: Group;
 	/** Holds the label. */
 	group: Group;
+	/** Buildings that stand on the ground, near the camera only. */
+	structures?: { group: Group; materials: MeshStandardMaterial[] };
 	mesh: Mesh | null;
 	label: CSS2DObject | null;
 	labelHalo: HTMLElement | null;

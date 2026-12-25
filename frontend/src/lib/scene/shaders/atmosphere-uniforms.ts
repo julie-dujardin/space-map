@@ -170,7 +170,7 @@ export function updateAtmosphereShaders(
 		sunTint: frameSunTint.set(1, 1, 1),
 		sunRefraction: null
 	};
-	setSunTransmittanceEnabled(visible && quality.sunTint);
+	setSunTransmittanceEnabled(visible, quality.sunTint);
 	const sunBo = bodyObjects.get(SUN_ID);
 	setStarLimbAlpha(sunBo?.mesh?.material as Material | undefined, getSunLimbAlpha());
 	// Disc chroma re-aims (or stays off) every frame — clear before the loop.

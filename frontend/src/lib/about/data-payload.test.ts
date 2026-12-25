@@ -177,7 +177,12 @@ describe('totals', () => {
 					lat: 0,
 					lon: 0,
 					tiles: 20,
-					size_bytes: 500
+					size_bytes: 500,
+					structures: {
+						tiles: 9,
+						size_bytes: 60,
+						credits: [{ organisation: 'OpenStreetMap', source: 'https://example.org/osm' }]
+					}
 				}
 			]
 		});
@@ -234,8 +239,8 @@ describe('totals', () => {
 			tiles: 72,
 			rings: 1,
 			models: 11,
-			size_bytes: 300 + 100 + 5040 + 500 + 40 + 40 + 7 + 40 + 40 + 90,
-			datasets: 2
+			size_bytes: 300 + 100 + 5040 + 500 + 60 + 40 + 40 + 7 + 40 + 40 + 90,
+			datasets: 3
 		});
 	});
 });

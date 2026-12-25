@@ -715,7 +715,7 @@
 		eclipse.uSunDir.value.copy(sd);
 		eclipse.uSunAngularRadius.value = 0;
 		eclipse.uOccluderCount.value = 0;
-		setSunTransmittanceEnabled(quality.sunTint);
+		setSunTransmittanceEnabled(true, quality.sunTint);
 		if (discTintUniforms) discTintUniforms.uAtmoTEnable.value = quality.sunTint ? 1 : 0;
 
 		pointLight.position.copy(sd).multiplyScalar(50);

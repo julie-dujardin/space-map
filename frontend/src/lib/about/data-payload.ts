@@ -54,6 +54,8 @@ export interface MapPatch extends MapCredit {
 	height_km?: number;
 	tiles: number;
 	size_bytes: number;
+	/** The meshes of what stands on its ground. */
+	structures?: { tiles: number; size_bytes: number; credits: Credit[] };
 }
 
 export interface MapPyramid {
@@ -380,7 +382,10 @@ function datasetCount(data: AboutData): number {
 	}
 	for (const map of data.systems.flatMap((system) => system.worlds).flatMap((w) => w.maps)) {
 		sources.add(map.source);
-		for (const patch of map.tiles?.patches ?? []) sources.add(patch.source);
+		for (const patch of map.tiles?.patches ?? []) {
+			sources.add(patch.source);
+			for (const credit of patch.structures?.credits ?? []) sources.add(credit.source);
+		}
 	}
 	for (const credit of data.rings.flatMap((world) => world.rings).flatMap((r) => r.sources)) {
 		sources.add(credit.source);
@@ -419,7 +424,7 @@ export function totals(data: AboutData): DataTotals {
 				for (const patch of map.tiles?.patches ?? []) {
 					sum.patches += 1;
 					sum.tiles += patch.tiles;
-					sum.size_bytes += patch.size_bytes;
+					sum.size_bytes += patch.size_bytes + (patch.structures?.size_bytes ?? 0);
 				}
 			}
 		}

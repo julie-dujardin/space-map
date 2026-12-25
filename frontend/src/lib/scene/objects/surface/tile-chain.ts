@@ -347,6 +347,18 @@ export function createChain(kind: TileKind, spread = false): TileChain {
 	};
 }
 
+/** Point `to` at what `from` holds, so a second shader reads the same windows. */
+export function bindChain(to: TileChain['uniforms'], from: TileChain['uniforms']): void {
+	to.map.value = from.map.value;
+	to.heights.value = from.heights.value;
+	to.mask.value = from.mask.value;
+	to.grid.value = from.grid.value;
+	to.window.value = from.window.value;
+	to.home.value = from.home.value;
+	to.anchor.value = from.anchor.value;
+	to.filter.value = from.filter.value;
+}
+
 function createPlane(kind: TileKind, tileSize: number, layers: number): DataArrayTexture {
 	const size = tileSize * WINDOW_TILES;
 	const texture = new DataArrayTexture(null, size, size, layers);

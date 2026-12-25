@@ -1,4 +1,4 @@
-import { Mesh, MeshStandardMaterial, SphereGeometry, Texture } from 'three';
+import { Group, Mesh, MeshStandardMaterial, SphereGeometry, Texture } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { BodyObjects } from '#lib/scene/types.ts';
 import { updateCloudShadow } from './cloud-shadow';
@@ -63,5 +63,28 @@ describe('updateCloudShadow', () => {
 		bo.mesh!.material = new MeshStandardMaterial();
 		updateCloudShadow(bo);
 		expect(bo.cloudShadow).not.toBe(first);
+	});
+
+	it('shades the buildings on the ground with the same shadow', () => {
+		const bo = body();
+		const structure = new MeshStandardMaterial();
+		bo.mesh!.position.set(5, 0, 0);
+		bo.structures = { group: new Group(), materials: [structure] };
+		updateCloudShadow(bo);
+		updateCloudShadow(bo);
+		const shader = {
+			uniforms: {} as Record<string, unknown>,
+			vertexShader: '#include <common>\n#include <begin_vertex>\n#include <project_vertex>',
+			fragmentShader: ''
+		};
+		structure.onBeforeCompile(shader as never, null as never);
+		const { uniforms } = bo.cloudShadow!;
+		expect(shader.uniforms.uCloudShadowMap).toBe(uniforms.uCloudShadowMap);
+		expect(uniforms.uCloudShadowBody.value.elements[12]).toBe(-5);
+		// Hooked once, and the building's place set after the ground's.
+		expect(shader.vertexShader.split('uCloudShadowBody *')).toHaveLength(2);
+		expect(shader.vertexShader.lastIndexOf('vCloudTileOff =')).toBeGreaterThan(
+			shader.vertexShader.indexOf('vCloudTileOff = position')
+		);
 	});
 });

@@ -1608,6 +1608,7 @@
 	"settings_graphics_surface_detail": "地表の細かさ",
 	"settings_graphics_terrain": "地形の頂点数",
 	"settings_graphics_terrain_shadows": "地形の影のステップ数",
+	"settings_graphics_structures": "3Dの建物と樹木",
 	"settings_graphics_model_shadows": "モデルの影",
 	"settings_graphics_section_deep_space": "深宇宙",
 	"settings_graphics_milky_way": "天の川",

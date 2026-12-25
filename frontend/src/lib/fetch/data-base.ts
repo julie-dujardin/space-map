@@ -40,6 +40,14 @@ export function tileUrl(
 	return `${tileRoot(tiles, frame)}${tilePath(cap, level, x, y)}?v=${tiles.version}`;
 }
 
+/** URL of a file of the buildings and trees that stand on the ground of `patch`. */
+export function structureUrl(
+	patch: { id: string; structures: { version: string } },
+	file: string
+): string {
+	return `${tilesBase()}/v1/structures/${patch.id}/${file}?v=${patch.structures.version}`;
+}
+
 /**
  * Per-content-class cache-busting tokens from `metadata.json → versions`.
  * Populated once metadata resolves (see `fetchMetadata`); every versioned

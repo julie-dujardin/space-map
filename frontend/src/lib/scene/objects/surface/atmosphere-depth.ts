@@ -59,6 +59,9 @@ export class AtmosphereDepthPass {
 			// `updateAtmosphereShaders` flips a shell to BackSide once the camera is inside it.
 			if (bo.atmosphere?.material.side !== BackSide) continue;
 			if (bo.mesh) this.#stage(bo.mesh, layer);
+			bo.structures?.group.traverse((o) => {
+				if ((o as Mesh).isMesh) this.#stage(o as Mesh, layer);
+			});
 			if (bo.model && bo.model.parent === bo.modelRoot) {
 				bo.model.traverse((o) => {
 					if ((o as Mesh).isMesh) this.#stage(o as Mesh, layer);
@@ -114,6 +117,13 @@ export class AtmosphereDepthPass {
 			depth.displacementMap = src.displacementMap ?? null;
 			depth.needsUpdate = true;
 		}
+		// The holes of a cutout let the haze behind them through.
+		const cutout = src.alphaTest > 0 ? src.map : null;
+		if (depth.map !== cutout) {
+			depth.map = cutout;
+			depth.needsUpdate = true;
+		}
+		depth.alphaTest = src.alphaTest;
 		depth.displacementScale = src.displacementScale ?? 1;
 		depth.displacementBias = src.displacementBias ?? 0;
 		depth.side = src.side;

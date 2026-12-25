@@ -18,7 +18,7 @@
 	import { objectCount } from '#lib/about/object-sources.ts';
 	import type { ObjectKind } from '#lib/about/data-payload.ts';
 	import { IMAGERY_LAYERS, rowQualifier, type ImageryLayer } from '#lib/credits/imagery-layers.ts';
-	import { patchCredits, tileCredit } from '#lib/credits/tile-credit.ts';
+	import { patchCredits, structureCredits, tileCredit } from '#lib/credits/tile-credit.ts';
 	import PageContents, { type ContentsEntry } from '../nav/PageContents.svelte';
 	import {
 		isGalaxyCredit,
@@ -72,11 +72,12 @@
 	}
 
 	/** A map's own credit, then those of its tile pyramid and of the pyramid's
-	 *  patches, where they hold other works. */
+	 *  patches and of what stands on them, where they hold other works. */
 	function withTileCredits(credit: BodyCredit): BodyCredit[] {
 		const tiles = tileCredit(credit);
-		const works = [...(tiles ? [tiles] : []), ...patchCredits(credit)];
-		return [credit, ...works.map((work) => ({ ...credit, ...work }))];
+		const works = [...(tiles ? [tiles] : []), ...patchCredits(credit), ...structureCredits(credit)];
+		const { body_id, name } = credit;
+		return [credit, ...works.map((work) => ({ body_id, name, ...work }))];
 	}
 
 	const imagerySystems = $derived.by<ImagerySystem[]>(() => {

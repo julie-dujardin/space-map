@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { configureHost } from '#lib/host.ts';
-import { patchCredits, tileCredit } from './tile-credit';
+import { patchCredits, structureCredits, tileCredit } from './tile-credit';
 
 const map = { source: 'https://example.org/map', organisation: 'USGS', attribution: 'Map' };
 const mosaic = { source: 'https://example.org/mosaic', organisation: 'NASA' };
@@ -61,5 +61,33 @@ describe('patchCredits', () => {
 	it('is nothing where the host draws no tiles', () => {
 		configureHost({});
 		expect(patchCredits({ ...map, tiles })).toEqual([]);
+	});
+});
+
+describe('structureCredits', () => {
+	afterEach(() => configureHost({}));
+
+	const osm = { source: 'https://example.org/osm', organisation: 'OpenStreetMap' };
+	const lidar = { source: 'https://example.org/lidar', organisation: 'USGS' };
+	const cape = { ...mosaic, structures: { credits: [osm, lidar] } };
+	const tiles = { ...mosaic, patches: [mosaic, cape, { ...cape, structures: { credits: [osm] } }] };
+
+	it('is the credit of what stands on each patch, one for each source', () => {
+		configureHost({ tilesUrl: 'https://tiles.example.org' });
+		expect(structureCredits({ ...map, tiles })).toEqual([osm, lidar]);
+		expect(structureCredits({ ...map, tiles: mosaic })).toEqual([]);
+	});
+
+	it('leaves out the works that the patches themselves show', () => {
+		configureHost({ tilesUrl: 'https://tiles.example.org' });
+		const photo = { ...mosaic, source: osm.source };
+		expect(structureCredits({ ...map, tiles: { ...mosaic, patches: [cape, photo] } })).toEqual([
+			lidar
+		]);
+	});
+
+	it('is nothing where the host draws no tiles', () => {
+		configureHost({});
+		expect(structureCredits({ ...map, tiles })).toEqual([]);
 	});
 });

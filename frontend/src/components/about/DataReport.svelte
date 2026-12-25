@@ -243,6 +243,23 @@
 		};
 	}
 
+	function structuresLine({ id, name, structures }: MapPatch): Line[] {
+		if (!structures) return [];
+		const tiles = count(structures.tiles);
+		return [
+			{
+				key: `${id}/structures`,
+				name: ucfirst(m.settings_graphics_structures()),
+				notes: [name],
+				resolution: EM_DASH,
+				count: tiles,
+				countStated: m.about_data_tiles_count({ count: tiles }),
+				size: formatBytes(structures.size_bytes),
+				sources: structures.credits
+			}
+		];
+	}
+
 	function mapLine(body: World, map: WorldMap): Line {
 		const figures = mapFigures(map);
 		const tiles = figures.tiles;
@@ -262,9 +279,10 @@
 				tiles === undefined ? undefined : m.about_data_tiles_count({ count: count(tiles) }),
 			size: formatBytes(figures.size_bytes),
 			sources: [map],
-			children: patchesBySource(map.tiles?.patches ?? []).map((patches) =>
-				patches.length === 1 ? patchLine(patches[0]) : sitesLine(patches)
-			)
+			children: patchesBySource(map.tiles?.patches ?? []).flatMap((patches) => [
+				patches.length === 1 ? patchLine(patches[0]) : sitesLine(patches),
+				...patches.flatMap(structuresLine)
+			])
 		};
 	}
 

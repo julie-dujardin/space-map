@@ -61,6 +61,18 @@ export function maxEmissiveWindows(): number {
 	return Math.round(currentGraphics().surfaceWindows / 2);
 }
 
+const STRUCTURE_TRIANGLES: Record<GraphicsOptions['structures'], number> = {
+	off: 0,
+	low: 120_000,
+	medium: 300_000,
+	high: 1_200_000
+};
+
+/** Triangles of the buildings and trees that stand on the ground. */
+export function structureTriangles(): number {
+	return STRUCTURE_TRIANGLES[currentGraphics().structures];
+}
+
 /** `window.devicePixelRatio` clamped to the option's cap. The calibration bench
  *  keeps the fixed device cap instead, so its measurement never depends on
  *  its own result. */

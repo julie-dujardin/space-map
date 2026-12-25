@@ -2,7 +2,12 @@ import type { OrbitalSource, OrbitArchive } from '#lib/fetch/position/format.ts'
 import { orbitArchiveOf, orbitSourceInfo } from './orbit-sources';
 import type { OrientationReference, OrientationSource } from '#lib/credits/orientation-sources.ts';
 import type { CreditFields, ImageryLayer } from '#lib/credits/imagery-layers.ts';
-import { patchCredits, tileCredit, type TiledMap } from '#lib/credits/tile-credit.ts';
+import {
+	patchCredits,
+	structureCredits,
+	tileCredit,
+	type TiledMap
+} from '#lib/credits/tile-credit.ts';
 import type { PositionedBody } from '#lib/types/objects.ts';
 import type { ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
 
@@ -89,12 +94,16 @@ export class CreditsStore {
 	/** A layer keeps one credit per body, so whichever path attaches it first —
 	 *  per-system or standalone — wins. A surface or height map whose tile
 	 *  pyramid holds another work is credited for both, and for each mosaic of
-	 *  its patches. */
+	 *  its patches and of what stands on them. */
 	registerImagery(layer: ImageryLayer, bodyId: string, systemId: string, meta: TiledMap): void {
 		this.addImagery(layer, bodyId, systemId, meta, layer === 'rings');
 		if (layer !== 'surface' && layer !== 'topography') return;
 		const tiles = tileCredit(meta);
-		for (const work of [...(tiles ? [tiles] : []), ...patchCredits(meta)]) {
+		for (const work of [
+			...(tiles ? [tiles] : []),
+			...patchCredits(meta),
+			...structureCredits(meta)
+		]) {
 			this.addImagery(layer, bodyId, systemId, work, true);
 		}
 	}

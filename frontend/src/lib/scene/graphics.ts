@@ -51,6 +51,8 @@ export interface GraphicsOptions {
 	/** Samples of the ray that finds the ground's own shadow in the height
 	 *  tiles. None: the whole-globe map casts the shadows there too. */
 	terrainShadowSteps: number;
+	/** Detail of the buildings and trees that stand on the ground. */
+	structures: 'off' | GraphicsLevel;
 	/** Shadow map edge for the focused model's contact and self shadows. */
 	modelShadowSize: 1024 | 2048 | 4096;
 	/** `low` is the light Milky Way, from 2D maps; the rest march a volume. */
@@ -97,6 +99,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsOptions> = {
 		surfaceWindows: 3,
 		terrainCells: 16,
 		terrainShadowSteps: 12,
+		structures: 'low',
 		modelShadowSize: 1024,
 		milkyWay: 'low',
 		dust: 'low',
@@ -116,6 +119,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsOptions> = {
 		surfaceWindows: 4,
 		terrainCells: 24,
 		terrainShadowSteps: 16,
+		structures: 'medium',
 		modelShadowSize: 2048,
 		milkyWay: 'medium',
 		dust: 'medium',
@@ -135,6 +139,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsOptions> = {
 		surfaceWindows: 5,
 		terrainCells: 28,
 		terrainShadowSteps: 24,
+		structures: 'high',
 		modelShadowSize: 2048,
 		milkyWay: 'high',
 		dust: 'high',
@@ -154,6 +159,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsOptions> = {
 		surfaceWindows: 6,
 		terrainCells: 32,
 		terrainShadowSteps: 32,
+		structures: 'high',
 		modelShadowSize: 4096,
 		milkyWay: 'ultra',
 		dust: 'high',
@@ -168,6 +174,7 @@ export const GRAPHICS_PRESETS: Record<GraphicsPreset, GraphicsOptions> = {
 const LOW_MEMORY: Partial<GraphicsOptions> = {
 	textures: 'low',
 	surfaceWindows: 0,
+	structures: 'low',
 	milkyWay: 'low',
 	dust: 'low',
 	stars: 1_200_000,

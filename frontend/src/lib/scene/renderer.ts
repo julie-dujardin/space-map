@@ -116,6 +116,7 @@ import { NearbyModels } from './objects/body/nearby-models';
 import { applyStarTint } from './objects/sun';
 import { getAtmosphereParams } from '#lib/fetch/atmospheres.ts';
 import { applyAtmosphereParams, type AtmosphereParams } from './objects/surface/atmosphere';
+import { SiteStructures } from './objects/surface/site-structures';
 import { AtmosphereDepthPass } from './objects/surface/atmosphere-depth';
 import { CloudVolume, cloudVolumeSupport } from './objects/surface/cloud-volume';
 import { updateCloudShadow } from './objects/surface/cloud-shadow';
@@ -587,6 +588,7 @@ export class SceneRenderer {
 	/** Pictures a host has put on bodies of the map's own. */
 	private readonly appearances = new BodyAppearances();
 	private readonly shadowLight: DirectionalLight;
+	private readonly siteStructures = new SiteStructures(() => this.invalidate());
 	/** Both scenes' ambient fills; driven together by the high-ambient toggle. */
 	private readonly ambientLights: AmbientLight[];
 	/** The Sun's own light, which a star of another system can hold. */
@@ -1711,6 +1713,11 @@ export class SceneRenderer {
 			realistic && this.starLight.starId === SUN_ID,
 			sunScale
 		);
+		this.siteStructures.update(
+			this.bodyObjects.get(EARTH_ID),
+			this.camera,
+			this.viewportH * this.renderer.getPixelRatio()
+		);
 		// After updateSunShadowLight: may re-seat the shadow light around a
 		// focused mounted model with a model-tight frustum.
 		this.updateModelMounts();
@@ -1834,6 +1841,7 @@ export class SceneRenderer {
 		if (this.focusLoads > 0 || this.systemData.isLoading()) return true;
 		if (this.systemFade.fading || this.ctx.visibility.fading) return true;
 		if (this.pointClouds.fading || this.exoplanetSystems.fading) return true;
+		if (this.siteStructures.loading) return true;
 		for (const bo of this.bodyObjects.values()) {
 			if (bo.group.visible && bodyLoading(bo)) return true;
 		}
@@ -3936,6 +3944,7 @@ export class SceneRenderer {
 		}
 		if (this.starfield.loadingData()) out.push('stars');
 		if (this.nebulae.busy()) out.push('nebulae');
+		if (this.siteStructures.loading) out.push('buildings');
 		if (this.skyLoading) out.push('sky');
 		if (this.nebulaShapes.busy()) out.push('nebula shapes');
 		if (this.physical && this.exposure.settling) out.push('exposure');
@@ -4091,6 +4100,7 @@ export class SceneRenderer {
 		// renderer.dispose() frees only its own caches, not our geometries/
 		// materials/textures. Env maps aren't scene children — dispose explicitly.
 		this.disposeScene(this.scene);
+		this.siteStructures.dispose(this.bodyObjects.get(EARTH_ID));
 		this.disposeScene(this.modelScene);
 		disposeTexture(this.scene.background);
 		disposeTexture(this.stashedSky);

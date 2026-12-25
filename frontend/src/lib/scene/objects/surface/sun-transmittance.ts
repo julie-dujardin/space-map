@@ -53,12 +53,15 @@ const FRAGMENT_STEPS = 6;
 const CPU_STEPS = 16;
 const INV_SQRT_PI = 1 / Math.sqrt(Math.PI);
 
-/** Scene-wide enable flag (mirrors the atmosphere visibility setting); shared
- *  value ref like the eclipse uniforms, mutated in place each frame. */
-const SCENE = { uAtmoTEnable: { value: 1 } };
+/** Scene-wide flags, shared value refs like the eclipse uniforms, mutated in
+ *  place each frame: the light of the air on the ground, and the air itself,
+ *  which lights what stands on the ground on every tier. */
+const SCENE = { uAtmoTEnable: { value: 1 }, air: { value: 1 } };
 
-export function setSunTransmittanceEnabled(on: boolean): void {
-	SCENE.uAtmoTEnable.value = on ? 1 : 0;
+/** `visible`: the atmospheres show. `tinted`: the reader's option for their light. */
+export function setSunTransmittanceEnabled(visible: boolean, tinted: boolean): void {
+	SCENE.uAtmoTEnable.value = visible && tinted ? 1 : 0;
+	SCENE.air.value = visible ? 1 : 0;
 }
 
 const PARAM_DECLS = `
@@ -220,6 +223,7 @@ export const SUN_TINT_GLSL = `
 	uniform vec3 uAtmoTBetaMScat;    // Mie scattering β, per planet radius
 	uniform vec3 uAtmoTMieG;         // aerosol asymmetry factor
 	uniform vec3 uAtmoTSkyDirect;    // part of the direct light that stays (skyLightSplit)
+	uniform float uAtmoTSkyEnable;
 	uniform vec3 uAtmoTSkyGain;      // 0 where the body gets no sky light (skyLightSplit)
 
 	// Sun height and airmass over a column of scale height h, in radii.
@@ -233,7 +237,7 @@ export const SUN_TINT_GLSL = `
 
 	// h0: the height (radii) whose column above lights the point.
 	vec3 atmoSkyLight(vec3 worldPos, vec3 worldNormal, vec3 sunDir, float h0) {
-		if (uAtmoTEnable < 0.5 || uAtmoTSkyGain.g <= 0.0) return vec3(0.0);
+		if (uAtmoTSkyEnable < 0.5 || uAtmoTSkyGain.g <= 0.0) return vec3(0.0);
 		vec3 rel = worldPos - uAtmoTCenter;
 		float s = dot(normalize(atmoTSquash(rel)), normalize(atmoTSquash(sunDir)));
 		vec2 sunR = atmoTSkySun(s, uAtmoTRayleighH);
@@ -255,7 +259,7 @@ export const SUN_TINT_GLSL = `
 	}
 
 	vec3 atmoSkyDirect() {
-		return uAtmoTEnable < 0.5 ? vec3(1.0) : uAtmoTSkyDirect;
+		return uAtmoTSkyEnable < 0.5 ? vec3(1.0) : uAtmoTSkyDirect;
 	}
 `;
 
@@ -316,6 +320,8 @@ export interface SunTransmittanceParamUniforms {
 	uAtmoTBakedComp: { value: number };
 	uAtmoTRadiusScene: { value: number };
 	uAtmoTEnable: { value: number };
+	/** `uAtmoTEnable`, or the air's own flag for what stands on the ground. */
+	uAtmoTSkyEnable: { value: number };
 	uAtmoTSpinAxis: { value: Vector3 };
 	uAtmoTStretch: { value: number };
 	uAtmoTMeshR: { value: number };
@@ -362,6 +368,7 @@ function makeParamUniforms(enable: { value: number }): SunTransmittanceParamUnif
 		uAtmoTBakedComp: { value: 0 },
 		uAtmoTRadiusScene: { value: 0 },
 		uAtmoTEnable: enable,
+		uAtmoTSkyEnable: enable,
 		uAtmoTSpinAxis: { value: new Vector3(0, 1, 0) },
 		uAtmoTStretch: { value: 1 },
 		uAtmoTMeshR: { value: 1 },
@@ -619,6 +626,28 @@ export function sunTransmittanceUniforms(
 	return uniforms;
 }
 
+/** A wall can face a Sun that is under the horizon. Without the reader's option
+ *  the ground has all its light from the Sun, and so has a roof, to match it. */
+const STANDING_SUN = /* glsl */ `
+				vec3 atmoUp = normalize(vEclipseWorldPos - uAtmoTCenter);
+				float atmoRisen = smoothstep(-0.01, 0.01, dot(atmoUp, atmoSunDir));
+				atmoTint *= atmoRisen;
+				float atmoTilt = uAtmoTEnable < 0.5 ? 1.0 - max(dot(atmoNormal, atmoUp), 0.0) : 1.0;
+				vec3 atmoDirect = mix(vec3(1.0), atmoSkyDirect(), atmoTilt);
+`;
+
+/** The light of the sky, and that which open ground around sends back up: the
+ *  parts of the two that a tilted surface sees. */
+const STANDING_SKY = /* glsl */ `
+				float atmoGround = 0.5 - 0.5 * dot(atmoNormal, atmoUp);
+				vec3 atmoLevel = atmoSkyLight(vEclipseWorldPos, atmoUp, atmoSunDir, max(uAtmoTMeshR - 1.0, 0.0));
+				vec3 atmoBeam = atmoTint * atmoSkyDirect() * max(dot(atmoUp, atmoSunDir), 0.0);
+				#ifdef CLOUD_SHADOW_LIGHT
+					atmoBeam *= cloudLight;
+				#endif
+				vec3 atmoSky = atmoSunLight * mix(atmoLevel * atmoTilt, (atmoLevel + atmoBeam) * uAtmoTGroundAlbedo, atmoGround);
+`;
+
 /**
  * Light the surface of a body with air: filter the direct light by the air
  * from the Sun to the fragment, and add the light of the sky. Requires
@@ -629,6 +658,10 @@ export function sunTransmittanceUniforms(
  * spin-axis/stretch updates propagate to the squash; omitted means identity
  * squash. `meshRadiusRatio` (host mesh radius / planet radius) snaps the
  * march start to the analytic sphere so tessellation never shows in the tint.
+ *
+ * `stands`: the material is of buildings and trees on the ground. A wall in
+ * shade has the light of the sky and of the ground beside it alone, so it
+ * takes both whatever the reader's option.
  */
 export function attachSunTransmittanceToBody(
 	material: MeshStandardMaterial,
@@ -637,7 +670,8 @@ export function attachSunTransmittanceToBody(
 	planetRadiusKm: number,
 	self: EclipseSelfUniforms,
 	shell?: AtmosphereNode,
-	meshRadiusRatio = 1
+	meshRadiusRatio = 1,
+	stands = false
 ): SunTransmittanceUniforms {
 	const uniforms = sunTransmittanceUniforms(
 		params,
@@ -647,10 +681,15 @@ export function attachSunTransmittanceToBody(
 		shell,
 		meshRadiusRatio
 	);
-	chainShaderHook(material, 'sunTint', (shader) => {
-		Object.assign(shader.uniforms, uniforms);
+	if (stands) uniforms.uAtmoTSkyEnable = SCENE.air;
+	const albedo = { value: params.groundAlbedo ?? 0 };
+	chainShaderHook(material, stands ? 'sunTintStands' : 'sunTint', (shader) => {
+		Object.assign(shader.uniforms, uniforms, stands && { uAtmoTGroundAlbedo: albedo });
 		shader.fragmentShader = shader.fragmentShader
-			.replace('#include <common>', `#include <common>\n${SUN_TINT_GLSL}`)
+			.replace(
+				'#include <common>',
+				`#include <common>\n${SUN_TINT_GLSL}${stands ? 'uniform float uAtmoTGroundAlbedo;' : ''}`
+			)
 			.replace(
 				'#include <lights_fragment_end>',
 				`#include <lights_fragment_end>
@@ -669,9 +708,10 @@ export function attachSunTransmittanceToBody(
 					}
 				#endif
 				vec3 atmoTint = atmoSunTint(vEclipseWorldPos, atmoSunDir);
-				reflectedLight.directDiffuse *= atmoTint * atmoSkyDirect();
-				reflectedLight.directSpecular *= atmoTint;
 				vec3 atmoNormal = inverseTransformDirection(normal, viewMatrix);
+				${stands ? STANDING_SUN : 'vec3 atmoDirect = atmoSkyDirect();'}
+				reflectedLight.directDiffuse *= atmoTint * atmoDirect;
+				reflectedLight.directSpecular *= atmoTint;
 				reflectedLight.indirectDiffuse +=
 					atmoDeepSkyLight(vEclipseWorldPos, atmoNormal) * BRDF_Lambert(diffuseColor.rgb);`
 			)
@@ -679,7 +719,7 @@ export function attachSunTransmittanceToBody(
 			.replace(
 				'#include <aomap_fragment>',
 				`// From the mesh's sphere, as atmoSunTint snaps to it.
-				vec3 atmoSky = atmoSunLight * atmoSkyLight(vEclipseWorldPos, atmoNormal, atmoSunDir, max(uAtmoTMeshR - 1.0, 0.0));
+				${stands ? STANDING_SKY : 'vec3 atmoSky = atmoSunLight * atmoSkyLight(vEclipseWorldPos, atmoNormal, atmoSunDir, max(uAtmoTMeshR - 1.0, 0.0));'}
 				// Eclipses and ring shadows darken the sky; relief shadows do not.
 				#ifdef PLANET_RING_SHADOW
 					atmoSky *= ringShadow;

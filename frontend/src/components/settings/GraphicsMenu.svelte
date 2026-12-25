@@ -139,6 +139,12 @@
 				steps('terrainShadowSteps', () => m.settings_graphics_terrain_shadows(), 4, 64, 4),
 				{
 					kind: 'choice',
+					key: 'structures',
+					label: () => m.settings_graphics_structures(),
+					options: [{ value: 'off', label: off }, ...levels]
+				},
+				{
+					kind: 'choice',
 					key: 'modelShadowSize',
 					label: () => m.settings_graphics_model_shadows(),
 					options: [1024, 2048, 4096].map(edge)

@@ -1,4 +1,4 @@
-import { type Matrix3, type MeshStandardMaterial, type Texture, Vector3 } from 'three';
+import { type Matrix3, Matrix4, type MeshStandardMaterial, type Texture, Vector3 } from 'three';
 import { chainShaderHook, setDefine } from '#lib/scene/shaders/program-cache-key.ts';
 import type { BodyObjects } from '#lib/scene/types.ts';
 import { effectiveRadiusKm } from '#lib/types/objects.ts';
@@ -6,7 +6,7 @@ import { CLOUD_PARS, CLOUD_TILES, cloudTierGrey } from './cloud-tiles';
 import { CLOUD_SHAPE_GLSL, SHADOW_WARP_GLSL, WEATHER_KM, glslFloat } from './cloud-volume-shape';
 import { kmToScene } from '#lib/math/units.ts';
 import { getEclipseSceneUniforms } from './eclipse-shadow';
-import { type TileChain, createChain } from './tile-chain';
+import { type TileChain, bindChain, createChain } from './tile-chain';
 import { hookChain } from './tile-overlay';
 
 /**
@@ -44,6 +44,8 @@ type ChainUniforms = TileChain['uniforms'];
 
 export interface CloudShadow {
 	material: MeshStandardMaterial;
+	/** The buildings' materials that have the hook. */
+	structures: WeakSet<MeshStandardMaterial>;
 	/** The tile windows as the ground's shader holds them. Each takes the value
 	 *  of the cloud layer's own: the layer can be replaced, the shader stays. */
 	tiles: ChainUniforms;
@@ -62,6 +64,8 @@ export interface CloudShadow {
 		uCloudShadowDatum: { value: number };
 		uCloudShadowPerKm: { value: number };
 		uCloudShadowSunDir: { value: Vector3 };
+		/** World space to the mesh's own frame. */
+		uCloudShadowBody: { value: Matrix4 };
 		/** {@link VolumeShadow}'s. */
 		uCloudShadowVolume: { value: Texture | null };
 		uCloudShadowAxes: { value: Matrix3 | null };
@@ -72,6 +76,7 @@ export interface CloudShadow {
 }
 
 const SHADOW_PARS = /* glsl */ `
+#define CLOUD_SHADOW_LIGHT
 ${CLOUD_PARS}
 uniform sampler2D uCloudShadowMap;
 uniform float uCloudShadowRadius;
@@ -182,12 +187,26 @@ function attach(material: MeshStandardMaterial): CloudShadow {
 		uCloudShadowDatum: { value: 1 },
 		uCloudShadowPerKm: { value: 1 },
 		uCloudShadowSunDir: getEclipseSceneUniforms().uSunDir,
+		uCloudShadowBody: { value: new Matrix4() },
 		uCloudShadowVolume: { value: null },
 		uCloudShadowAxes: { value: null },
 		uCloudShadowTan: { value: 1 },
 		uCloudShadowWarp: { value: 1 },
 		uCloudShadowShare: { value: 0 }
 	};
+	const shadow = {
+		material,
+		structures: new WeakSet<MeshStandardMaterial>(),
+		tiles,
+		idle,
+		uniforms
+	};
+	hook(material, shadow);
+	return shadow;
+}
+
+/** Shade `material` by `shadow`. */
+function hook(material: MeshStandardMaterial, { tiles, uniforms }: CloudShadow): void {
 	hookChain(material, 'cloudShadow', 'CloudTile', { uniforms: tiles }, uniforms, (fragment) =>
 		fragment
 			.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${SHADOW_PARS}`)
@@ -210,19 +229,23 @@ function attach(material: MeshStandardMaterial): CloudShadow {
 				'#include <begin_vertex>\nvCloudShadowSun = normalize( inverse( mat3( modelMatrix ) ) * uCloudShadowSunDir );'
 			);
 	});
-	return { material, tiles, idle, uniforms };
 }
 
-/** Point `to` at what `from` holds, so a second shader reads the same windows. */
-export function bindChain(to: ChainUniforms, from: ChainUniforms): void {
-	to.map.value = from.map.value;
-	to.heights.value = from.heights.value;
-	to.mask.value = from.mask.value;
-	to.grid.value = from.grid.value;
-	to.window.value = from.window.value;
-	to.home.value = from.home.value;
-	to.anchor.value = from.anchor.value;
-	to.filter.value = from.filter.value;
+/** Buildings have a frame of their own: take them to the ground's, after
+ *  `begin_vertex`, where the other hooks count from `position`. */
+function hookStructure(material: MeshStandardMaterial, shadow: CloudShadow): void {
+	hook(material, shadow);
+	chainShaderHook(material, 'cloudShadowStructure', (shader) => {
+		shader.uniforms.uCloudShadowBody = shadow.uniforms.uCloudShadowBody;
+		shader.vertexShader = shader.vertexShader
+			.replace('#include <common>', '#include <common>\nuniform mat4 uCloudShadowBody;')
+			.replace(
+				'#include <project_vertex>',
+				`vCloudTileOff = ( uCloudShadowBody * modelMatrix * vec4( position, 1.0 ) ).xyz - uCloudTileAnchor;
+				vCloudShadowSun = normalize( mat3( uCloudShadowBody ) * uCloudShadowSunDir );
+				#include <project_vertex>`
+			);
+	});
 }
 
 /**
@@ -247,8 +270,20 @@ export function updateCloudShadow(bo: BodyObjects): void {
 	u.uCloudTierGrey.value = cloudTierGrey(node);
 	const tops = casts && u.uCloudTierGrey.value && node.heightKm ? node.tops : undefined;
 	const volume = casts ? node.volumeShadow : undefined;
-	setDefine(material, 'CLOUD_SHADOW_TOPS', !!tops);
-	setDefine(material, 'CLOUD_SHADOW_VOLUME', !!volume);
+	const structures = bo.structures?.materials ?? [];
+	for (const structure of structures) {
+		if (shadow.structures.has(structure)) continue;
+		shadow.structures.add(structure);
+		hookStructure(structure, shadow);
+	}
+	if (structures.length) {
+		bo.mesh!.updateWorldMatrix(true, false);
+		u.uCloudShadowBody.value.copy(bo.mesh!.matrixWorld).invert();
+	}
+	for (const shaded of [material, ...structures]) {
+		setDefine(shaded, 'CLOUD_SHADOW_TOPS', !!tops);
+		setDefine(shaded, 'CLOUD_SHADOW_VOLUME', !!volume);
+	}
 	u.uCloudShadowMap.value = tops ? tops.texture : casts ? node.material.map : null;
 	u.uCloudShadowVolume.value = volume?.map ?? null;
 	if (volume) {

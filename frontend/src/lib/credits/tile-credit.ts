@@ -4,7 +4,9 @@ import type { CreditFields } from './imagery-layers';
 
 /** A surface map with the credit of its tile pyramid and of the pyramid's patches. */
 export type TiledMap = CreditFields & {
-	tiles?: CreditFields & { patches?: CreditFields[] };
+	tiles?: CreditFields & {
+		patches?: (CreditFields & { structures?: { credits: CreditFields[] } })[];
+	};
 };
 
 /**
@@ -25,8 +27,24 @@ export function tileCredit(map: TiledMap): CreditFields | undefined {
  * Mosaics of one source are credited once.
  */
 export function patchCredits(map: TiledMap): CreditFields[] {
-	const tiles = map.tiles;
+	return oneBySource(patchesDrawn(map));
+}
+
+/** The patches of a map that this host draws. */
+function patchesDrawn({ tiles }: TiledMap) {
 	if (!tiles?.patches || tilesBase() === '' || !textureAllowed(tiles.distribution)) return [];
-	const bySource = new Map(tiles.patches.map((patch) => [patch.source, patch]));
-	return [...bySource.values()];
+	return tiles.patches;
+}
+
+/** The credits of the buildings and trees that stand on those patches, but for
+ *  the works that the patches themselves show. */
+export function structureCredits(map: TiledMap): CreditFields[] {
+	const patches = patchesDrawn(map);
+	const shown = new Set(patches.map((patch) => patch.source));
+	const standing = patches.flatMap(({ structures }) => structures?.credits ?? []);
+	return oneBySource(standing.filter((work) => !shown.has(work.source)));
+}
+
+function oneBySource(works: CreditFields[]): CreditFields[] {
+	return [...new Map(works.map((work) => [work.source, work])).values()];
 }
