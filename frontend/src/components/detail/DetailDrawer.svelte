@@ -175,7 +175,7 @@
 	let traverseProbes = $derived.by(() => {
 		if (isGroupMode)
 			return groupDetail?.global?.type === 'mission'
-				? (groupDetail.global.notable_members ?? []).map((member) => member.id)
+				? (groupDetail.global.notable_members ?? []).flatMap((member) => member.id ?? [])
 				: [];
 		return body?.data.id.startsWith('probe-') ? [body.data.id] : [];
 	});
