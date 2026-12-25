@@ -123,8 +123,8 @@
 		return { rows: page.hits.map((h) => hitRow(h, locale)), total: page.estimatedTotalHits };
 	}
 
-	/** An ID that the host may not show, or that the export lacks, has no row.
-	 *  One whose lookup fails fails the page. */
+	/** An ID that the host may not show, or that the export lacks or cannot
+	 *  give, has no row. A lookup that may yet succeed fails the page. */
 	async function idsPage(ids: readonly number[], offset: number, limit: number): Promise<Page> {
 		const slice = ids.slice(offset, offset + limit);
 		const found = await extrasolarLookup.many(slice, { data: false });

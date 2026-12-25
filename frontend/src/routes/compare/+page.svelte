@@ -170,8 +170,13 @@
 		);
 	}
 
+	// Untracked, so that a failure does not ask for itself again: the next
+	// change of the selection does, or the reader.
 	$effect(() => {
-		for (const id of selected) if (!untrack(() => requests[id])) request(id);
+		const ids = selected;
+		untrack(() => {
+			for (const id of ids) if (!requests[id] || requests[id] === 'failed') request(id);
+		});
 	});
 
 	const failed = $derived(selected.filter((id) => requests[id] === 'failed'));

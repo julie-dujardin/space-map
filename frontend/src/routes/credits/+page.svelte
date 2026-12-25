@@ -21,12 +21,17 @@
 	let { data }: Props = $props();
 	const credits = streamed<Credits>(() => data.credits);
 	// The star catalogues, the sky cultures, the dust and the glow credit themselves in their exports' metadata.
-	const starCredits = Promise.all([
-		fetchStarCatalogueCredits(),
-		fetchDeepSkyCredits(),
-		fetchNestCredits(),
-		fetchGlowCredits()
-	]).then((lists) => eachSourceOnce(lists.flat()));
+	const starCredits = $derived.by(() => {
+		// A fetcher gives no credit where its file does not load, so each load of
+		// the page asks again.
+		void data.credits;
+		return Promise.all([
+			fetchStarCatalogueCredits(),
+			fetchDeepSkyCredits(),
+			fetchNestCredits(),
+			fetchGlowCredits()
+		]).then((lists) => eachSourceOnce(lists.flat()));
+	});
 	const stars = streamed<ExtrasolarCredit[]>(() => starCredits);
 	const objects = streamed<ObjectKind[]>(() => data.objects);
 </script>
