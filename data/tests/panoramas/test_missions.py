@@ -49,6 +49,12 @@ class TestProbeId:
             "surveyor5": "Surveyor 5",
             "surveyor6": "Surveyor 6",
             "surveyor7": "Surveyor 7",
+            "apollo11": "Apollo 11 LM Eagle Descent Stage",
+            "apollo12": "Apollo 12 LM Intrepid Descent Stage",
+            "apollo14": "Apollo 14 LM Antares Descent Stage",
+            "apollo15": "Apollo 15 LM Falcon Descent Stage",
+            "apollo16": "Apollo 16 LM Orion Descent Stage",
+            "apollo17": "Apollo 17 LM Challenger Descent Stage",
             "venera13": "Venera 13 Lander",
             "venera14": "Venera 14 Lander",
             "huygens": "Huygens",
@@ -65,7 +71,7 @@ class TestProbeId:
         assert probe_id("curiosity") == "probe-100265984"
 
     def test_an_unmapped_mission_links_nothing(self):
-        assert probe_id("apollo15") is None
+        assert probe_id("lunokhod1") is None
         assert probe_id(None) is None
 
 
@@ -79,4 +85,4 @@ class TestBodyId:
         assert body_id("yutu-2") == "naif-301"
 
     def test_an_unmapped_mission_names_no_world(self):
-        assert body_id("apollo15") is None
+        assert body_id("lunokhod1") is None

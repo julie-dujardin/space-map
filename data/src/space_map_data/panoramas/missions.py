@@ -10,7 +10,8 @@ from functools import cache
 
 # Panorama mission slug -> probe id. NAIF ids are recycled between missions
 # (-76 was Mariner 10 before Curiosity), so what a traverse is keyed on is the
-# probe registry's own frozen identifier. A mission with no entry simply has no
+# probe registry's own frozen identifier. A crewed landing is its descent stage,
+# the part that stayed at the site. A mission with no entry simply has no
 # probe page to link, which is the honest answer for one whose craft the probe
 # inventory does not carry.
 MISSION_PROBE: dict[str, int] = {
@@ -31,6 +32,12 @@ MISSION_PROBE: dict[str, int] = {
     "surveyor5": 34115584,
     "surveyor6": 34361344,
     "surveyor7": 34611200,
+    "apollo11": 36904960,
+    "apollo12": 37404672,
+    "apollo14": 39219200,
+    "apollo15": 39936001,
+    "apollo16": 41021440,
+    "apollo17": 41984000,
     "venera13": 55275522,
     "venera14": 55296002,
     "huygens": 89915392,
@@ -57,6 +64,12 @@ MISSION_BODIES: dict[str, str] = {
     "surveyor5": "naif-301",
     "surveyor6": "naif-301",
     "surveyor7": "naif-301",
+    "apollo11": "naif-301",
+    "apollo12": "naif-301",
+    "apollo14": "naif-301",
+    "apollo15": "naif-301",
+    "apollo16": "naif-301",
+    "apollo17": "naif-301",
     "venera13": "naif-299",
     "venera14": "naif-299",
     "huygens": "naif-606",
