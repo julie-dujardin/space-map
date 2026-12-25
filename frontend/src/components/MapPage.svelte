@@ -204,8 +204,11 @@
 	const NO_POSITION_TOAST = 'object-no-position';
 	const GROUP_FILTER_TOAST = 'group-filter-failed';
 	const DATA_STALE_TOAST = 'data-stale';
-	// They tell of the map's view, so they go with the map.
+	// They tell of the map's view, so they go with the map, and what a load
+	// ends with after that is not said.
+	let gone = false;
 	onMount(() => () => {
+		gone = true;
 		endLastingToast(NO_POSITION_TOAST);
 		endLastingToast(GROUP_FILTER_TOAST);
 	});
@@ -223,6 +226,7 @@
 			arrival.body?.data.name ??
 			(viewed && appState.view.name ? appState.view.name : undefined);
 		const label = known ?? (await exportedName(id, arrival.outcome === 'failed')) ?? id;
+		if (gone) return;
 		if (arrival.clockMoved) {
 			toast.info(m.clock_moved_title(), {
 				id: 'clock-moved',
@@ -929,10 +933,17 @@
 	$effect(() => {
 		const row = isMobileViewport ? '7.5rem' : '4rem';
 		const pills = mapPillShown ? `4.125rem + ${pillsPx}px + 0.5rem` : '0rem';
-		const panel = sidebarOpen && !isMobileViewport ? 'var(--detail-panel)' : 'var(--safe-start)';
+		// A desktop shows the search or the sidebar at the start side, never both.
+		const beside = isMobileViewport
+			? 'var(--safe-start)'
+			: searchExpanded
+				? 'var(--safe-start) + 1rem + var(--search-panel)'
+				: sidebarOpen
+					? 'var(--detail-panel)'
+					: 'var(--safe-start)';
 		const place = {
 			'--toast-top': `calc(var(--safe-top) + max(${row}, ${pills}))`,
-			'--toast-start': `calc(${panel} + 1rem)`,
+			'--toast-start': `calc(${beside} + 1rem)`,
 			'--toast-end': 'calc(var(--safe-end) + 4.5rem)',
 			// Over a phone's sheets and search, under its fullscreen menus. On a
 			// desktop, under the menus that open as popovers over the same corner.
@@ -1272,7 +1283,7 @@
 		ctx.applyGroupFilter(slug).catch((e) => {
 			// On the opening view this is the load's failure, shown as one. A group
 			// the reader left has nothing to say.
-			if (ctx.loading || ctx.error || slug !== groupSlug) return;
+			if (gone || ctx.loading || ctx.error || slug !== groupSlug) return;
 			console.warn(`[map] group filter for ${slug} did not load:`, e);
 			// The scene shows every object till then, so the way back is on the toast.
 			showLastingToast('warning', GROUP_FILTER_TOAST, m.object_load_failed({ name }), {
@@ -1442,7 +1453,7 @@
 			<!-- Inert under the sidebar: Tab would open search behind it. -->
 			<div
 				inert={!searchExpanded && sidebarOpen && !isMobileViewport}
-				class="fixed top-[calc(var(--safe-top)_+_1rem)] start-[calc(var(--safe-start)_+_1rem)] end-[calc(var(--safe-end)_+_1rem)] md:end-auto md:w-[min(400px,calc(100vw-7rem))] {searchExpanded
+				class="fixed top-[calc(var(--safe-top)_+_1rem)] start-[calc(var(--safe-start)_+_1rem)] end-[calc(var(--safe-end)_+_1rem)] md:end-auto md:w-[var(--search-panel)] {searchExpanded
 					? 'z-[55]'
 					: 'z-10'}"
 			>

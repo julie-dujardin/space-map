@@ -253,6 +253,11 @@ body {
 	--detail-panel: 390px;
 }
 
+/* The width of the open search on a desktop map. The toasts keep clear of it. */
+:root {
+	--search-panel: min(400px, calc(100vw - 7rem));
+}
+
 /* Centred on the window, but never under the detail panel: the start edge stops
    at the panel's edge instead of sliding beneath it. Pair with `left-1/2`, and
    set `--panel-inset` to the panel's width plus a gap, or 0 when it is closed. */

@@ -20,6 +20,7 @@
 	closeButton
 	closeButtonAriaLabel={m.close()}
 	mobileOffset={0}
+	expand
 	pauseWhenPageIsHidden
 	{...restProps}
 >
@@ -47,6 +48,10 @@
 		inset-inline: auto var(--toast-end);
 		width: min(var(--width), calc(100vw - var(--toast-start) - var(--toast-end)));
 		z-index: var(--toast-z);
+	}
+	/* PhotoSwipe puts the image viewer at 100000, over the menus too. */
+	:global(body:has(.pswp) .toaster[data-sonner-toaster][data-y-position]) {
+		z-index: 100001;
 	}
 	:global(.toaster [data-sonner-toast][data-styled]) {
 		width: 100%;
