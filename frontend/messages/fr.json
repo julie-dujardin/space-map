@@ -754,6 +754,8 @@
 	"detail_error_body": "Une erreur s'est produite lors du chargement de ces informations.",
 	"retry": "Réessayer",
 	"error_page_404_title": "Introuvable",
+	"error_page_404_body": "Il n'y a aucune page à cette adresse. Le lien est peut-être erroné, ou sa cible ne figure plus ici. Ouvrez la carte ou faites une recherche par nom.",
+	"error_page_open_map": "Ouvrir la carte",
 	"error_page_title": "Une erreur est survenue",
 	"error_page_body": "Une erreur inattendue s'est produite. Essayez de recharger la page.",
 	"reload": "Recharger",

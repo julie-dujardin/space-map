@@ -846,6 +846,8 @@
 	"error_page_title": "Algo deu errado",
 	"error_page_body": "Ocorreu um erro inesperado. Tente recarregar a página.",
 	"error_page_404_title": "Não encontrado",
+	"error_page_404_body": "Não existe nenhuma página neste endereço. A ligação pode estar errada ou o seu destino pode já não constar aqui. Abra o mapa ou pesquise pelo nome.",
+	"error_page_open_map": "Abrir o mapa",
 	"scene_canvas_label": "Mapa 3D interativo do Sistema Solar",
 	"webgl_unavailable_title": "Não é possível executar o mapa 3D",
 	"webgl_unavailable_body": "Seu navegador ou dispositivo não é compatível com WebGL, necessário para renderizar o mapa. Tente outro navegador ou ative a aceleração de hardware.",

@@ -989,6 +989,8 @@
 	"webgl_context_lost_title": "The 3D map stopped",
 	"webgl_context_lost_body": "The graphics context was lost — this can happen when the device runs low on memory. Reload to restart the map.",
 	"error_page_404_title": "Not found",
+	"error_page_404_body": "There is no page at this address. The link may be wrong, or what it points to may no longer be listed. Open the map, or search by name.",
+	"error_page_open_map": "Open the map",
 	"close": "Close",
 	"back": "Back",
 	"share": "Share",

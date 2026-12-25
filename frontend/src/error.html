@@ -1,0 +1,66 @@
+<!doctype html>
+<!-- The last resort, when the root layout itself does not load. English only:
+     the messages of the other languages are part of what did not load. -->
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex" />
+		<title>Something went wrong - Space Map</title>
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<style>
+			:root {
+				color-scheme: light dark;
+			}
+			body {
+				margin: 0;
+				background: light-dark(#fff, #0a0a0a);
+				color: light-dark(#0a0a0a, #fafafa);
+				font-family: system-ui, sans-serif;
+				font-size: 0.875rem;
+				line-height: 1.6;
+			}
+			main {
+				max-width: 56rem;
+				margin: 0 auto;
+				padding: 6rem 1.5rem;
+			}
+			h1 {
+				margin: 0;
+				font-size: 1.5rem;
+				font-weight: 600;
+			}
+			p {
+				max-width: 65ch;
+				opacity: 0.7;
+			}
+			nav {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 0.75rem;
+				margin-top: 2rem;
+			}
+			a {
+				padding: 0.4rem 1rem;
+				border: 1px solid light-dark(#d4d4d4, #404040);
+				border-radius: 0.5rem;
+				color: inherit;
+				text-decoration: none;
+				font-weight: 500;
+			}
+		</style>
+	</head>
+	<body>
+		<main dir="ltr" lang="en">
+			<h1>Something went wrong</h1>
+			<p>%sveltekit.status%</p>
+			<p>Space Map could not be loaded. Check your connection, then try again.</p>
+			<nav>
+				<!-- An empty href is this page: a retry with no script. -->
+				<a href="">Retry</a>
+				<a href="/">Open the map</a>
+				<a href="/about">About</a>
+			</nav>
+		</main>
+	</body>
+</html>

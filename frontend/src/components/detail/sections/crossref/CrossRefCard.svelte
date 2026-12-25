@@ -55,6 +55,9 @@
 					class="absolute inset-0 size-full object-cover"
 				/>
 			{/if}
+		{:catch}
+			<!-- The tile stands without its image. With no catch block a rejection
+			     replaces the whole page with the error page. -->
 		{/await}
 	{/if}
 	<div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent"></div>
