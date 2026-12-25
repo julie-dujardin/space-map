@@ -203,7 +203,6 @@
 
 	const NO_POSITION_TOAST = 'object-no-position';
 	const GROUP_FILTER_TOAST = 'group-filter-failed';
-	const DATA_STALE_TOAST = 'data-stale';
 	// They tell of the map's view, so they go with the map, and what a load
 	// ends with after that is not said.
 	let gone = false;
@@ -1100,9 +1099,10 @@
 
 	// Prompt a reload when data looks stale after a redeploy (rotated `?v=`
 	// tokens): on a tab-refocus version change or repeated refresher failures.
+	// The whole tab is stale then, so the toast outlives the map.
 	onMount(() => {
 		const showStale = () =>
-			showLastingToast('warning', DATA_STALE_TOAST, m.new_data_available(), {
+			showLastingToast('warning', 'data-stale', m.new_data_available(), {
 				action: { label: m.reload(), onClick: () => location.reload() }
 			});
 		const off = map.on('datastale', showStale);
@@ -1110,7 +1110,6 @@
 		return () => {
 			off();
 			stopWatch();
-			endLastingToast(DATA_STALE_TOAST);
 		};
 	});
 

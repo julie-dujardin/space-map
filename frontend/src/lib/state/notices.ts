@@ -90,8 +90,8 @@ export function showNotice(notice: ToastNotice): void {
 	}
 }
 
-/** The reader moved the clock to another date: what is out of range there is said
- *  again, also where the reader closed the notice. */
+/** The reader moved the clock to another date: a closed notice returns if
+ *  something else is out of range there. */
 export function noticeDateJump(): void {
 	forgetClosedToast('out-of-range');
 }

@@ -12,34 +12,38 @@
 	const settings = getSettings();
 </script>
 
-<Sonner
-	theme={settings.resolvedTheme}
-	class="toaster group"
-	style="--normal-bg: var(--color-popover); --normal-text: var(--color-popover-foreground); --normal-border: var(--color-border);"
-	toastOptions={{ classes: { description: 'whitespace-pre-line' } }}
-	closeButton
-	closeButtonAriaLabel={m.close()}
-	mobileOffset={0}
-	expand
-	pauseWhenPageIsHidden
-	{...restProps}
->
-	{#snippet loadingIcon()}
-		<Loader2Icon class="size-4 animate-spin" />
-	{/snippet}
-	{#snippet successIcon()}
-		<CircleCheckIcon class="size-4" />
-	{/snippet}
-	{#snippet errorIcon()}
-		<OctagonXIcon class="size-4" />
-	{/snippet}
-	{#snippet infoIcon()}
-		<InfoIcon class="size-4" />
-	{/snippet}
-	{#snippet warningIcon()}
-		<TriangleAlertIcon class="size-4" />
-	{/snippet}
-</Sonner>
+<!-- A modal dialog closes on a press that reaches the document. One on a toast
+     over it is for the toast. -->
+<div class="contents" role="presentation" onpointerdown={(e) => e.stopPropagation()}>
+	<Sonner
+		theme={settings.resolvedTheme}
+		class="toaster group"
+		style="--normal-bg: var(--color-popover); --normal-text: var(--color-popover-foreground); --normal-border: var(--color-border);"
+		toastOptions={{ classes: { description: 'whitespace-pre-line' } }}
+		closeButton
+		closeButtonAriaLabel={m.close()}
+		mobileOffset={0}
+		expand
+		pauseWhenPageIsHidden
+		{...restProps}
+	>
+		{#snippet loadingIcon()}
+			<Loader2Icon class="size-4 animate-spin" />
+		{/snippet}
+		{#snippet successIcon()}
+			<CircleCheckIcon class="size-4" />
+		{/snippet}
+		{#snippet errorIcon()}
+			<OctagonXIcon class="size-4" />
+		{/snippet}
+		{#snippet infoIcon()}
+			<InfoIcon class="size-4" />
+		{/snippet}
+		{#snippet warningIcon()}
+			<TriangleAlertIcon class="size-4" />
+		{/snippet}
+	</Sonner>
+</div>
 
 <style>
 	/* `--toast-*` say where the page's controls leave room: see app.css. */
@@ -62,6 +66,8 @@
 	:global(.toaster [data-sonner-toast][data-visible='true']) {
 		position: relative;
 		--offset: 0px !important;
+		/* A modal dialog takes the pointer from the body. */
+		pointer-events: auto;
 	}
 	:global(.toaster [data-sonner-toast][data-styled]) {
 		width: 100%;
