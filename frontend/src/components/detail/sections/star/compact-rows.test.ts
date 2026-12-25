@@ -333,8 +333,8 @@ describe('a ULX candidate', () => {
 			['2SXPS', '3.01×10³² W']
 		]);
 		expect(section(sections, 'ulx-luminosity')!.rows.map((r) => plain(r.note!))).toEqual([
-			'0.5–⁠7 keV',
-			'0.3–⁠10 keV'
+			'0.5–7 keV',
+			'0.3–10 keV'
 		]);
 		// Walton's measured fluxes, to the four figures of the paper.
 		expect(values(section(sections, 'ulx-flux')!.rows)).toEqual([
