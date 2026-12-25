@@ -32,14 +32,13 @@ const plainReading = ({ value, tooltip, definition }: Reading) => ({
 describe('a diameter', () => {
 	it('reads in kilometres against the body it reaches the floor of', () => {
 		expect(plainReading(diameterReading(3_474.8))).toEqual({
-			value: '3,475 kilometre',
+			value: '3,475 km',
 			tooltip: "27% of Earth's",
 			definition: undefined
 		});
 	});
 
-	it('gives the symbol on a card, and a star its millions short', () => {
-		expect(plain(diameterReading(940, { card: true }).value)).toBe('940 km');
+	it('writes the millions of a star short', () => {
 		expect(plainReading(diameterReading(1_391_400, { compact: true }))).toEqual({
 			value: '1.39M km',
 			tooltip: '9.73× Jupiter',
@@ -52,7 +51,7 @@ describe('a diameter', () => {
 	});
 
 	it('never reads a body against itself', () => {
-		const jupiter = diameterReading(139_892, { card: true, planet: true, self: 'naif-599' });
+		const jupiter = diameterReading(139_892, { planet: true, self: 'naif-599' });
 		expect(plain(jupiter.tooltip)).toBe('11× Earth');
 	});
 });
@@ -165,13 +164,12 @@ describe('a mass', () => {
 });
 
 describe('a density', () => {
-	it('reads against the nearest material, the unit spelled in a row', () => {
+	it('reads against the nearest material', () => {
 		expect(plainReading(densityReading(5.51))).toEqual({
-			value: '5.51 gram per cubic centimetre',
+			value: '5.51 g/cm³',
 			tooltip: '70% of iron',
 			definition: undefined
 		});
-		expect(plain(densityReading(5.51, { card: true }).value)).toBe('5.51 g/cm³');
 	});
 
 	it('compares a range with the rung between its ends', () => {

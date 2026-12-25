@@ -331,8 +331,8 @@
 	const comparableSize = $derived.by(() => {
 		const metres = (comparable?.radiusKm ?? 0) * 2000;
 		return metres < 10_000
-			? formatQuantity({ value: metres, unit: 'metre' }, true)
-			: formatQuantity({ value: metres / 1000, unit: 'kilometre' }, true);
+			? formatQuantity({ value: metres, unit: 'metre' })
+			: formatQuantity({ value: metres / 1000, unit: 'kilometre' });
 	});
 	const comparableBox = $derived(Math.round(comparableDrawn));
 	const comparableTall = $derived(Math.round(comparableDrawn * (comparable?.flatness ?? 1)));

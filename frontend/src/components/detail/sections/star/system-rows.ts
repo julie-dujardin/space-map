@@ -243,7 +243,7 @@ function orbitElements(orbit: PairOrbit): {
 			label: m.semi_major_axis(),
 			value: joinParts({
 				value: sigFigures(orbit.semiMajorAxis, digits('semi_major_axis', AXIS)),
-				unit: formatUnit('astronomical_unit', true)
+				unit: formatUnit('astronomical_unit')
 			}),
 			note: note('semi_major_axis'),
 			tooltip: angular === null ? undefined : arcseconds(angular)
@@ -461,7 +461,7 @@ function heldMassRow(
 			lower * scale,
 			upper * scale,
 			errorDecimals(((upper - lower) * scale) / 2, true),
-			{ unit: formatUnit('kilogram', true) },
+			{ unit: formatUnit('kilogram') },
 			power
 		),
 		tooltip: earthRatioSpan(lower, upper, { words: SUN_WORDS }),

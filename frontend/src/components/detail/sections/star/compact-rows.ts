@@ -324,7 +324,7 @@ function fitRows(fit: TableRow, atmosphere: Atmosphere): StarRowEntry[] {
 						value: teff,
 						upperError: teffError,
 						lowerError: teffError,
-						unit: formatUnit('kelvin', true),
+						unit: formatUnit('kelvin'),
 						roundLargeErrors: true
 					})
 				},
@@ -346,7 +346,7 @@ function fitRows(fit: TableRow, atmosphere: Atmosphere): StarRowEntry[] {
 							value: kg,
 							upperError: kgError,
 							lowerError: kgError,
-							unit: formatUnit('kilogram', true),
+							unit: formatUnit('kilogram'),
 							power: powerOfTen(kg, DERIVED_FIGURES),
 							maxSignificantDigits: DERIVED_FIGURES
 						})
@@ -828,7 +828,7 @@ function neutronTemperature(star: NeutronStar): Reading {
 			value,
 			upperError: seen(star.kelvin + errors.upperError).value - value,
 			lowerError: value - seen(star.kelvin - errors.lowerError).value,
-			unit: formatUnit(unit, true),
+			unit: formatUnit(unit),
 			roundLargeErrors: true
 		}),
 		tooltip
@@ -879,7 +879,7 @@ export function neutronStarSections(
 	if (!star) return [];
 	const shown = (field: NeutronStarField) => !star.defaults.includes(field);
 	const radiusErrors = timingErrors(star, 'radius', star.radiusKm);
-	const km = formatUnit('kilometre', true);
+	const km = formatUnit('kilometre');
 	const own = shown('mass')
 		? { label: m.star_stat_mass(), ...neutronMass(star), note: neutronNote(star, 'mass') }
 		: null;

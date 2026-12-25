@@ -5,7 +5,7 @@
  *
  * A row builder that writes the figure itself, at the decimals of its source
  * or with its bounds, gives it as `text`. The reading then adds the tooltip.
- * A `card` reading gives short units and one tooltip.
+ * A `card` reading is short and has one tooltip.
  */
 
 import * as m from '#lib/paraglide/messages.js';
@@ -84,17 +84,10 @@ export function distanceKmReading(km: number, text: string): Reading {
  *  millions of km short. */
 export function diameterReading(
 	km: number,
-	{
-		text,
-		card,
-		compact,
-		planet,
-		self
-	}: Written & Card & Subject & { compact?: boolean; planet?: boolean } = {}
+	{ text, compact, planet, self }: Written & Subject & { compact?: boolean; planet?: boolean } = {}
 ): Reading {
 	const value =
-		text ??
-		(compact ? formatCompactKm(km) : formatQuantity({ value: km, unit: 'kilometre' }, card));
+		text ?? (compact ? formatCompactKm(km) : formatQuantity({ value: km, unit: 'kilometre' }));
 	return { value, tooltip: sizeComparison(km / 2, { planet, self }) };
 }
 
@@ -157,9 +150,9 @@ const DENSITY_UNIT = 'gram_per_cubic_centimetre';
  *  reader knows. */
 export function densityReading(
 	gcm3: number | readonly [number, number],
-	{ text, card }: Written & Card = {}
+	{ text }: Written = {}
 ): Reading {
-	const parts = (value: number) => quantityParts({ value, unit: DENSITY_UNIT }, card);
+	const parts = (value: number) => quantityParts({ value, unit: DENSITY_UNIT });
 	const value =
 		text ??
 		(typeof gcm3 === 'number'

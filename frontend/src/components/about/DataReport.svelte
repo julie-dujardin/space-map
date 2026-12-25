@@ -135,8 +135,8 @@
 	function distance(metres: number): string {
 		const rounded = Number(metres.toPrecision(3));
 		return rounded >= 1000
-			? formatQuantity({ value: rounded / 1000, unit: 'kilometre' }, true)
-			: formatQuantity({ value: rounded, unit: 'metre' }, true);
+			? formatQuantity({ value: rounded / 1000, unit: 'kilometre' })
+			: formatQuantity({ value: rounded, unit: 'metre' });
 	}
 
 	function resolution(metres: number | undefined): string {
@@ -150,13 +150,13 @@
 
 	function ground(patch: MapPatch): string {
 		if (patch.width_km === undefined || patch.height_km === undefined) return EM_DASH;
-		const unit = formatUnit('kilometre', true);
+		const unit = formatUnit('kilometre');
 		return ltrIsolate(`${formatNumber(patch.width_km)} × ${formatNumber(patch.height_km)} ${unit}`);
 	}
 
 	/** "74,510 – 140,390 km", from the centre of the body. */
 	function radii(ring: Ring): string {
-		const unit = formatUnit('kilometre', true);
+		const unit = formatUnit('kilometre');
 		return ltrIsolate(
 			`${formatNumber(ring.inner_radius_km)} – ${formatNumber(ring.outer_radius_km)} ${unit}`
 		);

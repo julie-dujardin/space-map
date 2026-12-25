@@ -180,7 +180,7 @@
 		// pictures. A triaxial body shows its mean; the Physical panel has the axes.
 		const radiusKm = meanRadiusKm(global);
 		const mass = massRow(global);
-		const size = { card: true, planet: global?.type !== 'star', self: global?.id };
+		const size = { planet: global?.type !== 'star', self: global?.id };
 		if (radiusKm != null)
 			out.push({
 				label: m.diameter(),
@@ -210,7 +210,7 @@
 		if (state && body.data.objectType !== ObjectType.STAR)
 			out.push({
 				label: m.orbital_speed(),
-				value: formatQuantity({ value: state.vKms, unit: 'kilometre_per_second' }, true),
+				value: formatQuantity({ value: state.vKms, unit: 'kilometre_per_second' }),
 				tooltip: m.tooltip_orbital_speed()
 			});
 
@@ -282,7 +282,7 @@
 		if (s.speedKms != null)
 			out.push({
 				label: m.orbital_speed(),
-				value: formatQuantity({ value: s.speedKms, unit: 'kilometre_per_second' }, true),
+				value: formatQuantity({ value: s.speedKms, unit: 'kilometre_per_second' }),
 				tooltip: m.tooltip_orbital_speed()
 			});
 		if (s.periodDays != null)

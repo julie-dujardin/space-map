@@ -372,7 +372,7 @@ export function units() {
 		ly: m.symbol_light_year(),
 		kms: m.symbol_kilometre_per_second(),
 		dex: m.symbol_dex(),
-		km: formatUnit('kilometre', true),
+		km: formatUnit('kilometre'),
 		gigayear: m.symbol_gigaannum()
 	};
 }
@@ -488,7 +488,7 @@ interface SolarQuantity {
 
 const SOLAR_MASS: SolarQuantity = {
 	label: m.star_stat_mass,
-	unit: () => formatUnit('kilogram', true),
+	unit: () => formatUnit('kilogram'),
 	perSolar: SOLAR_MASS_KG,
 	read: massReading
 };
@@ -834,7 +834,7 @@ export function meanDensityRow(mass: number | null, radius: number | null): Star
 	const plain = density >= PLAIN_DENSITY[0] && density < PLAIN_DENSITY[1];
 	const text = formatMeasuredQuantity({
 		value: density,
-		unit: formatUnit('gram_per_cubic_centimetre', true),
+		unit: formatUnit('gram_per_cubic_centimetre'),
 		maxSignificantDigits: 3,
 		power: plain ? undefined : powerOfTen(density, 3)
 	});
