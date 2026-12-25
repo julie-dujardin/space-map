@@ -1,8 +1,7 @@
 /**
- * The mark that lies on the ground toward a neighbouring panorama: a chevron
- * on a dark ringed disc, which brings its own background to pale ground, dark
- * ground and the void of a partial mosaic. Drawn from distance fields, so its
- * edges stay sharp at any zoom.
+ * The mark that lies on the ground toward a neighbouring panorama: a white
+ * chevron whose soft shadow keeps it legible on pale ground. Drawn from
+ * distance fields, so its edges stay sharp at any zoom.
  */
 
 import {
@@ -31,9 +30,12 @@ const FRAGMENT = /* glsl */ `
 	varying vec2 at;
 	uniform bool hovered;
 
+	float pixel(float d) {
+		return max(length(vec2(dFdx(d), dFdy(d))), 1e-4);
+	}
+
 	float inside(float d) {
-		float pixel = max(length(vec2(dFdx(d), dFdy(d))), 1e-4);
-		return clamp(0.5 - d / pixel, 0.0, 1.0);
+		return clamp(0.5 - d / pixel(d), 0.0, 1.0);
 	}
 
 	/** Colours are premultiplied. */
@@ -50,12 +52,11 @@ const FRAGMENT = /* glsl */ `
 		vec3 dark = vec3(0.0);
 		// The minimap's yellow.
 		vec3 ink = hovered ? vec3(0.98, 0.8, 0.082) : vec3(1.0);
-		float disc = length(at) - 0.95;
-		float chevron = segment(vec2(abs(at.x), at.y), vec2(0.0, 0.52), vec2(0.42, -0.32)) - 0.12;
-		vec4 c = vec4(dark, 0.3 * (1.0 - smoothstep(0.0, 0.25, disc)));
-		c = paint(c, dark, 0.5 * inside(disc));
-		c = paint(c, ink, 0.9 * inside(abs(disc + 0.035) - 0.035));
-		gl_FragColor = paint(c, ink, inside(chevron));
+		float d = segment(vec2(abs(at.x), at.y), vec2(0.0, 0.68), vec2(0.62, -0.54)) - 0.16;
+		vec4 c = vec4(dark, 0.5 * (1.0 - smoothstep(-0.05, 0.25, d)));
+		// A thin rim, never under a pixel, where the shadow alone is too soft.
+		c = paint(c, dark, 0.3 * inside(d - max(0.03, 1.2 * pixel(d))));
+		gl_FragColor = paint(c, ink, inside(d));
 	}
 `;
 
