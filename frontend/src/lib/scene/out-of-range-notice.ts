@@ -70,7 +70,8 @@ export interface OutOfRangeState {
 	/** Zone-level coverage, not a loaded chunk's window — see {@link DateCoverage}. */
 	satellites: DateCoverage;
 	majorBodies: UncoveredPass;
-	focusedOutOfRange: boolean;
+	/** The focused body, when it has no data. */
+	focusedOutOfRange: string | null;
 }
 
 /** The civil day of a JD: bodies whose edges print as one date share a line. */
@@ -118,7 +119,7 @@ type SatSide = 'after' | 'gap' | null;
  *  state is recomputed every frame, so the last report is held as scalars and
  *  reused arrays, and nothing is allocated while it is stable. */
 export class OutOfRangeNotifier {
-	private focused = false;
+	private focused: string | null = null;
 	private satSide: SatSide = null;
 	private satJd = NaN;
 	private readonly uncovered = new UncoveredPass();
@@ -144,7 +145,7 @@ export class OutOfRangeNotifier {
 		this.satJd = satJd;
 		this.uncovered.copyFrom(pass);
 
-		if (!focused && satSide === null && pass.count === 0) {
+		if (focused === null && satSide === null && pass.count === 0) {
 			this.notices.dismiss('out-of-range');
 			return;
 		}

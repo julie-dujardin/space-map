@@ -48,10 +48,20 @@
 		inset-inline: auto var(--toast-end);
 		width: min(var(--width), calc(100vw - var(--toast-start) - var(--toast-end)));
 		z-index: var(--toast-z);
+		display: flex;
+		flex-direction: column;
+		gap: var(--gap);
 	}
 	/* PhotoSwipe puts the image viewer at 100000, over the menus too. */
 	:global(body:has(.pswp) .toaster[data-sonner-toaster][data-y-position]) {
 		z-index: 100001;
+	}
+	/* Sonner places a toast by the heights of those above, and measures them once.
+	   The width follows the page's panels, so the toasts stand in the flow. The
+	   `!important` is for the offset that Sonner sets inline. */
+	:global(.toaster [data-sonner-toast][data-visible='true']) {
+		position: relative;
+		--offset: 0px !important;
 	}
 	:global(.toaster [data-sonner-toast][data-styled]) {
 		width: 100%;

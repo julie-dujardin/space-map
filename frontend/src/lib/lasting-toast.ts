@@ -39,6 +39,11 @@ export function showLastingToast(
 	});
 }
 
+/** Lets the next report bring the toast back, if the reader closed it. */
+export function forgetClosedToast(id: string): void {
+	if (live.get(id)?.closed) live.delete(id);
+}
+
 export function endLastingToast(id: string): void {
 	live.delete(id);
 	toast.dismiss(id);

@@ -20,7 +20,8 @@ export type UncoveredBodies = (CoverageEdge | { side: 'outside' }) & {
 /** Which groups lack data at the current time. */
 export interface OutOfRangeNotice {
 	topic: 'out-of-range';
-	focusedOutOfRange: boolean;
+	/** The focused body, when it has no data. */
+	focusedOutOfRange: string | null;
 	/** Zone-level satellite coverage: past the archive, or inside a hole. */
 	satellites: { side: 'after'; jd: number } | { side: 'gap' } | null;
 	/** The edge of the ephemeris itself, once the date is past it: no planet or

@@ -1,7 +1,7 @@
 import * as m from '#lib/paraglide/messages.js';
 import { formatJulianDate } from '#lib/format/date.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
-import { endLastingToast, showLastingToast } from '#lib/lasting-toast.ts';
+import { endLastingToast, forgetClosedToast, showLastingToast } from '#lib/lasting-toast.ts';
 import type { Impression, Notice, OutOfRangeNotice, UncoveredBodies } from '#lib/scene/notice.ts';
 
 /** Names shown in full on a line; past this many, the rest are counted. */
@@ -55,11 +55,12 @@ export const UNPLACED_TOAST = 'object-unplaced';
 type ToastNotice = Exclude<Notice, Impression>;
 type ToastTopic = ToastNotice['topic'];
 
-/** What is out of range, by kind and side. A closed notice returns for a new one,
- *  not for each moon the running clock takes past its kernel. */
+/** What is out of range: the selected body, and the other kinds by side. A closed
+ *  notice returns for a new one, not for each moon the running clock takes past
+ *  its kernel. */
 function outOfRangeKinds(notice: OutOfRangeNotice): string[] {
 	const kinds: string[] = [];
-	if (notice.focusedOutOfRange) kinds.push('selected');
+	if (notice.focusedOutOfRange) kinds.push(`selected ${notice.focusedOutOfRange}`);
 	if (notice.satellites) kinds.push(`satellites ${notice.satellites.side}`);
 	if (notice.majorBodies) kinds.push(`major-bodies ${notice.majorBodies.side}`);
 	for (const group of notice.bodies) kinds.push(`bodies ${group.side}`);
@@ -87,6 +88,12 @@ export function showNotice(notice: ToastNotice): void {
 			});
 		}
 	}
+}
+
+/** The reader moved the clock to another date: what is out of range there is said
+ *  again, also where the reader closed the notice. */
+export function noticeDateJump(): void {
+	forgetClosedToast('out-of-range');
 }
 
 export function dismissNotice(topic: ToastTopic): void {

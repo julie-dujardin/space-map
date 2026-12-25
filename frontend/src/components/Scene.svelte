@@ -16,7 +16,7 @@
 	import LoadingBar from './LoadingBar.svelte';
 	import ReloadButton from './ReloadButton.svelte';
 	import type { Impression } from '#lib/scene/notice.ts';
-	import { dismissNotice, showNotice } from '#lib/state/notices.ts';
+	import { dismissNotice, noticeDateJump, showNotice } from '#lib/state/notices.ts';
 	import { setTiltTuning } from '#lib/scene/camera/two-finger.ts';
 
 	const settings = getSettings();
@@ -231,12 +231,14 @@
 	});
 
 	// A deliberate jump (now button, date picker) shouldn't wait out the poll or
-	// the throttle window — write it through the moment it happens.
+	// the throttle window: the URL gets it the moment it happens, and the notices
+	// start over.
 	let seenJumps = 0;
 	$effect(() => {
 		const jumps = clock.jumps;
 		if (jumps === seenJumps) return;
 		seenJumps = jumps;
+		noticeDateJump();
 		untrack(() => {
 			if (map.focusedBody) appState.setDate(jdToDate(clock.jd), clock.live, true);
 		});
