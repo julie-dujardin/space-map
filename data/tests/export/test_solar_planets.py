@@ -14,7 +14,7 @@ from space_map_data.export.objects.body_mass import (
 from space_map_data.export.solar_planets import (
     PLANET_NAIF_IDS,
     heavy_element_fraction,
-    page_families,
+    page_fields,
     solar_planet_records,
 )
 from space_map_data.export.systems import GmTable
@@ -44,16 +44,16 @@ EQUATORIAL = {
 RADII = {n: {"a": a, "b": a, "c": a * 0.99} for n, a in EQUATORIAL.items()}
 GM_TABLE = GmTable(GMS, dict.fromkeys(GMS, EPHEMERIS_GM_KERNEL), {})
 MASSES = BodyMasses(ephemeris=kernel_masses(GM_TABLE)[0])
-# Horizons mean elements: AU, deg, 1, d.
+# Horizons mean elements: AU, deg, 1.
 ELEMENTS = {
-    199: {"a": 0.387098, "i": 7.005, "e": 0.205631, "period": 87.9691},
-    299: {"a": 0.723329, "i": 3.3946, "e": 0.006756, "period": 224.6991},
-    399: {"a": 0.999999, "i": 0.0001, "e": 0.016719, "period": 365.2558},
-    499: {"a": 1.523681, "i": 1.8497, "e": 0.093414, "period": 686.9727},
-    599: {"a": 5.202676, "i": 1.3039, "e": 0.048919, "period": 4332.4278},
-    699: {"a": 9.55558, "i": 2.4871, "e": 0.054347, "period": 10787.5523},
-    799: {"a": 19.21525, "i": 0.7717, "e": 0.047388, "period": 30765.1863},
-    899: {"a": 30.11237, "i": 1.7703, "e": 0.009137, "period": 60354.099},
+    199: {"a": 0.387098, "i": 7.005, "e": 0.205631},
+    299: {"a": 0.723329, "i": 3.3946, "e": 0.006756},
+    399: {"a": 0.999999, "i": 0.0001, "e": 0.016719},
+    499: {"a": 1.523681, "i": 1.8497, "e": 0.093414},
+    599: {"a": 5.202676, "i": 1.3039, "e": 0.048919},
+    699: {"a": 9.55558, "i": 2.4871, "e": 0.054347},
+    799: {"a": 19.21525, "i": 0.7717, "e": 0.047388},
+    899: {"a": 30.11237, "i": 1.7703, "e": 0.009137},
 }
 
 
@@ -78,7 +78,7 @@ class TestRecords:
         assert values["radius"] * EARTH_RADII_PER_JUPITER == pytest.approx(1.0, 1e-4)
         assert values["mass_kind"] == "true"
         assert values["insolation"] == pytest.approx(1.0, 1e-5)
-        assert values["period"] == 365.2558
+        assert values["period"] == pytest.approx(365.2564, abs=1e-4)
 
     def test_jupiter_in_jupiter_units(self, records):
         values = records["naif-599"]["values"]
@@ -91,7 +91,10 @@ class TestRecords:
 
     def test_a_missing_source_leaves_the_value_out(self):
         found = solar_planet_records({}, BodyMasses(), {}, {})["naif-399"]["values"]
-        assert found == {"heavy_element_fraction": pytest.approx(1.0, abs=0.01)}
+        assert found == {
+            "period": pytest.approx(365.2564, abs=1e-4),
+            "heavy_element_fraction": pytest.approx(1.0, abs=0.01),
+        }
 
 
 class TestHeavyElements:
@@ -144,9 +147,16 @@ class TestFamilies:
         assert "ice-giant" not in families["naif-699"]
 
     def test_page_families_are_the_most_specific(self, records):
-        found = page_families(records)
+        found = {
+            body: fields["planet_families"]
+            for body, fields in page_fields(records).items()
+        }
         assert found["naif-399"] == ["terrestrial-planet", "goldilocks-planet"]
         assert found["naif-499"] == ["sub-earth", "goldilocks-planet"]
         assert found["naif-599"] == ["jupiter-analogue"]
         assert found["naif-699"] == ["cold-jupiter", "puffy-planet"]
         assert found["naif-799"] == ["ice-giant"]
+
+    def test_the_page_has_the_sidereal_period(self, records):
+        found = page_fields(records)
+        assert found["naif-799"]["orbital_period_days"] == pytest.approx(30687.15, 1e-6)

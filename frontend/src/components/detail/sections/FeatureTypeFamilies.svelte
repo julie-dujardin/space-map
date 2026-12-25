@@ -6,7 +6,7 @@
 
 	import * as m from '#lib/paraglide/messages.js';
 	import type { ChildGroupEntry, FeatureFamily } from '#lib/fetch/groups/details.ts';
-	import { formatCompactNumber } from '#lib/format/quantities.ts';
+	import { formatCompactNumber, formatMoreCount } from '#lib/format/quantities.ts';
 	import { groupTypeLabelPlural } from '#lib/format/group.ts';
 	import ZoneChip from './kit/ZoneChip.svelte';
 
@@ -95,7 +95,7 @@
 								aria-expanded={open}
 								class="border-border/60 hover:bg-muted/60 text-muted-foreground rounded-md border px-2 py-1 text-xs transition-colors"
 							>
-								{open ? m.group_family_collapse() : `+${hidden}`}
+								{open ? m.group_family_collapse() : formatMoreCount(hidden)}
 							</button>
 						{/if}
 					</div>

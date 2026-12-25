@@ -371,8 +371,7 @@
 			<span class={style}>{credit.organisation}</span>
 		{/if}
 		{#if credit.attribution}
-			<!-- A credit line keeps its own language but aligns with the page. -->
-			<div dir="auto" class="text-xs wrap-anywhere text-muted-subtle in-[[dir=rtl]]:text-right">
+			<div dir="auto" class="text-xs wrap-anywhere text-muted-subtle">
 				{credit.attribution}
 			</div>
 		{/if}

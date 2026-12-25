@@ -3,7 +3,7 @@ import { Group, Object3D, PerspectiveCamera } from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { kmToScene } from '#lib/math/units.ts';
 import type { BodyObjects } from '#lib/scene/types.ts';
-import { updateNomenclatureVisibility } from './nomenclature';
+import { labelDiameterM, updateNomenclatureVisibility } from './nomenclature';
 
 const R_KM = 3389.5;
 const W = 1920;
@@ -43,6 +43,13 @@ function scene(diamsM: number[], altitudeKm: number, activeIdx = -1) {
 	updateNomenclatureVisibility(bo, true, screenR, PROJ, camera, W, H);
 	return labels.map((l) => l.visible);
 }
+
+describe('labelDiameterM', () => {
+	it('has a size for a chaos region (CH) and none for a chasma (CM)', () => {
+		expect(labelDiameterM({ typeCode: 'CH', diameterM: 5_000 }, R_KM)).toBe(5_000);
+		expect(labelDiameterM({ typeCode: 'CM', diameterM: 5_000 }, R_KM)).toBe(0);
+	});
+});
 
 describe('updateNomenclatureVisibility', () => {
 	it('sizes a feature by its distance from the camera, not the body centre', () => {

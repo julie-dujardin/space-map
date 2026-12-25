@@ -1,16 +1,20 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 
-vi.mock('#lib/paraglide/runtime.js', () => ({ getLocale: () => 'en-US' }));
+const locale = vi.hoisted(() => ({ current: 'en-US' }));
+
+vi.mock('#lib/paraglide/runtime.js', () => ({ getLocale: () => locale.current }));
 
 import {
 	compactParts,
 	compactRounds,
 	earthRatio,
 	earthRatioSpan,
+	formatCappedCount,
 	formatCompactCurrency,
 	formatCatalogueQuantity,
 	formatCurrency,
 	formatMeasuredQuantity,
+	formatMoreCount,
 	formatMultiple,
 	formatNumber,
 	formatPercent,
@@ -46,6 +50,36 @@ describe('compactParts', () => {
 	it('says when the figure rounds the number', () => {
 		expect(compactRounds(1e11)).toBe(false);
 		expect(compactRounds(180_622_691)).toBe(true);
+	});
+});
+
+describe('a count with a plus sign', () => {
+	const LRI = String.fromCharCode(0x2066);
+	const FSI = String.fromCharCode(0x2068);
+	const PDI = String.fromCharCode(0x2069);
+
+	afterEach(() => {
+		locale.current = 'en-US';
+	});
+
+	it('reads as the compact number and its sign', () => {
+		expect(plain(formatMoreCount(42))).toBe('+42');
+		expect(plain(formatMoreCount(1.34e6))).toBe('+1.34M');
+		expect(plain(formatCappedCount(999, 1000))).toBe('999');
+		expect(plain(formatCappedCount(1000, 1000))).toBe('1K+');
+		expect(plain(formatCappedCount(500, 500))).toBe('500+');
+	});
+
+	it.each(['ar', 'he'])('keeps the sign on its side of a bare figure in %s', (rtl) => {
+		locale.current = rtl;
+		expect(formatMoreCount(42)).toBe(`${LRI}+42${PDI}`);
+		expect(formatCappedCount(500, 500)).toBe(`${LRI}500+${PDI}`);
+	});
+
+	it('leaves an Arabic magnitude word after its figure, the sign on the outside', () => {
+		locale.current = 'ar';
+		expect(formatMoreCount(42_000)).toBe(`${FSI}${LRI}+42${PDI}\u00a0ألف${PDI}`);
+		expect(formatCappedCount(1000, 1000)).toBe(`${FSI}${LRI}1${PDI}\u00a0ألف+${PDI}`);
 	});
 });
 

@@ -8,6 +8,7 @@
 	import { kmToScene } from '#lib/math/units.ts';
 	import { navEndOf, parseUrl, urlTypeFromId } from '#lib/state/url.ts';
 	import { UrlType, isOverView, type MapViewState } from '#lib/state/view.ts';
+	import { viewPageKey } from '#lib/state/focusable.ts';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import type { MapCover } from '#lib/state/map-cover.svelte.ts';
 	import { dateToJD, jdToDate } from '#lib/time/jd.ts';
@@ -97,6 +98,13 @@
 		untrack(() => applyPopState(state.view ?? parseUrl()));
 	});
 
+	// A star clicked before a page opened over the view must not close that page
+	// when its body lands.
+	const coverKey = $derived(isOverView(appState.view) ? viewPageKey(appState.view) : null);
+	$effect(() => {
+		if (coverKey !== null) map.renderer?.dropPendingPick();
+	});
+
 	function applyPopState(popped: MapViewState | null) {
 		const oldId = appState.view.id;
 		const view = appState.syncFromPopState(popped);
@@ -129,17 +137,30 @@
 		// Listeners first: mounting builds the renderer, which settles the opening
 		// focus synchronously — a deep link's only `focuschange` fires in there.
 		const off = [
-			map.on('focuschange', ({ body, initial, feature }) => {
+			map.on('focuschange', ({ body, initial, feature, picked }) => {
 				// A move onto a feature focuses its host — the URL/drawer are set by
 				// the setFeature caller, so just report the host upward and skip the
 				// generic body auto-setFocus below. The map reports its own view of a
-				// body; the app works on the scene's.
-				onFocusChange?.(body && ctx.getBody(body.id));
-				if (feature || initial || isNavigatingBack || !body) return;
+				// body; the app works on the scene's, which a group filter can take out
+				// of the index while the map holds it.
+				const sceneBody = body && (ctx.getBody(body.id) ?? map.focusedBody);
+				onFocusChange?.(sceneBody);
+				if (feature || initial || isNavigatingBack || !body || !sceneBody) return;
+				const inActiveGroup =
+					appState.view.type === UrlType.Group &&
+					appState.view.groupSlug !== null &&
+					ctx.isMemberOfActiveGroup(sceneBody);
+				const pageStays = inActiveGroup || body.id === appState.view.pageId;
+				// A page over the view hides the page of the camera's own body: a click
+				// on that body opens it, once it is known not to be a member.
+				const uncovers =
+					picked && isOverView(appState.view) && !pageStays && inActiveGroup !== undefined;
+				// The page can have a flight on its way, which would leave the body.
+				if (uncovers) map.dropNavigation();
 				// Programmatic navigators (search, deep links) push their target state
 				// first: landing on the body the URL names keeps it. A camera that left
 				// a feature for its host has left the feature, though.
-				if (body.id === appState.view.id) {
+				if (body.id === appState.view.id && !uncovers) {
 					if (appState.view.featureId === null) return;
 					if (isOverView(appState.view)) appState.setPageFocus(body.id);
 					else
@@ -156,11 +177,7 @@
 					}
 					return;
 				}
-				const inActiveGroup =
-					appState.view.type === UrlType.Group &&
-					appState.view.groupSlug !== null &&
-					ctx.isMemberOfActiveGroup(body.id);
-				if (inActiveGroup || body.id === appState.view.pageId) {
+				if (pageStays) {
 					// The page stays. The URL records what the camera moved to.
 					appState.setPageFocus(body.id);
 					return;

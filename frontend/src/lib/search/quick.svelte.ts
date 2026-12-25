@@ -8,7 +8,8 @@ import { fetchGroupIndex } from '#lib/fetch/groups/registry.ts';
 import { featureTypeLabel } from '#lib/format/feature-type.ts';
 import { searchHitHref } from '#lib/state/page-href.ts';
 import { fetchObjectNames, search, type SearchHit } from './client';
-import { hitName, secondaryText } from './format';
+import type { TextLine } from '#lib/format/bidi.ts';
+import { hitName, secondaryLine } from './format';
 
 /** Long enough that a one-letter keystroke doesn't fan out to the index. */
 const MIN_QUERY = 2;
@@ -148,8 +149,8 @@ export class QuickSearch {
 		return hitName(hit, getLocale());
 	}
 
-	secondary(hit: SearchHit): string {
-		return secondaryText(hit, {
+	secondary(hit: SearchHit): TextLine {
+		return secondaryLine(hit, {
 			bodyName: (id) => this.#names.get(id) ?? id,
 			featureTypeLabel: (code) => featureTypeLabel(this.#featureSlugByCode[code]) ?? code
 		});
