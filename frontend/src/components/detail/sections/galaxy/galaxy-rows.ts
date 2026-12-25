@@ -28,6 +28,7 @@ import type {
 	GlobalObjectData,
 	ValueReference
 } from '#lib/fetch/objects/object-data.ts';
+import { timeReading } from '#lib/format/age.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
 import {
 	compactParts,
@@ -40,7 +41,6 @@ import {
 } from '#lib/format/quantities.ts';
 import { published, written, type Quantity, type Written } from '#lib/format/published.ts';
 import {
-	ageReading,
 	COMPACT_COUNT,
 	lengthReading,
 	lightYearsReading,
@@ -107,7 +107,14 @@ interface FactRow {
 const plain =
 	(quantity: () => Quantity): FactReading =>
 	(write) => ({ value: write(quantity()) });
-const age: FactReading = (write) => ageReading((unit) => write(published(unit)), { galaxy: true });
+/** The length of a time. The plural follows the value, else the end of the range. */
+const time =
+	(unit: 'Gyr' | 'Myr'): FactReading =>
+	(write, { value, lower, upper }) =>
+		timeReading((symbol) => write(published(symbol)), {
+			unit,
+			count: (value ?? upper ?? lower)!
+		});
 /** The plural of the unit follows the value, else the end of the range. */
 const length: FactReading = (write, { value, lower, upper }) =>
 	lightYearsReading(
@@ -132,7 +139,7 @@ const perStar = plain(() => published(''));
 
 /** The facts of each section, in row order. A fact that the entry lacks has no row. */
 const FACT_ROWS: Record<string, FactRow[]> = {
-	classification: [{ name: 'age', label: m.star_row_age, reading: age }],
+	classification: [{ name: 'age', label: m.star_row_age, reading: time('Gyr') }],
 	structure: [
 		{ name: 'half_light_radius', label: m.galaxy_row_half_light_radius, reading: length },
 		{ name: 'scale_length', label: m.galaxy_row_scale_length, reading: length },
@@ -159,7 +166,7 @@ const FACT_ROWS: Record<string, FactRow[]> = {
 		{
 			name: 'orbital_period',
 			label: m.galaxy_row_orbital_period,
-			reading: plain(() => published(m.symbol_megaannum()))
+			reading: time('Myr')
 		}
 	],
 	stars: [{ name: 'star_count', label: m.group_stat_stars, reading: manyObjects }],

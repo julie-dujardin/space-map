@@ -98,23 +98,52 @@
 	"symbol_arcsecond": "″",
 	"symbol_kiloelectronvolt": "keV",
 	"activity_dynamo_ended": "הדינמו המגנטי פסק",
-	"activity_age_billion_years": "לפני {value} מיליארד שנה",
-	"activity_age_million_years": "לפני {value} מיליון שנה",
-	"activity_age_thousand_years": "לפני {value} אלף שנה",
-	"age_formed": "נוצר {ago}",
-	"age_formed_galaxy": "נוצרה {ago}",
-	"age_over_billion_years": "לפני יותר מ־{value} מיליארד שנה",
-	"age_over_million_years": "לפני יותר מ־{value} מיליון שנה",
-	"age_over_thousand_years": "לפני יותר מ־{value} אלף שנה",
-	"age_under_billion_years": "לפני פחות מ־{value} מיליארד שנה",
-	"age_under_million_years": "לפני פחות מ־{value} מיליון שנה",
-	"age_under_thousand_years": "לפני פחות מ־{value} אלף שנה",
+	"spelled_billion_years": "{value} מיליארד שנה",
+	"ago_billion_years": "לפני {value} מיליארד שנה",
+	"ago_under_billion_years": "לפני פחות מ־{value} מיליארד שנה",
+	"spelled_million_years": "{value} מיליון שנה",
+	"ago_million_years": "לפני {value} מיליון שנה",
+	"ago_under_million_years": "לפני פחות מ־{value} מיליון שנה",
+	"spelled_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} שנה",
+				"countPlural=two": "{value} שנים",
+				"countPlural=many": "{value} שנה",
+				"countPlural=other": "{value} שנה"
+			}
+		}
+	],
+	"ago_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "לפני {value} שנה",
+				"countPlural=two": "לפני {value} שנים",
+				"countPlural=many": "לפני {value} שנה",
+				"countPlural=other": "לפני {value} שנה"
+			}
+		}
+	],
+	"ago_under_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "לפני פחות מ־{value} שנה",
+				"countPlural=two": "לפני פחות מ־{value} שנים",
+				"countPlural=many": "לפני פחות מ־{value} שנה",
+				"countPlural=other": "לפני פחות מ־{value} שנה"
+			}
+		}
+	],
 	"symbol_gigaannum": "מיליארד שנה",
 	"symbol_megaannum": "מיליון שנה",
 	"symbol_kiloannum": "אלף שנה",
 	"symbol_annum": "שנה",
-	"symbol_megayear": "מיליון שנה",
-	"symbol_gigayear": "מיליארד שנה",
 	"body_age": "גיל",
 	"body_age_formation": "היווצרות",
 	"body_age_accretion_midpoint": "הגעה למחצית המסה",

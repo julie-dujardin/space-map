@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getLocale, overwriteGetLocale } from '#lib/paraglide/runtime.js';
 import { EARTH_MASS_KG } from './mass';
 import { SOLAR_LUMINOSITY_W } from './light';
-import { joinParts } from './quantities';
 import {
-	ageReading,
 	countReading,
 	densityReading,
 	diameterReading,
@@ -213,17 +211,6 @@ describe('a luminosity', () => {
 			definition: undefined
 		});
 		expect(luminosityReading(SOLAR_LUMINOSITY_W).tooltip).toBeUndefined();
-	});
-});
-
-describe('an age', () => {
-	it('reads in Ga, and says when the object formed', () => {
-		const reading = ageReading((unit) => joinParts({ value: '13.8', unit }));
-		expect(plainReading(reading)).toEqual({
-			value: '13.8 Ga',
-			tooltip: 'Formed 13.8 billion years ago',
-			definition: undefined
-		});
 	});
 });
 

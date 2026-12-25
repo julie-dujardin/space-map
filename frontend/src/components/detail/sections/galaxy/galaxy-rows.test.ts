@@ -55,7 +55,7 @@ describe('the sections of a galaxy', () => {
 		expect(rowsOf(all, 'classification')).toEqual([
 			['Morphological type', 'SAB(rs)bc', undefined],
 			['Bar', 'Yes', undefined],
-			['Age', '13 Ga', undefined]
+			['Age', '13 billion years', undefined]
 		]);
 		expect(rowsOf(all, 'mass')).toEqual([
 			['Total mass', '1.08 (0.94–1.28) trillion times the Sun', undefined],
@@ -93,7 +93,7 @@ describe('the sections of a galaxy', () => {
 		]);
 		expect(rowsOf(all, 'rotation')).toEqual([
 			['Rotation speed at the Sun', '236 ± 7 km/s', undefined],
-			['Orbital period of the Sun', '212 ± 11 Ma', 'estimated']
+			['Orbital period of the Sun', '212 ± 11 million years', 'estimated']
 		]);
 	});
 
@@ -161,9 +161,7 @@ describe('the sections of a galaxy', () => {
 		overwriteGetLocale(() => 'pt');
 		try {
 			const rows = sections().flatMap((s) => s.rows);
-			expect(rows.map((r) => r.tooltip && plain(r.tooltip))).toContain(
-				'Formou-se há 13 mil milhões de anos'
-			);
+			expect(rows.map((r) => plain(r.value))).toContain('13 mil milhões de anos');
 			expect(rows.map((r) => plain(r.value))).toContain('1,08 (0,94–1,28) biliões de vezes o Sol');
 		} finally {
 			overwriteGetLocale(base);
@@ -175,7 +173,6 @@ describe('the sections of a galaxy', () => {
 		expect(rows.length).toBeGreaterThan(20);
 		const tooltips = rows.filter((r) => r.tooltip !== undefined);
 		expect(tooltips.map((r) => [r.label, plain(r.tooltip!)])).toEqual([
-			['Age', 'Formed 13 billion years ago'],
 			['Stars', '100–200 billion'],
 			['Planets', '80–500 billion']
 		]);
@@ -288,7 +285,7 @@ describe('a galaxy of the catalogues', () => {
 		expect(rowsOf(all, 'distance')).toEqual([
 			['Distance', '2.495 ± 0.036 million light-years', undefined],
 			['Method', 'Cepheid variables', undefined],
-			['Light travel time', '2.5 Ma', undefined],
+			['Light travel time', '2.5 million years', undefined],
 			['Redshift', '-0.001001 ± 0.000013', 'heliocentric']
 		]);
 		expect(rowsOf(all, 'structure')).toEqual([
@@ -300,16 +297,6 @@ describe('a galaxy of the catalogues', () => {
 		expect(rowsOf(all, 'brightness')).toEqual([
 			['Apparent magnitude (V)', '3.44 ± 0.04', undefined],
 			['Infrared magnitude (W1)', '0.72 ± 0.02', "Misses part of the galaxy's light"]
-		]);
-	});
-
-	it('says when the light of its distance left', () => {
-		const rows = galaxySections(andromeda(), null).find((s) => s.key === 'distance')!.rows;
-		expect(rows.map((r) => r.tooltip && plain(r.tooltip))).toEqual([
-			undefined,
-			undefined,
-			'2.5 million years ago',
-			undefined
 		]);
 	});
 
@@ -361,7 +348,7 @@ describe('the kinds of a galaxy', () => {
 			['In a void', 'No', undefined],
 			['Nuclear activity', 'Seyfert 1.9', undefined],
 			['Radio class', 'Flat-spectrum radio quasar', undefined],
-			['Age', '13 Ga', undefined]
+			['Age', '13 billion years', undefined]
 		]);
 	});
 
@@ -449,22 +436,6 @@ describe('the works of a galaxy', () => {
 	it('leaves out the works of a fact with no row', () => {
 		const entry = { facts: { age: MILKY_WAY_ENTRY.facts!.age } };
 		expect(galaxyWorks(row(), entry, true).map((work) => work.short)).toEqual(['Xiang & Rix 2022']);
-	});
-});
-
-describe('the age tooltip of a galaxy', () => {
-	it.each([
-		['ar', 'تشكّلت'],
-		['he', 'נוצרה']
-	] as const)('agrees with a feminine galaxy in %s', (locale, formed) => {
-		const base = getLocale;
-		overwriteGetLocale(() => locale);
-		try {
-			const age = sections()[0].rows.find((r) => r.tooltip !== undefined);
-			expect(age?.tooltip).toContain(formed);
-		} finally {
-			overwriteGetLocale(base);
-		}
 	});
 });
 

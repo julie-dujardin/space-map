@@ -15,6 +15,7 @@ import {
 	type TableRow
 } from '#lib/fetch/extrasolar/lookup.ts';
 import { citations, type SystemCitation } from '#lib/fetch/extrasolar/systems.ts';
+import { yearsReading } from '#lib/format/age.ts';
 import { formatJulianDate } from '#lib/format/date.ts';
 import { SOLAR_MASS_KG } from '#lib/format/mass.ts';
 import { convertTemperature } from '#lib/format/temperature.ts';
@@ -134,24 +135,13 @@ function periodDerivativeRow(timing: TableRow): StarRowEntry | null {
 	};
 }
 
-/** The units of an age in years, largest first. */
-const AGE_UNITS: [years: number, unit: () => string][] = [
-	[1e9, m.symbol_gigaannum],
-	[1e6, m.symbol_megaannum],
-	[1e3, m.symbol_kiloannum],
-	[1, m.symbol_annum]
-];
-
 function characteristicAgeRow(timing: TableRow): StarRowEntry | null {
 	const years = timing.number('age');
 	if (years === null || !(years > 0)) return null;
-	// Round before the unit is chosen, so that 999.6 Ma shows as 1 Ga.
-	const rounded = Number(years.toPrecision(DERIVED_FIGURES));
-	const [scale, unit] = AGE_UNITS.find(([from]) => rounded >= from) ?? AGE_UNITS.at(-1)!;
 	return {
 		label: m.pulsar_row_characteristic_age(),
 		definition: m.tooltip_pulsar_characteristic_age(),
-		value: joinParts({ value: sigFigures(rounded / scale, DERIVED_FIGURES), unit: unit() })
+		...yearsReading(years)
 	};
 }
 

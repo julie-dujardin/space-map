@@ -1,4 +1,6 @@
-/** Times before present: geologists' symbols for a row, words for its tooltip. */
+/** Times in words: the length of one ("4.6 billion years"), as of an age, and
+ *  the date of an event ("4.6 billion years ago"). A card and a chart have room
+ *  for the geologists' symbols only ("4.6 Ga"). */
 
 import * as m from '#lib/paraglide/messages.js';
 import type { Measurement } from '#lib/fetch/objects/object-data.ts';
@@ -12,76 +14,106 @@ import {
 	sigFigures,
 	type PartsOf
 } from './quantities';
+import type { Reading } from './readings';
 
-type Words = (inputs: { value: string }) => string;
+/** `count` sets the plural. */
+type Words = (inputs: { value: string; count: number }) => string;
 
-/** A scale of an age: years per unit, the symbol of a stat cell ("53 ka"),
- *  and the words of a tooltip ("53 thousand years ago"), of an upper limit
- *  and of a lower limit ("more than 5 billion years ago").
- *  The symbols come from the `symbol_*` messages, so a locale can write its own. */
 interface Scale {
 	years: number;
 	symbol: () => string;
-	words: Words;
-	under: Words;
-	over: Words;
+	length: Words;
+	ago: Words;
+	/** The date of an event with an upper limit. */
+	agoUnder: Words;
 }
 
-const LADDER: readonly Scale[] = [
-	{
+const SCALES = {
+	Gyr: {
 		years: 1e9,
 		symbol: m.symbol_gigaannum,
-		words: m.activity_age_billion_years,
-		under: m.age_under_billion_years,
-		over: m.age_over_billion_years
+		length: m.spelled_billion_years,
+		ago: m.ago_billion_years,
+		agoUnder: m.ago_under_billion_years
 	},
-	{
+	Myr: {
 		years: 1e6,
 		symbol: m.symbol_megaannum,
-		words: m.activity_age_million_years,
-		under: m.age_under_million_years,
-		over: m.age_over_million_years
+		length: m.spelled_million_years,
+		ago: m.ago_million_years,
+		agoUnder: m.ago_under_million_years
 	},
-	{
-		years: 1e3,
-		symbol: m.symbol_kiloannum,
-		words: m.activity_age_thousand_years,
-		under: m.age_under_thousand_years,
-		over: m.age_over_thousand_years
+	yr: {
+		years: 1,
+		symbol: m.symbol_annum,
+		length: m.spelled_years,
+		ago: m.ago_years,
+		agoUnder: m.ago_under_years
 	}
-];
+} satisfies Record<string, Scale>;
 
-/** The scale of `years` at the three figures that the row shows, so 999.6 Ma
- *  reads 1 Ga; undefined under a thousand years. */
-function scaleOf(years: number): Scale | undefined {
+type TimeUnit = keyof typeof SCALES;
+
+/** The unit of `years` at the three figures that a row shows, so 999.6
+ *  million years read 1 billion. */
+function unitOf(years: number): TimeUnit {
 	const shown = Number(years.toPrecision(3));
-	return LADDER.find((scale) => shown >= scale.years);
+	if (shown >= SCALES.Gyr.years) return 'Gyr';
+	return shown >= SCALES.Myr.years ? 'Myr' : 'yr';
 }
 
-/** Years before present. */
+/** Years on the scale of a chart, which writes thousands as "ka". */
 export const ageParts: PartsOf = (years) => {
-	const scale = scaleOf(years);
-	if (!scale) return { value: sigFigures(years), unit: m.symbol_annum() };
+	const unit = unitOf(years);
+	const shown = Number(years.toPrecision(3));
+	if (unit === 'yr' && shown >= 1e3) {
+		return { value: sigFigures(years / 1e3), unit: m.symbol_kiloannum() };
+	}
+	const scale = SCALES[unit];
 	return { value: sigFigures(years / scale.years), unit: scale.symbol() };
 };
 
-/** "600 (250–1,000) million years ago", "Less than 100 million years ago": a
- *  measurement in years, at the scale of `ageParts`, with its range at the
- *  same scale. */
-export function spellAge({ value, range, upper_limit }: Measurement): string {
-	const scale = scaleOf(value) ?? LADDER[LADDER.length - 1];
-	const figure = (years: number) => sigFigures(years / scale.years);
-	if (upper_limit) return scale.under({ value: ltrIsolate(figure(value)) });
-	const text = range ? `${figure(value)} (${figure(range[0])}–${figure(range[1])})` : figure(value);
-	return scale.words({ value: ltrIsolate(text) });
+interface TimeWords {
+	unit: TimeUnit;
+	/** The figure that sets the plural, in `unit`. */
+	count: number;
+	/** The date of an event, not the length of a time. */
+	ago?: boolean;
+	card?: boolean;
 }
 
-/** "Formed 13.28 (11.93–13.50) billion years ago". `figure` is the age and its
- *  bounds as the row writes them, in Ga. A `galaxy` takes its own words, for
- *  grammatical gender. */
-export function formedAgo(figure: string, { galaxy }: { galaxy?: boolean } = {}): string {
-	const ago = LADDER[0].words({ value: ltrIsolate(figure) });
-	return galaxy ? m.age_formed_galaxy({ ago }) : m.age_formed({ ago });
+/** A time whose figures the caller writes, with its bounds, in a unit that
+ *  `figures` takes. A `card` has the symbol, and the words in its tooltip. */
+export function timeReading(
+	figures: (unit: string) => string,
+	{ unit, count, ago, card }: TimeWords
+): Reading {
+	const { symbol, length, ago: date } = SCALES[unit];
+	const words = (ago ? date : length)({ value: ltrIsolate(figures('')), count });
+	return card ? { value: figures(symbol()), tooltip: words } : { value: words };
+}
+
+/** The length of a time in years, at three figures. */
+export function yearsReading(years: number, { card }: { card?: boolean } = {}): Reading {
+	const unit = unitOf(years);
+	const count = Number((years / SCALES[unit].years).toPrecision(3));
+	return timeReading((symbol) => isolatedQuantity({ value: sigFigures(count), unit: symbol }), {
+		unit,
+		count,
+		card
+	});
+}
+
+/** "600 (250–1,000) million years ago", "Less than 100 million years ago":
+ *  the date of an event from a measurement in years, with its range at the
+ *  scale of its value. */
+export function spellAgo({ value, range, upper_limit }: Measurement): string {
+	const scale = SCALES[unitOf(value)];
+	const figure = (years: number) => sigFigures(years / scale.years);
+	const count = Number((value / scale.years).toPrecision(3));
+	if (upper_limit) return scale.agoUnder({ value: ltrIsolate(figure(value)), count });
+	const text = range ? `${figure(value)} (${figure(range[0])}–${figure(range[1])})` : figure(value);
+	return scale.ago({ value: ltrIsolate(text), count });
 }
 
 /** An age in Ga as a paper prints it. A range has no value. A limit has one
@@ -95,42 +127,29 @@ export interface PrintedAge {
 /** Significant figures a float32 column holds. */
 const FLOAT32_DIGITS = 7;
 
-/** "228 Ma (220–238 Ma)", "7–10 Ga", "> 5 Ga": a star's age at the scale of
- *  its value, else of its upper bound, with the decimals of the paper, and
- *  when the star formed. An upper limit has no tooltip. Null with no figure. */
-export function printedAge(age: PrintedAge): { value: string; tooltip?: string } | null {
+/** "228 (220–238) million years", "7–10 billion years", "> 5 billion years":
+ *  a star's age at the scale of its value, else of its upper bound, with the
+ *  decimals of the paper. Null with no figure. */
+export function printedAge(age: PrintedAge, { card }: { card?: boolean } = {}): Reading | null {
 	const leading = age.value ?? age.upper ?? age.lower;
 	if (leading === null) return null;
-	const scale = scaleOf(leading * 1e9) ?? LADDER[LADDER.length - 1];
+	const unit = unitOf(leading * 1e9);
 	const printed = (figure: number) => Number(figure.toPrecision(FLOAT32_DIGITS));
-	const at = (ga: number | null) => (ga === null ? null : printed((ga * 1e9) / scale.years));
+	const at = (ga: number | null) => (ga === null ? null : printed((ga * 1e9) / SCALES[unit].years));
 	const [value, lower, upper] = [at(age.value), at(age.lower), at(age.upper)];
-	const formed = (ago: Words, figure: string) =>
-		m.age_formed({ ago: ago({ value: ltrIsolate(figure) }) });
-	const unit = scale.symbol();
-	if (value !== null) {
-		const [above, below] =
-			lower === null || upper === null
-				? [null, null]
-				: [printed(upper - value), printed(value - lower)];
-		const figures = (symbol: string) => formatCatalogueQuantity(value, above, below, symbol);
-		return { value: figures(unit), tooltip: formed(scale.words, figures('')) };
-	}
-	if (lower !== null && upper !== null) {
-		const span = (symbol: string) =>
-			formatSpan(
-				{ value: sigFigures(lower), unit: symbol },
-				{ value: sigFigures(upper), unit: symbol }
-			);
-		return { value: span(unit), tooltip: formed(scale.words, span('')) };
-	}
-	const bound = lower ?? upper;
-	if (bound === null) return null;
-	const figure = isolatedQuantity({ value: sigFigures(bound), unit });
-	return lower === null
-		? { value: formatBound(figure) }
-		: {
-				value: formatLowerBound(figure),
-				tooltip: scale.over({ value: ltrIsolate(sigFigures(bound)) })
-			};
+	const figures = (symbol: string): string => {
+		const quantity = (figure: number) => ({ value: sigFigures(figure), unit: symbol });
+		if (value !== null) {
+			const [above, below] =
+				lower === null || upper === null
+					? [null, null]
+					: [printed(upper - value), printed(value - lower)];
+			return formatCatalogueQuantity(value, above, below, symbol);
+		}
+		if (lower !== null && upper !== null) return formatSpan(quantity(lower), quantity(upper));
+		return lower === null
+			? formatBound(isolatedQuantity(quantity(upper!)))
+			: formatLowerBound(isolatedQuantity(quantity(lower)));
+	};
+	return timeReading(figures, { unit, count: at(leading)!, card });
 }

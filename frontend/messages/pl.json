@@ -206,23 +206,118 @@
 	"symbol_arcsecond": "″",
 	"symbol_kiloelectronvolt": "keV",
 	"activity_dynamo_ended": "Koniec dynama magnetycznego",
-	"activity_age_billion_years": "{value} miliardów lat temu",
-	"activity_age_million_years": "{value} milionów lat temu",
-	"activity_age_thousand_years": "{value} tysięcy lat temu",
-	"age_formed": "Powstała {ago}",
-	"age_formed_galaxy": "Powstała {ago}",
-	"age_over_billion_years": "Ponad {value} miliardów lat temu",
-	"age_over_million_years": "Ponad {value} milionów lat temu",
-	"age_over_thousand_years": "Ponad {value} tysięcy lat temu",
-	"age_under_billion_years": "Mniej niż {value} miliardów lat temu",
-	"age_under_million_years": "Mniej niż {value} milionów lat temu",
-	"age_under_thousand_years": "Mniej niż {value} tysięcy lat temu",
+	"spelled_billion_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} miliard lat",
+				"countPlural=few": "{value} miliardy lat",
+				"countPlural=many": "{value} miliardów lat",
+				"countPlural=other": "{value} miliarda lat"
+			}
+		}
+	],
+	"ago_billion_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} miliard lat temu",
+				"countPlural=few": "{value} miliardy lat temu",
+				"countPlural=many": "{value} miliardów lat temu",
+				"countPlural=other": "{value} miliarda lat temu"
+			}
+		}
+	],
+	"ago_under_billion_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Mniej niż {value} miliard lat temu",
+				"countPlural=few": "Mniej niż {value} miliardy lat temu",
+				"countPlural=many": "Mniej niż {value} miliardów lat temu",
+				"countPlural=other": "Mniej niż {value} miliarda lat temu"
+			}
+		}
+	],
+	"spelled_million_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} milion lat",
+				"countPlural=few": "{value} miliony lat",
+				"countPlural=many": "{value} milionów lat",
+				"countPlural=other": "{value} miliona lat"
+			}
+		}
+	],
+	"ago_million_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} milion lat temu",
+				"countPlural=few": "{value} miliony lat temu",
+				"countPlural=many": "{value} milionów lat temu",
+				"countPlural=other": "{value} miliona lat temu"
+			}
+		}
+	],
+	"ago_under_million_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Mniej niż {value} milion lat temu",
+				"countPlural=few": "Mniej niż {value} miliony lat temu",
+				"countPlural=many": "Mniej niż {value} milionów lat temu",
+				"countPlural=other": "Mniej niż {value} miliona lat temu"
+			}
+		}
+	],
+	"spelled_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} rok",
+				"countPlural=few": "{value} lata",
+				"countPlural=many": "{value} lat",
+				"countPlural=other": "{value} roku"
+			}
+		}
+	],
+	"ago_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} rok temu",
+				"countPlural=few": "{value} lata temu",
+				"countPlural=many": "{value} lat temu",
+				"countPlural=other": "{value} roku temu"
+			}
+		}
+	],
+	"ago_under_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Mniej niż {value} rok temu",
+				"countPlural=few": "Mniej niż {value} lata temu",
+				"countPlural=many": "Mniej niż {value} lat temu",
+				"countPlural=other": "Mniej niż {value} roku temu"
+			}
+		}
+	],
 	"symbol_gigaannum": "Ga",
 	"symbol_megaannum": "Ma",
 	"symbol_kiloannum": "ka",
 	"symbol_annum": "a",
-	"symbol_megayear": "mln lat",
-	"symbol_gigayear": "mld lat",
 	"body_age": "wiek",
 	"body_age_formation": "Powstanie",
 	"body_age_accretion_midpoint": "Osiągnięcie połowy masy",
@@ -1897,8 +1992,30 @@
 	"galaxy_row_position_angle": "Kąt pozycyjny",
 	"symbol_million_light_years": "mln lś",
 	"symbol_billion_light_years": "mld lś",
-	"spelled_million_light_years": "{value} milionów lat świetlnych",
-	"spelled_billion_light_years": "{value} miliardów lat świetlnych",
+	"spelled_million_light_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} milion lat świetlnych",
+				"countPlural=few": "{value} miliony lat świetlnych",
+				"countPlural=many": "{value} milionów lat świetlnych",
+				"countPlural=other": "{value} miliona lat świetlnych"
+			}
+		}
+	],
+	"spelled_billion_light_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} miliard lat świetlnych",
+				"countPlural=few": "{value} miliardy lat świetlnych",
+				"countPlural=many": "{value} miliardów lat świetlnych",
+				"countPlural=other": "{value} miliarda lat świetlnych"
+			}
+		}
+	],
 	"galaxy_method_trgb": "Wierzchołek gałęzi czerwonych olbrzymów",
 	"galaxy_method_cepheid": "Cefeidy",
 	"galaxy_method_maser": "Masery wodne",

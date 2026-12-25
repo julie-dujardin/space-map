@@ -13,7 +13,6 @@ import { SUN_TEFF } from '#lib/constants.ts';
 import { PC_LY } from '#lib/math/units.ts';
 import type { AtmospherePressure, Measurement } from '#lib/fetch/objects/object-data.ts';
 import { fieldParts, fieldStrengthNote, headline, measurement } from './activity';
-import { formedAgo } from './age';
 import { ltrIsolate } from './bidi';
 import { densityComparison } from './density';
 import { formatCompactKm } from './distance';
@@ -171,7 +170,7 @@ export function lengthReading(
 			: isolatedQuantity({ value: sigFigures(pc * ly), unit });
 	if (!scale) return lightYearsReading(shownLightYears(pc, lower, upper), write, { card });
 	return spelledReading(
-		scale.spelled({ value: write('') }),
+		scale.spelled({ value: write(''), count: pc * ly }),
 		card ? write(scale.unit()) : undefined
 	);
 }
@@ -256,15 +255,6 @@ export function luminosityReading(
 		value: text ?? formatLuminosity(watts),
 		tooltip: luminosityComparison(watts, upperError, lowerError)
 	};
-}
-
-/** An age in Ga, and when the object formed. `figures` writes the age and its
- *  bounds in a unit. A `galaxy` takes its own words, for grammatical gender. */
-export function ageReading(
-	figures: (unit: string) => string,
-	{ galaxy }: { galaxy?: boolean } = {}
-): Reading {
-	return { value: figures(m.symbol_gigaannum()), tooltip: formedAgo(figures(''), { galaxy }) };
 }
 
 const SUN_TEMPERATURE = { times: m.sun_temperature_times, percent: m.sun_temperature_percent };

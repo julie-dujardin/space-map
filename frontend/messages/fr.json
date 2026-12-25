@@ -206,23 +206,109 @@
 	"symbol_arcsecond": "″",
 	"symbol_kiloelectronvolt": "keV",
 	"activity_dynamo_ended": "Fin de la dynamo magnétique",
-	"activity_age_billion_years": "il y a {value} milliards d'années",
-	"activity_age_million_years": "il y a {value} millions d'années",
-	"activity_age_thousand_years": "il y a {value} milliers d'années",
-	"age_formed": "Formée {ago}",
-	"age_formed_galaxy": "Formée {ago}",
-	"age_over_billion_years": "Il y a plus de {value} milliards d'années",
-	"age_over_million_years": "Il y a plus de {value} millions d'années",
-	"age_over_thousand_years": "Il y a plus de {value} milliers d'années",
-	"age_under_billion_years": "Il y a moins de {value} milliards d'années",
-	"age_under_million_years": "Il y a moins de {value} millions d'années",
-	"age_under_thousand_years": "Il y a moins de {value} milliers d'années",
+	"spelled_billion_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} milliard d'années",
+				"countPlural=many": "{value} milliards d'années",
+				"countPlural=other": "{value} milliards d'années"
+			}
+		}
+	],
+	"ago_billion_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Il y a {value} milliard d'années",
+				"countPlural=many": "Il y a {value} milliards d'années",
+				"countPlural=other": "Il y a {value} milliards d'années"
+			}
+		}
+	],
+	"ago_under_billion_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Il y a moins de {value} milliard d'années",
+				"countPlural=many": "Il y a moins de {value} milliards d'années",
+				"countPlural=other": "Il y a moins de {value} milliards d'années"
+			}
+		}
+	],
+	"spelled_million_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} million d'années",
+				"countPlural=many": "{value} millions d'années",
+				"countPlural=other": "{value} millions d'années"
+			}
+		}
+	],
+	"ago_million_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Il y a {value} million d'années",
+				"countPlural=many": "Il y a {value} millions d'années",
+				"countPlural=other": "Il y a {value} millions d'années"
+			}
+		}
+	],
+	"ago_under_million_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Il y a moins de {value} million d'années",
+				"countPlural=many": "Il y a moins de {value} millions d'années",
+				"countPlural=other": "Il y a moins de {value} millions d'années"
+			}
+		}
+	],
+	"spelled_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} an",
+				"countPlural=many": "{value} ans",
+				"countPlural=other": "{value} ans"
+			}
+		}
+	],
+	"ago_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Il y a {value} an",
+				"countPlural=many": "Il y a {value} ans",
+				"countPlural=other": "Il y a {value} ans"
+			}
+		}
+	],
+	"ago_under_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Il y a moins de {value} an",
+				"countPlural=many": "Il y a moins de {value} ans",
+				"countPlural=other": "Il y a moins de {value} ans"
+			}
+		}
+	],
 	"symbol_gigaannum": "Ga",
 	"symbol_megaannum": "Ma",
 	"symbol_kiloannum": "ka",
 	"symbol_annum": "a",
-	"symbol_megayear": "Ma",
-	"symbol_gigayear": "Ga",
 	"body_age": "âge",
 	"body_age_formation": "Formation",
 	"body_age_accretion_midpoint": "Moitié de la masse atteinte",
@@ -2081,8 +2167,28 @@
 	"galaxy_row_position_angle": "Angle de position",
 	"symbol_million_light_years": "Mal",
 	"symbol_billion_light_years": "Gal",
-	"spelled_million_light_years": "{value} millions d'années-lumière",
-	"spelled_billion_light_years": "{value} milliards d'années-lumière",
+	"spelled_million_light_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} million d'années-lumière",
+				"countPlural=many": "{value} millions d'années-lumière",
+				"countPlural=other": "{value} millions d'années-lumière"
+			}
+		}
+	],
+	"spelled_billion_light_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} milliard d'années-lumière",
+				"countPlural=many": "{value} milliards d'années-lumière",
+				"countPlural=other": "{value} milliards d'années-lumière"
+			}
+		}
+	],
 	"galaxy_method_trgb": "Sommet de la branche des géantes rouges",
 	"galaxy_method_cepheid": "Céphéides",
 	"galaxy_method_maser": "Masers à eau",

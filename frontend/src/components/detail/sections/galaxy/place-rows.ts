@@ -7,8 +7,8 @@ import * as m from '#lib/paraglide/messages.js';
 import type { Measured } from '#lib/fetch/extrasolar/clusters.ts';
 import type { AdoptedDistance, Redshift } from '#lib/fetch/extrasolar/galaxies.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
-import { ageParts, spellAge } from '#lib/format/age.ts';
-import { formatMeasuredQuantity, isolatedQuantity } from '#lib/format/quantities.ts';
+import { yearsReading } from '#lib/format/age.ts';
+import { formatMeasuredQuantity } from '#lib/format/quantities.ts';
 import { lengthReading } from '#lib/format/readings.ts';
 import { formatDeclination, formatRightAscension } from '#lib/format/star.ts';
 import type { Stat } from '../kit/StatCard.svelte';
@@ -90,8 +90,7 @@ export function distanceRows(
 			? {
 					label: m.galaxy_row_light_travel_time(),
 					definition: m.tooltip_light_travel_time(),
-					value: isolatedQuantity(ageParts(lightTravelTime)),
-					tooltip: spellAge({ value: lightTravelTime })
+					...yearsReading(lightTravelTime)
 				}
 			: null,
 		redshift && redshiftRow(redshift)

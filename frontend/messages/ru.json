@@ -206,23 +206,52 @@
 	"symbol_arcsecond": "″",
 	"symbol_kiloelectronvolt": "кэВ",
 	"activity_dynamo_ended": "Магнитное динамо прекратилось",
-	"activity_age_billion_years": "{value} млрд лет назад",
-	"activity_age_million_years": "{value} млн лет назад",
-	"activity_age_thousand_years": "{value} тыс. лет назад",
-	"age_formed": "Образовалась {ago}",
-	"age_formed_galaxy": "Образовалась {ago}",
-	"age_over_billion_years": "Более {value} млрд лет назад",
-	"age_over_million_years": "Более {value} млн лет назад",
-	"age_over_thousand_years": "Более {value} тыс. лет назад",
-	"age_under_billion_years": "Менее {value} млрд лет назад",
-	"age_under_million_years": "Менее {value} млн лет назад",
-	"age_under_thousand_years": "Менее {value} тыс. лет назад",
+	"spelled_billion_years": "{value} млрд лет",
+	"ago_billion_years": "{value} млрд лет назад",
+	"ago_under_billion_years": "Менее {value} млрд лет назад",
+	"spelled_million_years": "{value} млн лет",
+	"ago_million_years": "{value} млн лет назад",
+	"ago_under_million_years": "Менее {value} млн лет назад",
+	"spelled_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} год",
+				"countPlural=few": "{value} года",
+				"countPlural=many": "{value} лет",
+				"countPlural=other": "{value} года"
+			}
+		}
+	],
+	"ago_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} год назад",
+				"countPlural=few": "{value} года назад",
+				"countPlural=many": "{value} лет назад",
+				"countPlural=other": "{value} года назад"
+			}
+		}
+	],
+	"ago_under_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Менее {value} год назад",
+				"countPlural=few": "Менее {value} года назад",
+				"countPlural=many": "Менее {value} лет назад",
+				"countPlural=other": "Менее {value} года назад"
+			}
+		}
+	],
 	"symbol_gigaannum": "млрд лет",
 	"symbol_megaannum": "млн лет",
 	"symbol_kiloannum": "тыс. лет",
 	"symbol_annum": "лет",
-	"symbol_megayear": "млн лет",
-	"symbol_gigayear": "млрд лет",
 	"body_age": "возраст",
 	"body_age_formation": "Образование",
 	"body_age_accretion_midpoint": "Набор половины массы",

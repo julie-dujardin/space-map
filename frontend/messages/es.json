@@ -206,23 +206,79 @@
 	"symbol_arcsecond": "″",
 	"symbol_kiloelectronvolt": "keV",
 	"activity_dynamo_ended": "Fin de la dinamo magnética",
-	"activity_age_billion_years": "hace {value} mil millones de años",
-	"activity_age_million_years": "hace {value} millones de años",
-	"activity_age_thousand_years": "hace {value} mil años",
-	"age_formed": "Se formó {ago}",
-	"age_formed_galaxy": "Se formó {ago}",
-	"age_over_billion_years": "Hace más de {value} mil millones de años",
-	"age_over_million_years": "Hace más de {value} millones de años",
-	"age_over_thousand_years": "Hace más de {value} mil años",
-	"age_under_billion_years": "Hace menos de {value} mil millones de años",
-	"age_under_million_years": "Hace menos de {value} millones de años",
-	"age_under_thousand_years": "Hace menos de {value} mil años",
+	"spelled_billion_years": "{value} mil millones de años",
+	"ago_billion_years": "Hace {value} mil millones de años",
+	"ago_under_billion_years": "Hace menos de {value} mil millones de años",
+	"spelled_million_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} millón de años",
+				"countPlural=many": "{value} millones de años",
+				"countPlural=other": "{value} millones de años"
+			}
+		}
+	],
+	"ago_million_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Hace {value} millón de años",
+				"countPlural=many": "Hace {value} millones de años",
+				"countPlural=other": "Hace {value} millones de años"
+			}
+		}
+	],
+	"ago_under_million_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Hace menos de {value} millón de años",
+				"countPlural=many": "Hace menos de {value} millones de años",
+				"countPlural=other": "Hace menos de {value} millones de años"
+			}
+		}
+	],
+	"spelled_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} año",
+				"countPlural=many": "{value} años",
+				"countPlural=other": "{value} años"
+			}
+		}
+	],
+	"ago_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Hace {value} año",
+				"countPlural=many": "Hace {value} años",
+				"countPlural=other": "Hace {value} años"
+			}
+		}
+	],
+	"ago_under_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Hace menos de {value} año",
+				"countPlural=many": "Hace menos de {value} años",
+				"countPlural=other": "Hace menos de {value} años"
+			}
+		}
+	],
 	"symbol_gigaannum": "Ga",
 	"symbol_megaannum": "Ma",
 	"symbol_kiloannum": "ka",
 	"symbol_annum": "a",
-	"symbol_megayear": "Ma",
-	"symbol_gigayear": "Ga",
 	"body_age": "edad",
 	"body_age_formation": "Formación",
 	"body_age_accretion_midpoint": "Mitad de la masa alcanzada",
@@ -1875,7 +1931,17 @@
 	"galaxy_row_position_angle": "Ángulo de posición",
 	"symbol_million_light_years": "Mal",
 	"symbol_billion_light_years": "Gal",
-	"spelled_million_light_years": "{value} millones de años luz",
+	"spelled_million_light_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} millón de años luz",
+				"countPlural=many": "{value} millones de años luz",
+				"countPlural=other": "{value} millones de años luz"
+			}
+		}
+	],
 	"spelled_billion_light_years": "{value} mil millones de años luz",
 	"galaxy_method_trgb": "Punta de la rama de gigantes rojas",
 	"galaxy_method_cepheid": "Variables cefeidas",
