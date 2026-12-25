@@ -3165,7 +3165,6 @@
 	"travel_hazard_shield_all_detail": "Uno strato di ghiaccio di questo spessore tutto intorno alla sonda riduce la dose di radiazione a {target} al giorno, la media a bordo della ISS. Ferma anche i protoni delle tempeste solari, quindi l'equipaggio non ha bisogno di un rifugio separato per le tempeste.",
 	"travel_hazard_craft_nuclear": "La sonda scelta non va a luce solare.",
 	"travel_hazard_craft_entry": "Più veloce di quanto la sonda scelta sia dichiarata in grado di reggere ({value}).",
-	"travel_hazard_more": "+{count}",
 	"feature_type_description_albedo-feature": "Area che mostra un contrasto di albedo con le aree adiacenti",
 	"feature_type_description_arcus": "Formazione curva",
 	"feature_type_description_astronaut-named-features": "Formazioni lunari presso o nei pressi dei siti di allunaggio dell'Apollo",

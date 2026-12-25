@@ -3165,7 +3165,6 @@
 	"travel_hazard_shield_all_detail": "Una capa de hielo de este espesor alrededor de toda la nave reduce la dosis de radiación a {target} al día, la media a bordo de la ISS. También detiene los protones de las tormentas solares, por lo que la tripulación no necesita un refugio aparte para ellas.",
 	"travel_hazard_craft_nuclear": "La nave elegida no funciona con luz solar.",
 	"travel_hazard_craft_entry": "Más rápido de lo que la nave elegida está publicada para soportar ({value}).",
-	"travel_hazard_more": "+{count}",
 	"feature_type_description_albedo-feature": "Área con un albedo que contrasta de forma marcada con el de las zonas adyacentes",
 	"feature_type_description_arcus": "Accidente curvo",
 	"feature_type_description_astronaut-named-features": "Accidentes lunares en los lugares de alunizaje del Apolo o cerca de ellos",

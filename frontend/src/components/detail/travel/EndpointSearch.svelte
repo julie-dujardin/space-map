@@ -15,7 +15,8 @@
 		searchEndpoints,
 		type EndpointHit
 	} from '#lib/search/client.ts';
-	import { secondaryText } from '#lib/search/format.ts';
+	import type { TextLine } from '#lib/format/bidi.ts';
+	import { secondaryLine } from '#lib/search/format.ts';
 	import { LiveSearch } from '#lib/search/live.svelte.ts';
 	import { fetchGroupIndex } from '#lib/fetch/groups/registry.ts';
 	import { featureTypeLabel as featureTypeName } from '#lib/format/feature-type.ts';
@@ -122,8 +123,8 @@
 		return featureTypeName(featureTypeSlugByCode[code]) ?? code;
 	}
 
-	function sublabel(hit: EndpointHit): string {
-		return secondaryText(hit, { bodyName, featureTypeLabel });
+	function sublabel(hit: EndpointHit): TextLine {
+		return secondaryLine(hit, { bodyName, featureTypeLabel });
 	}
 
 	// Autofocus is a desktop gesture — on touch it throws the keyboard over the popover that just opened.
@@ -184,6 +185,7 @@
 				>
 					<ul id={listboxId} role="listbox" class="flex flex-col">
 						{#each visible as hit, index (hit.kind === 'feature' ? `f${hit.feature_id}` : hit.id)}
+							{@const secondary = sublabel(hit)}
 							<li role="presentation">
 								<button
 									type="button"
@@ -204,9 +206,11 @@
 										/>
 									{/if}
 									<span class="min-w-0 flex-1">
-										<span class="block truncate text-xs">{localizedName(hit, getLocale())}</span>
-										<span class="text-muted-foreground block truncate text-xs">
-											{sublabel(hit)}
+										<span dir="auto" class="block truncate text-xs"
+											>{localizedName(hit, getLocale())}</span
+										>
+										<span dir={secondary.dir} class="text-muted-foreground block truncate text-xs">
+											{secondary.text}
 										</span>
 									</span>
 								</button>

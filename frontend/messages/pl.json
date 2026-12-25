@@ -3193,7 +3193,6 @@
 	"travel_hazard_shield_all_detail": "Warstwa lodu tej grubości dookoła statku obniża dawkę promieniowania do {target} na dobę, czyli do średniej na pokładzie ISS. Zatrzymuje też protony burz słonecznych, więc załoga nie potrzebuje osobnego schronu na czas burz.",
 	"travel_hazard_craft_nuclear": "Wybrany statek nie działa na świetle słonecznym.",
 	"travel_hazard_craft_entry": "Szybciej, niż wybrany statek ma według danych wytrzymać ({value}).",
-	"travel_hazard_more": "+{count}",
 	"feature_type_description_albedo-feature": "Obszar wykazujący kontrast albedo względem sąsiednich obszarów",
 	"feature_type_description_arcus": "Zakrzywiona forma terenu",
 	"feature_type_description_astronaut-named-features": "Formy terenu na Księżycu w miejscach lądowania misji Apollo lub w ich pobliżu",

@@ -309,8 +309,8 @@ describe('catalogueSeo', () => {
 });
 
 describe('homeSeo', () => {
-	it('gives the home page a card of its own, whatever the query', () => {
-		const seo = homeSeo(new URL(`${ORIGIN}/?q=ceres`));
+	it('gives the home page a card of its own, whatever the query', async () => {
+		const seo = await homeSeo(new URL(`${ORIGIN}/?q=ceres`));
 		expect(seo).toMatchObject({
 			title: 'Space Map',
 			canonical: `${ORIGIN}/`,
@@ -318,6 +318,18 @@ describe('homeSeo', () => {
 			video: { url: `${ORIGIN}/og-home.mp4` },
 			ogType: 'website'
 		});
+	});
+
+	it('gives the count of objects as the about page does', async () => {
+		stubPages({ home: { objects: 260_771_654 } });
+		expect((await homeSeo(new URL(ORIGIN))).description).toContain(': 260m mapped objects');
+	});
+
+	it('gives no count without a record, or when it cannot be read', async () => {
+		expect((await homeSeo(new URL(ORIGIN))).description).toContain(': mapped objects');
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		configureSeoPages(() => Promise.reject(new Error('no assets')));
+		expect((await homeSeo(new URL(ORIGIN))).description).toContain(': mapped objects');
 	});
 });
 

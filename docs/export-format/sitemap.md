@@ -124,3 +124,5 @@ The frontend build writes each record into the site's own static assets
 bundles are buckets of a few MB: parsing them was most of its CPU time. A page
 that has no record reads the bundles, and a record shows the export as it was
 when the site was built.
+The script also writes a record of its own for the home page, `home.json`: the
+count of objects that the about page gives (`about-data.json`), for its card.

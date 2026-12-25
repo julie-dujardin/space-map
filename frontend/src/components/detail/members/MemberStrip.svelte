@@ -15,7 +15,7 @@
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import type { FocusFeature, FocusObject } from '#lib/state/focusable.ts';
 	import { isModifiedClick } from '#lib/modified-click.ts';
-	import { formatCompactNumber } from '#lib/format/quantities.ts';
+	import { formatMoreCount } from '#lib/format/quantities.ts';
 
 	interface Props {
 		members: NotableMemberEntry[];
@@ -101,6 +101,7 @@
 					</div>
 				{/if}
 				<span
+					dir="auto"
 					class="text-muted-foreground group-hover:text-foreground w-full truncate text-center text-xs"
 				>
 					{name}
@@ -112,7 +113,7 @@
 				<div
 					class="bg-muted text-muted-foreground group-hover:text-foreground flex aspect-square w-full items-center justify-center rounded-lg text-xs font-medium tabular-nums"
 				>
-					+{formatCompactNumber(moreCount)}
+					{formatMoreCount(moreCount)}
 				</div>
 				<span
 					class="text-muted-foreground group-hover:text-foreground w-full truncate text-center text-xs"

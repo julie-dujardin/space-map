@@ -62,7 +62,6 @@ export function eventDay(event: ProbeEvent): string {
 
 /** Where it happened, in the few words a card has room for: the body it was
  *  directed at, and the place on it when one is named. */
-export function eventPlace(event: ProbeEvent): string {
-	const parts = [event.target?.name, event.site?.name].filter(Boolean) as string[];
-	return parts.join(' · ');
+export function eventPlace(event: ProbeEvent): string[] {
+	return [event.target?.name, event.site?.name].filter((name) => !!name) as string[];
 }

@@ -10,7 +10,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { fetchObjectNames, localizedName, searchBodies } from '#lib/search/client.ts';
-	import { secondaryText } from '#lib/search/format.ts';
+	import { secondaryLine } from '#lib/search/format.ts';
 	import { LiveSearch } from '#lib/search/live.svelte.ts';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
 	import { isCoarsePointer } from '#lib/device.ts';
@@ -164,6 +164,10 @@
 			<ScrollArea viewportClasses="max-h-72">
 				<ul id={listboxId} role="listbox" class="flex flex-col">
 					{#each visible as hit, index (hit.id)}
+						{@const secondary = secondaryLine(hit, {
+							bodyName,
+							featureTypeLabel: (code) => code
+						})}
 						<li role="presentation">
 							<a
 								role="option"
@@ -178,9 +182,11 @@
 									: ''}"
 							>
 								<span class="min-w-0 flex-1">
-									<span class="block truncate text-xs">{localizedName(hit, getLocale())}</span>
-									<span class="text-muted-foreground block truncate text-xs">
-										{secondaryText(hit, { bodyName, featureTypeLabel: (code) => code })}
+									<span dir="auto" class="block truncate text-xs"
+										>{localizedName(hit, getLocale())}</span
+									>
+									<span dir={secondary.dir} class="text-muted-foreground block truncate text-xs">
+										{secondary.text}
 									</span>
 								</span>
 							</a>
