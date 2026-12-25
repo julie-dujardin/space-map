@@ -82,17 +82,14 @@
 		</a>
 	{/if}
 	<!-- The hidden copy is the heading's minimum width: two fifths of the row, or
-	     the whole title when that is shorter. The crumb truncates into the rest. -->
+	     the whole title when that is shorter. The crumb truncates into the rest.
+	     Generated content, so the text of the heading is the title once. -->
 	<h2
 		{id}
 		aria-label={ariaLabel}
-		class="grid flex-1 grid-cols-[minmax(min-content,1fr)] text-sm font-semibold"
+		data-title={title}
+		class="grid flex-1 grid-cols-[minmax(min-content,1fr)] text-sm font-semibold before:invisible before:col-start-1 before:row-start-1 before:max-w-[40cqi] before:overflow-hidden before:whitespace-nowrap before:content-[attr(data-title)]"
 	>
-		<span
-			aria-hidden="true"
-			class="invisible col-start-1 row-start-1 max-w-[40cqi] overflow-hidden whitespace-nowrap"
-			>{title}</span
-		>
 		<span class="col-start-1 row-start-1 w-0 min-w-full truncate">{title}</span>
 	</h2>
 </div>
