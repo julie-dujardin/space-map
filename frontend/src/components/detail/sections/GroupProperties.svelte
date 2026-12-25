@@ -250,9 +250,11 @@
 
 <PagedBarList entries={pads} title={m.group_pads()} unit={m.group_variants_launches()}>
 	{#snippet label(p)}
-		<span dir="auto" class="min-w-0 truncate" title={p.label}>
-			{@render wikipediaLabel(p.name, padRefs[p.name])}
-			<span class="text-muted-foreground text-xs">· {p.label}</span>
+		<!-- The code keeps its width; the site's name gives up its own end. -->
+		<span class="flex min-w-0 items-baseline gap-1" title={p.label}>
+			<span class="shrink-0">{@render wikipediaLabel(p.name, padRefs[p.name])}</span>
+			<span class="text-muted-foreground text-xs">·</span>
+			<span dir="auto" class="text-muted-foreground truncate text-xs">{p.label}</span>
 		</span>
 	{/snippet}
 </PagedBarList>

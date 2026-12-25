@@ -84,7 +84,7 @@
 
 {#if items.length > 1}
 	{#snippet title()}
-		{name}
+		<bdi>{name}</bdi>
 		<span class="text-muted-foreground font-normal">· {m.probe_timeline()}</span>
 	{/snippet}
 

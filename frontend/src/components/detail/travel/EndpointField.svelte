@@ -17,6 +17,7 @@
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
 	import { Slider } from '#lib/components/ui/slider/index.js';
+	import type { TextLine } from '#lib/format/bidi.ts';
 	import { formatHeight } from '#lib/format/distance.ts';
 	import { formatDuration } from '#lib/format/duration.ts';
 	import { formatDvBrief } from '#lib/travel/format.ts';
@@ -76,7 +77,7 @@
 		/** Which of them it stands on now, by GCAT code. */
 		padCode?: string | null;
 		/** Line shown under the name when grounded — pad name, or coordinates. Null otherwise. */
-		groundLine?: string | null;
+		groundLine?: TextLine | null;
 		onPadPick?: (pad: LaunchPad) => void;
 		/** Take the whole screen rather than open a popover — the phone layout. */
 		fullscreen?: boolean;
@@ -188,7 +189,9 @@
 	let padPlaces = $derived(new Set(pads.map((p) => p.siteName)).size);
 
 	/** What the closed box says under the name, if anything. */
-	let subLine = $derived(groundLine ?? (showStepTwo ? modeLabel : null));
+	let subLine = $derived<TextLine | null>(
+		groundLine ?? (showStepTwo && modeLabel ? { text: modeLabel } : null)
+	);
 
 	// Every orbit the body can hold, all at once: there are at most nine, the
 	// column is tall enough for them, and a fold would hide the one comparison
@@ -273,7 +276,9 @@
 			{bodyName ?? placeholder}
 		</span>
 		{#if subLine}
-			<span dir="auto" class="text-muted-foreground block truncate text-xs">{subLine}</span>
+			<span dir={subLine.dir} class="text-muted-foreground block truncate text-xs"
+				>{subLine.text}</span
+			>
 		{/if}
 	</span>
 	<ChevronDownIcon class="text-muted-foreground size-4 shrink-0" />
@@ -340,7 +345,7 @@
 							? m.travel_departure_mode()
 							: m.travel_arrival_mode()}
 				</span>
-				<span dir="auto" class="text-foreground truncate">{subLine}</span>
+				<span dir={subLine?.dir} class="text-foreground truncate">{subLine?.text}</span>
 				<ChevronRightIcon class="ms-auto size-3.5 shrink-0 rtl:rotate-180" />
 			</button>
 		{/if}

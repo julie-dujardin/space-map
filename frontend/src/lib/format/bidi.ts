@@ -31,3 +31,10 @@ export function quantityIsolate(s: string): string {
 export function dotted(parts: readonly string[]): string {
 	return parts.map((part) => `${FSI}${part}${PDI}`).join(' · ');
 }
+
+/** A line that can be one text in another script, such as a name. Only then does
+ *  it take the direction of its script: a composed line keeps that of the UI. */
+export interface TextLine {
+	text: string;
+	dir?: 'auto';
+}

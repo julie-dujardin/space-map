@@ -160,12 +160,12 @@
 																: ''}"
 														>
 															<span dir="auto" class="block truncate text-sm">{qs.name(hit)}</span>
-															{#if secondary}
+															{#if secondary.text}
 																<span
-																	dir="auto"
+																	dir={secondary.dir}
 																	class="block truncate text-xs text-muted-foreground"
 																>
-																	{secondary}
+																	{secondary.text}
 																</span>
 															{/if}
 														</a>

@@ -19,6 +19,7 @@
 		type ObjectDetailData
 	} from '#lib/fetch/objects/object-data.ts';
 	import { meanRadiusKm } from '#lib/fetch/objects/physical.ts';
+	import { dotted } from '#lib/format/bidi.ts';
 	import { formatIsoDate } from '#lib/format/date.ts';
 	import { formatKm } from '#lib/format/distance.ts';
 	import { formatNumber } from '#lib/format/quantities.ts';
@@ -243,20 +244,19 @@
 	});
 
 	/** What the panorama is called: the craft, and the sol where it counts them. */
-	const caption = $derived(
+	const captionParts = $derived(
 		current
 			? [
 					craft && craft.mission === current.mission ? craft.name : '',
 					current.sol !== undefined ? m.panorama_sol({ sol: current.sol }) : ''
-				]
-					.filter(Boolean)
-					.join(' · ')
-			: ''
+				].filter(Boolean)
+			: []
 	);
+	const caption = $derived(dotted(captionParts));
 
 	const pageTitle = $derived(
 		current
-			? [caption, bodyName].filter(Boolean).join(' · ')
+			? [...captionParts, bodyName].filter(Boolean).join(' · ')
 			: `${m.panorama_index_title()} · ${bodyName}`
 	);
 
@@ -422,8 +422,7 @@
 										title={m.panorama_map_expand()}
 										class="block w-0 min-w-full cursor-pointer bg-black/40 px-2.5 py-1.5 text-start backdrop-blur-sm"
 									>
-										<span dir="auto" class="block truncate text-sm leading-tight font-semibold"
-											>{caption}</span
+										<span class="block truncate text-sm leading-tight font-semibold">{caption}</span
 										>
 										{#if current.title}
 											<span dir="auto" class="block truncate text-xs font-normal text-white/70">
