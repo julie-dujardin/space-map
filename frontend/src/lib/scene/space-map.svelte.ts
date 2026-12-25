@@ -1362,6 +1362,11 @@ export class SpaceMap {
 		this.renderer?.setStarSelectEnabled(enabled);
 	}
 
+	/** @internal End a {@link goTo} still on its way as superseded. */
+	dropNavigation(): void {
+		this.navigation++;
+	}
+
 	/** @internal The bodies that the trip holds pinned. The page sets them
 	 *  before the renderer can be up. */
 	setTripPins(ids: readonly string[]): void {

@@ -1454,6 +1454,8 @@ export class SpaceMap {
 	readonly ctx: ContextManager;
 	distanceKm(from: Anchor, to: Anchor): number | null;
 	readonly dragRotate: GestureHandler;
+	// @internal
+	dropNavigation(): void;
 	readonly featureSelect: GestureHandler;
 	flyTo(target: CameraTarget): Promise<void>;
 	// @internal

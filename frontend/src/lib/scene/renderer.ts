@@ -2636,6 +2636,11 @@ export class SceneRenderer {
 		this.focusController.handleFocus(body);
 	};
 
+	/** @internal Forget a clicked star or nebula whose body is still loading. */
+	dropPendingPick(): void {
+		this.pickSerial++;
+	}
+
 	/** Whether a click may take a star or a nebula. Inside another star's
 	 *  planetary system the other stars are its sky, as the skybox is in the
 	 *  solar system: they take no clicks. */
