@@ -65,78 +65,34 @@
 			appState.setTab(t.tab);
 		}
 	}
-
-	// Show the label only when it plus a readable slice of the title fit;
-	// otherwise collapse to the chevron. The offscreen probe is always full
-	// pill width, so measuring it can't oscillate with what's currently shown.
-	let rowEl = $state<HTMLDivElement | null>(null);
-	let titleEl = $state<HTMLHeadingElement | null>(null);
-	let probeEl = $state<HTMLSpanElement | null>(null);
-	let showLabel = $state(false);
-
-	const GAP_PX = 8;
-	const MIN_TITLE_PX = 72; // ~10 chars of the title kept readable beside the pill
-
-	function measure() {
-		if (!rowEl || !titleEl || !probeEl || !crumb) {
-			showLabel = false;
-			return;
-		}
-		const pill = probeEl.getBoundingClientRect().width;
-		const titleNeed = Math.min(MIN_TITLE_PX, titleEl.scrollWidth);
-		showLabel = pill + GAP_PX + titleNeed <= rowEl.clientWidth;
-	}
-
-	$effect(() => {
-		void crumb?.label;
-		void title;
-		let raf = requestAnimationFrame(measure);
-		const ro = new ResizeObserver(() => {
-			cancelAnimationFrame(raf);
-			raf = requestAnimationFrame(measure);
-		});
-		if (rowEl) ro.observe(rowEl);
-		return () => {
-			cancelAnimationFrame(raf);
-			ro.disconnect();
-		};
-	});
 </script>
 
-<div bind:this={rowEl} class="flex min-w-0 flex-1 items-center gap-2">
+<div class="@container flex min-w-0 flex-1 items-center gap-2">
 	{#if crumb}
 		{@const c = crumb}
-		<!-- Offscreen probe: always the full pill, out of flow + invisible, so the
-		     expanded width is known before deciding whether to show the label. -->
-		<span
-			bind:this={probeEl}
-			aria-hidden="true"
-			class="invisible pointer-events-none absolute flex w-max items-center gap-0.5 rounded-md py-0.5 pe-2 ps-1 text-xs whitespace-nowrap"
-		>
-			<ChevronLeftIcon class="size-3.5 shrink-0 rtl:rotate-180" />
-			<span class="max-w-[14ch] truncate">{c.label}</span>
-		</span>
 		<a
 			href={crumbHref(c)}
 			onclick={(e) => onCrumbClick(e, c)}
 			aria-label={c.label}
 			title={c.label}
-			class="text-muted-foreground hover:bg-muted hover:text-foreground bg-muted/50 flex shrink-0 items-center gap-0.5 rounded-md text-xs transition-colors {showLabel
-				? 'py-0.5 pe-2 ps-1'
-				: 'p-1'}"
+			class="text-muted-foreground hover:bg-muted hover:text-foreground bg-muted/50 flex min-w-0 items-center gap-0.5 rounded-md py-0.5 pe-2 ps-1 text-xs transition-colors"
 		>
 			<ChevronLeftIcon class="size-3.5 shrink-0 rtl:rotate-180" />
-			{#if showLabel}
-				<span class="max-w-[14ch] truncate">{c.label}</span>
-			{/if}
+			<span class="max-w-[14ch] truncate">{c.label}</span>
 		</a>
 	{/if}
+	<!-- The hidden copy is the heading's minimum width: two fifths of the row, or
+	     the whole title when that is shorter. The crumb truncates into the rest. -->
 	<h2
 		{id}
 		aria-label={ariaLabel}
-		bind:this={titleEl}
-		class="min-w-0 flex-1 truncate text-sm font-semibold"
+		class="grid flex-1 grid-cols-[minmax(min-content,1fr)] text-sm font-semibold"
 	>
-		{title}
+		<span
+			aria-hidden="true"
+			class="invisible col-start-1 row-start-1 max-w-[40cqi] overflow-hidden whitespace-nowrap"
+			>{title}</span
+		>
+		<span class="col-start-1 row-start-1 w-0 min-w-full truncate">{title}</span>
 	</h2>
 </div>
