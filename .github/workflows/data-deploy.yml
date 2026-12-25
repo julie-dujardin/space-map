@@ -47,6 +47,12 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v6
+        with:
+          # All but the videos, which are most of the repo.
+          sparse-checkout: |
+            /*
+            !*.mp4
+          sparse-checkout-cone-mode: false
 
       - uses: docker/setup-buildx-action@v3
 

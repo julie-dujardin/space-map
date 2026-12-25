@@ -3132,7 +3132,6 @@
 	"travel_hazard_shield_all_detail": "Eis dieser Dicke rund um die Sonde senkt die Strahlendosis auf {target} pro Tag, den Durchschnitt auf der ISS. Es hält auch die Protonen von Sonnenstürmen auf, sodass die Besatzung keinen eigenen Schutzraum für Sonnenstürme braucht.",
 	"travel_hazard_craft_nuclear": "Die gewählte Sonde läuft nicht mit Sonnenlicht.",
 	"travel_hazard_craft_entry": "Schneller, als die gewählte Sonde laut Angaben übersteht ({value}).",
-	"travel_hazard_more": "+{count}",
 	"feature_type_description_albedo-feature": "Gebiet, das einen Albedo-Kontrast zu angrenzenden Gebieten aufweist",
 	"feature_type_description_arcus": "Gekrümmte Struktur",
 	"feature_type_description_astronaut-named-features": "Mondstrukturen an oder nahe den Apollo-Landestellen",

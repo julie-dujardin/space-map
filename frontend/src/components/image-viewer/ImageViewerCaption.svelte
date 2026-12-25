@@ -203,7 +203,7 @@
 			<span class="pswp-sm-caption-sep" aria-hidden="true">·</span>
 		{/if}
 		{#if attribution?.artist}
-			<span class="pswp-sm-caption-artist">{attribution.artist}</span>
+			<span dir="auto" class="pswp-sm-caption-artist">{attribution.artist}</span>
 			<span class="pswp-sm-caption-sep" aria-hidden="true">·</span>
 		{/if}
 		{#if attribution?.date}

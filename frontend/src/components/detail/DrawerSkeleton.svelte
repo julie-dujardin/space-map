@@ -45,7 +45,7 @@
 
 {#snippet heading()}
 	{#if title}
-		<h2 class="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h2>
+		<h2 dir="auto" class="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h2>
 	{:else}
 		<Skeleton aria-hidden="true" class="h-5 w-32" />
 	{/if}

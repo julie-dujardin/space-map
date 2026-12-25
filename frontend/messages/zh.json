@@ -2999,7 +2999,6 @@
 	"travel_hazard_shield_all_detail": "飞行器四周有这一厚度的冰层，即可把辐射剂量降到每天 {target}，即国际空间站的平均水平。它还能挡住太阳风暴中的质子，因此无需为乘员另设风暴避难舱。",
 	"travel_hazard_craft_nuclear": "所选飞行器不靠阳光供电。",
 	"travel_hazard_craft_entry": "超过所选飞行器公布的耐受速度（{value}）。",
-	"travel_hazard_more": "+{count}",
 	"feature_type_description_albedo-feature": "与相邻区域存在反照率对比的区域",
 	"feature_type_description_arcus": "弧形地貌",
 	"feature_type_description_astronaut-named-features": "阿波罗着陆点处或附近的月面地貌",
