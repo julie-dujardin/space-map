@@ -293,7 +293,7 @@
 			: ''}"
 	>
 		<div class="flex items-center justify-between gap-3">
-			<h2 class="min-w-0 truncate text-sm font-medium">{@render title()}</h2>
+			<h2 dir="auto" class="min-w-0 truncate text-sm font-medium">{@render title()}</h2>
 			<div class="flex shrink-0 items-center gap-1">
 				<span class="text-muted-foreground me-1 text-xs tabular-nums">
 					{clockLabel}
@@ -374,7 +374,7 @@
 					{#if item.isPhase && item.color}
 						<span class="size-1.5 shrink-0 rounded-full" style="background: {item.color}"></span>
 					{/if}
-					<span class="min-w-0 truncate text-sm {active ? 'font-medium' : ''}">
+					<span dir="auto" class="min-w-0 truncate text-sm {active ? 'font-medium' : ''}">
 						{item.label}
 					</span>
 				</span>
@@ -382,7 +382,7 @@
 					{item.when}
 				</span>
 				{#if item.detail}
-					<span class="text-muted-subtle w-full truncate text-xs tabular-nums">
+					<span dir="auto" class="text-muted-subtle w-full truncate text-xs tabular-nums">
 						{item.detail}
 					</span>
 				{/if}

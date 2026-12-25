@@ -250,7 +250,7 @@
 
 <PagedBarList entries={pads} title={m.group_pads()} unit={m.group_variants_launches()}>
 	{#snippet label(p)}
-		<span class="min-w-0 truncate" title={p.label}>
+		<span dir="auto" class="min-w-0 truncate" title={p.label}>
 			{@render wikipediaLabel(p.name, padRefs[p.name])}
 			<span class="text-muted-foreground text-xs">· {p.label}</span>
 		</span>
@@ -276,7 +276,7 @@
 	unit={m.group_reusable_flights()}
 >
 	{#snippet label(v)}
-		<span class="min-w-0 truncate">
+		<span dir="auto" class="min-w-0 truncate">
 			{@render wikipediaLabel(v.name, reusableRefs[v.name])}
 		</span>
 	{/snippet}
@@ -384,12 +384,12 @@
 			href={groupHref(appState, slug, name)}
 			onclick={groupClick(appState, slug, name)}
 			class="inline-flex min-w-0 items-center gap-1 truncate"
-			><span class="truncate">{e.name}</span></Link
+			><span dir="auto" class="truncate">{e.name}</span></Link
 		>
 	{:else if e.wikipedia}
-		<Link href={e.wikipedia} external icon={false} class="truncate">{e.name}</Link>
+		<Link href={e.wikipedia} external icon={false} dir="auto" class="truncate">{e.name}</Link>
 	{:else}
-		<span class="truncate">{e.name}</span>
+		<span dir="auto" class="truncate">{e.name}</span>
 	{/if}
 {/snippet}
 

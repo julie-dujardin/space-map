@@ -236,8 +236,10 @@
 										/>
 									{/if}
 									<span class="min-w-0 flex-1">
-										<span class="block truncate text-xs">{localizedName(hit, getLocale())}</span>
-										<span class="text-muted-foreground block truncate text-xs">
+										<span dir="auto" class="block truncate text-xs"
+											>{localizedName(hit, getLocale())}</span
+										>
+										<span dir="auto" class="text-muted-foreground block truncate text-xs">
 											{sublabel(hit)}
 										</span>
 									</span>

@@ -266,11 +266,14 @@
 		{/if}
 	</span>
 	<span class="min-w-0 flex-1">
-		<span class="block truncate text-sm font-medium {bodyName ? '' : 'text-muted-foreground'}">
+		<span
+			dir="auto"
+			class="block truncate text-sm font-medium {bodyName ? '' : 'text-muted-foreground'}"
+		>
 			{bodyName ?? placeholder}
 		</span>
 		{#if subLine}
-			<span class="text-muted-foreground block truncate text-xs">{subLine}</span>
+			<span dir="auto" class="text-muted-foreground block truncate text-xs">{subLine}</span>
 		{/if}
 	</span>
 	<ChevronDownIcon class="text-muted-foreground size-4 shrink-0" />
@@ -337,7 +340,7 @@
 							? m.travel_departure_mode()
 							: m.travel_arrival_mode()}
 				</span>
-				<span class="text-foreground truncate">{subLine}</span>
+				<span dir="auto" class="text-foreground truncate">{subLine}</span>
 				<ChevronRightIcon class="ms-auto size-3.5 shrink-0 rtl:rotate-180" />
 			</button>
 		{/if}
@@ -349,7 +352,7 @@
 				class="text-muted-foreground hover:text-foreground flex min-w-0 items-center gap-1 text-xs"
 			>
 				<ChevronLeftIcon class="size-3.5 shrink-0 rtl:rotate-180" />
-				<span class="truncate">{bodyName}</span>
+				<span dir="auto" class="truncate">{bodyName}</span>
 			</button>
 			<span class="text-muted-foreground ms-auto shrink-0 text-2xs tracking-wide uppercase">
 				{showPads
@@ -381,7 +384,7 @@
 								: ''}"
 						>
 							<span class="flex w-full items-baseline gap-2">
-								<span class="flex-1 truncate text-xs font-medium">{pad.name}</span>
+								<span dir="auto" class="flex-1 truncate text-xs font-medium">{pad.name}</span>
 								{#if pad.launches > 0}
 									<span class="text-muted-foreground shrink-0 text-xs tabular-nums">
 										{m.tooltip_launches_count({ count: pad.launches })}
@@ -389,7 +392,7 @@
 								{/if}
 							</span>
 							{#if padPlaces > 1}
-								<span class="text-muted-foreground block truncate text-xs">
+								<span dir="auto" class="text-muted-foreground block truncate text-xs">
 									{pad.siteName}
 								</span>
 							{/if}

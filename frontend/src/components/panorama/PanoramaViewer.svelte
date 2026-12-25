@@ -422,10 +422,11 @@
 										title={m.panorama_map_expand()}
 										class="block w-0 min-w-full cursor-pointer bg-black/40 px-2.5 py-1.5 text-start backdrop-blur-sm"
 									>
-										<span class="block truncate text-sm leading-tight font-semibold">{caption}</span
+										<span dir="auto" class="block truncate text-sm leading-tight font-semibold"
+											>{caption}</span
 										>
 										{#if current.title}
-											<span class="block truncate text-xs font-normal text-white/70">
+											<span dir="auto" class="block truncate text-xs font-normal text-white/70">
 												{current.title}
 											</span>
 										{/if}

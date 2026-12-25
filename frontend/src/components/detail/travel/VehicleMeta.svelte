@@ -19,7 +19,7 @@
 </script>
 
 {#if description}
-	<span class="text-muted-foreground block truncate text-xs">{description}</span>
+	<span dir="auto" class="text-muted-foreground block truncate text-xs">{description}</span>
 {/if}
 {#if stats.length > 0}
 	<span class="text-muted-foreground block text-xs tabular-nums">

@@ -50,6 +50,7 @@
 	import type { ObjectHit } from '#lib/search/client.ts';
 	import { formatQuantity } from '#lib/format/quantities.ts';
 	import { formatKm } from '#lib/format/distance.ts';
+	import { dotted } from '#lib/format/bidi.ts';
 	import { BODY_COLORS, DEFAULT_BODY_COLOR } from '#lib/constants.ts';
 	import { bodyHref, groupHref } from '#lib/state/page-href.ts';
 	import { compareFocusable, type CompareFocus } from '#lib/compare/detail.ts';
@@ -72,8 +73,6 @@
 
 	/** Below this the page is laid out for a phone. */
 	const NARROW = 768;
-	/** Between the parts of a label. */
-	const DOT = ' · ';
 	/** The band of names the row draws under itself, with room under them for
 	 *  the credit line in the corner. */
 	const LABEL_ROW = 60;
@@ -691,10 +690,12 @@
 	});
 </script>
 
-<!-- Each part isolated: a Latin name beside a figure would otherwise trade
-     places with it in a right-to-left line. -->
-{#snippet dotted(parts: string[])}
-	{#each parts as part, i (i)}{#if i}{DOT}{/if}<bdi>{part}</bdi>{/each}
+<!-- Only the name gives way, so the ellipsis is at the end of its own script. -->
+{#snippet neighbour([name, ...rest]: string[])}
+	<span class="flex min-w-0 whitespace-pre">
+		<span dir="auto" class="truncate">{name}</span>
+		{#if rest.length}<span class="shrink-0">{` · ${dotted(rest)}`}</span>{/if}
+	</span>
 {/snippet}
 
 <svelte:head>
@@ -804,7 +805,7 @@
 						style="bottom: {LABEL_ROW + 14}px"
 					>
 						<ChevronLeftIcon class="size-3.5 shrink-0" />
-						<span class="truncate">{@render dotted(neighbourLabel(ghost, pageIndex, narrow))}</span>
+						{@render neighbour(neighbourLabel(ghost, pageIndex, narrow))}
 					</button>
 				{/if}
 
@@ -840,9 +841,7 @@
 							: 'bg-stage/55 text-muted-foreground'}"
 						style="bottom: {LABEL_ROW + 14}px"
 					>
-						<span class="truncate"
-							>{@render dotted(neighbourLabel(speck, pageIndex + 2, narrow))}</span
-						>
+						{@render neighbour(neighbourLabel(speck, pageIndex + 2, narrow))}
 						<ChevronRightIcon class="size-3.5 shrink-0" />
 					</button>
 				{/if}

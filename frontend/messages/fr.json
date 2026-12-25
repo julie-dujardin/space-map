@@ -3160,7 +3160,6 @@
 	"travel_hazard_shield_all_detail": "Cette épaisseur de glace tout autour de l'engin ramène la dose de rayonnement à {target} par jour, la moyenne à bord de l'ISS. Elle arrête aussi les protons des tempêtes solaires, si bien que l'équipage n'a pas besoin d'un abri distinct contre ces tempêtes.",
 	"travel_hazard_craft_nuclear": "L’engin choisi ne fonctionne pas à l’énergie solaire.",
 	"travel_hazard_craft_entry": "Plus rapide que ce que l’engin choisi est annoncé supporter ({value}).",
-	"travel_hazard_more": "+{count}",
 	"feature_type_description_albedo-feature": "Région présentant un contraste d'albédo marqué par rapport aux régions voisines",
 	"feature_type_description_arcus": "Formation topographique courbe",
 	"feature_type_description_astronaut-named-features": "Formations lunaires situées sur les sites d'atterrissage Apollo ou à proximité",

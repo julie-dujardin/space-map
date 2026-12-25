@@ -110,6 +110,7 @@
 		const img = document.createElement('img');
 		img.alt = '';
 		const caption = document.createElement('span');
+		caption.dir = 'auto';
 		a.append(img, caption);
 		let shown = '';
 		return {
