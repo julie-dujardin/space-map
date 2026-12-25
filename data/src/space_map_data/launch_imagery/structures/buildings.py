@@ -1,0 +1,363 @@
+"""The mapped buildings, tanks, towers and launch pads of a site as meshes.
+
+A building in the lidar has the heights of its roofs from there. The others
+have the height of the map, or one that is usual for their size.
+"""
+
+import logging
+import math
+from collections import Counter
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from functools import cached_property, partial
+
+import cv2
+import numpy as np
+import shapely
+from rasterio.features import rasterize, shapes, sieve
+from scipy import ndimage
+from shapely import Point, Polygon
+
+from ..grid import TILE, Box, to_linear
+from .config import Deck, Tower
+from .shapes import Thing, framework, polygons, roof, sides, water_tower
+from .survey import Survey
+from .terrain import Terrain
+from .walls import WallPhotos
+
+log = logging.getLogger(__name__)
+
+# Metres that an outline can be simplified by.
+_SIMPLE_M = 0.15
+# A water tower is drawn in place of what is mapped this near to it.
+_WATER_TOWER_M = 14
+# Roofs of one building: the step of their heights, and the least height and
+# area of one.
+_STEP_M, _LEAST_M, _LEAST_M2 = 0.25, 1.8, 8
+_STOREY_M = 3.8
+# A pad's top is cut to squares this wide, to follow its ramps.
+_DECK_CELL_M = 10
+# The share of a roof in the colour of its walls, and what the rest is.
+_ROOF_SHARE, _PLAIN = 0.45, np.array((0.74, 0.73, 0.71))
+_TALL_M = 100
+
+
+@dataclass(frozen=True)
+class _Pad:
+    """A deck, on the plane."""
+
+    deck: Deck
+    shape: shapely.Geometry
+    terrain: Terrain
+
+    def heights(self, points: np.ndarray) -> np.ndarray:
+        """Metres over the sea of its top."""
+        up = np.ones(len(points))
+        corners = shapely.get_coordinates(shapely.box(*self.shape.bounds))
+        for ramp in self.deck.ramps:
+            angle = math.radians(ramp.heading)
+            way = np.array([math.sin(angle), math.cos(angle)])
+            along = points @ way - (corners @ way).min() - ramp.start
+            up = np.minimum(up, along / ramp.length)
+        foot, top = self.deck.foot, self.deck.top
+        climbs = foot + (top - foot) * np.maximum(up, 0)
+        return np.maximum(climbs, self.terrain.ground(points) + 0.4)
+
+
+def check(survey: Survey) -> None:
+    """Raise where the outlines lack what the configuration of the site names:
+    each download has the newest ones."""
+    structures, rows = survey.structures, survey.buildings
+    towers = {
+        tower.building: [row for row in rows if _is(row, tower)]
+        for tower in structures.towers
+    }
+    names = {_name(row) for row in rows}
+    works = {_name(row) for row in survey.sources.structures.outlines("infrastructure")}
+    leaning = {name for flight in structures.flights for name, _ in flight.own}
+    faults = [
+        *(f"no building {name}" for name, found in towers.items() if not found),
+        *(f"no building {name}" for name in sorted(leaning - names)),
+        *(
+            f"no deck {deck.name}"
+            for deck in structures.decks
+            if deck.name not in works
+        ),
+        *(
+            f"no height of {name}"
+            for name, found in towers.items()
+            if not all(row["height"] for row in found)
+        ),
+    ]
+    if faults:
+        raise ValueError(f"the outlines have {', '.join(faults)}")
+
+
+@dataclass(frozen=True)
+class Buildings:
+    survey: Survey
+    terrain: Terrain
+    _found: Counter[str] = field(default_factory=Counter)
+
+    def things(self) -> list[Thing]:
+        out = [
+            *(thing for pad in self._pads for thing in self._deck(pad)),
+            *(
+                thing
+                for number in range(len(self.survey.buildings))
+                for thing in self._building(number)
+            ),
+            *self._tanks(),
+            *map(self._water_tower, self._water_towers),
+        ]
+        log.info(
+            "%d structures: %s",
+            len(out),
+            ", ".join(f"{count} {kind}" for kind, count in self._found.items()),
+        )
+        return out
+
+    @cached_property
+    def _works(self) -> list[dict]:
+        return self.survey.sources.structures.outlines("infrastructure")
+
+    @cached_property
+    def _pads(self) -> list[_Pad]:
+        decks = {deck.name: deck for deck in self.survey.structures.decks}
+        return [
+            _Pad(decks[name], self.terrain.flat(row["geometry"]), self.terrain)
+            for row in self._works
+            if (name := _name(row)) in decks
+        ]
+
+    @cached_property
+    def _water_towers(self) -> list[Point]:
+        """Those that the map knows the height of."""
+        return [
+            self.terrain.flat(row["geometry"])
+            for row in self._works
+            if row["class"] == "water_tower" and row["height"]
+        ]
+
+    def _of_water_tower(self, shape: shapely.Geometry) -> bool:
+        middle = shape.centroid
+        return any(
+            middle.distance(tower) < _WATER_TOWER_M for tower in self._water_towers
+        )
+
+    def _foot(self, place: Point) -> float:
+        """Metres over the sea of what a building stands on: a pad or the
+        ground."""
+        points = shapely.get_coordinates(place)
+        for pad in self._pads:
+            if pad.shape.contains(place):
+                return float(pad.heights(points)[0])
+        return float(self.terrain.ground(points)[0])
+
+    def _thing(self, shape: shapely.Geometry, area: float, height: float) -> Thing:
+        lon, lat = self.terrain.shown(shapely.get_coordinates(shape)[0])
+        return Thing((float(lon), float(lat)), area, height)
+
+    def _pieces[G: shapely.Geometry](self, shape: G) -> list[G] | list[Polygon]:
+        """``shape``, cut where it reaches more than a tile from its middle: a
+        mesh shows the photo of its own tile and of those around it."""
+        tile = np.multiply(self.terrain.degree, TILE * self.survey.area.degrees)
+        middle = shapely.get_coordinates(shape.representative_point())
+        reach = np.abs(np.reshape(shape.bounds, (2, 2)) - middle).max(0)
+        if (reach <= tile).all():
+            return [shape]
+        return [part for square in _squares(shape, *tile) for part in _outlines(square)]
+
+    def _deck(self, pad: _Pad) -> Iterator[Thing]:
+        for shape in self._pieces(pad.shape):
+            thing = self._thing(
+                shape.representative_point(), pad.shape.area, pad.deck.top
+            )
+            for outline in _outlines(shape):
+                thing.draped += [
+                    roof(self.terrain, part, pad.heights)
+                    for part in _squares(outline, _DECK_CELL_M, _DECK_CELL_M)
+                ]
+                thing.painted += sides(
+                    self.terrain,
+                    shapely.segmentize(outline, _DECK_CELL_M / 2),
+                    pad.deck.foot,
+                    pad.heights,
+                    to_linear(255 * 0.9 * self._colour(outline)),
+                )
+            yield thing
+
+    def _water_tower(self, tower: Point) -> Thing:
+        height = self.survey.structures.water_tower_m
+        thing = self._thing(tower, 130, height)
+        middle = shapely.get_coordinates(tower)[0]
+        thing.painted += water_tower(self.terrain, middle, self._foot(tower), height)
+        return thing
+
+    def _building(self, number: int) -> Iterator[Thing]:
+        row = self.survey.buildings[number]
+        shape = self.terrain.flat(row["geometry"])
+        if row["is_underground"] or self._of_water_tower(shape):
+            return
+        for tower in self.survey.structures.towers:
+            if _is(row, tower):
+                middle, height = shape.centroid, row["height"]
+                thing = self._thing(middle, shape.area, height)
+                foot = self._foot(middle)
+                thing.painted += framework(self.terrain, shape, foot, height, tower)
+                self._found["towers"] += 1
+                yield thing
+                return
+        for outline in polygons(row["geometry"]):
+            flat = self.terrain.flat(outline)
+            foot = self._foot(flat.representative_point())
+            roofs = self._roofs(outline)
+            if not roofs:
+                height, how = _usual(row, flat.area)
+                self._found[how] += 1
+                yield from self._solids(flat, foot, height)
+                continue
+            self._found["buildings in the lidar"] += 1
+            tall = max(height for _, height in roofs) > _TALL_M
+            picture = partial(self._photos.picture, number, tall)
+            for part, height in roofs:
+                yield from self._solids(part, foot, height, picture)
+
+    def _tanks(self) -> Iterator[Thing]:
+        for row in self._works:
+            if row["class"] != "storage_tank":
+                continue
+            for flat in polygons(self.terrain.flat(row["geometry"])):
+                if self._of_water_tower(flat):
+                    continue
+                across = 2 * math.sqrt(flat.area / math.pi)
+                height = row["height"] or min(max(0.7 * across, 3), 14)
+                self._found["tanks"] += 1
+                foot = self._foot(flat.representative_point())
+                yield from self._solids(flat, foot, height)
+
+    def _solids(
+        self, shape: Polygon, foot: float, height: float, picture: partial | None = None
+    ) -> Iterator[Thing]:
+        """``shape`` from the ground to a flat roof."""
+
+        def top(points: np.ndarray) -> np.ndarray:
+            return np.full(len(points), foot + height)
+
+        for whole in _outlines(shape):
+            for outline in self._pieces(whole):
+                thing = self._thing(outline.representative_point(), whole.area, height)
+                colour = self._colour(outline)
+                colour = _ROOF_SHARE * colour + (1 - _ROOF_SHARE) * _PLAIN
+                thing.draped.append(roof(self.terrain, outline, top))
+                thing.painted += sides(
+                    self.terrain,
+                    outline,
+                    foot,
+                    top,
+                    to_linear(255 * colour),
+                    picture and partial(picture, height),
+                )
+                yield thing
+
+    @cached_property
+    def _photos(self) -> WallPhotos:
+        return WallPhotos(self.survey, self.terrain)
+
+    def _colour(self, outline: Polygon) -> np.ndarray:
+        """That of the map around ``outline``, sRGB 0..1."""
+        corners = np.reshape(outline.bounds, (2, 2))
+        return self.survey.colour(*self.terrain.shown(corners))
+
+    @cached_property
+    def _heights(self) -> np.ndarray:
+        return cv2.medianBlur(np.array(self.survey.heights), 3)
+
+    def _roofs(self, outline: Polygon) -> list[tuple[Polygon, float]]:
+        """The flat roofs of a building, on the plane, with their heights; none
+        where the lidar has no such building."""
+        cells = Box.over(self.survey.box.level, *outline.bounds).grown(2)
+        if cells.overlap(self.survey.box) != cells:
+            return []
+        inside = rasterize([outline], cells.shape, transform=cells.transform) > 0
+        heights = self._heights[cells.within(self.survey.box)]
+        # Walls blur the heights at the rim.
+        inner = ndimage.binary_erosion(inside, iterations=2)
+        if inner.sum() <= 20:
+            inner = inside
+        if not inner.any() or np.median(heights[inner]) < _LEAST_M:
+            return []
+        flat = self.terrain.flat(outline)
+        cell_m2 = cells.metres**2 * cells.shrink
+        tops = _tops(heights[inner], cell_m2, flat.area)
+        if len(tops) == 1:
+            return [(flat, float(tops[0]))]
+        steps = np.abs(cv2.medianBlur(heights, 5)[..., None] - tops)
+        nearest = ndimage.distance_transform_edt(
+            ~inner, return_distances=False, return_indices=True
+        )
+        # Numbers from 1: `shapes` and `sieve` take 0 for nothing.
+        level = (steps.argmin(-1) + 1).astype(np.uint8)[tuple(nearest)]
+        level = sieve(level, max(4, int(30 / cell_m2)))
+        roofs = []
+        for number in np.unique(level):
+            parts = [
+                shapely.geometry.shape(part)
+                for part, _ in shapes(level, level == number, transform=cells.transform)
+            ]
+            # The steps of the cells go, and with them the joints of the parts.
+            part = self.terrain.flat(shapely.union_all(parts)).simplify(1.2)
+            roofs += [
+                (piece, float(tops[number - 1]))
+                for piece in polygons(part.buffer(0.05).intersection(flat))
+                if piece.area > _LEAST_M2
+            ]
+        return roofs or [(flat, float(np.median(heights[inner])))]
+
+
+def _tops(heights: np.ndarray, cell_m2: float, area: float) -> np.ndarray:
+    """The heights that much of a building has."""
+    counts, edges = np.histogram(heights, np.arange(0, 180, _STEP_M))
+    often = ndimage.gaussian_filter1d(counts.astype(np.float64), 2)
+    often[: round(2 / _STEP_M)] = 0
+    # A hill of the curve is about five steps wide.
+    peaks = (often == ndimage.maximum_filter1d(often, 17)) & (
+        often * 5 * cell_m2 > max(25, 0.03 * area)
+    )
+    tops = edges[:-1][peaks] + _STEP_M / 2
+    return tops if len(tops) else np.array([np.median(heights)])
+
+
+def _usual(row: dict, area: float) -> tuple[float, str]:
+    """The height of a building that no lidar has, and how it is known."""
+    if row["height"]:
+        return row["height"], "with the height of the map"
+    if row["num_floors"]:
+        return _STOREY_M * row["num_floors"], "with a count of floors"
+    height = 3.5 if area < 80 else 5 if area < 600 else 8
+    return height, "with a height for their size"
+
+
+def _outlines(shape: shapely.Geometry) -> list[Polygon]:
+    """Simple outlines, their outer rings anticlockwise."""
+    return [
+        shapely.geometry.polygon.orient(part)
+        for part in polygons(shape.simplify(_SIMPLE_M))
+    ]
+
+
+def _squares(shape: shapely.Geometry, width: float, height: float) -> Iterator[Polygon]:
+    """``shape`` cut by a grid from its corner."""
+    west, south, east, north = shape.bounds
+    for x in np.arange(west, east, width):
+        for y in np.arange(south, north, height):
+            square = shapely.box(x, y, x + width, y + height)
+            yield from polygons(shape.intersection(square))
+
+
+def _is(row: dict, tower: Tower) -> bool:
+    return tower.building in (row["id"], _name(row))
+
+
+def _name(row: dict) -> str | None:
+    return (row["names"] or {}).get("primary")

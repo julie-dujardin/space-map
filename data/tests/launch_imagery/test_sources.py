@@ -7,6 +7,7 @@ from space_map_data.launch_imagery import sites, sources
 from space_map_data.launch_imagery.grid import Box
 from space_map_data.launch_imagery.sites import ImagerySite
 from space_map_data.launch_imagery.sources import Sources
+from space_map_data.launch_imagery.structures import files as structures_files
 from space_map_data.launch_imagery.structures.config import CAPE_CANAVERAL
 from space_map_data.launch_imagery.structures.files import StructureFiles
 
@@ -68,8 +69,9 @@ class TestComplete:
 
 class TestStructures:
     @pytest.fixture
-    def built(self, site) -> ImagerySite:
+    def built(self, site, tmp_path, monkeypatch) -> ImagerySite:
         """The site with structures, whose own files are all there."""
+        monkeypatch.setattr(structures_files, "HEIGHTS", tmp_path / "heights.tif")
         built = replace(site, structures=CAPE_CANAVERAL)
         files = Sources(built)
         for year in files._other_years:

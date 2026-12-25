@@ -24,8 +24,9 @@ from space_map_data.export.sidecar_io import write_atomic
 
 from ..grid import Box
 from . import lidar, outlines
-from .config import Structures
+from .config import Model, Structures
 from .fetch import fetched
+from .terrain import HEIGHTS
 
 log = logging.getLogger(__name__)
 
@@ -48,7 +49,7 @@ class StructureFiles:
 
     @property
     def complete(self) -> bool:
-        return not (
+        return HEIGHTS.exists() and not (
             self._missing_outlines() or self._missing_nodes() or self._missing_models()
         )
 
@@ -58,9 +59,9 @@ class StructureFiles:
             found = outlines.fetch(client, self.structures.mapped)
             for kind, content in found.items():
                 write_atomic(self._outline(kind), content)
-        for name in self.structures.models if force else self._missing_models():
-            url = f"{_NASA}/{name}"
-            write_atomic(self.model(name), fetched(client, quote(url, safe=":/")))
+        for model in self.structures.models if force else self._missing_models():
+            url = f"{_NASA}/{model.file}"
+            write_atomic(self.model(model), fetched(client, quote(url, safe=":/")))
         if force or not self._list.exists():
             nodes = lidar.nodes(client, self.structures.lidar, self.structures.area)
             write_atomic(self._list, json.dumps(nodes).encode())
@@ -80,6 +81,7 @@ class StructureFiles:
             *map(self._outline, outlines.KINDS),
             *sorted(self._list.parent.glob("*.laz")),
             *map(self.model, self.structures.models),
+            HEIGHTS,
         ]
 
     def outlines(self, kind: str) -> list[dict]:
@@ -89,9 +91,9 @@ class StructureFiles:
     def lidar(self) -> list[Path]:
         return [self._node(node) for node in self._nodes()]
 
-    def model(self, name: str) -> Path:
+    def model(self, model: Model) -> Path:
         folder = self.folder / f"nasa-3d-{_NASA_COMMIT[:10]}"
-        return folder / name.rpartition("/")[2]
+        return folder / model.file.rpartition("/")[2]
 
     def _outline(self, kind: str) -> Path:
         ground = self.structures.mapped
@@ -112,9 +114,9 @@ class StructureFiles:
     def _missing_outlines(self) -> bool:
         return not all(self._outline(kind).exists() for kind in outlines.KINDS)
 
-    def _missing_models(self) -> list[str]:
+    def _missing_models(self) -> list[Model]:
         return [
-            name for name in self.structures.models if not self.model(name).exists()
+            model for model in self.structures.models if not self.model(model).exists()
         ]
 
     def _missing_nodes(self) -> list[str]:

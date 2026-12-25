@@ -38,6 +38,20 @@ class Box:
         """The tiles from ``x0``, ``y0`` to ``x1``, ``y1``, both included."""
         return cls(level, x0 * TILE, y0 * TILE, (x1 + 1) * TILE, (y1 + 1) * TILE)
 
+    @classmethod
+    def over(
+        cls, level: int, west: float, south: float, east: float, north: float
+    ) -> Self:
+        """The whole pixels that some ground touches."""
+        degrees = 360 / (2 * TILE << level)
+        return cls(
+            level,
+            math.floor((west + 180) / degrees),
+            math.floor((90 - north) / degrees),
+            math.ceil((east + 180) / degrees),
+            math.ceil((90 - south) / degrees),
+        )
+
     @property
     def chart(self) -> str:
         """The folder of its tiles in a frame: the map has none."""

@@ -16,6 +16,8 @@ import numpy as np
 from rasterio.features import rasterize
 from scipy import ndimage
 
+from space_map_data.ingest.providers.textures.earth_quarterly import QUARTERS
+
 from ..grid import Box, blur, enlarged, grey, shrunk
 from ..store import Store
 from . import lidar
@@ -161,6 +163,16 @@ class Survey:
         Sentinel-2, and what stands on it must move too."""
         east, south = self.store.get("shift")
         return lon + east * self.area.degrees, lat - south * self.area.degrees
+
+    def colour(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+        """The middle colour that the map has over the year on the box around
+        some of its places, sRGB 0..1."""
+        photo = self.sources.blocks.box
+        box = Box.over(photo.level, lon.min(), lat.min(), lon.max(), lat.max())
+        part = box.within(photo)
+        seasons = [self.store.get(f"joined-{quarter}")[part] for quarter in QUARTERS]
+        colours = np.concatenate(seasons).reshape(-1, 3).astype(np.float32)
+        return np.median(colours, 0) / 255
 
     def _view(self, flight: Flight) -> View:
         sources = self.sources.flight(flight.year)

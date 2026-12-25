@@ -14,6 +14,7 @@ from pyproj import Transformer
 from space_map_data.download.downloader import DownloadError
 from space_map_data.launch_imagery.grid import Box
 from space_map_data.launch_imagery.structures import fetch, lidar, outlines
+from space_map_data.launch_imagery.structures import files as structures_files
 from space_map_data.launch_imagery.structures.config import CAPE_CANAVERAL
 from space_map_data.launch_imagery.structures.files import StructureFiles
 
@@ -168,22 +169,28 @@ class TestLidar:
 
 class TestStructureFiles:
     @pytest.fixture
-    def files(self, tmp_path) -> StructureFiles:
+    def files(self, tmp_path, monkeypatch) -> StructureFiles:
         """Every file there but empty."""
         structures = replace(CAPE_CANAVERAL, area=AREA, mapped=GROUND)
         files = StructureFiles(structures, tmp_path)
         paths = [files._outline(kind) for kind in outlines.KINDS]
-        paths += [files.model(name) for name in structures.models]
+        paths += [files.model(model) for model in structures.models]
         paths += [files._node("0-0-0-0"), files._node("1-0-0-0")]
         for path in paths:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
         files._list.write_text(json.dumps(["0-0-0-0", "1-0-0-0"]))
+        monkeypatch.setattr(structures_files, "HEIGHTS", tmp_path / "heights.tif")
+        structures_files.HEIGHTS.touch()
         return files
 
     def test_is_complete_when_every_file_is_there(self, files):
         assert files.complete
-        assert len(files.all()) == 6
+        assert len(files.all()) == 7
+
+    def test_needs_the_heights_of_the_ground(self, files):
+        structures_files.HEIGHTS.unlink()
+        assert not files.complete
 
     def test_other_ground_does_not_reuse_the_outlines(self, files):
         other = replace(files.structures, mapped=Box.of_tiles(12, 0, 0, 0, 0))

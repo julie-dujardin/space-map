@@ -4,4 +4,8 @@ A photo is taken from one side, so a tall roof lies beside its building and
 hides the ground there. ``upright`` puts the roofs back and fills that ground
 from other flights. ``survey`` holds what this needs: the heights, the
 buildings, and what each flight sees.
+
+``tiles`` cuts the meshes, which wear the photo as the map shows it: those of
+``buildings``, with the pictures of their ``walls``, and those of ``trees``.
+They stand on the heights that the renderer moves its ground by (``terrain``).
 """

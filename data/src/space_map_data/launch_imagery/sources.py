@@ -208,7 +208,11 @@ class Sources:
                 files += self.flight(year)._photo_files()
             files += self.structures.all()
         return [
-            [str(path.relative_to(self._folder)), stat.st_size, stat.st_mtime_ns]
+            [
+                str(path.relative_to(self._folder, walk_up=True)),
+                stat.st_size,
+                stat.st_mtime_ns,
+            ]
             for path in files
             if path.exists()
             for stat in (path.stat(),)

@@ -1,0 +1,675 @@
+import json
+import struct
+from collections.abc import Callable
+from dataclasses import replace
+from functools import partial
+from pathlib import Path
+from types import SimpleNamespace
+from typing import ClassVar
+
+import numpy as np
+import pytest
+import rasterio
+import shapely
+from PIL import Image
+from rasterio.transform import from_origin
+
+from space_map_data.launch_imagery.grid import Box
+from space_map_data.launch_imagery.sites import _naip
+from space_map_data.launch_imagery.store import Store
+from space_map_data.launch_imagery.structures import pack, terrain, tiles
+from space_map_data.launch_imagery.structures.buildings import (
+    Buildings,
+    _tops,
+    check,
+)
+from space_map_data.launch_imagery.structures.config import (
+    Deck,
+    Flight,
+    Model,
+    Ramp,
+    Structures,
+    Tower,
+)
+from space_map_data.launch_imagery.structures.credits import (
+    photo_attribution,
+    structure_credits,
+)
+from space_map_data.launch_imagery.structures.files import StructureFiles
+from space_map_data.launch_imagery.structures.shapes import (
+    Painted,
+    Thing,
+    beams,
+    roof,
+    sides,
+)
+from space_map_data.launch_imagery.structures.terrain import Terrain
+from space_map_data.launch_imagery.structures.trees import Trees
+
+# Two by two tiles of the photo.
+AREA = Box.of_tiles(16, 36168, 22356, 36169, 22357)
+CELLS = AREA.at(15)
+MAPPED = Box.of_tiles(14, 9042, 5588, 9043, 5590)
+# The photo is this many pixels east and south of the outlines.
+SHIFT = (-1, 8)
+# What the photo shows everywhere.
+GREEN = (80, 110, 70)
+
+
+def _square(row: int, column: int, side: int) -> shapely.Polygon:
+    """Some cells of the survey, in degrees."""
+    west, _, _, north = CELLS.bounds
+    x, y, across = (value * CELLS.degrees for value in (column, row, side))
+    return shapely.box(west + x, north - y - across, west + x + across, north - y)
+
+
+def _row(shape: shapely.Geometry, **extra) -> dict:
+    return {
+        "id": "id",
+        "geometry": shape,
+        "names": None,
+        "height": None,
+        "num_floors": None,
+        "is_underground": False,
+        "class": None,
+        "sources": [{"dataset": "OpenStreetMap", "license": "ODbL-1.0"}],
+    } | extra
+
+
+class _Survey(SimpleNamespace):
+    """What the meshes read of a survey, with a photo of one colour."""
+
+    def __init__(self, buildings=(), works=(), **structures) -> None:
+        settings = Structures("cloud", AREA, MAPPED, (), **structures)
+        rows = {"building": list(buildings), "infrastructure": list(works)}
+        files = SimpleNamespace(
+            structures=settings,
+            outlines=rows.__getitem__,
+            model=lambda model: Path(model.file),
+        )
+        super().__init__(
+            structures=settings,
+            area=AREA,
+            box=CELLS,
+            buildings=rows["building"],
+            heights=np.zeros(CELLS.shape, np.float32),
+            views=[self._view()],
+            sources=SimpleNamespace(structures=files, read_photo=self._photo),
+        )
+
+    def _view(self) -> SimpleNamespace:
+        """A flight from the east, that sees the east walls."""
+        return SimpleNamespace(
+            flight=Flight(2025, (), (), (0, 0), 0, walls_m=0.3),
+            sources=SimpleNamespace(read_photo=self._photo),
+            lean=np.tile(np.array([(-0.5, 0)], np.float32), (9, 1)),
+            cover=np.zeros(CELLS.shape, np.float32),
+        )
+
+    @staticmethod
+    def grade(_view: object, _kind: str) -> SimpleNamespace:
+        box = CELLS.at(12)
+        gain, offset = np.ones(box.shape), np.zeros((*box.shape, 3))
+        return SimpleNamespace(box=box, gain=gain, offset=offset)
+
+    @staticmethod
+    def _photo(box: Box) -> tuple[np.ndarray, np.ndarray]:
+        return np.full((*box.shape, 3), GREEN, np.uint8), np.ones(box.shape, bool)
+
+    @staticmethod
+    def light(_view: object, kind: str) -> np.ndarray:
+        if kind == "colour":
+            return np.full((*CELLS.shape, 3), np.array(GREEN) / 255, np.float32)
+        # Nothing grows in the north west.
+        near = np.ones((*CELLS.shape, 1), np.float32)
+        near[:300, :300] = 0
+        return near
+
+    @staticmethod
+    def colour(_lon: np.ndarray, _lat: np.ndarray) -> np.ndarray:
+        return np.array(GREEN) / 255
+
+    @staticmethod
+    def on_map(lon: np.ndarray, lat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        east, south = SHIFT
+        return lon + east * AREA.degrees, lat - south * AREA.degrees
+
+
+@pytest.fixture(autouse=True)
+def ground(tmp_path, monkeypatch) -> None:
+    """Heights that rise by 1 m for each cell to the south, from 2 m."""
+    west, _, _, north = MAPPED.grown(8_000).bounds
+    path = tmp_path / "heights.tif"
+    rows = 2 + np.arange(400, dtype=np.float32)
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=400,
+        height=400,
+        count=1,
+        dtype="float32",
+        crs="EPSG:4326",
+        transform=from_origin(west, north, 1 / 1200, 1 / 1200),
+    ) as file:
+        file.write(np.repeat(rows[:, None], 400, 1), 1)
+    monkeypatch.setattr(terrain, "HEIGHTS", path)
+
+
+@pytest.fixture
+def land() -> Terrain:
+    return Terrain(MAPPED, _Survey.on_map)
+
+
+def _facing(points: np.ndarray, triangles: np.ndarray) -> np.ndarray:
+    a, b, c = np.moveaxis(points[triangles], 1, 0)
+    out = np.cross(b - a, c - a)
+    return out / np.linalg.norm(out, axis=1)[:, None]
+
+
+class TestTerrain:
+    def test_a_place_is_where_the_photo_shows_it(self, land):
+        flat = Terrain(MAPPED, lambda lon, lat: (lon, lat))
+        spot = np.zeros((1, 2))
+        moved = land.placed(spot, 0) - flat.placed(spot, 0)
+        east, south = np.array(SHIFT) * AREA.metres
+        assert np.allclose(moved, [(east * AREA.shrink, 0, south)], atol=0.02)
+
+    def test_the_axes_are_east_up_and_south(self, land):
+        flat = Terrain(MAPPED, lambda lon, lat: (lon, lat))
+        placed = flat.placed(
+            np.array([(100, 0), (0, 100), (0, 0)]), np.array((0, 0, 9))
+        )
+        assert np.allclose(placed, [(100, 0, 0), (0, 0, -100), (0, 9, 0)], atol=0.6)
+
+    def test_the_ground_is_that_of_the_shown_place(self, land):
+        flat = Terrain(MAPPED, lambda lon, lat: (lon, lat))
+        spot = np.array([(30.0, 70.0)])
+        rises = land.ground(spot) - flat.ground(spot)
+        assert rises == pytest.approx(SHIFT[1] * AREA.degrees * 1200, rel=1e-3)
+
+
+class TestShapes:
+    """Every face looks out, and stands where it should."""
+
+    OUTLINE = shapely.geometry.polygon.orient(
+        shapely.box(0, 0, 40, 30).difference(shapely.box(10, 10, 20, 20))
+    )
+
+    def test_a_roof_looks_up_and_leaves_the_yard_open(self, land):
+        face = roof(land, self.OUTLINE, lambda points: np.full(len(points), 12.0))
+        assert (_facing(face.points, face.triangles)[:, 1] > 0.999).all()
+        a, b, c = np.moveaxis(face.points[face.triangles], 1, 0)
+        area = np.linalg.norm(np.cross(b - a, c - a), axis=1).sum() / 2
+        assert area == pytest.approx(1100, rel=0.01)
+
+    def test_walls_look_out_and_go_into_the_ground(self, land):
+        (wall,) = sides(
+            land, self.OUTLINE, 5, lambda p: np.full(len(p), 12.0), np.ones(3)
+        )
+        assert len(wall.triangles) == 16
+        assert np.allclose(
+            _facing(wall.points, wall.triangles), wall.normals[::2][:16], atol=0.02
+        )
+        assert np.ptp(wall.points[:, 1]) == pytest.approx(13, abs=0.01)
+        middle = land.placed(np.array([(20, 15)]), 5)[0]
+        outer = wall.points[:16].reshape(4, 4, 3).mean(1) - middle
+        assert ((outer * wall.normals[:16:4]).sum(1) > 0).all()
+
+    def test_beams_look_out(self, land):
+        ends = np.array([(0, 0, 30), (20, 10, 5), (0, 30, 0)], np.float64)
+        bars = beams(land, np.zeros((3, 3)), ends, 1, np.ones(3))
+        assert np.allclose(
+            _facing(bars.points, bars.triangles), bars.normals[::2], atol=0.02
+        )
+
+
+class TestBuildings:
+    def _things(self, survey, land):
+        return Buildings(survey, land).things()
+
+    def test_a_house_stands_on_the_ground_with_the_height_of_the_lidar(self, land):
+        house = _square(200, 200, 60)
+        survey = _Survey([_row(house, height=90)])
+        survey.heights[200:260, 200:260] = 20
+        (thing,) = self._things(survey, land)
+        foot = land.ground(land.plane(house.centroid.x, house.centroid.y)[None])
+        assert thing.height == pytest.approx(20, abs=0.3)
+        spot = land.plane(house.centroid.x, house.centroid.y)[None]
+        level = land.placed(spot, foot)[0, 1]
+        assert thing.draped[0].points[:, 1].mean() - level == pytest.approx(20, abs=0.3)
+        assert min(part.points[:, 1].min() for part in thing.painted) < level - 5
+
+    def test_a_house_with_two_heights_has_two_roofs(self, land):
+        survey = _Survey([_row(_square(200, 200, 60))])
+        survey.heights[200:260, 200:260] = 10
+        survey.heights[200:260, 200:230] = 30
+        heights = sorted(thing.height for thing in self._things(survey, land))
+        assert heights == pytest.approx([10, 30], abs=0.3)
+
+    def test_a_house_past_the_lidar_has_the_height_of_the_map(self, land):
+        far = _square(-300, -300, 40)
+        rows = [_row(far, height=12), _row(far, num_floors=2), _row(far)]
+        heights = [thing.height for thing in self._things(_Survey(rows), land)]
+        assert heights == pytest.approx([12, 7.6, 5])
+
+    def test_what_is_underground_is_left_out(self, land):
+        rows = [_row(_square(-300, -300, 40), is_underground=True)]
+        assert self._things(_Survey(rows), land) == []
+
+    def test_a_deck_climbs_and_carries_what_is_on_it(self, land):
+        apron = _square(-1000, -1000, 400)
+        x, y = apron.centroid.coords[0]
+        shed = shapely.Point(x, y).buffer(5e-5)
+        survey = _Survey(
+            [_row(shed, height=4)],
+            [_row(apron, names={"primary": "Pad"}, **{"class": "apron"})],
+            decks=(Deck("Pad", 600, 590, (Ramp(0, 0, 100),)),),
+        )
+        deck, house = self._things(survey, land)
+        up = np.concatenate([part.points[:, 1] for part in deck.draped])
+        assert np.ptp(up) == pytest.approx(10, abs=0.1)
+        top = house.draped[0].points[:, 1].max()
+        assert top - up.max() == pytest.approx(4, abs=0.1)
+
+    def test_towers_are_found_by_name_or_id(self, land):
+        far = _square(-300, -300, 20)
+        rows = [
+            _row(far, names={"primary": "Gantry"}, height=100),
+            _row(far, id="mast", height=100),
+        ]
+        towers = (Tower("Gantry"), Tower("mast", taper=0.1, mast=30))
+        plain, tapers = self._things(_Survey(rows, towers=towers), land)
+        assert not plain.draped and not tapers.draped
+        tops = [
+            max(part.points[:, 1].max() for part in thing.painted)
+            for thing in (plain, tapers)
+        ]
+        assert tops[1] - tops[0] == pytest.approx(30, abs=1)
+
+    def test_a_water_tower_takes_the_place_of_what_is_mapped_there(self, land):
+        tank = _square(-300, -300, 10)
+        tower = _row(tank.centroid, height=80, **{"class": "water_tower"})
+        survey = _Survey([_row(tank, height=80)], [tower], water_tower_m=88)
+        (thing,) = self._things(survey, land)
+        assert thing.height == 88
+
+    @pytest.mark.parametrize("deck", [False, True])
+    def test_what_is_wider_than_the_photo_of_a_tile_is_cut(self, land, deck):
+        # Three tiles of the photo wide.
+        wide = _square(-2000, -2000, 1536)
+        works = [_row(wide, names={"primary": "Pad"}, **{"class": "apron"})]
+        survey = (
+            _Survey([], works, decks=(Deck("Pad", 600, 590, ()),))
+            if deck
+            else _Survey([_row(wide, height=9)])
+        )
+        things = self._things(survey, land)
+        assert len(things) >= 9
+        assert {round(thing.area) for thing in things} == {round(land.flat(wide).area)}
+        covered = 0
+        for part, place in ((p, one.place) for one in things for p in one.draped):
+            tiles.photo_places(16, tiles.tile_of(16, *place), part.lon, part.lat)
+            a, b, c = np.moveaxis(part.points[part.triangles], 1, 0)
+            covered += np.linalg.norm(np.cross(b - a, c - a), axis=1).sum() / 2
+        assert covered == pytest.approx(land.flat(wide).area, rel=0.01)
+
+    def test_noise_makes_no_roof(self):
+        noise = np.random.default_rng(1).uniform(3, 60, 200)
+        assert len(_tops(noise, 0.25, 50)) == 1
+
+
+class TestCheck:
+    """What a new release of the outlines can change."""
+
+    SETTINGS: ClassVar[dict] = {
+        "towers": (Tower("Gantry"),),
+        "decks": (Deck("Pad", 9, 2, ()),),
+    }
+    GANTRY = _row(_square(0, 0, 20), names={"primary": "Gantry"}, height=100)
+    PAD = _row(_square(0, 0, 90), names={"primary": "Pad"})
+
+    def _check(self, survey) -> None:
+        check(survey)
+
+    def test_all_is_there(self):
+        self._check(_Survey([self.GANTRY], [self.PAD], **self.SETTINGS))
+
+    @pytest.mark.parametrize(
+        ("buildings", "works", "fault"),
+        [
+            ([], [PAD], "no building Gantry"),
+            ([GANTRY], [], "no deck Pad"),
+            ([GANTRY | {"height": None}], [PAD], "no height of Gantry"),
+        ],
+    )
+    def test_names_what_is_not(self, buildings, works, fault):
+        with pytest.raises(ValueError, match=fault):
+            self._check(_Survey(buildings, works, **self.SETTINGS))
+
+    def test_names_a_building_whose_lean_was_measured(self):
+        survey = _Survey()
+        flight = Flight(2025, (), (("Hall", (0, 0)),), (0, 0), 0)
+        survey.structures = replace(survey.structures, flights=(flight,))
+        with pytest.raises(ValueError, match="no building Hall"):
+            self._check(survey)
+
+
+class TestWalls:
+    @pytest.fixture
+    def survey(self) -> _Survey:
+        survey = _Survey([_row(_square(200, 200, 60))])
+        survey.heights[200:260, 200:260] = 20
+        return survey
+
+    def _pictures(self, survey, land) -> list:
+        (thing,) = Buildings(survey, land).things()
+        return [part for part in thing.painted if part.picture]
+
+    def test_the_wall_that_a_flight_sees_has_its_picture(self, survey, land):
+        # Ten metres of picture for twenty of wall, west of its foot.
+        colours, seen = survey._photo(AREA)
+        colours[400:520, 520 - round(10 / AREA.metres / AREA.shrink) : 520] = (
+            200,
+            0,
+            0,
+        )
+        survey.views[0].sources.read_photo = lambda _box: (colours, seen)
+        (wall,) = self._pictures(survey, land)
+        assert np.allclose(wall.normals, (1, 0, 0))
+        picture = np.asarray(wall.picture)
+        assert (picture[2:-2, 2:-2, 0] > picture[2:-2, 2:-2, 1] + 40).all()
+        # The photo's own height, not that of the plinth in the ground.
+        assert np.ptp(wall.points[:, 1]) == pytest.approx(20, abs=0.3)
+
+    def test_a_wall_behind_a_taller_building_has_none(self, survey, land):
+        survey.views[0].cover[:] = 60
+        assert self._pictures(survey, land) == []
+
+
+class TestTrees:
+    @pytest.fixture
+    def survey(self) -> _Survey:
+        survey = _Survey([_row(_square(100, 100, 40))], crowns=((0, 0.5),))
+        survey.heights[100:140, 100:140] = 8
+        # A wood across the four tiles.
+        survey.heights[400:600, 400:600] = 10
+        # A gantry.
+        survey.heights[200:230, 200:230] = 10
+        return survey
+
+    @pytest.mark.parametrize("level", [14, 15, 16])
+    def test_stand_on_the_ground_at_every_level(self, survey, land, level):
+        found = dict(Trees(survey, land).tiles(level))
+        assert len(found) == {16: 4, 15: 1, 14: 1}[level]
+        for part in found.values():
+            assert (_facing(part.points, part.triangles)[:, 1] > -0.01).all()
+        up = np.concatenate([part.points for part in found.values()])
+        middle = land.flat(_square(400, 400, 200)).centroid
+        spot = np.array([(middle.x, middle.y)])
+        level_m = land.placed(spot, land.ground(spot))[0, 1]
+        assert up[:, 1].max() - level_m == pytest.approx(10, abs=1.5)
+        # The curtain hides the gap to a tile of another level.
+        assert up[:, 1].min() < level_m - 1
+
+    def test_are_what_has_leaves(self, survey, land):
+        [part] = dict(Trees(survey, land).tiles(14)).values()
+        gantry = land.flat(_square(200, 200, 30)).centroid
+        assert part.points[:, 0].min() > gantry.x + 50
+
+    def test_show_the_crowns_beside_their_feet(self, survey, land):
+        parts = [part for _, part in Trees(survey, land).tiles(16)]
+        west, _, _, _ = CELLS.bounds
+        lon = np.concatenate([part.lon for part in parts])
+        x = np.concatenate([part.points[:, 0] for part in parts])
+        feet = land.placed(land.plane(np.array([west]), np.array([28.6])), 0)[0, 0]
+        shown = (lon - west) / CELLS.degrees * CELLS.metres * CELLS.shrink
+        east = SHIFT[0] * AREA.metres * AREA.shrink
+        leans = shown - (x - feet) - east
+        assert leans.max() == pytest.approx(5, abs=0.6)
+        assert leans.min() == pytest.approx(0, abs=0.6)
+
+
+class TestPhotoPlaces:
+    def test_packs_the_tile_and_its_neighbours(self):
+        west, south, east, north = Box.of_tiles(16, 36168, 22356, 36168, 22356).bounds
+        lon = np.array([west, east, west - (east - west)])
+        lat = np.array([north, south, south - (north - south)])
+        places = tiles.photo_places(16, (36168, 22356), lon, lat)
+        assert np.allclose(places, [(1 / 3, 1 / 3), (2 / 3, 2 / 3), (0, 1)])
+
+    def test_refuses_what_reaches_further(self):
+        with pytest.raises(ValueError, match="16/36168/22356"):
+            tiles.photo_places(16, (36168, 22356), np.array([0.0]), np.array([0.0]))
+
+
+class TestStandingOn:
+    """Which tiles are written, and what is on them."""
+
+    WEST, SOUTH, _, NORTH = MAPPED.bounds
+    TILE = MAPPED.at(16).degrees * 1024
+
+    def _thing(self, column: float, height: float, picture=False) -> Thing:
+        """In a tile of level 16, counted from the corner of one of level 14."""
+        thing = Thing((self.WEST + column * self.TILE, self.NORTH - 1e-5), 9, height)
+        if picture:
+            none = np.zeros((0, 3))
+            image = Image.new("RGB", (4, 4))
+            thing.painted.append(Painted(none, none, none, none, image))
+        return thing
+
+    def _levels(self, things: list[Thing], grown=(), placed=()) -> dict[int, list[int]]:
+        """How many things each tile of a level has."""
+        out = {}
+        for (level, _, _), found in sorted(
+            tiles.standing_on(things, grown, placed).items()
+        ):
+            out.setdefault(level, []).append(len(found))
+        return out
+
+    def test_a_tile_with_all_of_its_ground_has_none_under_it(self):
+        assert self._levels([self._thing(0.5, 40), self._thing(1.5, 40)]) == {13: [2]}
+        assert self._levels([self._thing(0.5, 40), self._thing(1.5, 15)]) == {
+            13: [1],
+            14: [2],
+        }
+
+    def test_a_tile_whose_parent_lacks_a_thing_stays_with_those_beside_it(self):
+        assert self._levels([self._thing(0.5, 40), self._thing(2.5, 3)]) == {
+            13: [1],
+            14: [1],
+            15: [1, 1],
+        }
+
+    @pytest.mark.parametrize(
+        ("column", "grown", "placed"),
+        [(0.5, {16: [1, 1]}, {16: [1, 1]}), (2.5, {16: [0]}, {})],
+    )
+    def test_trees_and_models_keep_what_is_under_them(self, column, grown, placed):
+        things = [self._thing(0.5, 40), self._thing(1.5, 40)]
+        spot = {(16, *tiles.tile_of(16, *self._thing(column, 1).place))}
+        above = {13: [2], 14: [2], 15: [2]}
+        assert self._levels(things, grown=spot) == above | grown
+        assert self._levels(things, placed=spot) == above | placed
+
+    def test_a_picture_of_a_wall_goes_to_where_it_is_sharp(self):
+        assert self._levels([self._thing(0.5, 40, picture=True)]) == {
+            13: [1],
+            14: [1],
+            15: [1],
+        }
+
+
+class TestParents:
+    def test_every_tile_has_those_above_it_and_boxes_hold_boxes(self):
+        fine = {"triangles": 5, "box": [0.04, 0, 0, 10, 10, 10.01], "bytes": 9}
+        coarse = {"triangles": 2, "box": [-3, 0, 0, 2, 2, 2], "bytes": 4}
+        found = tiles.with_parents({"16/8/12": fine, "15/4/6": coarse})
+        assert set(found) == {"16/8/12", "15/4/6", "14/2/3", "13/1/1"}
+        assert found["16/8/12"]["box"] == [0, 0, 0, 10, 10, 10.1]
+        assert found["15/4/6"]["box"] == [-3, 0, 0, 10, 10, 10.1]
+        assert found["13/1/1"] == {
+            "triangles": 0,
+            "box": [-3, 0, 0, 10, 10, 10.1],
+            "bytes": 0,
+        }
+
+
+def _read(path: Path) -> dict:
+    content = path.read_bytes()
+    (length,) = struct.unpack("<I", content[12:16])
+    return json.loads(content[20 : 20 + length])
+
+
+class TestCut:
+    @pytest.fixture
+    def survey(self, tmp_path) -> _Survey:
+        # A hall and a hut, far apart, and a wood.
+        rows = [
+            _row(_square(200, 200, 100), height=40),
+            _row(_square(700, 700, 8), height=3),
+        ]
+        model = Model("launcher.glb", -80.66, 28.59, 10, 0, 2)
+        survey = _Survey(rows, models=(model,))
+        survey.heights[600:680, 100:180] = 9
+        survey.store = Store(tmp_path / "work")
+        return survey
+
+    @pytest.fixture
+    def packed(self, monkeypatch) -> list[dict]:
+        """The models that the packer got. It copies the files."""
+        got = []
+
+        def copy(raw: Path, out: Path, models: list[dict]) -> dict[str, dict]:
+            got.extend(models)
+            found = {}
+            for path in raw.rglob("*.glb"):
+                name = path.relative_to(raw)
+                (out / name).parent.mkdir(parents=True, exist_ok=True)
+                content = path.read_bytes()
+                (out / name).write_bytes(content)
+                found[str(name.with_suffix(""))] = {
+                    "triangles": 1,
+                    "box": [0, 0, 0, 1, 1, 1],
+                    "bytes": len(content),
+                }
+            return found
+
+        monkeypatch.setattr(pack, "pack", copy)
+        return got
+
+    def test_a_coarse_level_has_the_large_things_alone(self, survey, packed, tmp_path):
+        out = tmp_path / "out"
+        block = tiles.cut(survey, out)
+        site = json.loads((out / "site.json").read_text())
+        files = {str(p.relative_to(out).with_suffix("")) for p in out.rglob("*.glb")}
+        assert set(site) == {"lat", "lon", "top", "error", "tiles"}
+        assert files == {name for name, t in site["tiles"].items() if t["triangles"]}
+        assert block["tiles"] == len(files)
+        assert site["top"] == 13 and site["error"]["16"] == 0
+        # The hall, the wood and the hut are in three tiles, under one that the
+        # wood makes coarser.
+        assert {name for name in files if name.startswith("16/")} == {
+            "16/36168/22356",
+            "16/36168/22357",
+            "16/36169/22357",
+        }
+        meshes = {
+            level: {
+                mesh["name"]
+                for path in (out / str(level)).rglob("*.glb")
+                for mesh in _read(path)["meshes"]
+            }
+            for level in (13, 16)
+        }
+        assert meshes == {13: {"photo", "walls"}, 16: {"photo", "walls", "trees"}}
+
+    def test_a_model_is_placed_on_its_tile(self, survey, packed, tmp_path):
+        tiles.cut(survey, tmp_path / "out")
+        (model,) = packed
+        matrix = np.array(model["matrix"]).reshape(4, 4).T
+        # Its x axis to the north, its y axis up.
+        assert np.allclose(matrix[:3, 0], (0, 0, -2))
+        assert np.allclose(matrix[:3, 1], (0, 2, 0))
+        assert np.linalg.det(matrix[:3, :3]) == pytest.approx(8)
+        assert model["tile"][0] == 16
+
+    def test_the_version_is_that_of_the_bytes(self, survey, packed, tmp_path):
+        first = tiles.cut(survey, tmp_path / "a")
+        assert tiles.cut(survey, tmp_path / "b") == first
+        path = next((tmp_path / "b").rglob("*.glb"))
+        path.write_bytes(path.read_bytes()[:-1] + b"x")
+        assert tiles.cut(survey, tmp_path / "b")["version"] != first["version"]
+
+
+class TestPack:
+    def test_says_that_node_is_missing(self, monkeypatch):
+        monkeypatch.setattr("shutil.which", lambda _: None)
+        with pytest.raises(RuntimeError, match="install Node"):
+            pack.check()
+
+
+class TestCredits:
+    FLIGHTS = tuple(
+        Flight(year, leans=(), own=(), shadow=(0, 0), dark=0) for year in (2025, 2017)
+    )
+
+    @pytest.fixture
+    def files_of(self, monkeypatch) -> Callable[..., StructureFiles]:
+        return partial(self._files, monkeypatch)
+
+    def _files(
+        self, monkeypatch, *datasets: str, licence: str | None = "ODbL-1.0"
+    ) -> StructureFiles:
+        row = _row(
+            shapely.Point(0, 0),
+            sources=[{"dataset": name, "license": licence} for name in datasets],
+        )
+        settings = Structures(
+            "cloud",
+            AREA,
+            MAPPED,
+            self.FLIGHTS,
+            models=(Model("Tower/a.glb", 0, 0, 0, 0, 1),),
+        )
+        monkeypatch.setattr(StructureFiles, "outlines", lambda _self, _kind: [row])
+        return StructureFiles(settings, Path())
+
+    def test_names_every_work(self, files_of):
+        photo = _naip(2025, 16, 0.3, ("Q2",))
+        files = files_of("OpenStreetMap", "Microsoft ML Buildings")
+        credits = structure_credits(files, photo)
+        assert all(
+            set(work) == {"organisation", "source", "license", "attribution"}
+            for work in credits
+        )
+        assert [work["organisation"] for work in credits] == [
+            "OpenStreetMap contributors",
+            "Overture Maps Foundation",
+            "USGS",
+            "USDA",
+            "NASA",
+        ]
+        assert "Microsoft ML Buildings" in credits[1]["attribution"]
+        assert "NAIP 2017 and 2025." in credits[3]["attribution"]
+        assert credits[4]["attribution"] == "Tower: NASA 3D Resources."
+        # The frontend knows the photo's own work by it.
+        assert credits[3]["source"] == photo.source
+
+    @pytest.mark.parametrize("licence", ["ODbL-1.0", None])
+    def test_a_source_has_the_licence_of_the_outlines(self, files_of, licence):
+        photo = _naip(2025, 16, 0.3, ("Q2",))
+        files = files_of("OpenStreetMap", "Other", licence=licence)
+        credits = structure_credits(files, photo)
+        assert [work["license"] for work in credits[:2]] == ["ODbL 1.0", "ODbL 1.0"]
+
+    def test_names_no_other_source_where_there_is_none(self, files_of):
+        photo = _naip(2025, 16, 0.3, ("Q2",))
+        credits = structure_credits(files_of("OpenStreetMap"), photo)
+        assert "Overture Maps Foundation" not in [w["organisation"] for w in credits]
+
+    def test_the_photo_names_what_made_its_buildings_upright(self, files_of):
+        photo = _naip(2025, 16, 0.3, ("Q2",))
+        line = photo_attribution(files_of("OpenStreetMap"), photo)
+        for work in ("NAIP 2017 and 2025", "© OpenStreetMap", "USGS"):
+            assert work in line
