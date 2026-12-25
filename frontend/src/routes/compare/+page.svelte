@@ -13,6 +13,8 @@
 -->
 <script lang="ts">
 	import { setContext, untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { MD_UP } from '#lib/breakpoint.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import AlignCenterHorizontalIcon from '@lucide/svelte/icons/align-center-horizontal';
@@ -70,8 +72,6 @@
 
 	let { data } = $props();
 
-	/** Below this the page is laid out for a phone. */
-	const NARROW = 768;
 	/** Between the parts of a label. */
 	const DOT = ' · ';
 	/** The band of names the row draws under itself, with room under them for
@@ -80,8 +80,10 @@
 	/** The band over the names that the page links and the scale bar stand in. */
 	const LINK_BAND = 54;
 
-	let innerWidth = $state(NARROW + 1);
-	const narrow = $derived(innerWidth <= NARROW);
+	let innerWidth = $state(0);
+	const desktop = new MediaQuery(MD_UP);
+	/** The page is laid out for a phone. */
+	const narrow = $derived(!desktop.current);
 
 	// The map's glass buttons. Dark, the stage is as dark as the glass, so
 	// they take a grey of their own.
