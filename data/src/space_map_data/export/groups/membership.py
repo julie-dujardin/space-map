@@ -8,9 +8,11 @@ groupings together to keep the export cheap.
 """
 
 import gzip
+import heapq
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
 import orjson
 from sqlalchemy.orm import Session
@@ -35,6 +37,8 @@ from space_map_data.export.groups.registry import (
     LAUNCH_SITE_SLUG_PREFIX,
     GroupType,
 )
+from space_map_data.export.names import ObjectNames
+from space_map_data.export.notable import NotableObject
 from space_map_data.models.object import Object, ObjectType
 from space_map_data.models.object.satcat import Satcat
 
@@ -47,6 +51,19 @@ _ACTIVE_OPS_STATUSES = {
     OpsStatus.PARTIAL.value,
     OpsStatus.EXTENDED_MISSION.value,
 }
+
+# Members baked per group for the strip + members-tab fallback; the rest
+# paginate from Meili.
+NOTABLE_MEMBER_COUNT = 20
+
+
+class NotableCandidate(NamedTuple):
+    """A member that a group's notable list can pick."""
+
+    object_id: str
+    wikidata_qid: str | None
+    sitelinks_count: int
+    image_available: bool
 
 
 @dataclass
@@ -72,6 +89,7 @@ class GroupTierBuild:
 
     membership: dict[GroupType, dict[str, list[str]]] = field(default_factory=dict)
     stats: dict[GroupType, dict[str, GroupSatcatStats]] = field(default_factory=dict)
+    notable_members: dict[str, list[NotableObject]] = field(default_factory=dict)
     # {const- group slug: {bus group slug: # of this constellation's sats on it}}
     constellation_bus_counts: dict[str, dict[str, int]] = field(default_factory=dict)
 
@@ -82,8 +100,8 @@ class GroupTierBuild:
         )
 
 
-def build_earth_groups_data(session: Session) -> GroupTierBuild:
-    """Build membership + stats for every earth-sat group type in one scan.
+def build_earth_groups_data(session: Session, names: ObjectNames) -> GroupTierBuild:
+    """Build membership, stats and notable members for every earth-sat group type in one scan.
 
     Mirrors the ``_run_earth_zones`` filter so the row set matches the
     positions shipped in the earth zone. Skips malformed launch dates with
@@ -92,6 +110,9 @@ def build_earth_groups_data(session: Session) -> GroupTierBuild:
     rows = (
         session.query(
             Object.id,
+            Object.wikidata_qid,
+            Object.sitelinks_count,
+            Object.image_available,
             Satcat.constellation_slug,
             Satcat.operator_qids,
             Satcat.manufacturer_qids,
@@ -112,6 +133,7 @@ def build_earth_groups_data(session: Session) -> GroupTierBuild:
     )
 
     build = GroupTierBuild()
+    notable_pool: dict[str, list[NotableCandidate]] = {}
     unknown_operator_qids: set[str] = set()
     unknown_manufacturer_qids: set[str] = set()
     unknown_country_codes: set[str] = set()
@@ -120,6 +142,9 @@ def build_earth_groups_data(session: Session) -> GroupTierBuild:
     operator_only_dropped: dict[str, int] = {}
     for (
         obj_id,
+        wikidata_qid,
+        sitelinks_count,
+        image_available,
         c_slug,
         op_qids,
         mfr_qids,
@@ -189,12 +214,17 @@ def build_earth_groups_data(session: Session) -> GroupTierBuild:
                 continue
             slugs.append((GroupType.COUNTRY, f"{COUNTRY_SLUG_PREFIX}{country.slug}"))
 
+        candidate = NotableCandidate(
+            obj_id, wikidata_qid, sitelinks_count or 0, bool(image_available)
+        )
         for group_type, group_slug in slugs:
+            notable_pool.setdefault(group_slug, []).append(candidate)
             stats = build.add(group_type, group_slug, obj_id)
             _accumulate(
                 stats, launch_date, ops_status, decay_date, site_code, const_only_slug
             )
 
+    build.notable_members = rank_notable(notable_pool, names)
     for group_type, mem in build.membership.items():
         for ids in mem.values():
             ids.sort()
@@ -230,6 +260,31 @@ def build_earth_groups_data(session: Session) -> GroupTierBuild:
             n,
         )
     return build
+
+
+def rank_notable(
+    pool: dict[str, list[NotableCandidate]], names: ObjectNames
+) -> dict[str, list[NotableObject]]:
+    """Top members per group: most-photogenic, then most-notable. The id
+    tiebreak keeps the pick deterministic across runs."""
+
+    def rank(c: NotableCandidate) -> tuple[bool, int, str]:
+        return (not c.image_available, -c.sitelinks_count, c.object_id)
+
+    return {
+        slug: [
+            NotableObject(
+                object_id=c.object_id,
+                wikidata_qid=c.wikidata_qid,
+                names=names.object(c.object_id),
+                diameter_km=None,
+                first_obs=None,
+                sitelinks_count=c.sitelinks_count,
+            )
+            for c in heapq.nsmallest(NOTABLE_MEMBER_COUNT, candidates, key=rank)
+        ]
+        for slug, candidates in pool.items()
+    }
 
 
 def _accumulate(

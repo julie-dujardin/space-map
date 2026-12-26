@@ -6,6 +6,7 @@ import {
 	buildLineup,
 	craftGeometryFromMember,
 	geometryFromMember,
+	oneCraftPerModel,
 	renderableCount,
 	starGeometryFromMember
 } from './lineup';
@@ -73,6 +74,8 @@ export interface LineupHeroDeps {
 	starLineup: () => boolean;
 	/** Whether this page asked for a sphere lineup — see `CategoryConfig`. */
 	sphereLineup: () => boolean;
+	/** Whether this page collects satellites. */
+	satelliteFleet: () => boolean;
 	/** The launch-vehicle group this page is, if it is one: its hero is the
 	 *  family's own rockets, which are bundles rather than members. */
 	launchVehicle: () => string | undefined;
@@ -188,19 +191,19 @@ export class LineupHero {
 				descriptions: d.memberDescriptions()
 			})
 		);
+		const craftRow = $derived.by(() => {
+			const craft = buildLineup(notable ?? [], craftGeometryFromMember, {
+				names: d.memberNames(),
+				descriptions: d.memberDescriptions()
+			});
+			return d.satelliteFleet() ? oneCraftPerModel(craft) : craft;
+		});
 		// A collection of spacecraft: its members resolve to craft models, which
 		// only a spacecraft has. Group mode only — a body's own member list can
 		// hold satellites without the page being about them — and never the Solar
 		// System, whose hero is its minimap and whose credits track the sphere row
 		// down in the members tab.
-		const craftMembers = $derived(
-			d.isGroupMode() && !d.cat().solarSystem
-				? buildLineup(notable ?? [], craftGeometryFromMember, {
-						names: d.memberNames(),
-						descriptions: d.memberDescriptions()
-					})
-				: []
-		);
+		const craftMembers = $derived(d.isGroupMode() && !d.cat().solarSystem ? craftRow : []);
 
 		// Opt-in: a page must ask for spheres rather than getting them from having
 		// enough renderable members — ring systems has eight renderable bodies, but
@@ -308,11 +311,7 @@ export class LineupHero {
 				descriptions: d.memberDescriptions()
 			});
 			if (spheres.length >= 2) return { bodies: spheres, ariaLabel: d.fallbackName(), perPage: 8 };
-			const craft = buildLineup(members, craftGeometryFromMember, {
-				names: d.memberNames(),
-				descriptions: d.memberDescriptions()
-			});
-			if (craft.length > 0) return { bodies: craft, ariaLabel: d.fallbackName(), perPage: 3 };
+			if (craftRow.length > 0) return { bodies: craftRow, ariaLabel: d.fallbackName(), perPage: 3 };
 			return null;
 		});
 

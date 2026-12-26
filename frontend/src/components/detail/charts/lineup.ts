@@ -136,3 +136,14 @@ export function buildLineup(
 	}
 	return out;
 }
+
+/** The first craft of each model, for a fleet that flies one design many times. */
+export function oneCraftPerModel(bodies: LineupBody[]): LineupBody[] {
+	const seen = new Set<string>();
+	return bodies.filter((b) => {
+		if (!b.craft || !b.model) return true;
+		if (seen.has(b.model)) return false;
+		seen.add(b.model);
+		return true;
+	});
+}

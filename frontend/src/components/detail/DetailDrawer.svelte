@@ -305,6 +305,7 @@
 		// zones, flags and split-comet families through the category their
 		// members belong to — none of them has a config entry.
 		sphereLineup: () => cat.sphereLineup || groupDetail?.global?.applies_to === 'small_body',
+		satelliteFleet: () => groupDetail?.global?.applies_to === 'earth_sat',
 		launchVehicle: () =>
 			isGroupMode && groupDetail?.global?.type === 'launch_vehicle'
 				? (groupSlug ?? undefined)
