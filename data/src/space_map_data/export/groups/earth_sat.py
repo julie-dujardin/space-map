@@ -30,7 +30,13 @@ from space_map_data.constants.earth_sats.orbit_class import (
     classify_earth_orbit,
 )
 from space_map_data.constants.earth_sats.satcat import OrbitCenter, OrbitType
-from space_map_data.export.groups.membership import GroupSatcatStats, _accumulate
+from space_map_data.export.groups.membership import (
+    NOTABLE_MEMBER_COUNT,
+    GroupSatcatStats,
+    NotableCandidate,
+    _accumulate,
+    rank_notable,
+)
 from space_map_data.export.groups.probe_targets import build_lagrange_zones
 from space_map_data.export.groups.registry import CLASS_SLUG_PREFIX
 from space_map_data.export.names import Names, ObjectNames
@@ -46,10 +52,6 @@ _SAT_TYPE_VALUES = [ObjectType.spacecraft.value, ObjectType.debris.value]
 
 SCATTER_TARGET = 1000
 SCATTER_FLOOR = 5
-
-# Members baked per zone for the strip + members-tab fallback; the rest
-# paginate from Meili.
-NOTABLE_MEMBER_COUNT = 20
 
 
 @dataclass
@@ -195,10 +197,9 @@ def build_earth_orbit_classes(
     population_per_class: Counter[str] = Counter()
     pool: dict[str, list[tuple[str, float, float, float | None, list[str]]]] = {}
     perigee_pool: dict[str, list[float]] = {}
-    # Notable-member candidates per zone: (image_available, sitelinks, id, qid, name).
     # Split by payload/debris so each category page draws from its own side.
-    notable_pool: dict[str, list[tuple[bool, int, str, str | None]]] = {}
-    debris_notable_pool: dict[str, list[tuple[bool, int, str, str | None]]] = {}
+    notable_pool: dict[str, list[NotableCandidate]] = {}
+    debris_notable_pool: dict[str, list[NotableCandidate]] = {}
     # Per constellation, its sat count per zone (→ dominant zone). Rocket
     # "constellations" that surface as lv- pages are excluded.
     constellation_zone_counts: dict[str, Counter[str]] = {}
@@ -276,14 +277,11 @@ def build_earth_orbit_classes(
                 )
 
         side_pool = debris_notable_pool if is_debris else notable_pool
-        side_pool.setdefault(primary_slug, []).append(
-            (
-                bool(image_available),
-                sitelinks_count or 0,
-                obj_id,
-                wikidata_qid,
-            )
+        candidate = NotableCandidate(
+            obj_id, wikidata_qid, sitelinks_count or 0, bool(image_available)
         )
+        for s in slugs:
+            side_pool.setdefault(s, []).append(candidate)
         pool.setdefault(primary_slug, []).append(
             (obj_id, float(perigee), float(apogee), inc, class_names)
         )
@@ -295,8 +293,8 @@ def build_earth_orbit_classes(
                 primary_slug
             ] += 1
 
-    stats.notable_members = _rank_notable(notable_pool, names)
-    stats.debris_notable_members = _rank_notable(debris_notable_pool, names)
+    stats.notable_members = rank_notable(notable_pool, names)
+    stats.debris_notable_members = rank_notable(debris_notable_pool, names)
 
     # After the ranking above, which replaces the whole map: the libration
     # zones' members are probes, not catalogued satellites, so they are never
@@ -343,29 +341,6 @@ def build_earth_orbit_classes(
         len(stats.constellation_zone),
     )
     return stats
-
-
-def _rank_notable(
-    pool: dict[str, list[tuple[bool, int, str, str | None]]],
-    names: ObjectNames,
-) -> dict[str, list[NotableObject]]:
-    """Top members per zone: most-photogenic, then most-notable. The id tiebreak
-    keeps the pick deterministic across runs."""
-    out: dict[str, list[NotableObject]] = {}
-    for slug, candidates in pool.items():
-        candidates.sort(key=lambda c: (not c[0], -c[1], c[2]))
-        out[slug] = [
-            NotableObject(
-                object_id=obj_id,
-                wikidata_qid=qid,
-                names=names.object(obj_id),
-                diameter_km=None,
-                first_obs=None,
-                sitelinks_count=sitelinks,
-            )
-            for _img, sitelinks, obj_id, qid in candidates[:NOTABLE_MEMBER_COUNT]
-        ]
-    return out
 
 
 def _allocate_samples(
