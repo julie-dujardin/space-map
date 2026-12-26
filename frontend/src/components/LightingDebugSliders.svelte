@@ -195,7 +195,7 @@
 </script>
 
 <div
-	class="absolute top-24 end-3 z-20
+	class="absolute top-24 end-3 z-20 max-md:static max-md:min-h-0
 		rounded-md bg-background/80 backdrop-blur-sm border border-border/60
 		px-3 py-2 text-[11px] font-mono leading-tight text-foreground/90
 		shadow-md w-[420px] max-w-[calc(100vw-1.5rem)] select-text

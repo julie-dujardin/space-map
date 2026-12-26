@@ -304,10 +304,16 @@
 	{#if settings.showDebugInfo && DebugMenu}
 		<DebugMenu {getRenderer} {ctx} {clock} />
 	{/if}
-	{#if settings.showSkyboxAlign && SkyboxDebugSliders}
-		<SkyboxDebugSliders {getRenderer} />
-	{/if}
-	{#if settings.showLightingTuner && LightingDebugSliders}
-		<LightingDebugSliders {getRenderer} />
-	{/if}
+	<!-- Stacked on a phone, where either one takes the full width. -->
+	<div
+		class="contents max-md:absolute max-md:top-24 max-md:end-3 max-md:z-20 max-md:flex max-md:flex-col
+			max-md:items-end max-md:gap-2 max-md:max-h-[calc(100dvh-7rem-var(--sheet-height))]"
+	>
+		{#if settings.showSkyboxAlign && SkyboxDebugSliders}
+			<SkyboxDebugSliders {getRenderer} />
+		{/if}
+		{#if settings.showLightingTuner && LightingDebugSliders}
+			<LightingDebugSliders {getRenderer} />
+		{/if}
+	</div>
 </div>

@@ -362,7 +362,7 @@
 		rounded-md bg-background/80 backdrop-blur-sm border border-border/60
 		px-3 py-2 text-[11px] font-mono leading-tight text-foreground/90
 		shadow-md max-w-[260px] select-text
-		max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain"
+		max-h-[calc(100dvh-5rem-var(--sheet-height))] overflow-y-auto overscroll-contain"
 	role="status"
 	aria-live="off"
 >

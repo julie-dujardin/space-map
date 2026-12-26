@@ -1533,8 +1533,9 @@
 			     landmark even when the drawer is closed. -->
 			<h1 class="sr-only">{appState.view.name || m.page_title()}</h1>
 			<!-- display:contents wrapper so mobile's fullscreen search can inert the
-			     scene without adding a layout box. -->
-			<div class="contents" inert={bgInert}>
+			     scene without adding a layout box. The debug panels in it end above
+			     the sheet. -->
+			<div class="contents" style:--sheet-height="{panelHeightDvh}dvh" inert={bgInert}>
 				<Scene
 					{map}
 					northRefId={northChoice.id}
