@@ -87,10 +87,15 @@ export class AppState {
 
 	private popHeld = false;
 
+	/** Whether the view came with its camera: a history entry, or a link that
+	 *  gives one or names what it is on. A group opened in the map has none. */
+	cameraHeld: boolean;
+
 	constructor(initial: MapViewState, opts?: { ownsUrl?: boolean }) {
 		this.view = initial;
 		this.ownsUrl = opts?.ownsUrl ?? true;
 		this.cameraKnown = initial.framed !== undefined;
+		this.cameraHeld = initial.framed !== 'anchor';
 	}
 
 	/** Give the address bar up, for good: the page that made this state is
@@ -195,6 +200,7 @@ export class AppState {
 	 *  on that drawer tab. */
 	setGroup(slug: string, name: string, open?: GroupOpen) {
 		this.view = applyGroup(this.view, slug, name, open);
+		this.cameraHeld = false;
 		this.pushNow();
 	}
 
@@ -400,6 +406,7 @@ export class AppState {
 		if (!popped) return null;
 		const view = { ...DEFAULT_VIEW, ...popped };
 		this.view = view;
+		this.cameraHeld = true;
 		return view;
 	}
 }

@@ -263,8 +263,9 @@ export interface GoToOptions {
 	/** Called once the object is in the scene, before it takes the focus:
 	 *  where a page records the navigation. */
 	commit?: (body: PositionedBody) => void;
-	/** Ends the navigation as superseded, up to its `commit`. */
-	signal?: AbortSignal;
+	/** Whether the caller no longer wants it. Read up to `commit`: the navigation
+	 *  then ends as superseded. */
+	cancelled?: () => boolean;
 }
 
 /** @internal How a navigation ended. */
@@ -284,7 +285,8 @@ export interface Arrival {
 	/** What the load failed with, on `failed`. */
 	error?: unknown;
 	body?: PositionedBody;
-	/** Set when the clock moved: the date it left, and the date it is at. */
+	/** Set when the clock moved: the date it left, and the date it is at. A later
+	 *  navigation answers for the date itself. */
 	clockMoved?: { from: number; to: number };
 	/** How long the flight takes, in milliseconds. */
 	flightMs: number;
@@ -1060,8 +1062,7 @@ export class SpaceMap {
 	 */
 	async goTo(id: string, options: GoToOptions = {}): Promise<Arrival> {
 		const token = ++this.navigation;
-		const superseded = (): boolean => token !== this.navigation || options.signal?.aborted === true;
-		const gone: Arrival = { outcome: 'superseded', flightMs: 0 };
+		const superseded = (): boolean => token !== this.navigation || options.cancelled?.() === true;
 		const coverage = (): Promise<CoverageWindow[]> =>
 			coverageOf(id).catch((e) => {
 				console.warn(`[map] goTo ${id}: no coverage to read, the clock stays:`, e);
@@ -1072,12 +1073,17 @@ export class SpaceMap {
 		// where the focused body went.
 		const distanceBefore = this.cameraDistance();
 		let clockMoved: Arrival['clockMoved'];
+		const gone = (): Arrival => ({
+			outcome: 'superseded',
+			clockMoved: token === this.navigation ? clockMoved : undefined,
+			flightMs: 0
+		});
 		let windows: CoverageWindow[] | null = null;
 		// The scene stays at the old date while the data of the new one loads.
 		let release = (): void => {};
 		if (options.clock !== 'keep') {
 			windows = await coverage();
-			if (superseded()) return gone;
+			if (superseded()) return gone();
 			const from = this.clock.jd;
 			const to = nearestCoveredJd(windows, from);
 			if (to !== null && to !== from) {
@@ -1109,7 +1115,7 @@ export class SpaceMap {
 		} finally {
 			release();
 		}
-		if (superseded()) return gone;
+		if (superseded()) return gone();
 		const body = this.ctx.getBody(id);
 		if (!body || !renderer) {
 			if (loadError !== undefined) return failed();
@@ -1120,7 +1126,7 @@ export class SpaceMap {
 		const placed = renderer.placeOf(body) !== null;
 		if (!placed && loadError !== undefined) {
 			windows ??= await coverage();
-			if (superseded()) return gone;
+			if (superseded()) return gone();
 			// The export gives it a place at this date: the failed load is why it has none.
 			if (nearestCoveredJd(windows, this.clock.jd) === this.clock.jd) return failed();
 		}
@@ -1362,6 +1368,11 @@ export class SpaceMap {
 	setStarSelectEnabled(enabled: boolean): void {
 		this.starSelectEnabled = enabled;
 		this.renderer?.setStarSelectEnabled(enabled);
+	}
+
+	/** @internal Changes with each navigation that starts. */
+	get navigationId(): number {
+		return this.navigation;
 	}
 
 	/** @internal End a {@link goTo} still on its way as superseded. */

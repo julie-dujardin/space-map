@@ -204,7 +204,7 @@
 	/** Say what a navigation did that the reader did not ask for: it changed
 	 *  the date, the object has no place, or its data did not load. */
 	async function reportArrival(arrival: Arrival, id: string, name?: string): Promise<void> {
-		if (arrival.outcome === 'superseded') return;
+		if (arrival.outcome === 'superseded' && !arrival.clockMoved) return;
 		// A bare `/e/<id>` link carries no name; the view has the export's once
 		// the page has read it, and the catalogue and the localized bundle do.
 		// Under a page over the view, the view's name is the page's.
@@ -1249,22 +1249,17 @@
 	}
 
 	// A page opened by a link, in the map or to it, moves the camera to the lead
-	// member only. A link that holds a camera opens on that camera.
+	// member only, and one that came with its camera does not move it.
 	let flownSlug: string | null = null;
-	let groupFlight: AbortController | null = null;
-	let openingFlight = true;
 	$effect(() => {
 		const slug = groupSlug;
-		if (slug !== flownSlug) groupFlight?.abort();
+		const ready = cameraPlaced && map.renderer !== null;
 		if (!slug) flownSlug = null;
-		// Read before any return, so that the effect runs again once the map draws.
-		const ready = !ctx.loading && map.renderer !== null;
-		if (!ready) return;
-		const held = openingFlight && untrack(() => appState.view.framed) === 'link';
-		openingFlight = false;
-		if (!slug || slug === flownSlug) return;
+		if (!slug || !ready || slug === flownSlug) return;
 		flownSlug = slug;
-		if (!held) void untrack(() => flyToGroup(slug));
+		untrack(() => {
+			if (!appState.cameraHeld) void flyToGroup(slug);
+		});
 	});
 
 	/** Whether the camera can be on an object: it has a place at some date. */
@@ -1282,9 +1277,12 @@
 	 *  lists only its best-known members. Without a lead to fly to, `orAnchor`
 	 *  frames the group's anchor. */
 	async function flyToGroup(slug: string, { orAnchor = false } = {}): Promise<void> {
-		groupFlight?.abort();
-		const { signal } = (groupFlight = new AbortController());
-		const heldIds = [appState.view.id, cameraFocus?.data.id].filter((id) => id !== undefined);
+		const { navigationId } = map;
+		const viewId = appState.view.id;
+		const heldIds = [viewId, cameraFocus?.data.id].filter((id) => id !== undefined);
+		// The reads take time, and the reader can leave the page or pick an object.
+		const left = () => appState.view.groupSlug !== slug || appState.view.id !== viewId;
+		const overtaken = () => left() || map.navigationId !== navigationId;
 		// The panel reports a page that does not load.
 		const detail = await fetchGroupDetail(slug).catch(() => null);
 		const lead = leadMemberId(detail?.global);
@@ -1297,9 +1295,9 @@
 				if (stays) return;
 			}
 			if (await hasPlace(lead)) {
-				if (signal.aborted) return;
+				if (overtaken()) return;
 				const arrival = await map.goTo(lead, {
-					signal,
+					cancelled: left,
 					view: (body) =>
 						isExtrasolarObjectId(body.data.id)
 							? starSystemView(body)
@@ -1312,7 +1310,7 @@
 			}
 		}
 		// The sky is in view from anywhere, so the camera stays on its body.
-		if (signal.aborted || !orAnchor || isSkyPage(slug)) return;
+		if (overtaken() || !orAnchor || isSkyPage(slug)) return;
 		const anchor = groupAnchor(slug);
 		appState.setPageFocus(anchor.id);
 		map.focusOnBody(anchor.id, anchor.zoom, DEFAULT_FRAMING_LAT, DEFAULT_FRAMING_LON);

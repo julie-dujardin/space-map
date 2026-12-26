@@ -656,3 +656,21 @@ describe('history.state payload is structured-cloneable', () => {
 		expect(snapshot.view.id).toBe(idAtPushTime);
 	});
 });
+
+describe('AppState.cameraHeld', () => {
+	it('is off for a bare group link only', () => {
+		expect(new AppState({ ...initialView, framed: 'anchor' }).cameraHeld).toBe(false);
+		expect(new AppState({ ...initialView, framed: 'link' }).cameraHeld).toBe(true);
+		// A link that names what it is on: framed by size, and still held.
+		expect(new AppState({ ...initialView }).cameraHeld).toBe(true);
+	});
+
+	it('is off for a group opened in the map, and on for its history entry', () => {
+		const s = new AppState({ ...initialView });
+		s.setGroup('cat-galaxies', 'Galaxies');
+		expect(s.cameraHeld).toBe(false);
+		s.awaitPopState();
+		s.syncFromPopState({ ...initialView, type: 'g', groupSlug: 'cat-galaxies' });
+		expect(s.cameraHeld).toBe(true);
+	});
+});
