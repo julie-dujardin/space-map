@@ -1,7 +1,7 @@
-import { toast } from 'svelte-sonner';
 import * as m from '#lib/paraglide/messages.js';
 import { formatJulianDate } from '#lib/format/date.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
+import { endLastingToast, forgetClosedToast, showLastingToast } from '#lib/lasting-toast.ts';
 import type { Impression, Notice, OutOfRangeNotice, UncoveredBodies } from '#lib/scene/notice.ts';
 
 /** Names shown in full on a line; past this many, the rest are counted. */
@@ -55,34 +55,48 @@ export const UNPLACED_TOAST = 'object-unplaced';
 type ToastNotice = Exclude<Notice, Impression>;
 type ToastTopic = ToastNotice['topic'];
 
-/** Core notices as sticky toasts, keyed by topic so a repeat updates in place. */
+/** What is out of range: the selected body, and the other kinds by side. A closed
+ *  notice returns for a new one, not for each moon the running clock takes past
+ *  its kernel. */
+function outOfRangeKinds(notice: OutOfRangeNotice): string[] {
+	const kinds: string[] = [];
+	if (notice.focusedOutOfRange) kinds.push(`selected ${notice.focusedOutOfRange}`);
+	if (notice.satellites) kinds.push(`satellites ${notice.satellites.side}`);
+	if (notice.majorBodies) kinds.push(`major-bodies ${notice.majorBodies.side}`);
+	for (const group of notice.bodies) kinds.push(`bodies ${group.side}`);
+	return kinds;
+}
+
+/** Core notices as lasting toasts, keyed by topic. */
 export function showNotice(notice: ToastNotice): void {
 	switch (notice.topic) {
 		case 'out-of-range':
-			if (!notice.focusedOutOfRange) toast.dismiss(UNPLACED_TOAST);
-			toast.warning(m.out_of_range_title(), {
-				id: notice.topic,
+			if (!notice.focusedOutOfRange) endLastingToast(UNPLACED_TOAST);
+			showLastingToast('warning', notice.topic, m.out_of_range_title(), {
 				description: outOfRangeLines(notice).join('\n'),
-				duration: Number.POSITIVE_INFINITY,
-				closeButton: true
+				about: outOfRangeKinds(notice)
 			});
 			return;
 		case 'coverage-pause': {
 			const { name } = notice;
 			const date = formatJulianDate(notice.jd);
-			toast.info(m.coverage_pause_title(), {
-				id: notice.topic,
+			showLastingToast('info', notice.topic, m.coverage_pause_title(), {
 				description:
 					notice.direction === 'forward'
 						? m.coverage_pause_forward({ name, date })
-						: m.coverage_pause_backward({ name, date }),
-				duration: Number.POSITIVE_INFINITY
+						: m.coverage_pause_backward({ name, date })
 			});
 		}
 	}
 }
 
+/** The reader moved the clock to another date: a closed notice returns if
+ *  something else is out of range there. */
+export function noticeDateJump(): void {
+	forgetClosedToast('out-of-range');
+}
+
 export function dismissNotice(topic: ToastTopic): void {
-	if (topic === 'out-of-range') toast.dismiss(UNPLACED_TOAST);
-	toast.dismiss(topic);
+	if (topic === 'out-of-range') endLastingToast(UNPLACED_TOAST);
+	endLastingToast(topic);
 }

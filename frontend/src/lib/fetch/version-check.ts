@@ -36,14 +36,18 @@ export async function dataVersionChanged(): Promise<boolean> {
  * Returns a disposer.
  */
 export function watchDataVersion(onStale: () => void): () => void {
-	let fired = false;
+	let done = false;
 	const check = async () => {
-		if (fired || document.visibilityState !== 'visible') return;
-		if (await dataVersionChanged()) {
-			fired = true;
-			onStale();
-		}
+		if (done || document.visibilityState !== 'visible') return;
+		const changed = await dataVersionChanged();
+		// Another check, or the disposer, can come first.
+		if (done || !changed) return;
+		done = true;
+		onStale();
 	};
 	document.addEventListener('visibilitychange', check);
-	return () => document.removeEventListener('visibilitychange', check);
+	return () => {
+		done = true;
+		document.removeEventListener('visibilitychange', check);
+	};
 }

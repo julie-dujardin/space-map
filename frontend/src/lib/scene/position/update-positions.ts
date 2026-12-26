@@ -86,7 +86,8 @@ export function updatePositions(params: UpdatePositionsParams): UpdatePositionsR
 			kind: 'covered'
 		},
 		majorBodies: placer.noData,
-		focusedOutOfRange: why !== undefined && NOTICE_REASONS.has(why)
+		focusedOutOfRange:
+			focusedId !== undefined && why !== undefined && NOTICE_REASONS.has(why) ? focusedId : null
 	});
 
 	// Lock the camera frame onto the focused body unless an animation drives it.

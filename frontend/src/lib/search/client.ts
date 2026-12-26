@@ -23,6 +23,7 @@ import {
 	isFamilySlug
 } from '#lib/fetch/groups/registry.ts';
 import { SUN_ID } from '#lib/constants.ts';
+import { READ_MS } from '#lib/lasting-toast.ts';
 import { tilesBase } from '#lib/fetch/data-base.ts';
 
 /** Pre-resolved thumbnail descriptor written by the search indexer.
@@ -198,7 +199,7 @@ async function mint(): Promise<string> {
 		if (!res.ok) {
 			if (res.status === 403 && !toldUnverified) {
 				toldUnverified = true;
-				toast.error(m.search_unverified());
+				toast.error(m.search_unverified(), { duration: READ_MS });
 			}
 			throw new Error(`${KEY_ENDPOINT} answered ${res.status}`);
 		}

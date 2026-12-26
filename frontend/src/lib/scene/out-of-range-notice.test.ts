@@ -11,7 +11,11 @@ function sink() {
 	return { sink: { notify, dismiss } as NoticeSink, notify, dismiss };
 }
 
-function update(notifier: OutOfRangeNotifier, pass: UncoveredPass, focused = false): void {
+function update(
+	notifier: OutOfRangeNotifier,
+	pass: UncoveredPass,
+	focused: string | null = null
+): void {
 	notifier.update({
 		jd: END + 10,
 		satellites: { kind: 'covered' },
@@ -69,5 +73,16 @@ describe('OutOfRangeNotifier', () => {
 		pass.reset();
 		update(notifier, pass);
 		expect(dismiss).toHaveBeenCalledWith('out-of-range');
+	});
+
+	it('names the focused body without data, and tells when it is another one', () => {
+		const { sink: s, notify } = sink();
+		const notifier = new OutOfRangeNotifier(s);
+		const pass = new UncoveredPass();
+		update(notifier, pass, 'naif-715');
+		update(notifier, pass, 'naif-715');
+		expect(notify).toHaveBeenCalledTimes(1);
+		update(notifier, pass, 'naif-618');
+		expect(last(notify).focusedOutOfRange).toBe('naif-618');
 	});
 });

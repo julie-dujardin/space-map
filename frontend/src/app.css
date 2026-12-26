@@ -253,6 +253,11 @@ body {
 	--detail-panel: 390px;
 }
 
+/* The width of the open search on a desktop map. The toasts keep clear of it. */
+:root {
+	--search-panel: min(400px, calc(100vw - 7rem));
+}
+
 /* Centred on the window, but never under the detail panel: the start edge stops
    at the panel's edge instead of sliding beneath it. Pair with `left-1/2`, and
    set `--panel-inset` to the panel's width plus a gap, or 0 when it is closed. */
@@ -271,6 +276,15 @@ body {
 	[dir='rtl'] & {
 		translate: max(0px, calc(var(--phone-buttons) + 50% - 50vw)) 0;
 	}
+}
+
+/* Where toasts go: the end side, under the top row of the page, over all that
+   opens on it. The map page sets its own, as its controls come and go. */
+:root {
+	--toast-top: calc(var(--safe-top) + 4.5rem);
+	--toast-start: calc(var(--safe-start) + 1rem);
+	--toast-end: calc(var(--safe-end) + 1rem);
+	--toast-z: 80;
 }
 
 :root {
