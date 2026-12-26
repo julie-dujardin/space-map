@@ -1105,7 +1105,7 @@
 		// URL camera framing, restored onto the real target once it loads: the
 		// renderer settles its initial focus on the parent while the target's
 		// chunk is still streaming.
-		const { latitude, longitude, zoom, pitch, bearing } = appState.view;
+		const { latitude, longitude, zoom, pitch, bearing, framed } = appState.view;
 		// Pre-load the filter so the first earth-zone pass lands filtered: no
 		// flash of full SATCAT before the reload kicks in.
 		if (appState.view.type === UrlType.Group && appState.view.groupSlug) {
@@ -1113,8 +1113,7 @@
 		}
 		// Home faces the Sun, which needs no spin and nothing more loaded: it
 		// shows as soon as the map draws, not after the rest of the opening.
-		const home =
-			!isNav && initialId === EARTH_ID && !appState.view.framed && appState.view.featureId === null;
+		const home = !isNav && initialId === EARTH_ID && !framed && appState.view.featureId === null;
 		const homeShown = home
 			? map.open().then(
 					() => {
@@ -1147,7 +1146,7 @@
 			// camera on the feature seat. Skip host framing here, it runs after
 			// that effect and would clobber the feature focus.
 		} else if (placed) {
-			const trip = isNav && !appState.view.framed;
+			const trip = isNav && !framed;
 			// The vantage needs the place of both ends, and the planner can move an
 			// end while the page opens.
 			if (trip && framedWhole(navFrom, navTo)) await latestTripEnds();
@@ -1158,13 +1157,13 @@
 			if (view) {
 				// A trip opens with the whole of it on screen.
 				reportFailed(await map.goTo(target, { clock: 'keep', camera: 'fly', view }), target);
-			} else if (initialId === EARTH_ID && !appState.view.framed) {
+			} else if (initialId === EARTH_ID && !framed) {
 				// Home view (`/` redirects here): Earth looking sunward, tilted above the
 				// ecliptic. Once on screen it is the reader's to turn: placed again only
 				// for a clock that moved since.
 				if (!(await homeShown) || arrival.clockMoved)
 					map.snapToBodyFacing(initialId, SUN_ID, DEFAULT_VIEW_ELEVATION_DEG, DEFAULT_VIEW.zoom);
-			} else if (isExtrasolarObjectId(initialId) && !appState.view.framed) {
+			} else if (isExtrasolarObjectId(initialId) && !framed) {
 				// A planetary system or a galaxy from above its plane. A star without
 				// planets from the Sun's side: behind it, the sky it is seen against from home.
 				const framing = starSystemView(placed);
@@ -1173,7 +1172,7 @@
 				} else {
 					map.snapToBodyFrom(initialId, SUN_ID, framing.distance);
 				}
-			} else if (!appState.view.framed) {
+			} else if (!framed) {
 				// No URL camera: frame by the target's size/model, same as search. The
 				// target's own type, since on a group page the view's is the group's.
 				const distance = framingDistanceFor(urlTypeFromId(initialId), placed);

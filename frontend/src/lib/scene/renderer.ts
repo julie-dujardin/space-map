@@ -2628,7 +2628,11 @@ export class SceneRenderer {
 	/** Every way a reader takes the focus runs through the focus controller, so
 	 *  the gesture and the host's list of focusable bodies are answered there. */
 	private readonly readerMayFocus = (body: PositionedBody): boolean =>
-		this.bodySelectEnabled && (this.focusableBodies?.has(body.data.id) ?? true);
+		this.bodySelectEnabled && this.focusable(body.data.id);
+
+	private focusable(id: string): boolean {
+		return this.focusableBodies?.has(id) ?? true;
+	}
 
 	/** A body, a dot or a star picked on the canvas takes the focus. */
 	private readonly pickBody = (body: PositionedBody): void => {
@@ -2659,13 +2663,13 @@ export class SceneRenderer {
 	private pickExtrasolar(id: number | Promise<number> | null): boolean {
 		if (!id) return false;
 		const serial = ++this.pickSerial;
-		this.callbacks.onStarPick?.();
 		const focusChanges = this.focusController.focusChanges;
 		const current = (): boolean =>
 			serial === this.pickSerial && focusChanges === this.focusController.focusChanges;
 		void (async () => {
 			const objectId = extrasolarObjectId(await id);
-			if (!current()) return;
+			if (!current() || !this.focusable(objectId)) return;
+			this.callbacks.onStarPick?.();
 			await this.ctx.ensureBody(objectId, jdToDate(this.clock.jd));
 			const body = this.ctx.getBody(objectId);
 			if (!body) throw new Error(`no record for ${objectId}`);
