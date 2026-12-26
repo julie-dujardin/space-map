@@ -467,6 +467,17 @@ describe('pageOf', () => {
 });
 
 describe('applyGroup', () => {
+	it.each([
+		['cat-galaxies', 'cat-stars'],
+		['galaxy-blazar', 'star-white-dwarf'],
+		['star-white-dwarf', 'cat-solar-system'],
+		['cat-planetary-systems', 'planet-gas-giant'],
+		['cat-asteroids', 'cat-satellites']
+	])('frames %s from farther out than %s', (far, near) => {
+		const zoomOf = (slug: string) => applyGroup(baseView, slug, '', { frame: true }).zoom;
+		expect(zoomOf(far)).toBeGreaterThan(zoomOf(near));
+	});
+
 	it('names the Sun as focus on a sky page, where it is also the anchor', () => {
 		const sun = { ...baseView, id: 'naif-10' };
 		const view = applyGroup(sun, 'culture-greek_almagest', 'Canis Minor', { figure: 'CMi' });
