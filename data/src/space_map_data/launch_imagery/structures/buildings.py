@@ -21,7 +21,7 @@ from shapely import Point, Polygon
 from ..grid import TILE, Box, to_linear
 from .config import Deck, Tower
 from .frames import Frames
-from .shapes import Thing, framework, polygons, roof, sides, water_tower
+from .shapes import Painted, Thing, framework, polygons, roof, sides, water_tower
 from .survey import Survey
 from .terrain import Terrain
 from .walls import WallPhotos
@@ -217,11 +217,12 @@ class Buildings:
                 self._found[how] += 1
                 yield from self._solids(flat, foot, height)
                 continue
+            shown = not self.survey.views[0].gone[number]
             self._found["buildings in the lidar"] += 1
             tall = max(height for _, height in roofs) > _TALL_M
             picture = partial(self._photos.picture, number, tall)
             for part, height in roofs:
-                yield from self._solids(part, foot, height, picture)
+                yield from self._solids(part, foot, height, picture, shown=shown)
 
     def _tanks(self) -> Iterator[Thing]:
         for row in self._works:
@@ -237,9 +238,16 @@ class Buildings:
                 yield from self._solids(flat, foot, height)
 
     def _solids(
-        self, shape: Polygon, foot: float, height: float, picture: partial | None = None
+        self,
+        shape: Polygon,
+        foot: float,
+        height: float,
+        picture: partial | None = None,
+        *,
+        shown: bool = True,
     ) -> Iterator[Thing]:
-        """``shape`` from the ground to a flat roof."""
+        """``shape`` from the ground to a flat roof, on which the photo lies if
+        the building is ``shown`` there."""
 
         def top(points: np.ndarray) -> np.ndarray:
             return np.full(len(points), foot + height)
@@ -249,13 +257,20 @@ class Buildings:
                 thing = self._thing(outline.representative_point(), whole.area, height)
                 colour = self._colour(outline)
                 colour = _ROOF_SHARE * colour + (1 - _ROOF_SHARE) * _PLAIN
-                thing.draped.append(roof(self.terrain, outline, top))
+                colour = to_linear(255 * colour)
+                face = roof(self.terrain, outline, top)
+                if shown:
+                    thing.draped.append(face)
+                else:
+                    thing.painted.append(
+                        Painted(face.points, face.normals, colour, face.triangles)
+                    )
                 thing.painted += sides(
                     self.terrain,
                     outline,
                     foot,
                     top,
-                    to_linear(255 * colour),
+                    colour,
                     picture and partial(picture, height),
                 )
                 yield thing

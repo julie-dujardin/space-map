@@ -23,6 +23,8 @@ _OFF_M = (-1, 0, 1)
 # What a building needs to be sure of its own lean: cells of edge, metres of
 # height, and how much better than by chance its edges fit.
 _CELLS, _LEAST_M, _CLEAR = 40, 4, 1.35
+# The share of the usual steepness of an edge under which it leaves no trace.
+_FAINT = 0.25
 # What it costs to be this far from the expected lean, up to so many cells of
 # edge; more of them make it less, up to a limit.
 _COST, _COST_AT, _COST_CELLS, _COST_LEAST = 0.25, 0.05, 400, 0.1
@@ -40,8 +42,9 @@ class Edges:
     height: np.ndarray
     east: np.ndarray
     south: np.ndarray
-    # Those of each building.
+    # Those of each building, and their mean height.
     count: np.ndarray
+    tall: np.ndarray
 
     @classmethod
     def of(cls, solid: np.ndarray, owner: np.ndarray, buildings: int, box: Box) -> Self:
@@ -53,6 +56,8 @@ class Edges:
         rows, columns = np.nonzero(rim)
         east, south = east[rim], south[rim]
         steep = np.hypot(east, south) + 1e-6
+        count = np.bincount(owner[rim], minlength=buildings)
+        tall = np.bincount(owner[rim], solid[rim], buildings)
         return cls(
             box,
             rows.astype(np.float32),
@@ -61,13 +66,17 @@ class Edges:
             solid[rim],
             east / steep,
             south / steep,
-            np.bincount(owner[rim], minlength=buildings),
+            count,
+            tall / np.maximum(count, 1),
         )
 
-    def refined(self, light: np.ndarray, expected: np.ndarray) -> np.ndarray:
+    def refined(
+        self, light: np.ndarray, expected: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
         """The lean, metres east and north for a metre of height, of each
         building in the picture ``light``: ``expected`` where its edges do not
-        say."""
+        say. Then its trace: 1 for clear edges, -1 for none near the expected
+        lean though they are many, and 0 where nothing is sure."""
         picture = blur(np.log1p(light), 0.7)
         slopes = ndimage.sobel(picture, 1), ndimage.sobel(picture, 0)
         count = np.maximum(self.count, 1)
@@ -84,15 +93,17 @@ class Edges:
 
         chance = np.median([fit(np.full(len(count), lean)) for lean in _ANY], 0)
         fits = np.array([fit(expected[:, 0] + off) for off in _NEAR])
+        many = (self.count >= _CELLS) & (self.tall > _LEAST_M)
+        steep = np.where(many, fits.max(0), np.nan)
+        faint = steep < _FAINT * np.nanmedian(steep) if many.any() else many
         fits /= np.maximum(chance, 1e-6)
-        height = np.bincount(self.owner, self.height, len(count)) / count
         cost = _COST * np.clip(_COST_CELLS / count, _COST_LEAST, 1)
         worth = fits - cost * (_NEAR[:, None] / _COST_AT) ** 2
         clear = np.take_along_axis(fits, worth.argmax(0)[None], 0)[0] > _CLEAR
-        sure = (self.count >= _CELLS) & (height > _LEAST_M) & clear
+        sure = many & clear & ~faint
         out = expected.copy()
         out[sure, 0] += _peak(worth)[sure]
-        return out
+        return out, sure.astype(np.float32) - faint
 
     def _fit(
         self, slopes: tuple[np.ndarray, np.ndarray], moved: np.ndarray

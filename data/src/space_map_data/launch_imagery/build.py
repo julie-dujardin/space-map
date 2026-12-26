@@ -52,7 +52,7 @@ BUILD_DIR = CACHE_DIR / "launch-sites"
 # Bumped when a change to the build changes the bytes of the tiles.
 _RECIPE = 2
 # The same for the sites with structures alone.
-_STRUCTURES_RECIPE = 2
+_STRUCTURES_RECIPE = 3
 # Processes that cut tiles, of 1.6 GB each.
 _WORKERS = 3
 # Light added to both sides of a ratio, so that black is not noise.

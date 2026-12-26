@@ -23,6 +23,7 @@ from ..grid import Box, blur, enlarged, grey, shrunk
 from ..store import Store
 from . import lidar
 from .config import Flight, Structures
+from .forest import Forest, Tone
 from .frames import Frames
 from .leans import Edges
 
@@ -33,13 +34,20 @@ log = logging.getLogger(__name__)
 
 # Degrees around an outline that are still the building: many are a metre off.
 _LOOSE_DEG = 1.5e-5
-# Metres from which something on an outline is a building.
-_LEAST_M = 2
+# Metres from which something on an outline is a building, and the share of the
+# outline that it fills: on less stand a mast or the rims of a deck.
+_LEAST_M, _FILLED = 2, 0.5
 # Metres over the ground of a tree or a car, and metres that say how light the
 # ground around a shadow is.
 _GROWN_M, _SUN_M = 1, 40
 # The cells of shadow that say how dark one is, and how dark most are.
 _DARK_CELLS, _USUAL_DARK = 2000, 0.7
+# Metres of height and cells of shadow that show whether a building was there,
+# fewer where its edges leave no trace; and the share of the usual darkness
+# under which that shadow is missing.
+_TALL_M, _SHADOW_CELLS, _FEW_CELLS, _MISSING = 6, 100, 20, 0.3
+# Metres beside a shadow that are likely the same kind of ground.
+_BESIDE_M = 8
 # Light added to all, so that black is not noise.
 _FLOOR = 0.02
 # The cells, and the log of light, that say which way a frame was flown.
@@ -64,6 +72,10 @@ class View:
     # that its shadow falls.
     lean: np.ndarray
     shadow: np.ndarray
+    # The buildings of the lidar that it does not show, and metres over the
+    # ground of the others.
+    gone: np.ndarray
+    solid: np.ndarray
     # The greatest height that shows at each cell in place of the ground.
     cover: np.ndarray
     # Where it has data, where that is the ground or the roof itself, and where
@@ -78,15 +90,16 @@ class View:
 @dataclass(frozen=True)
 class Grade:
     """What gives a flight the colours of the photo: ``colour * gain +
-    offset``, in sRGB 0..1."""
+    offset``, in sRGB 0..1, channels last."""
 
     box: Box
+    # One for all the channels, or one for each.
     gain: np.ndarray
     offset: np.ndarray
 
     def of(self, colours: np.ndarray, box: Box) -> np.ndarray:
         """``colours``, 0..1 on ``box``, as the photo would have them."""
-        gain = enlarged(self.gain, self.box, box)[..., None]
+        gain = enlarged(self.gain, self.box, box)
         return colours * gain + enlarged(self.offset, self.box, box)
 
 
@@ -145,10 +158,35 @@ class Survey:
 
         def make() -> np.ndarray:
             stands = (self.owner >= 0) & (self.heights > _LEAST_M)
+            count = len(self.buildings)
+            stood = np.bincount(self.owner[stands], minlength=count)
+            shapes = [building["geometry"] for building in self.buildings]
+            shapes = shapely.clip_by_rect(shapes, *self.box.bounds)
+            outlined = shapely.area(shapes) / self.box.degrees**2
+            # Another outline can lie on a part of it.
+            own = np.bincount(self.owner[self.owner >= 0], minlength=count)
+            filled = stood / np.maximum(np.minimum(outlined, own), 1)
+            log.info(
+                "%d outlines are not roofs, as the lidar fills too little of them",
+                ((stood > 0) & (filled < _FILLED)).sum(),
+            )
+            stands &= filled[self.owner] >= _FILLED
             heights = cv2.medianBlur(np.array(self.heights), 5)
             return np.where(stands, heights, 0).astype(np.float32)
 
         return self.store.made("solid", make)
+
+    @cached_property
+    def forest(self) -> Forest:
+        def make() -> np.ndarray:
+            photo = self.sources.flight(self.structures.flights[0].year)
+            red = shrunk(photo.read_photo(self.area)[0], self.box.shape)[..., 0]
+            leaves = blur(self._infrared(photo), 4) > blur(red, 4)
+            forest = Forest.of(self.heights, self.owner >= 0, leaves, self.box)
+            return np.stack([forest.there, forest.height]).astype(np.float32)
+
+        there, height = self.store.made("forest", make)
+        return Forest(self.box, there > 0, height)
 
     @cached_property
     def views(self) -> tuple[View, ...]:
@@ -160,12 +198,9 @@ class Survey:
         its colours on ``area``, or its near infrared on ``box``."""
 
         def make() -> np.ndarray:
-            lying = _lying(self.solid, self.owner, view.lean, self.box)
+            lying = _lying(view.solid, self.owner, view.lean, self.box)
             if kind == "infrared":
-                level = min(self.box.level, view.sources.photo.edge_level)
-                coarse = self.box.at(level)
-                values, _ = view.sources.read_infrared(coarse)
-                values = _righted(enlarged(values, coarse, self.box), lying)
+                values = _righted(self._infrared(view.sources), lying)
                 return np.rint(values).clip(0, 255).astype(np.uint8)
             colours, _ = view.sources.read_photo(self.area)
             return _righted(colours, 2 * np.repeat(np.repeat(lying, 2, 0), 2, 1))
@@ -193,6 +228,10 @@ class Survey:
         colours = np.concatenate(seasons).reshape(-1, 3).astype(np.float32)
         return np.median(colours, 0) / 255
 
+    def _infrared(self, sources: Sources) -> np.ndarray:
+        coarse = self.box.at(min(self.box.level, sources.photo.edge_level))
+        return enlarged(sources.read_infrared(coarse)[0], coarse, self.box)
+
     @cached_property
     def _edges(self) -> Edges:
         return Edges.of(self.solid, self.owner, len(self.buildings), self.box)
@@ -208,9 +247,10 @@ class Survey:
 
         def leans() -> np.ndarray:
             expected = frames.lean(*places).astype(np.float32)
-            return self._edges.refined(light(), expected)
+            return np.column_stack(self._edges.refined(light(), expected))
 
-        lean = self.store.made(f"lean-{flight.year}", leans)
+        kept = self.store.made(f"lean-{flight.year}", leans)
+        lean, trace = kept[:, :2], kept[:, 2]
 
         def shadows() -> np.ndarray:
             north, south = (
@@ -227,29 +267,51 @@ class Survey:
 
         shadow = self.store.made(f"shadow-{flight.year}", shadows)
 
+        gone = self.store.made(
+            f"gone-{flight.year}",
+            lambda: self._gone(
+                frames, light(), sources.read_photo(self.box)[1], lean, shadow, trace
+            ),
+        )
+        solid = self.solid
+        if gone.any():
+            solid = np.where(gone[self.owner] & (self.owner >= 0), 0, solid)
+
         def make() -> np.ndarray:
-            free, cover = _clear(self.solid, self.owner, lean, self.box, 5)
             _, there = sources.read_photo(self.box)
-            lying = _lying(self.solid, self.owner, lean, self.box)
+            picture = light()
+            free, cover = _clear(solid, self.owner, lean, self.box, 5)
+            lying = _lying(solid, self.owner, lean, self.box)
             # A roof past the edge of the area has no data either.
             there = _righted(there.astype(np.float32), lying, cv2.BORDER_CONSTANT)
             there = there > 0.99
-            lit, _ = _clear(self.solid, self.owner, shadow, self.box, 7)
+            lit, _ = _clear(solid, self.owner, shadow, self.box, 7)
             ground = there & free & (self.heights < _GROWN_M)
-            dark = self._dark(frames, light(), ground, lit)
-            return np.stack([cover, there, there & free, lit, dark]).astype(np.float32)
+            dark = self._dark(frames, picture, ground, lit)
+            log.info(
+                "%d: shadows are %s darker",
+                flight.year,
+                ", ".join(f"{value:.2f}" for value in np.unique(dark)),
+            )
+            crowns = self._shaded_crowns(solid, picture, lean, shadow)
+            lit = np.where(self.forest.there, ~crowns, lit)
+            planes = cover, dark, there, there & free, lit
+            return np.stack(planes).astype(np.float16)
 
-        cover, there, seen, lit, dark = self.store.made(f"view-{flight.year}", make)
+        cover, dark, *flags = self.store.made(f"view-{flight.year}", make)
+        there, seen, lit = (flag > 0 for flag in flags)
         return View(
             flight,
             sources,
             frames,
             lean,
             shadow,
+            gone,
+            solid,
             cover,
-            there > 0,
-            seen > 0,
-            lit > 0,
+            there,
+            seen,
+            lit,
             dark,
         )
 
@@ -278,7 +340,7 @@ class Survey:
         light = np.log(light / 255 + _FLOOR)
         frame = self._frame(frames)
         fallen = [
-            _cover(self.solid, self.owner, shadow, self.box) > 0
+            _cover(self.solid, self.owner, shadow, self.box)[0] > 0
             for shadow in (north, south)
         ]
         heading = np.zeros(len(frames.days))
@@ -298,6 +360,66 @@ class Survey:
             heading[np.unique(frame)],
         )
         return heading
+
+    def _gone(
+        self,
+        frames: Frames,
+        light: np.ndarray,
+        there: np.ndarray,
+        lean: np.ndarray,
+        shadow: np.ndarray,
+        trace: np.ndarray,
+    ) -> np.ndarray:
+        """The buildings that were not there: their shadow is missing on ground
+        that shows, and their edges are not clear."""
+        free, _ = _clear(self.solid, self.owner, lean, self.box, 5)
+        lit, _ = _clear(self.solid, self.owner, shadow, self.box, 7)
+        cover, whose = _cover(self.solid, self.owner, shadow, self.box)
+        ground = there & free & (self.heights < _GROWN_M)
+        dark = self._dark(frames, light, ground, lit)
+        light = np.log(light / 255 + _FLOOR)
+        sunny = (ground & lit).astype(np.float32)
+        share = blur(sunny, _BESIDE_M / self.box.metres)
+        sun = blur(light * sunny, _BESIDE_M / self.box.metres)
+        darker = sun / np.maximum(share, 1e-3) - light
+        # The rim of a shadow is not all dark.
+        deep = cv2.erode((cover > 0).astype(np.uint8), np.ones((5, 5))) > 0
+        deep &= ground & (self.owner < 0) & (whose >= 0) & (share > 0.02)
+        found = (darker / np.maximum(dark, 0.2))[deep]
+        by = np.argsort(whose[deep], kind="stable")
+        numbers, first, cells = np.unique(
+            whose[deep][by], return_index=True, return_counts=True
+        )
+        enough = np.where(trace < 0, _FEW_CELLS, _SHADOW_CELLS)
+        shown = np.full(len(lean), np.nan)
+        for number, start, count in zip(numbers, first, cells, strict=True):
+            if count >= enough[number]:
+                shown[number] = np.median(found[by[start : start + count]])
+        gone = (shown < _MISSING) & (trace < 1) & (self._edges.tall > _TALL_M)
+        log.info(
+            "%d does not show the buildings %s",
+            frames.flight.year,
+            np.flatnonzero(gone),
+        )
+        return gone
+
+    def _shaded_crowns(
+        self,
+        solid: np.ndarray,
+        light: np.ndarray,
+        lean: np.ndarray,
+        shadow: np.ndarray,
+    ) -> np.ndarray:
+        """The forest in shadow."""
+        cover, whose = _cover(solid, self.owner, shadow, self.box)
+        if not (whose >= 0).any():
+            return np.zeros(self.box.shape, bool)
+        rows, columns = ndimage.distance_transform_edt(
+            whose < 0, return_distances=False, return_indices=True
+        )
+        nearest = whose[rows, columns]
+        light = np.log(light / 255 + _FLOOR)
+        return self.forest.shaded(cover, lean[nearest], shadow[nearest], light)
 
     def _dark(
         self, frames: Frames, light: np.ndarray, ground: np.ndarray, lit: np.ndarray
@@ -320,11 +442,6 @@ class Survey:
         for number, cells in enumerate(np.bincount(frame[deep])):
             if cells >= _DARK_CELLS:
                 dark[number] = np.median(found[frame[deep] == number])
-        log.info(
-            "%d: shadows are %s darker",
-            frames.flight.year,
-            ", ".join(f"{dark[number]:.2f}" for number in np.unique(frame)),
-        )
         return np.maximum(dark, 0)[frame]
 
     def grade(self, view: View, kind: str) -> Grade:
@@ -335,7 +452,7 @@ class Survey:
             channels = self.light(view, kind).shape[-1]
             return Grade(
                 coarse,
-                np.ones(coarse.shape, np.float32),
+                np.ones((*coarse.shape, 1), np.float32),
                 np.zeros((*coarse.shape, channels), np.float32),
             )
 
@@ -365,7 +482,23 @@ class Survey:
             return np.dstack([gain, wanted - middle * gain]).astype(np.float32)
 
         kept = self.store.made(f"grade-{kind}-{view.flight.year}", make)
-        return Grade(coarse, kept[..., 0], kept[..., 1:])
+        return Grade(coarse, kept[..., :1], kept[..., 1:])
+
+    def crowns(self, view: View, kind: str) -> tuple[Tone, np.ndarray]:
+        """What gives the forest of ``view``, in the colours that `grade` gives
+        it, those of the sunlit forest around it in the photo. Then the share
+        of each cell that takes it: forest in shadow in the photo itself, and
+        in the sun in the others."""
+        first = self.views[0]
+        lit = view.lit != (view is first)
+        tone = self.forest.tone(
+            self.grade(view, kind).of(self.light(view, kind), self.box),
+            view.seen & lit,
+            self.light(first, kind),
+            first.seen & first.lit,
+        )
+        takes = self.forest.there & lit & tone.known_on(self.box)[..., 0]
+        return tone, blur(takes.astype(np.float32), 1).astype(np.float16)
 
 
 def _lying(
@@ -404,11 +537,13 @@ def _parts(
 
 def _cover(
     solid: np.ndarray, owner: np.ndarray, lean: np.ndarray, box: Box
-) -> np.ndarray:
+) -> tuple[np.ndarray, np.ndarray]:
     """The greatest height that lies on each cell, where each building lies
-    ``lean`` metres east and north for each metre of its height."""
+    ``lean`` metres east and north for each metre of its height, and the index
+    of that building, or -1."""
     rows, columns = solid.shape
     out = np.zeros(solid.shape, np.float32)
+    whose = np.full(solid.shape, -1, np.int32)
     for number, (down, across), heights in _parts(solid, owner):
         x, y = lean[number] / (box.metres * box.shrink, -box.metres)
         # Less than a cell of ground for each step, so that nothing is left out.
@@ -422,16 +557,18 @@ def _cover(
                 continue
             there = heights[y0 - top : y1 - top, x0 - left : x1 - left] >= height
             part = out[y0:y1, x0:x1]
-            part[there] = np.maximum(part[there], height)
-    return cv2.morphologyEx(out, cv2.MORPH_CLOSE, np.ones((3, 3)))
+            there &= part < height
+            part[there] = height
+            whose[y0:y1, x0:x1][there] = number
+    return cv2.morphologyEx(out, cv2.MORPH_CLOSE, np.ones((3, 3))), whose
 
 
 def _clear(
     solid: np.ndarray, owner: np.ndarray, lean: np.ndarray, box: Box, margin: int
 ) -> tuple[np.ndarray, np.ndarray]:
     """Whether the way from each cell, ground or roof, is free; and what
-    `_cover` says. Ground must be ``margin`` cells wide around it."""
-    cover = _cover(solid, owner, lean, box)
+    `_cover` says of the height. Ground must be ``margin`` cells wide around it."""
+    cover, _ = _cover(solid, owner, lean, box)
     rows, columns = np.indices(solid.shape, np.float32)
     east, south = np.moveaxis(_lying(solid, owner, lean, box), -1, 0)
 

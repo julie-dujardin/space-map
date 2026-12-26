@@ -39,19 +39,28 @@ class TestRefined:
 
     @pytest.mark.parametrize("expected", [0.4, 0.5, 0.58])
     def test_finds_the_lean_near_the_expected_one(self, edges, light, expected):
-        lean = edges.refined(light, self._expected(expected))
+        lean, trace = edges.refined(light, self._expected(expected))
         # As an outline can be a metre off, so can a roof.
         for number, (_, _, _, height) in enumerate(self.HOUSES[:2]):
             assert abs(lean[number, 0] - self.LEAN) * height < 1.3
         assert np.array_equal(lean[:, 1], self._expected(expected)[:, 1])
+        assert np.array_equal(trace, [1, 1, 0, 0])
 
     def test_a_building_that_is_low_or_has_no_edges_takes_the_expected(
         self, edges, light
     ):
         expected = self._expected(0.4)
-        assert np.array_equal(edges.refined(light, expected)[2:], expected[2:])
+        assert np.array_equal(edges.refined(light, expected)[0][2:], expected[2:])
 
     def test_a_plain_picture_says_nothing(self, edges):
         expected = self._expected(0.4)
         plain = np.full(BOX.shape, 90, np.float32)
-        assert np.array_equal(edges.refined(plain, expected), expected)
+        assert np.array_equal(edges.refined(plain, expected)[0], expected)
+
+    def test_a_tall_building_that_is_not_there_leaves_no_trace(self, edges, light):
+        row, column, side, _ = self.HOUSES[1]
+        light[row - 50 : row + side + 50, column - 50 : column + side + 50] = 90
+        expected = self._expected(0.4)
+        lean, trace = edges.refined(light, expected)
+        assert np.array_equal(trace, [1, -1, 0, 0])
+        assert np.array_equal(lean[1], expected[1])

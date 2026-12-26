@@ -1,7 +1,8 @@
 """The photo with its buildings upright.
 
 A roof goes back onto its building, and the ground that it hid comes from the
-flights that see it, in the colours of the photo.
+flights that see it, in the colours of the photo. Forest in shadow is made
+lighter. What the photo does not show of the lidar's buildings changes nothing.
 """
 
 import logging
@@ -13,13 +14,14 @@ import numpy as np
 from ..grid import TILE, Box, blur, enlarged, ramp, shrunk
 from ..sites import BLOCK_LEVEL
 from ..sources import write_block
+from .forest import Tone
 from .survey import Grade, Survey, View
 
 log = logging.getLogger(__name__)
 
 # What it costs to take a cell from a flight without data there, from one that
-# does not see it, from one that shows a building on it, and from one that has
-# it in shadow.
+# does not see it or has not the building that the photo has there, from one
+# that shows a building on it, and from one that has it in shadow.
 _ABSENT, _HIDDEN, _COVERED, _SHADED = 100, 10, 5, 1.5
 # Metres of sunlit ground that say how light a shadow can become.
 _SUN_M = 40
@@ -32,6 +34,10 @@ class _Layer:
     view: View
     grade: Grade
     infrared: Grade
+    # What goes on top for its forest, and the share of each cell that takes it.
+    crowns: Tone
+    infrared_crowns: Tone
+    forest: np.ndarray
     # The gain that takes a shadow out, and how much of its blue goes.
     lift: np.ndarray
     fade: np.ndarray
@@ -53,7 +59,8 @@ def straighten(survey: Survey) -> None:
     if all(path.exists() for path in done):
         return
     pick = _best(survey)
-    changed = (pick > 0) | (survey.solid > 0) | ~survey.views[0].lit
+    first = survey.views[0]
+    changed = (pick > 0) | (first.solid > 0) | ~first.lit
     changed = cv2.dilate(changed.astype(np.uint8), np.ones((7, 7))) > 0
     tint, layers = _layers(survey, pick)
     for column, row in photo.surveyed:
@@ -91,19 +98,22 @@ def straighten(survey: Survey) -> None:
 
 def _best(survey: Survey) -> np.ndarray:
     """The index of the flight that each cell is best taken from."""
+    first = survey.views[0]
+    # The photo's own forest is better in shadow than that of another year.
+    crowns = [survey.forest.there & (view is first) for view in survey.views]
     cost = np.stack(
         [
-            view.flight.cost
+            np.float32(view.flight.cost)
             + _ABSENT * ~view.there
-            + _HIDDEN * ~view.seen
-            + _COVERED * (~view.seen & (view.cover > survey.solid))
-            + _SHADED * ~view.lit
-            for view in survey.views
+            + _HIDDEN * (~view.seen | ((view.solid > 0) != (first.solid > 0)))
+            + _COVERED * (~view.seen & (view.cover > view.solid))
+            + _SHADED * ~(view.lit | own)
+            for view, own in zip(survey.views, crowns, strict=True)
         ]
     ).astype(np.float32)
     pick = cost.argmin(0)
     log.info(
-        "ground and roofs from %s, and %.3f%% that no flight sees",
+        "ground and roofs from %s, and %.3f%% that no flight shows",
         ", ".join(
             f"{view.flight.year} {100 * (pick == index).mean():.2f}%"
             for index, view in enumerate(survey.views)
@@ -129,14 +139,21 @@ def _layers(survey: Survey, pick: np.ndarray) -> tuple[np.ndarray, list[_Layer]]
         # To the light of the sunlit ground around it, and no further.
         gain = 0.95 * goal / np.maximum(blur(light, 3), 0.02)
         gain = np.clip(gain, 1, np.exp(1.3 * view.dark))
+        crowns, forest = survey.crowns(view, "colour")
+        infrared_crowns, _ = survey.crowns(view, "infrared")
         layers.append(
             _Layer(
                 view,
                 grade,
                 survey.grade(view, "infrared"),
-                1 + (gain - 1) * dark,
-                0.7 * dark * ramp(gain, 1, 1.4),
-                blur((pick == index).astype(np.float32), 1.2) * view.there,
+                crowns,
+                infrared_crowns,
+                forest,
+                (1 + (gain - 1) * dark).astype(np.float16),
+                (0.7 * dark * ramp(gain, 1, 1.4)).astype(np.float16),
+                (blur((pick == index).astype(np.float32), 1.2) * view.there).astype(
+                    np.float16
+                ),
             )
         )
     return sun / goal[..., None], layers
@@ -151,16 +168,19 @@ def _filled(
     part = box.within(survey.area)
     hue = enlarged(tint, survey.box, box)
     for layer in layers:
-        lift, fade, share = (
+        lift, fade, share, forest = (
             enlarged(values, survey.box, box)[..., None]
-            for values in (layer.lift, layer.fade, layer.share)
+            for values in (layer.lift, layer.fade, layer.share, layer.forest)
         )
         if not (share := share.clip(0, 1)).any():
             continue
         colours = survey.upright(layer.view, "colour")[part].astype(np.float32) / 255
-        colours = layer.grade.of(colours, box) * lift
+        colours = layer.grade.of(colours, box)
+        crowns = layer.crowns.of(colours, box)
+        colours *= lift
         plain = colours.mean(-1, keepdims=True) * hue
-        out += (colours + (plain - colours) * fade).clip(0, 1) * share
+        colours += (plain - colours) * fade
+        out += (colours + (crowns - colours) * forest).clip(0, 1) * share
         total += share
     return np.rint(255 * out / np.maximum(total, 1e-3)).clip(0, 255).astype(np.uint8)
 
@@ -175,7 +195,10 @@ def _filled_infrared(survey: Survey, layers: list[_Layer], box: Box) -> np.ndarr
         if not share.any():
             continue
         near = survey.upright(layer.view, "infrared")[part].astype(np.float32) / 255
-        near = layer.infrared.of(near[..., None], box)[..., 0] * layer.lift[part]
+        near = layer.infrared.of(near[..., None], box)
+        crowns = layer.infrared_crowns.of(near, box)[..., 0]
+        near = near[..., 0] * layer.lift[part]
+        near += (crowns - near) * layer.forest[part]
         out += near.clip(0, 1) * share
         total += share
     return 255 * out / np.maximum(total, 1e-3)

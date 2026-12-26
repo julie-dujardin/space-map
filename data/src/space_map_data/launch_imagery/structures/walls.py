@@ -74,6 +74,8 @@ class WallPhotos:
     ) -> _Seen | None:
         """The wall as a flight sees it, or None where it sees too little."""
         view = self.survey.views[index]
+        if view.gone[number]:
+            return None
         lean = view.lean[number].astype(np.float64)
         length = float(np.hypot(*(end - start)))
         along = (end - start) / length

@@ -107,12 +107,13 @@ class _Survey(SimpleNamespace):
             ),
             lean=np.tile(np.array([(-0.5, 0)], np.float32), (9, 1)),
             cover=np.zeros(CELLS.shape, np.float32),
+            gone=np.zeros(9, bool),
         )
 
     @staticmethod
     def grade(_view: object, _kind: str) -> SimpleNamespace:
         box = CELLS.at(12)
-        gain, offset = np.ones(box.shape), np.zeros((*box.shape, 3))
+        gain, offset = np.ones((*box.shape, 1)), np.zeros((*box.shape, 3))
         return SimpleNamespace(box=box, gain=gain, offset=offset)
 
     @staticmethod
@@ -391,6 +392,14 @@ class TestWalls:
     def test_a_wall_behind_a_taller_building_has_none(self, survey, land):
         survey.views[0].cover[:] = 60
         assert self._pictures(survey, land) == []
+
+    def test_a_building_that_the_photo_lacks_takes_nothing_from_it(self, survey, land):
+        survey.views[0].gone[0] = True
+        (thing,) = Buildings(survey, land).things()
+        assert not thing.draped
+        assert all(part.picture is None for part in thing.painted)
+        roofs = [part for part in thing.painted if (part.normals[:, 1] == 1).all()]
+        assert len(roofs) == 1
 
 
 class TestTrees:
