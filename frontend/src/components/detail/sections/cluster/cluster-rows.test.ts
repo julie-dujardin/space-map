@@ -56,14 +56,14 @@ describe('the sections of a star cluster', () => {
 			['Extinction (A_V)', '0.12']
 		]);
 		expect(rowsOf(all, 'distance')).toEqual([
-			['Distance', '14,750 ± 100 ly'],
+			['Distance', '14,750 ± 100 light-years'],
 			['Method', 'Parallax'],
 			['Parallax', '0.2320 ± 0.0090 mas']
 		]);
 		expect(rowsOf(all, 'structure')).toEqual([
-			['Core radius', '1.17 ly'],
-			['Half-light radius', '13.5 ly'],
-			['Tidal radius', '183 ly']
+			['Core radius', '1.17 light-years'],
+			['Half-light radius', '13.5 light-years'],
+			['Tidal radius', '183 light-years']
 		]);
 		expect(rowsOf(all, 'mass')).toEqual([
 			['Mass', '(895,000 ± 6,000)× Sun'],

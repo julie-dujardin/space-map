@@ -2163,6 +2163,17 @@
 	"symbol_light_year": "a.l.",
 	"symbol_parsec": "pc",
 	"symbol_radio_surface_brightness": "W m⁻² Hz⁻¹ sr⁻¹",
+	"spelled_tonnes": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "tonelada",
+				"countPlural=many": "toneladas",
+				"countPlural=other": "toneladas"
+			}
+		}
+	],
 	"spelled_light_years": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -3672,33 +3683,6 @@
 	"property_name_temperature": "temperatura",
 	"property_name_website": "sítio oficial",
 	"property_name_width": "largura",
-	"unit_name_astronomical_unit": "unidade astronómica",
-	"unit_name_attometre": "atómetro",
-	"unit_name_centimetre": "centímetro",
-	"unit_name_centimetre_per_square_second": "centímetro por segundo ao quadrado",
-	"unit_name_degree_celsius": "grau Celsius",
-	"unit_name_degree_fahrenheit": "grau Fahrenheit",
-	"unit_name_deutsche_mark": "Marco alemão",
-	"unit_name_exagram": "exagrama",
-	"unit_name_gram": "grama",
-	"unit_name_gram_per_cubic_centimetre": "Grama por centímetro cúbico",
-	"unit_name_hour": "hora",
-	"unit_name_kelvin": "Kelvin",
-	"unit_name_kilogram": "quilograma",
-	"unit_name_kilogram_per_cubic_metre": "quilograma por metro cúbico",
-	"unit_name_kilometre": "quilómetro",
-	"unit_name_kilometre_per_second": "quilómetro por segundo",
-	"unit_name_metre": "metro",
-	"unit_name_metres_per_second_squared": "metro por segundo por segundo",
-	"unit_name_millimetre": "milímetro",
-	"unit_name_petagram": "petagrama",
-	"unit_name_ronnagram": "ronagrama",
-	"unit_name_square_kilometre": "quilómetro quadrado",
-	"unit_name_teragram": "teragrama",
-	"unit_name_tonne": "tonelada",
-	"unit_name_year": "ano",
-	"unit_name_yottagram": "iotagrama",
-	"unit_name_zettagram": "zetagrama",
 	"unit_symbol_astronomical_unit": "UA",
 	"unit_symbol_degree_celsius": "℃"
 }

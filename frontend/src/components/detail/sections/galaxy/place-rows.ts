@@ -8,11 +8,11 @@ import type { Measured } from '#lib/fetch/extrasolar/clusters.ts';
 import type { AdoptedDistance, Redshift } from '#lib/fetch/extrasolar/galaxies.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
 import { ageParts, spellAge } from '#lib/format/age.ts';
-import { formatMeasuredQuantity, isolatedQuantity, sigFigures } from '#lib/format/quantities.ts';
-import { lightYearsReading, type Reading } from '#lib/format/readings.ts';
+import { formatMeasuredQuantity, isolatedQuantity } from '#lib/format/quantities.ts';
+import { lengthReading } from '#lib/format/readings.ts';
 import { formatDeclination, formatRightAscension } from '#lib/format/star.ts';
 import type { Stat } from '../kit/StatCard.svelte';
-import { surfaceReason, PC_LY, type StarRowEntry } from '../star/star-rows';
+import { surfaceReason, type StarRowEntry } from '../star/star-rows';
 
 /** Each method that a distance column or `adopted_method` names. */
 const METHODS: Record<string, () => string> = {
@@ -66,33 +66,6 @@ export function methodLabel(method: string, host: string | null = null): string 
 	return depthLabel(method, host) ?? METHODS[method]?.() ?? method;
 }
 
-/** Light years past these read in millions and billions of them. */
-const LY_SCALES = [
-	{ per: 1e9, unit: m.symbol_billion_light_years, spelled: m.spelled_billion_light_years },
-	{ per: 1e6, unit: m.symbol_million_light_years, spelled: m.spelled_million_light_years }
-];
-
-/** "2.54 ± 0.11 Mly", spelled out in the tooltip. A length under a million
- *  light years reads in light years. */
-export function lengthReading(pc: number, errorPc: number | null = null): Reading {
-	const ly = pc * PC_LY;
-	const shown = Number(ly.toPrecision(3));
-	const scale = LY_SCALES.find(({ per }) => shown >= per);
-	const per = scale?.per ?? 1;
-	const write = (unit: string) =>
-		errorPc !== null && errorPc > 0
-			? formatMeasuredQuantity({
-					value: ly / per,
-					upperError: (errorPc * PC_LY) / per,
-					lowerError: (errorPc * PC_LY) / per,
-					unit,
-					roundLargeErrors: true
-				})
-			: isolatedQuantity({ value: sigFigures(ly / per), unit });
-	if (!scale) return lightYearsReading(shown, write);
-	return { value: write(scale.unit()), tooltip: scale.spelled({ value: write('') }) };
-}
-
 /** The rows of a distance that the export adopts, and what it means for the
  *  light: its method, the light-travel time and the redshift. */
 export function distanceRows(
@@ -102,7 +75,10 @@ export function distanceRows(
 	host: string | null = null
 ): (StarRowEntry | null)[] {
 	return [
-		adopted && { label: m.star_row_distance(), ...lengthReading(adopted.pc, adopted.error) },
+		adopted && {
+			label: m.star_row_distance(),
+			...lengthReading(adopted.pc, { error: adopted.error })
+		},
 		adopted?.method
 			? {
 					label: m.galaxy_row_distance_method(),
@@ -142,7 +118,7 @@ function redshiftRow({ z, error, frame }: Redshift): StarRowEntry {
 
 /** The distance card. */
 export function distanceCard(adopted: AdoptedDistance | null): Stat | null {
-	return adopted && { label: m.star_stat_distance(), ...lengthReading(adopted.pc) };
+	return adopted && { label: m.star_stat_distance(), ...lengthReading(adopted.pc, { card: true }) };
 }
 
 /** Right ascension and declination of a centre. */

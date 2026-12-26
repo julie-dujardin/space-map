@@ -122,7 +122,7 @@ describe('a large multiple', () => {
 describe('formatMeasuredQuantity', () => {
 	it('uses the normal quantity path without uncertainty', () => {
 		const measured = formatMeasuredQuantity({ value: 0.693, unit: 'R⊕' });
-		expect(plain(measured)).toBe(formatQuantity({ value: 0.693, unit: 'R⊕' }, true));
+		expect(plain(measured)).toBe(plain(formatQuantity({ value: 0.693, unit: 'R⊕' })));
 	});
 
 	it('formats symmetric and asymmetric uncertainty', () => {

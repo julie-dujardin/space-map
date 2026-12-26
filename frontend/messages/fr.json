@@ -2369,6 +2369,17 @@
 	"symbol_light_year": "al",
 	"symbol_parsec": "pc",
 	"symbol_radio_surface_brightness": "W m⁻² Hz⁻¹ sr⁻¹",
+	"spelled_tonnes": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "tonne",
+				"countPlural=many": "tonnes",
+				"countPlural=other": "tonnes"
+			}
+		}
+	],
 	"spelled_light_years": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -3715,30 +3726,6 @@
 	"property_name_temperature": "température",
 	"property_name_website": "site officiel",
 	"property_name_width": "largeur",
-	"unit_name_astronomical_unit": "unité astronomique",
-	"unit_name_attometre": "attomètre",
-	"unit_name_centimetre": "centimètre",
-	"unit_name_centimetre_per_square_second": "centimètre par seconde carrée",
-	"unit_name_degree_celsius": "degré Celsius",
-	"unit_name_degree_fahrenheit": "degré Fahrenheit",
-	"unit_name_exagram": "exagramme",
-	"unit_name_gram": "gramme",
-	"unit_name_gram_per_cubic_centimetre": "gramme par centimètre cube",
-	"unit_name_hour": "heure",
-	"unit_name_kilogram": "kilogramme",
-	"unit_name_kilogram_per_cubic_metre": "kilogramme par mètre cube",
-	"unit_name_kilometre": "kilomètre",
-	"unit_name_kilometre_per_second": "kilomètre par seconde",
-	"unit_name_metre": "mètre",
-	"unit_name_metres_per_second_squared": "mètre par seconde carrée",
-	"unit_name_millimetre": "millimètre",
-	"unit_name_petagram": "pétagramme",
-	"unit_name_ronnagram": "ronnagramme",
-	"unit_name_square_kilometre": "kilomètre carré",
-	"unit_name_teragram": "téragramme",
-	"unit_name_year": "année",
-	"unit_name_yottagram": "yottagramme",
-	"unit_name_zettagram": "zettagramme",
 	"unit_symbol_astronomical_unit": "UA",
 	"unit_symbol_degree_celsius": "℃"
 }

@@ -2187,6 +2187,18 @@
 	"symbol_light_year": "lś",
 	"symbol_parsec": "pc",
 	"symbol_radio_surface_brightness": "W m⁻² Hz⁻¹ sr⁻¹",
+	"spelled_tonnes": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "tona",
+				"countPlural=few": "tony",
+				"countPlural=many": "ton",
+				"countPlural=other": "tony"
+			}
+		}
+	],
 	"spelled_light_years": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -3685,29 +3697,6 @@
 	"property_name_temperature": "temperatura",
 	"property_name_website": "oficjalna strona internetowa",
 	"property_name_width": "szerokość",
-	"unit_name_astronomical_unit": "jednostka astronomiczna",
-	"unit_name_attometre": "attometr",
-	"unit_name_centimetre": "centymetr",
-	"unit_name_centimetre_per_square_second": "centymetr na sekundę do kwadratu",
-	"unit_name_degree_celsius": "stopień Celsjusza",
-	"unit_name_degree_fahrenheit": "stopień Fahrenheita",
-	"unit_name_deutsche_mark": "Marka niemiecka",
-	"unit_name_exagram": "eksagram",
-	"unit_name_gram_per_cubic_centimetre": "gram na centymetr sześcienny",
-	"unit_name_hour": "godzina",
-	"unit_name_kelvin": "kelwin",
-	"unit_name_kilogram_per_cubic_metre": "kilogram na metr sześcienny",
-	"unit_name_kilometre": "kilometr",
-	"unit_name_kilometre_per_second": "kilometr na sekundę",
-	"unit_name_magnitude": "wielkość gwiazdowa",
-	"unit_name_metre": "metr",
-	"unit_name_metres_per_second_squared": "metr na sekundę do kwadratu",
-	"unit_name_millimetre": "milimetr",
-	"unit_name_pascal": "paskal",
-	"unit_name_square_kilometre": "kilometr kwadratowy",
-	"unit_name_tonne": "tona",
-	"unit_name_year": "rok",
-	"unit_name_yottagram": "jottagram",
 	"unit_symbol_astronomical_unit": "au",
 	"unit_symbol_degree_celsius": "℃",
 	"unit_symbol_magnitude": "magnitudo"

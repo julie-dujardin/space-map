@@ -8,12 +8,11 @@ import * as m from '#lib/paraglide/messages.js';
 import type { ClusterAge, ClusterRow, Measured } from '#lib/fetch/extrasolar/clusters.ts';
 import { ageParts, printedAge } from '#lib/format/age.ts';
 import { formatNumber, isolatedQuantity, sigFigures } from '#lib/format/quantities.ts';
-import { solarMassReading } from '#lib/format/readings.ts';
+import { lengthReading, solarMassReading } from '#lib/format/readings.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import {
 	distanceCard,
 	distanceRows,
-	lengthReading,
 	magnitudeValue,
 	measuredValue,
 	positionRows

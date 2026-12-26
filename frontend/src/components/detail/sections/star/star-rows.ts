@@ -19,7 +19,6 @@ import {
 	X_RAY_BINARY_SLUG,
 	X_RAY_BINARY_SOURCES
 } from '#lib/fetch/extrasolar/lookup.ts';
-import { PC_AU } from '#lib/scene/starfield/tree.ts';
 import {
 	catalogueAge,
 	flameLowMass,
@@ -44,9 +43,7 @@ import {
 	formatUnit,
 	formatValueSpan,
 	fractionDigits,
-	joinParts,
-	powerOfTen,
-	sigFigures
+	powerOfTen
 } from '#lib/format/quantities.ts';
 import { printedAge } from '#lib/format/age.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
@@ -63,6 +60,7 @@ import {
 	densityReading,
 	diameterReading,
 	gravityReading,
+	lengthReading,
 	luminosityReading,
 	massReading,
 	starTemperatureReading,
@@ -99,9 +97,6 @@ import type { EntityRef, InteriorBlock, Temperatures } from '#lib/fetch/objects/
 import type { SystemNode } from '#lib/fetch/extrasolar/systems.ts';
 import { neutronStar } from '#lib/scene/black-hole/compact.ts';
 import type { StarStructure } from '../../state/star-interior.svelte';
-
-/** Light years in one parsec. */
-export const PC_LY = PC_AU / 63_241.077;
 
 export interface StarRowEntry {
 	label: string;
@@ -369,10 +364,9 @@ export function units() {
 	return {
 		mas: m.symbol_milliarcsecond(),
 		masPerYear: m.symbol_milliarcsecond_per_year(),
-		ly: m.symbol_light_year(),
 		kms: m.symbol_kilometre_per_second(),
 		dex: m.symbol_dex(),
-		km: formatUnit('kilometre', true),
+		km: formatUnit('kilometre'),
 		gigayear: m.symbol_gigaannum()
 	};
 }
@@ -402,6 +396,15 @@ function measured(
 	if (value === null) return null;
 	const err = typeof error === 'string' ? ps.number(error) : error;
 	return { label, value: plusMinus(value, err, unit, decimals) };
+}
+
+/** A length in parsecs, in light years. */
+function lengthRow(
+	label: string,
+	pc: number | null,
+	options: Parameters<typeof lengthReading>[1]
+): StarRowEntry | null {
+	return pc === null ? null : { label, ...lengthReading(pc, options) };
 }
 
 /** A value with its percentiles, times `scale`. `power` as for
@@ -488,7 +491,7 @@ interface SolarQuantity {
 
 const SOLAR_MASS: SolarQuantity = {
 	label: m.star_stat_mass,
-	unit: () => formatUnit('kilogram', true),
+	unit: () => formatUnit('kilogram'),
 	perSolar: SOLAR_MASS_KG,
 	read: massReading
 };
@@ -834,7 +837,7 @@ export function meanDensityRow(mass: number | null, radius: number | null): Star
 	const plain = density >= PLAIN_DENSITY[0] && density < PLAIN_DENSITY[1];
 	const text = formatMeasuredQuantity({
 		value: density,
-		unit: formatUnit('gram_per_cubic_centimetre', true),
+		unit: formatUnit('gram_per_cubic_centimetre'),
 		maxSignificantDigits: 3,
 		power: plain ? undefined : powerOfTen(density, 3)
 	});
@@ -930,8 +933,8 @@ function systemNote(distance: StarDistance | null): string | undefined {
 export function distanceStat(pc: number, tooltip?: string): Stat {
 	return {
 		label: m.star_stat_distance(),
-		value: joinParts({ value: sigFigures(pc * PC_LY), unit: units().ly }),
-		tooltip
+		...lengthReading(pc, { card: true }),
+		...(tooltip && { tooltip })
 	};
 }
 
@@ -1130,16 +1133,6 @@ function catalogued(
 	return { label, value: cataloguedValue(value, err, unit, scale, power) };
 }
 
-/** A distance with its bounds; with one bound or none, at the precision of a
- *  stat card rather than as an exact value. */
-function distanceValue(distance: StarDistance, ly: string): string {
-	const { lower, upper } = distance;
-	if (lower !== null && upper !== null) {
-		return withBounds(distance.pc * PC_LY, lower * PC_LY, upper * PC_LY, ly);
-	}
-	return joinParts({ value: sigFigures(distance.pc * PC_LY), unit: ly });
-}
-
 /** The centre temperature that the Interior section shows. A rough fit shows
  *  none. */
 export function shownCentreTemperature(structure: StarStructureRows | null): string | null {
@@ -1219,15 +1212,22 @@ function positionSection(
 		distance !== null
 			? {
 					label: m.star_row_distance(),
-					value: distanceValue(distance, u.ly),
+					...lengthReading(distance.pc, { lower: distance.lower, upper: distance.upper }),
 					tooltip: uncertainty(distance, ps),
 					note: systemNote(distance)
 				}
-			: catalogued(ps, m.star_row_distance(), 'host_distance', u.ly, 'host_distance_error', PC_LY),
+			: lengthRow(m.star_row_distance(), ps.number('host_distance'), {
+					error: ps.number('host_distance_error')
+				}),
 		measured(ps, m.star_row_pm_ra(), 'pmra', 'pmra_error', u.masPerYear),
 		measured(ps, m.star_row_pm_dec(), 'pmdec', 'pmdec_error', u.masPerYear),
 		measured(ps, m.star_row_radial_velocity(), 'radial_velocity', 'radial_velocity_error', u.kms),
-		oneStar ? bounded(ps, m.star_row_distance_photometric(), 'distance_gspphot', u.ly, PC_LY) : null
+		oneStar
+			? lengthRow(m.star_row_distance_photometric(), ps.number('distance_gspphot'), {
+					lower: ps.number('distance_gspphot_lower'),
+					upper: ps.number('distance_gspphot_upper')
+				})
+			: null
 	];
 	return { key: 'position', title: m.star_section_position(), rows: rows(position) };
 }

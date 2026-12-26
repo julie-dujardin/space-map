@@ -276,7 +276,7 @@
 		/>
 		<Row
 			label={m.altitude()}
-			value={formatQuantity({ value: landedSample.altM, unit: 'metre' }, true)}
+			value={formatQuantity({ value: landedSample.altM, unit: 'metre' })}
 			tooltip={m.tooltip_altitude()}
 		/>
 		{#if landedBodyName}
@@ -364,14 +364,14 @@
 		{#if showApogeePerigee && celestrak?.perigee != null}
 			<Row
 				label={m.perigee()}
-				value={formatQuantity({ value: celestrak.perigee, unit: 'kilometre' }, true)}
+				value={formatQuantity({ value: celestrak.perigee, unit: 'kilometre' })}
 				tooltip={m.tooltip_perigee()}
 			/>
 		{/if}
 		{#if showApogeePerigee && celestrak?.apogee != null}
 			<Row
 				label={m.apogee()}
-				value={formatQuantity({ value: celestrak.apogee, unit: 'kilometre' }, true)}
+				value={formatQuantity({ value: celestrak.apogee, unit: 'kilometre' })}
 				tooltip={m.tooltip_apogee()}
 			/>
 		{/if}
@@ -404,7 +404,7 @@
 		{#if currentState && !inObjectStats}
 			<Row
 				label={m.orbital_speed()}
-				value={formatQuantity({ value: currentState.vKms, unit: 'kilometre_per_second' }, true)}
+				value={formatQuantity({ value: currentState.vKms, unit: 'kilometre_per_second' })}
 				tooltip={m.tooltip_orbital_speed()}
 			/>
 		{/if}

@@ -61,7 +61,7 @@ describe("a star's distance", () => {
 		]);
 		const rows = position(star);
 		const distance = rows.find((r) => r.label === 'Distance');
-		expect(plain(distance!.value)).toBe('20,440 ly (15,740–27,837 ly)');
+		expect(plain(distance!.value)).toBe('20,400 light-years (15,700–27,800 light-years)');
 		expect(distance!.tooltip).toBe(UNCERTAIN);
 		expect(rows.find((r) => r.label === 'Distance source')).toBeUndefined();
 	});
@@ -73,9 +73,11 @@ describe("a star's distance", () => {
 			distance: 2.5,
 			distance_source: 'reyle-2021'
 		});
-		expect(starStats(star)[0][0].tooltip).toBeUndefined();
+		expect(plain(starStats(star)[0][0].tooltip!)).toBe('6.52 light-years');
 		const rows = position(star);
-		expect(plain(rows.find((r) => r.label === 'Distance')!.value)).toBe('6.5231 ± 0.0013 ly');
+		expect(plain(rows.find((r) => r.label === 'Distance')!.value)).toBe(
+			'6.5231 ± 0.0013 light-years'
+		);
 		expect(rows.find((r) => r.label === 'Distance')!.tooltip).toBeUndefined();
 		expect(rows.find((r) => r.label === 'Distance source')).toBeUndefined();
 	});
@@ -113,12 +115,16 @@ describe("a star's distance", () => {
 
 	it('shows the value alone where the group has no bounds', () => {
 		const star = record({ distance: 1.994, distance_source: 'reyle-2021' });
-		expect(plain(position(star).find((r) => r.label === 'Distance')!.value)).toBe('6.5 ly');
+		expect(plain(position(star).find((r) => r.label === 'Distance')!.value)).toBe(
+			'6.5 light-years'
+		);
 	});
 
 	it('rounds a distance with one bound as its card does', () => {
 		const star = record({ distance: 2350, distance_upper: 2400, distance_source: 'literature' });
-		expect(plain(position(star).find((r) => r.label === 'Distance')!.value)).toBe('7,660 ly');
+		expect(plain(position(star).find((r) => r.label === 'Distance')!.value)).toBe(
+			'7,660 light-years'
+		);
 	});
 
 	it("says that a distance is its star system's, and keeps the parallax of the star", () => {
@@ -132,15 +138,15 @@ describe("a star's distance", () => {
 			distance_source: 'star-systems'
 		});
 		const [card] = starStats(star).flat();
-		expect([card.label, plain(card.value), card.tooltip, card.note]).toEqual([
+		expect([card.label, plain(card.value), plain(card.tooltip!), card.note]).toEqual([
 			'Distance',
 			'31 ly',
-			undefined,
+			'31 light-years',
 			undefined
 		]);
 		const rows = position(star);
 		const distance = rows.find((r) => r.label === 'Distance')!;
-		expect(plain(distance.value)).toBe('30.98 ± 0.33 ly');
+		expect(plain(distance.value)).toBe('30.98 ± 0.33 light-years');
 		expect([distance.tooltip, distance.note]).toEqual([undefined, 'from its star system']);
 		expect(plain(rows.find((r) => r.label === 'Parallax')!.value)).toBe('100.0 ± 1.0 mas');
 	});
@@ -183,7 +189,7 @@ describe("a star's distance", () => {
 		});
 		const rows = starSections(star).find((s) => s.key === 'position')!.rows;
 		const distance = rows.find((r) => r.label === 'Distance')!;
-		expect(plain(distance.value)).toBe('7,665 ± 163 ly');
+		expect(plain(distance.value)).toBe('7,660 ± 160 light-years');
 		// A paper's distance was chosen for the star, so it is not marked uncertain.
 		expect(distance.tooltip).toBeUndefined();
 		expect(rows.filter((r) => r.label === 'Distance source')).toEqual([]);
@@ -315,7 +321,7 @@ describe.skipIf(!HAS_EXPORT)("a star's panel rows from its records", () => {
 		// Bond et al. 2017's parallax gives the distance. The parallax row is Hipparcos's.
 		expect(rows.position).toMatchObject({
 			Parallax: '379.2 ± 1.6 mas',
-			Distance: '8.608 ± 0.032 ly',
+			Distance: '8.608 ± 0.032 light-years',
 			Epoch: 'J1991.25'
 		});
 		// SIMBAD's type, which gives the families, as an LTR isolate for RTL text.
@@ -335,7 +341,7 @@ describe.skipIf(!HAS_EXPORT)("a star's panel rows from its records", () => {
 		const position = starSections(siriusB).find((s) => s.key === 'position')!.rows;
 		const distance = position.find((r) => r.label === 'Distance')!;
 		expect([plain(distance.value), distance.note]).toEqual([
-			'8.608 ± 0.032 ly',
+			'8.608 ± 0.032 light-years',
 			'from its star system'
 		]);
 		expect(plain(position.find((r) => r.label === 'Parallax')!.value)).toBe('380.7 ± 1.6 mas');
@@ -1293,7 +1299,7 @@ describe('the timing distance of a pulsar', () => {
 	const cards = (r: ExtrasolarRecord) =>
 		starStats(r)
 			.flat()
-			.map((s) => [s.label, plain(s.value), s.tooltip, s.dot]);
+			.map((s) => [s.label, plain(s.value), s.tooltip && plain(s.tooltip), s.dot]);
 	const position = (r: ExtrasolarRecord) =>
 		starSections(r).find((s) => s.key === 'position')?.rows ?? [];
 	const YMW16 =
@@ -1306,7 +1312,7 @@ describe('the timing distance of a pulsar', () => {
 			distance_source: 'atnf-psrcat'
 		});
 		expect(cards(pulsar)).toEqual([
-			['Distance', '5,940 ly', undefined, undefined],
+			['Distance', '5,940 ly', '5,940 light-years', undefined],
 			['Position accuracy', 'Low', YMW16, 'bg-rose-400']
 		]);
 		const rows = position(pulsar);
@@ -1355,7 +1361,7 @@ describe('the timing distance of a pulsar', () => {
 			})
 		);
 		expect(cards(star)).toEqual([
-			['Distance', '162,000 ly', undefined, undefined],
+			['Distance', '162,000 ly', '162,000 light-years', undefined],
 			['Position accuracy', 'Low', CLOUD, 'bg-rose-400']
 		]);
 		expect(position(star).find((r) => r.label === 'Distance')?.tooltip).toBe(CLOUD);
@@ -1405,7 +1411,7 @@ describe('the timing distance of a pulsar', () => {
 			distance_method: 'cluster',
 			distance_source: 'atnf-psrcat'
 		});
-		expect(cards(cluster)).toEqual([['Distance', '14,700 ly', undefined, undefined]]);
+		expect(cards(cluster)).toEqual([['Distance', '14,700 ly', '14,700 light-years', undefined]]);
 		expect(position(cluster).find((r) => r.label === 'Distance')?.tooltip).toBeUndefined();
 		const unplaced = timed({
 			distance_lower: 430,
@@ -1434,16 +1440,16 @@ describe('the timing distance of a pulsar', () => {
 			};
 		};
 		expect(cards(point({}))).toEqual([
-			['Distance', '5,940 ly', undefined, undefined],
+			['Distance', '5,940 ly', '5,940 light-years', undefined],
 			['Position accuracy', 'Low', YMW16, 'bg-rose-400']
 		]);
 		expect(position(point({})).find((r) => r.label === 'Distance')?.tooltip).toBe(YMW16);
 		// Its own 5σ parallax places it, so the timing distance is not shown.
 		const parallax = point({ parallax: 2, parallax_error: 0.05 });
-		expect(cards(parallax)).toEqual([['Distance', '1,630 ly', undefined, undefined]]);
+		expect(cards(parallax)).toEqual([['Distance', '1,630 ly', '1,630 light-years', undefined]]);
 		// Its own distance group stays.
 		const own = point({ distance: 400, distance_source: 'literature' });
-		expect(cards(own)).toEqual([['Distance', '1,300 ly', undefined, undefined]]);
+		expect(cards(own)).toEqual([['Distance', '1,300 ly', '1,300 light-years', undefined]]);
 	});
 });
 

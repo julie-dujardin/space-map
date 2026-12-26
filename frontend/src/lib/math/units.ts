@@ -16,6 +16,8 @@ export const MOON_RADIUS_KM = 1_737.4;
 export const SPEED_OF_LIGHT_KM_S = 299_792.458;
 /** IAU light-year: the distance light travels in a Julian year, km. */
 export const LIGHT_YEAR_KM = SPEED_OF_LIGHT_KM_S * 365.25 * 86_400;
+/** Light years in one parsec. */
+export const PC_LY = KM_PER_PC / LIGHT_YEAR_KM;
 /** Mean obliquity of the ecliptic at J2000 (IAU 2006), in degrees. */
 export const EARTH_OBLIQUITY_DEG = 23.4392911;
 /**

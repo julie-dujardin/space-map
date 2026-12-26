@@ -2163,6 +2163,17 @@
 	"symbol_light_year": "a.l.",
 	"symbol_parsec": "pc",
 	"symbol_radio_surface_brightness": "W m⁻² Hz⁻¹ sr⁻¹",
+	"spelled_tonnes": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "tonnellata",
+				"countPlural=many": "tonnellate",
+				"countPlural=other": "tonnellate"
+			}
+		}
+	],
 	"spelled_light_years": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -3663,33 +3674,6 @@
 	"property_name_temperature": "temperatura",
 	"property_name_website": "sito web ufficiale",
 	"property_name_width": "larghezza",
-	"unit_name_astronomical_unit": "unità astronomica",
-	"unit_name_attometre": "attometro",
-	"unit_name_centimetre": "centimetro",
-	"unit_name_centimetre_per_square_second": "centimetro al secondo quadrato",
-	"unit_name_degree_celsius": "grado Celsius",
-	"unit_name_degree_fahrenheit": "grado Fahrenheit",
-	"unit_name_deutsche_mark": "marco tedesco",
-	"unit_name_exagram": "exagrammo",
-	"unit_name_gram": "grammo",
-	"unit_name_gram_per_cubic_centimetre": "grammi per centimetro cubico",
-	"unit_name_hour": "ora",
-	"unit_name_kilogram": "chilogrammo",
-	"unit_name_kilogram_per_cubic_metre": "chilogrammo al metro cubo",
-	"unit_name_kilometre": "chilometro",
-	"unit_name_kilometre_per_second": "chilometro al secondo",
-	"unit_name_magnitude": "magnitudine",
-	"unit_name_metre": "metro",
-	"unit_name_metres_per_second_squared": "metro al secondo quadrato",
-	"unit_name_millimetre": "millimetro",
-	"unit_name_petagram": "petagrammo",
-	"unit_name_ronnagram": "ronnagrammo",
-	"unit_name_square_kilometre": "chilometro quadrato",
-	"unit_name_teragram": "teragrammo",
-	"unit_name_tonne": "tonnellata",
-	"unit_name_year": "anno",
-	"unit_name_yottagram": "yottagrammo",
-	"unit_name_zettagram": "zettagrammo",
 	"unit_symbol_astronomical_unit": "UA",
 	"unit_symbol_degree_celsius": "℃",
 	"unit_symbol_magnitude": "magnitudine"

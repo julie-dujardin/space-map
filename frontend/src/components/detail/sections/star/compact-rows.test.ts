@@ -30,9 +30,9 @@ import {
 import { neutronStar } from '#lib/scene/black-hole/compact.ts';
 import { starIdentifiers, starSections, type StarRowEntry, type StarSection } from './star-rows';
 
-const ISOLATES = new RegExp('[\\u2066-\\u2069]', 'g');
+const INVISIBLES = new RegExp('[\\u2060\\u2066-\\u2069]', 'g');
 const NO_BREAK = new RegExp('\\u00a0', 'g');
-const plain = (s: string) => s.replace(ISOLATES, '').replace(NO_BREAK, ' ');
+const plain = (s: string) => s.replace(INVISIBLES, '').replace(NO_BREAK, ' ');
 
 const values = (rows: StarRowEntry[]) => rows.map((r) => [r.label, plain(r.value)]);
 const section = (sections: StarSection[], key: string) => sections.find((s) => s.key === key);
@@ -218,7 +218,7 @@ describe('the mass of a central black hole', () => {
 		expect(values(scaled)).toEqual([
 			['Mass', '39 million times the Sun'],
 			['Method', 'Water maser disc'],
-			['Distance in the paper', '24.8 Mly']
+			['Distance in the paper', '24.8 million light-years']
 		]);
 		expect(plain(scaled[2].tooltip!)).toContain('a mass of 40 million times the Sun');
 	});
@@ -245,7 +245,7 @@ describe('the mass of a central black hole', () => {
 		const rows = massRows(4e7, 7.6e6, 9.1e6, false, 'reverberation');
 		expect(values(rows).slice(1)).toEqual([
 			['Method', 'Reverberation mapping'],
-			['Distance in the paper', '24.8 Mly']
+			['Distance in the paper', '24.8 million light-years']
 		]);
 		expect(rows[2].tooltip).toBe("The mass here is the paper's, as measured at this distance.");
 	});
@@ -333,8 +333,8 @@ describe('a ULX candidate', () => {
 			['2SXPS', '3.01×10³² W']
 		]);
 		expect(section(sections, 'ulx-luminosity')!.rows.map((r) => plain(r.note!))).toEqual([
-			'0.5–⁠7 keV',
-			'0.3–⁠10 keV'
+			'0.5–7 keV',
+			'0.3–10 keV'
 		]);
 		// Walton's measured fluxes, to the four figures of the paper.
 		expect(values(section(sections, 'ulx-flux')!.rows)).toEqual([
@@ -348,9 +348,9 @@ describe('a ULX candidate', () => {
 			['Earlier ULX catalogues', 'Swartz et al. 2004, Liu & Mirabel 2005']
 		]);
 		expect(values(section(sections, 'distance')!.rows)).toEqual([
-			['Distance', '22.02 ± 0.36 Mly'],
+			['Distance', '22.02 ± 0.36 million light-years'],
 			['Method', 'Distance of its host galaxy'],
-			['Distance in the paper', '22.7 Mly']
+			['Distance in the paper', '22.7 million light-years']
 		]);
 		expect(values(section(sections, 'position')!.rows)).toEqual([
 			['Right ascension', '14ʰ 03ᵐ 32.392ˢ'],
@@ -430,14 +430,14 @@ describe('neutronStarSections', () => {
 		]);
 		const [mass, radius, temperature] = sections(record)[0].rows;
 		expect(plain(mass.tooltip!)).toMatch(/[±–]/);
-		expect(radius.value.replace(ISOLATES, '').replace(NO_BREAK, ' ')).toBe('13.0 ± 1.0 km');
+		expect(radius.value.replace(INVISIBLES, '').replace(NO_BREAK, ' ')).toBe('13.0 ± 1.0 km');
 		expect(temperature.tooltip).toMatch(/age/);
 	});
 
 	it('shows a temperature in the same unit with bounds as without', () => {
 		const temperature = (columns: Record<string, number>) =>
 			sections(pulsar({ surface_temperature: 4e5, ...columns }))[0]
-				.rows[0].value.replace(ISOLATES, '')
+				.rows[0].value.replace(INVISIBLES, '')
 				.replace(NO_BREAK, ' ');
 		const unit = temperature({}).split(' ').at(-1)!;
 		const bounded = temperature({ surface_temperature_lower: 3e5, surface_temperature_upper: 5e5 });

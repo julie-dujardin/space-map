@@ -115,7 +115,7 @@
 
 	function km(label: string, value: number | undefined): Stat | null {
 		if (value == null) return null;
-		return { label, value: formatQuantity({ value, unit: 'kilometre' }, true) };
+		return { label, value: formatQuantity({ value, unit: 'kilometre' }) };
 	}
 
 	function count(label: string, n: number | undefined, tooltip?: string): Stat | null {
@@ -244,7 +244,6 @@
 				: `${largest.primary_type}-${largest.primary_id}`;
 		const name = bodyName({ name: largest.name, primary_id: bodyId });
 		const reading = diameterReading(largest.diameter_km, {
-			card: true,
 			planet: true,
 			self: bodyId
 		});
@@ -271,7 +270,6 @@
 		const largest = g.largest_planet;
 		if (!largest || !appState) return null;
 		const reading = diameterReading(2 * largest.radius_earth * EARTH_RADIUS_KM, {
-			card: true,
 			planet: true,
 			self: largest.primary_id
 		});
@@ -359,7 +357,7 @@
 			m.group_stat_tallest(),
 			// Not compact: 4,000 km renders as "4K km", and a thousands suffix
 			// beside a unit reads as kelvin.
-			joinParts({ value: formatNumber(tallest.km), unit: formatUnit('kilometre', true) }),
+			joinParts({ value: formatNumber(tallest.km), unit: formatUnit('kilometre') }),
 			tallest,
 			'structure'
 		);
@@ -370,7 +368,7 @@
 		if (!deepest) return null;
 		return bodyCard(
 			m.group_stat_deepest(),
-			joinParts({ value: formatNumber(deepest.thickness_km), unit: formatUnit('kilometre', true) }),
+			joinParts({ value: formatNumber(deepest.thickness_km), unit: formatUnit('kilometre') }),
 			deepest,
 			'structure'
 		);
@@ -463,7 +461,7 @@
 	function medianDiameter(g: GlobalGroupData): Stat | null {
 		const median = g.median_diameter_km;
 		if (median == null) return null;
-		const reading = diameterReading(median, { card: true, planet: true });
+		const reading = diameterReading(median, { planet: true });
 		return { label: m.group_stat_median_diameter(), ...reading };
 	}
 
@@ -473,7 +471,7 @@
 		const bodyId = `${largest.primary_type}-${largest.primary_id}`;
 		const featureId = parseInt(largest.secondary_id, 10);
 		const name = localized?.largest_feature_name ?? largest.name;
-		const reading = diameterReading(largest.diameter_km, { card: true, planet: true });
+		const reading = diameterReading(largest.diameter_km, { planet: true });
 		return {
 			label: m.group_stat_largest(),
 			value: reading.value,

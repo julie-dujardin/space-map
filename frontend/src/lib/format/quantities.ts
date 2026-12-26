@@ -6,11 +6,12 @@ export function ucfirst(s: string): string {
 	return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-export function formatUnit(unit: string, short?: boolean): string {
-	const symbolKey = short ? `unit_symbol_${unit}` : `unit_name_${unit}`;
+/** The symbol of an exported unit, such as "km". */
+export function formatUnit(unit: string): string {
+	const symbolKey = `unit_symbol_${unit}`;
 	const fn = (m as unknown as Record<string, (() => string) | undefined>)[symbolKey];
 	if (!fn) {
-		console.warn(`Missing unit label: ${symbolKey}`);
+		console.warn(`Missing unit symbol: ${symbolKey}`);
 		return unit.replace(/_/g, ' ');
 	}
 	return fn();
@@ -340,12 +341,12 @@ function scaleWord(n: number): (Omit<Parts, 'value'> & { power: number }) | null
 }
 
 /** An exported quantity as a figure and its label, for spans and stat tiles. */
-export function quantityParts(q: { value: number; unit: string }, short_unit?: boolean): Parts {
-	return { value: formatNumber(q.value), unit: formatUnit(q.unit, short_unit) };
+export function quantityParts(q: { value: number; unit: string }): Parts {
+	return { value: formatNumber(q.value), unit: formatUnit(q.unit) };
 }
 
-export function formatQuantity(q: { value: number; unit: string }, short_unit?: boolean): string {
-	return joinParts(quantityParts(q, short_unit));
+export function formatQuantity(q: { value: number; unit: string }): string {
+	return isolatedQuantity(quantityParts(q));
 }
 
 export interface MeasuredQuantity {
