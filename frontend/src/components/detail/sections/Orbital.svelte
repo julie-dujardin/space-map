@@ -21,7 +21,7 @@
 		landedPositionAt
 	} from '#lib/fetch/position/probes/propagate.ts';
 	import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
-	import { rotationPeriodDays } from '#lib/fetch/objects/physical.ts';
+	import { orbitalPeriodDays, rotationPeriodDays } from '#lib/fetch/objects/physical.ts';
 	import {
 		formatArcseconds,
 		formatDegrees,
@@ -129,20 +129,12 @@
 	let celestrak = $derived(global?.celestrak);
 	let sats = $derived(sbdb?.sats);
 	let rotationDays = $derived(rotationPeriodDays(global));
+	let periodDays = $derived(orbitalPeriodDays(global, orbitElements));
 	// The ObjectStats cards already show altitude and speed for Earth sats and
-	// probes, so those rows are dropped here. Only the Earth-sat cards carry the
-	// period: a probe's third card is its light lag.
+	// probes, so those rows are dropped here.
 	let isEarthSat = $derived(celestrak?.orbit_center === 'earth');
 	let isProbe = $derived(body?.data.orbitalSource === OrbitalSource.SPICE_PROBE);
 	let inObjectStats = $derived(isEarthSat || isProbe);
-	let periodInObjectStats = $derived(isEarthSat && !isProbe);
-	let satPeriodDays = $derived(celestrak?.period != null ? celestrak.period / 1440 : null);
-	// Fallback for bodies without SBDB/CelesTrak (planets, moons, Horizons-only):
-	// derive period from mean motion. Only valid for elliptical orbits — n ≤ 0
-	// flags parabolic, e ≥ 1 is hyperbolic (no period).
-	let elementsPeriodDays = $derived(
-		orbit?.n != null && orbit.n > 0 && orbit.e != null && orbit.e < 1 ? 360 / orbit.n : null
-	);
 	let orbitClass = $derived(sbdb?.class ? orbitClassLabel(sbdb.class) : null);
 	// Earth-sat orbit zones: derived from peri/apo/inc since membership lookup
 	// from the static index would be 14× larger payload for one chip row.
@@ -245,7 +237,7 @@
 	let isStar = $derived(body?.data.objectType === ObjectType.STAR);
 
 	let hasContent = $derived(
-		sbdb?.per_y ||
+		periodDays != null ||
 			orbit?.a ||
 			orbit?.e != null ||
 			orbit?.i != null ||
@@ -261,8 +253,6 @@
 			orbitClass ||
 			cometPrefix ||
 			minorPlanetGroup ||
-			satPeriodDays != null ||
-			elementsPeriodDays != null ||
 			epochJd != null ||
 			(showApogeePerigee && (celestrak?.apogee != null || celestrak?.perigee != null)) ||
 			dataSourceLabel != null ||
@@ -286,7 +276,7 @@
 		/>
 		<Row
 			label={m.altitude()}
-			value={formatQuantity({ value: landedSample.altM, unit: 'metre' }, true)}
+			value={formatQuantity({ value: landedSample.altM, unit: 'metre' })}
 			tooltip={m.tooltip_altitude()}
 		/>
 		{#if landedBodyName}
@@ -323,22 +313,10 @@
 				<EntityLinks entities={minorPlanetGroup} />
 			</Row>
 		{/if}
-		{#if sbdb?.per_y}
+		{#if periodDays != null}
 			<Row
 				label={m.orbital_period()}
-				value={formatDuration(sbdb.per_y * 365.25)}
-				tooltip={m.tooltip_orbital_period()}
-			/>
-		{:else if satPeriodDays != null && !periodInObjectStats}
-			<Row
-				label={m.orbital_period()}
-				value={formatDuration(satPeriodDays)}
-				tooltip={m.tooltip_orbital_period()}
-			/>
-		{:else if elementsPeriodDays != null && !periodInObjectStats}
-			<Row
-				label={m.orbital_period()}
-				value={formatDuration(elementsPeriodDays)}
+				value={formatDuration(periodDays)}
 				tooltip={m.tooltip_orbital_period()}
 			/>
 		{/if}
@@ -386,14 +364,14 @@
 		{#if showApogeePerigee && celestrak?.perigee != null}
 			<Row
 				label={m.perigee()}
-				value={formatQuantity({ value: celestrak.perigee, unit: 'kilometre' }, true)}
+				value={formatQuantity({ value: celestrak.perigee, unit: 'kilometre' })}
 				tooltip={m.tooltip_perigee()}
 			/>
 		{/if}
 		{#if showApogeePerigee && celestrak?.apogee != null}
 			<Row
 				label={m.apogee()}
-				value={formatQuantity({ value: celestrak.apogee, unit: 'kilometre' }, true)}
+				value={formatQuantity({ value: celestrak.apogee, unit: 'kilometre' })}
 				tooltip={m.tooltip_apogee()}
 			/>
 		{/if}
@@ -426,7 +404,7 @@
 		{#if currentState && !inObjectStats}
 			<Row
 				label={m.orbital_speed()}
-				value={formatQuantity({ value: currentState.vKms, unit: 'kilometre_per_second' }, true)}
+				value={formatQuantity({ value: currentState.vKms, unit: 'kilometre_per_second' })}
 				tooltip={m.tooltip_orbital_speed()}
 			/>
 		{/if}

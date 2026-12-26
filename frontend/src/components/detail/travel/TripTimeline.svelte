@@ -114,9 +114,9 @@
 </script>
 
 {#snippet title()}
-	{names.origin}
+	<bdi>{names.origin}</bdi>
 	<MoveRightIcon class="inline size-[1em] align-[-0.125em] rtl:rotate-180" aria-hidden="true" />
-	{names.target}
+	<bdi>{names.target}</bdi>
 	<span class="text-muted-foreground font-normal">· {m.travel_timeline()}</span>
 {/snippet}
 

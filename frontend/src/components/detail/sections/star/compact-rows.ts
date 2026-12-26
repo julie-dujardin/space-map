@@ -15,6 +15,7 @@ import {
 	type TableRow
 } from '#lib/fetch/extrasolar/lookup.ts';
 import { citations, type SystemCitation } from '#lib/fetch/extrasolar/systems.ts';
+import { yearsReading } from '#lib/format/age.ts';
 import { formatJulianDate } from '#lib/format/date.ts';
 import { SOLAR_MASS_KG } from '#lib/format/mass.ts';
 import { convertTemperature } from '#lib/format/temperature.ts';
@@ -33,6 +34,7 @@ import {
 import {
 	distanceKmReading,
 	fieldReading,
+	lengthReading,
 	luminosityReading,
 	massReading,
 	solarMassReading,
@@ -40,7 +42,7 @@ import {
 	type Reading
 } from '#lib/format/readings.ts';
 import type { Stat } from '../kit/StatCard.svelte';
-import { distanceCard, distanceRows, lengthReading, positionRows } from '../galaxy/place-rows';
+import { distanceCard, distanceRows, positionRows } from '../galaxy/place-rows';
 import { formatPeriod } from '#lib/format/duration.ts';
 import {
 	distanceReason,
@@ -133,24 +135,13 @@ function periodDerivativeRow(timing: TableRow): StarRowEntry | null {
 	};
 }
 
-/** The units of an age in years, largest first. */
-const AGE_UNITS: [years: number, unit: () => string][] = [
-	[1e9, m.symbol_gigaannum],
-	[1e6, m.symbol_megaannum],
-	[1e3, m.symbol_kiloannum],
-	[1, m.symbol_annum]
-];
-
 function characteristicAgeRow(timing: TableRow): StarRowEntry | null {
 	const years = timing.number('age');
 	if (years === null || !(years > 0)) return null;
-	// Round before the unit is chosen, so that 999.6 Ma shows as 1 Ga.
-	const rounded = Number(years.toPrecision(DERIVED_FIGURES));
-	const [scale, unit] = AGE_UNITS.find(([from]) => rounded >= from) ?? AGE_UNITS.at(-1)!;
 	return {
 		label: m.pulsar_row_characteristic_age(),
 		definition: m.tooltip_pulsar_characteristic_age(),
-		value: joinParts({ value: sigFigures(rounded / scale, DERIVED_FIGURES), unit: unit() })
+		...yearsReading(years)
 	};
 }
 
@@ -324,7 +315,7 @@ function fitRows(fit: TableRow, atmosphere: Atmosphere): StarRowEntry[] {
 						value: teff,
 						upperError: teffError,
 						lowerError: teffError,
-						unit: formatUnit('kelvin', true),
+						unit: formatUnit('kelvin'),
 						roundLargeErrors: true
 					})
 				},
@@ -346,7 +337,7 @@ function fitRows(fit: TableRow, atmosphere: Atmosphere): StarRowEntry[] {
 							value: kg,
 							upperError: kgError,
 							lowerError: kgError,
-							unit: formatUnit('kilogram', true),
+							unit: formatUnit('kilogram'),
 							power: powerOfTen(kg, DERIVED_FIGURES),
 							maxSignificantDigits: DERIVED_FIGURES
 						})
@@ -828,7 +819,7 @@ function neutronTemperature(star: NeutronStar): Reading {
 			value,
 			upperError: seen(star.kelvin + errors.upperError).value - value,
 			lowerError: value - seen(star.kelvin - errors.lowerError).value,
-			unit: formatUnit(unit, true),
+			unit: formatUnit(unit),
 			roundLargeErrors: true
 		}),
 		tooltip
@@ -879,7 +870,7 @@ export function neutronStarSections(
 	if (!star) return [];
 	const shown = (field: NeutronStarField) => !star.defaults.includes(field);
 	const radiusErrors = timingErrors(star, 'radius', star.radiusKm);
-	const km = formatUnit('kilometre', true);
+	const km = formatUnit('kilometre');
 	const own = shown('mass')
 		? { label: m.star_stat_mass(), ...neutronMass(star), note: neutronNote(star, 'mass') }
 		: null;

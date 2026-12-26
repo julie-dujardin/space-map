@@ -26,18 +26,18 @@
 				// The gazetteer spans metre-wide landing stones to 11 000 km rift
 				// systems. Past a kilometre, metres say nothing.
 				...(diameterM >= 1000
-					? diameterReading(diameterM / 1000, { card: true, planet: true })
-					: { value: formatQuantity({ value: diameterM, unit: 'metre' }, true) })
+					? diameterReading(diameterM / 1000, { planet: true })
+					: { value: formatQuantity({ value: diameterM, unit: 'metre' }) })
 			});
 
 		const wd = detail?.global?.wikidata;
 		const depth = wd?.vertical_depth;
 		const height = wd?.height ?? wd?.elevation;
 		const length = wd?.length;
-		if (depth) out.push({ label: m.feature_depth(), value: formatQuantity(depth, true) });
-		else if (height) out.push({ label: m.feature_height(), value: formatQuantity(height, true) });
+		if (depth) out.push({ label: m.feature_depth(), value: formatQuantity(depth) });
+		else if (height) out.push({ label: m.feature_height(), value: formatQuantity(height) });
 		else if (length && !restatesDiameter(length.value, length.unit, diameterM))
-			out.push({ label: m.property_name_length(), value: formatQuantity(length, true) });
+			out.push({ label: m.property_name_length(), value: formatQuantity(length) });
 
 		const approval = detail?.global?.approval_date;
 		if (approval) {

@@ -35,9 +35,9 @@ import type { StarRowEntry, StarSection } from './star-rows';
 import type { Stat } from '../kit/StatCard.svelte';
 
 /** The text without its bidi isolates and with plain spaces. */
-const ISOLATES = new RegExp('[\\u2066-\\u2069]', 'g');
+const INVISIBLES = new RegExp('[\\u2060\\u2066-\\u2069]', 'g');
 const NO_BREAK = new RegExp('\\u00a0', 'g');
-const plain = (s: string) => s.replace(ISOLATES, '').replace(NO_BREAK, ' ');
+const plain = (s: string) => s.replace(INVISIBLES, '').replace(NO_BREAK, ' ');
 
 const section = (sections: StarSection[], key: string) => sections.find((s) => s.key === key);
 const entry = (rows: StarRowEntry[] | undefined, label: string) =>
@@ -275,7 +275,7 @@ describe('a held star', () => {
 			'position'
 		]);
 		const age = entry(section(sections, 'classification')?.rows, 'Age')!;
-		expect(plain(age.value)).toBe('4.5 Ga');
+		expect(plain(age.value)).toBe('4.5 billion years');
 		expect(section(sections, 'atmosphere')!.rows).toHaveLength(1);
 		const gravity = entry(section(sections, 'surface')?.rows, 'Gravity')!;
 		expect(plain(gravity.value)).toBe('32 g');
@@ -464,12 +464,10 @@ describe('a held star', () => {
 			);
 		const middle = heldValues({ mass: 5.9, assumed: ['mass'] });
 		/** The plain text without the word joiner that keeps a span on one line. */
-		const joined = (s: string) => plain(s).replace(new RegExp('\\u2060', 'g'), '');
-
 		it('shows the range of a mass taken from its middle, and flags the mass', () => {
 			const mass = massRow(middle, withBinary())!;
-			expect(joined(mass.value)).toBe('1.17×10³¹ kg (0.46–1.89×10³¹ kg)');
-			expect(joined(mass.tooltip!)).toBe('2.3–9.5× Sun');
+			expect(plain(mass.value)).toBe('1.17×10³¹ kg (0.46–1.89×10³¹ kg)');
+			expect(plain(mass.tooltip!)).toBe('2.3–9.5× Sun');
 			expect(mass.note).toBe('assumed');
 		});
 
@@ -760,7 +758,7 @@ describe('a binary pulsar', () => {
 		const [cards] = systemStats(heldRecord(PULSAR), held, 0, system);
 		expect(cards.find((c) => c.label === 'Distance')).toBeDefined();
 		const position = section(systemSections(heldRecord(PULSAR), held, system), 'position')?.rows;
-		expect(plain(entry(position, 'Distance')!.value)).toBe('4,890 ly');
+		expect(plain(entry(position, 'Distance')!.value)).toBe('4,890 light-years');
 		expect(entry(position, 'Distance')!.tooltip).toMatch(/YMW16/);
 		expect(systemStats(heldRecord(COMPANION), held, 0, null)[0].map((c) => c.label)).not.toContain(
 			'Distance'
@@ -791,7 +789,7 @@ describe('a binary pulsar', () => {
 	it('gives a distance from YMW16 an accuracy card, as a lone pulsar has', () => {
 		const accuracy = (cards: Stat[]) => {
 			expect(cards.map((c) => c.label)).toContain('Distance');
-			expect(cards.find((c) => c.label === 'Distance')!.tooltip).toBeUndefined();
+			expect(plain(cards.find((c) => c.label === 'Distance')!.tooltip!)).toMatch(/ light-years$/);
 			const card = cards.at(-1)!;
 			expect([card.label, card.value]).toEqual(['Position accuracy', 'Low']);
 			expect(card.tooltip).toMatch(/YMW16/);

@@ -763,8 +763,7 @@ def planet_elements_path(download_dir: Path) -> Path:
 
 
 def load_planet_elements(download_dir: Path) -> dict[int, dict]:
-    """Mean planet elements (Horizons) → {naif_id: {"a": AU, "i": deg, "e",
-    "period": d}}.
+    """Mean planet elements (Horizons) → {naif_id: {"a": AU, "i": deg, "e"}}.
 
     The major planets have no SBDB row, so the minimap and the planet family
     rules read them here.
@@ -774,10 +773,7 @@ def load_planet_elements(download_dir: Path) -> dict[int, dict]:
         logger.warning("No planet elements JSON at %s", path)
         return {}
     data = orjson.loads(path.read_bytes())
-    result = {
-        int(k): {"a": v["a"], "i": v["i"], "e": v["e"], "period": v["period"]}
-        for k, v in data.items()
-    }
+    result = {int(k): {"a": v["a"], "i": v["i"], "e": v["e"]} for k, v in data.items()}
     logger.info("Loaded %d planet element records", len(result))
     return result
 

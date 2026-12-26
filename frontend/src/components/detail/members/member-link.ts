@@ -48,7 +48,7 @@ export interface MemberFigures {
 /** A diameter as the member lists write it, of the body `self`. A list mixes
  *  stars and planets, so it reads on the ladder of the lineup beside it. */
 export function memberDiameter(km: number, self?: string): Reading {
-	return diameterReading(km, { card: true, self });
+	return diameterReading(km, { self });
 }
 
 /** The entry's diameter in km. With no diameter, twice the mean of its radii. */

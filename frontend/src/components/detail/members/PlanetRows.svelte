@@ -55,7 +55,7 @@
 			valuesClass="tabular-nums"
 		>
 			<span>
-				{a === null ? '–' : `${sigFigures(a, 3)}\u00a0${formatUnit('astronomical_unit', true)}`}
+				{a === null ? '–' : `${sigFigures(a, 3)}\u00a0${formatUnit('astronomical_unit')}`}
 			</span>
 			{#if period !== null}
 				<span class="text-muted-foreground">{formatDays(period)}</span>

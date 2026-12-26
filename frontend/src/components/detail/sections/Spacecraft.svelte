@@ -9,6 +9,7 @@
 	import type { GlobalObjectData, QuantityWithUnit } from '#lib/fetch/objects/object-data.ts';
 	import { formatQuantity } from '#lib/format/quantities.ts';
 	import { massKg } from '#lib/format/mass.ts';
+	import { craftMassReading } from '#lib/format/readings.ts';
 	import Section from './kit/Section.svelte';
 	import Row from './kit/Row.svelte';
 
@@ -78,12 +79,16 @@
 		{#if mass}
 			<Row
 				label={m.property_name_mass()}
-				value={massEstimated ? `≈ ${formatQuantity(mass)}` : formatQuantity(mass)}
+				value={`${massEstimated ? '≈ ' : ''}${craftMassReading(mass).value}`}
 				valueTooltip={massEstimated ? m.tooltip_size_estimated() : undefined}
 			/>
 		{/if}
 		{#if dryMass}
-			<Row label={m.dry_mass()} value={formatQuantity(dryMass)} tooltip={m.tooltip_dry_mass()} />
+			<Row
+				label={m.dry_mass()}
+				value={craftMassReading(dryMass).value}
+				tooltip={m.tooltip_dry_mass()}
+			/>
 		{/if}
 		{#if size}
 			<Row

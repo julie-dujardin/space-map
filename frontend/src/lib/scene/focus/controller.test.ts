@@ -176,7 +176,7 @@ describe('FocusController with a landed probe in view', () => {
 		fc.focusOnBody('naif-499', 4);
 		expect(fc.subject).toBeUndefined();
 		expect(fc.groundView).toBe(false);
-		expect(onFocusChange).toHaveBeenLastCalledWith(mars, mars);
+		expect(onFocusChange).toHaveBeenLastCalledWith(mars, mars, false);
 	});
 
 	it('lets go of the probe for a point', () => {
@@ -196,7 +196,19 @@ describe('FocusController with a landed probe in view', () => {
 	it('reports the probe in view and the body the camera orbits', () => {
 		const { mars, rover, onFocusChange, standOnMars } = harness({ spun: false });
 		standOnMars();
-		expect(onFocusChange).toHaveBeenLastCalledWith(rover, mars);
+		expect(onFocusChange).toHaveBeenLastCalledWith(rover, mars, false);
+	});
+
+	it('marks the focus changes that a click makes, one on the body in focus too', () => {
+		const { fc, mars, rover, onFocusChange } = harness({ spun: false });
+		fc.focusOnBody('naif-499', 4);
+		expect(onFocusChange).toHaveBeenLastCalledWith(mars, mars, false);
+		fc.handleFocus(mars);
+		expect(onFocusChange).toHaveBeenLastCalledWith(mars, mars, true);
+		fc.handleFocus(rover);
+		expect(onFocusChange).toHaveBeenLastCalledWith(rover, mars, true);
+		fc.focusOnBody('naif-499', 4);
+		expect(onFocusChange).toHaveBeenLastCalledWith(mars, mars, false);
 	});
 
 	it('hands the probe the focus on lift-off, the camera keeping its offset', () => {

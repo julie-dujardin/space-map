@@ -11,6 +11,7 @@
 	import { page } from '$app/state';
 	import XIcon from '@lucide/svelte/icons/x';
 	import Share2Icon from '@lucide/svelte/icons/share-2';
+	import { MD_UP } from '#lib/breakpoint.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import {
@@ -19,6 +20,7 @@
 		type ObjectDetailData
 	} from '#lib/fetch/objects/object-data.ts';
 	import { meanRadiusKm } from '#lib/fetch/objects/physical.ts';
+	import { dotted } from '#lib/format/bidi.ts';
 	import { formatIsoDate } from '#lib/format/date.ts';
 	import { formatKm } from '#lib/format/distance.ts';
 	import { formatNumber } from '#lib/format/quantities.ts';
@@ -81,7 +83,7 @@
 	let neighbours = $state.raw<Neighbours | null>(null);
 	let timelineOpen = $state(false);
 	/** From `md` up the timeline lays out beside the minimap. */
-	const wide = new MediaQuery('(min-width: 768px)');
+	const wide = new MediaQuery(MD_UP);
 	/** Below that there is no room beside it: the open timeline takes the
 	 *  whole screen, panorama included. */
 	const covering = $derived(timelineOpen && !wide.current);
@@ -243,20 +245,19 @@
 	});
 
 	/** What the panorama is called: the craft, and the sol where it counts them. */
-	const caption = $derived(
+	const captionParts = $derived(
 		current
 			? [
 					craft && craft.mission === current.mission ? craft.name : '',
 					current.sol !== undefined ? m.panorama_sol({ sol: current.sol }) : ''
-				]
-					.filter(Boolean)
-					.join(' · ')
-			: ''
+				].filter(Boolean)
+			: []
 	);
+	const caption = $derived(dotted(captionParts));
 
 	const pageTitle = $derived(
 		current
-			? [caption, bodyName].filter(Boolean).join(' · ')
+			? [...captionParts, bodyName].filter(Boolean).join(' · ')
 			: `${m.panorama_index_title()} · ${bodyName}`
 	);
 
@@ -425,7 +426,7 @@
 										<span class="block truncate text-sm leading-tight font-semibold">{caption}</span
 										>
 										{#if current.title}
-											<span class="block truncate text-xs font-normal text-white/70">
+											<span dir="auto" class="block truncate text-xs font-normal text-white/70">
 												{current.title}
 											</span>
 										{/if}

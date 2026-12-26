@@ -8,6 +8,7 @@
  */
 
 import * as m from '#lib/paraglide/messages.js';
+import { PC_LY } from '#lib/math/units.ts';
 import type {
 	CatalogueCounts,
 	DiameterDefinition,
@@ -27,11 +28,11 @@ import type {
 	GlobalObjectData,
 	ValueReference
 } from '#lib/fetch/objects/object-data.ts';
+import { PAPER_YEARS, timeReading } from '#lib/format/age.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
 import {
 	compactParts,
 	compactRounds,
-	errorDecimals,
 	formatAtLeast,
 	formatNumber,
 	isolatedQuantity,
@@ -40,29 +41,18 @@ import {
 } from '#lib/format/quantities.ts';
 import { published, written, type Quantity, type Written } from '#lib/format/published.ts';
 import {
-	ageReading,
 	COMPACT_COUNT,
+	lengthReading,
 	lightYearsReading,
+	shownLightYears,
 	solarMassReading,
 	type Reading
 } from '#lib/format/readings.ts';
-import {
-	boundErrors,
-	formatDeclination,
-	formatRightAscension,
-	withBounds
-} from '#lib/format/star.ts';
+import { formatDeclination, formatRightAscension, withBounds } from '#lib/format/star.ts';
 import { RENDER_EPOCH } from '#lib/scene/starfield/record.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import { distanceCard, distanceRows, magnitudeValue } from './place-rows';
-import {
-	PC_LY,
-	epochLabel,
-	rows,
-	units,
-	type StarRowEntry,
-	type StarSection
-} from '../star/star-rows';
+import { epochLabel, rows, units, type StarRowEntry, type StarSection } from '../star/star-rows';
 
 /** What the panel reads of a galaxy's object entry. */
 export type GalaxyEntry = Pick<GlobalObjectData, 'references' | 'facts'>;
@@ -75,27 +65,17 @@ export const HOME_GALAXY_TILES = [
 	CAT_PLANETARY_SYSTEMS
 ];
 
-/** A length that its paper gives in parsecs, in light years, in `unit`. */
-function lightYears(unit: string): Quantity {
-	const figure = (pc: number): Parts => ({ value: sigFigures(pc * PC_LY), unit });
+/** A length that its paper gives in parsecs, in light years times `factor`. */
+function lightYears(factor: number): Quantity {
+	const ly = PC_LY * factor;
+	const figure = (pc: number): Parts => ({ value: sigFigures(pc * ly), unit: '' });
 	return {
 		figure,
 		reading: ({ value, lower, upper }) =>
 			lower === null || upper === null
 				? isolatedQuantity(figure(value))
-				: withBounds(value * PC_LY, lower * PC_LY, upper * PC_LY, unit, true)
+				: withBounds(value * ly, lower * ly, upper * ly, '', true)
 	};
-}
-
-/** Light years of `pc` at the digits that `lightYears` writes them, for the
- *  plural of the unit. A value with bounds rounds at the decimals of its
- *  smaller error. */
-function shownLightYears(pc: number, lower: number | null = null, upper: number | null = null) {
-	const ly = pc * PC_LY;
-	const errors = lower !== null && upper !== null && boundErrors(ly, lower * PC_LY, upper * PC_LY);
-	if (!errors) return Number(ly.toPrecision(3));
-	const scale = 10 ** errorDecimals(Math.min(errors.upperError, errors.lowerError), true);
-	return Math.round(ly * scale) / scale;
 }
 
 /** A number of objects, written out. */
@@ -128,12 +108,19 @@ interface FactRow {
 const plain =
 	(quantity: () => Quantity): FactReading =>
 	(write) => ({ value: write(quantity()) });
-const age: FactReading = (write) => ageReading((unit) => write(published(unit)), { galaxy: true });
-/** The plural of the unit follows the value, else the end of the range. */
+/** The length of a time. Its scale and its plural follow the value, else the
+ *  end of the range. */
+const time =
+	(paper: keyof typeof PAPER_YEARS): FactReading =>
+	(write, { value, lower, upper }) =>
+		timeReading((value ?? upper ?? lower)! * PAPER_YEARS[paper], (factor) =>
+			write(published('', { factor: PAPER_YEARS[paper] * factor }))
+		);
+/** Scaled as `time` is. */
 const length: FactReading = (write, { value, lower, upper }) =>
 	lightYearsReading(
 		value === undefined ? shownLightYears((upper ?? lower)!) : shownLightYears(value, lower, upper),
-		(unit) => write(lightYears(unit))
+		(factor) => write(lightYears(factor))
 	);
 const mass: FactReading = (_, fact) => solarMassReading(fact);
 /** A count as `countReading` writes it. The value or the end of its range
@@ -153,7 +140,7 @@ const perStar = plain(() => published(''));
 
 /** The facts of each section, in row order. A fact that the entry lacks has no row. */
 const FACT_ROWS: Record<string, FactRow[]> = {
-	classification: [{ name: 'age', label: m.star_row_age, reading: age }],
+	classification: [{ name: 'age', label: m.star_row_age, reading: time('Gyr') }],
 	structure: [
 		{ name: 'half_light_radius', label: m.galaxy_row_half_light_radius, reading: length },
 		{ name: 'scale_length', label: m.galaxy_row_scale_length, reading: length },
@@ -180,7 +167,7 @@ const FACT_ROWS: Record<string, FactRow[]> = {
 		{
 			name: 'orbital_period',
 			label: m.galaxy_row_orbital_period,
-			reading: plain(() => published(m.symbol_megaannum()))
+			reading: time('Myr')
 		}
 	],
 	stars: [{ name: 'star_count', label: m.group_stat_stars, reading: manyObjects }],
@@ -481,10 +468,7 @@ function citedSections(
 				groupRow(
 					m.galaxy_row_centre_distance(),
 					distance
-						? lightYearsReading(
-								shownLightYears(distance.value, distance.lower, distance.upper),
-								(unit) => lightYears(unit).reading(distance)
-							)
+						? lengthReading(distance.value, { lower: distance.lower, upper: distance.upper })
 						: null,
 					'distance',
 					entry
@@ -563,10 +547,14 @@ export function galaxyWorks(
 function discDiameter({ value, lower, upper }: GalaxyFact): Reading | null {
 	const radius = value ?? (upper === undefined ? lower : undefined);
 	if (radius === undefined) return null;
-	return lightYearsReading(shownLightYears(2 * radius), (unit) => {
-		const figure = isolatedQuantity(lightYears(unit).figure(2 * radius));
-		return value === undefined ? formatAtLeast(figure) : figure;
-	});
+	return lightYearsReading(
+		shownLightYears(2 * radius),
+		(factor) => {
+			const figure = isolatedQuantity(lightYears(factor).figure(2 * radius));
+			return value === undefined ? formatAtLeast(figure) : figure;
+		},
+		{ card: true }
+	);
 }
 
 const MAX_CARDS = 3;
