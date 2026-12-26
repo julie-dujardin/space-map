@@ -12,7 +12,10 @@ metadata files, not hand-curated ones.
 """
 
 import logging
+import math
+import re
 from collections.abc import Iterator
+from itertools import pairwise
 from pathlib import Path
 
 import yaml
@@ -34,6 +37,123 @@ TILES_ONLY = "only"
 # `tiles:` value of an entry whose bundle's pyramid has a builder of its own
 # outside the ingest, which keeps it as it is.
 TILES_EXTERNAL = "external"
+_HEIGHT_TYPE = "cylindrical_displacement"
+# What an instrument layer shows. The frontend groups the maps of a body by it.
+# A `historical` map is an old one, shown for its history: better ones replaced it.
+LAYER_KINDS = (
+    "visible",
+    "infrared",
+    "radar",
+    "composition",
+    "relief",
+    "fields",
+    "geology",
+    "historical",
+)
+_SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+# A key of the frontend's unit names, such as `metres_per_second_squared`.
+_UNIT = re.compile(r"[a-z]+(_[a-z]+)*")
+_COLOUR = re.compile(r"#[0-9a-f]{6}")
+# The grey that the ingest gives ground with no data (`config.NO_DATA_RGB`).
+_UNMAPPED = "#484848"
+
+
+def _is_text(value: object, pattern: re.Pattern[str]) -> bool:
+    return isinstance(value, str) and pattern.fullmatch(value) is not None
+
+
+def _check_scale(scale: object, where: str) -> None:
+    """Check what the colours of a layer mean: `stops` of ``[value,
+    "#rrggbb"]`` in ascending order, with their `unit` unless they are pure
+    numbers. Or, for a ramp with no numbers, the slugs of its two `ends` with
+    its evenly spaced `colours`. Or, for a map of units, the `classes` that the
+    legend names: each has a `colour`, and a `label` as the source writes it."""
+    if isinstance(scale, dict) and set(scale) - {"unit"} == {"stops"}:
+        if "unit" in scale and not _is_text(scale["unit"], _UNIT):
+            raise ValueError(f"{where}: scale unit {scale['unit']!r} is not a unit key")
+        stops = scale["stops"]
+        if not isinstance(stops, list) or not all(
+            isinstance(stop, list)
+            and len(stop) == 2
+            and type(stop[0]) in (int, float)
+            and math.isfinite(stop[0])
+            for stop in stops
+        ):
+            raise ValueError(f"{where}: a scale stop is [value, colour]")
+        values = [value for value, _ in stops]
+        if any(low >= high for low, high in pairwise(values)):
+            raise ValueError(f"{where}: the scale stops do not ascend")
+        colours = [colour for _, colour in stops]
+    elif isinstance(scale, dict) and set(scale) == {"ends", "colours"}:
+        ends, colours = scale["ends"], scale["colours"]
+        if (
+            not isinstance(ends, list)
+            or len(ends) != 2
+            or not all(_is_text(end, _SLUG) for end in ends)
+        ):
+            raise ValueError(f"{where}: the scale ends are two slugs")
+    elif isinstance(scale, dict) and set(scale) == {"classes"}:
+        classes = scale["classes"]
+        if not isinstance(classes, list) or not all(
+            isinstance(unit, dict)
+            and set(unit) == {"colour", "label"}
+            and isinstance(unit["label"], str)
+            and unit["label"].strip()
+            for unit in classes
+        ):
+            raise ValueError(f"{where}: a scale class has a `colour` and a `label`")
+        colours = [unit["colour"] for unit in classes]
+    else:
+        raise ValueError(
+            f"{where}: a scale has `stops`, `ends` and `colours`, or `classes`"
+        )
+    if (
+        not isinstance(colours, list)
+        or len(colours) < 2
+        or not all(_is_text(colour, _COLOUR) for colour in colours)
+    ):
+        raise ValueError(f"{where}: a scale needs two or more `#rrggbb` colours")
+
+
+def check_layer(entry: dict, where: str) -> None:
+    """Check the `variant` of an entry, and its `layer` if it is an instrument
+    layer: a map that the reader chooses, and that is never the default or a
+    licence fallback.
+
+    A `relief` layer is the body's height map, recoloured by the frontend. It
+    is on the entry of the height map and has no files of its own. Its `scale`
+    is the ramp to draw, in km from the zero of the height map."""
+    layer = entry.get("layer")
+    variant = entry.get("variant")
+    # A slug has no underscore, so it cannot end in the suffix of a sibling.
+    if variant is not None and not _is_text(variant, _SLUG):
+        raise ValueError(f"{where}: variant {variant!r} is not a slug")
+    if layer is None:
+        return
+    if not isinstance(layer, dict) or set(layer) - {"scale"} != {"kind", "name"}:
+        raise ValueError(f"{where}: a layer has a `kind`, a `name` and maybe a `scale`")
+    if layer["kind"] not in LAYER_KINDS:
+        raise ValueError(
+            f"{where}: layer kind {layer['kind']!r} is not one of {LAYER_KINDS}"
+        )
+    if not _is_text(layer["name"], _SLUG):
+        raise ValueError(f"{where}: layer name {layer['name']!r} is not a slug")
+    scale = layer.get("scale")
+    if "scale" in layer:
+        _check_scale(scale, where)
+    if (layer["kind"] == "relief") != (entry.get("type") == _HEIGHT_TYPE):
+        raise ValueError(f"{where}: a relief layer is on a height map, and no other is")
+    if layer["kind"] == "relief":
+        if scale is None or scale.get("unit") != "kilometre":
+            raise ValueError(f"{where}: a relief layer needs a `scale` in kilometres")
+        if entry.get("tiles") == TILES_ONLY:
+            # The metadata of the bundle comes from the entry of the tiers.
+            raise ValueError(f"{where}: a relief layer is on the entry of the tiers")
+        return
+    if variant is None:
+        raise ValueError(f"{where}: a layer needs a `variant`")
+    if entry.get("type") != "cylindrical" or entry.get("tiles") == TILES_ONLY:
+        raise ValueError(f"{where}: a layer is a `cylindrical` map with tiers")
 
 
 def builds_tiers(entry: dict) -> bool:
@@ -175,7 +295,9 @@ def load_entries(textures_dir: Path) -> list[dict]:
                 manifest.relative_to(MANIFESTS_DIR.parent),
             )
         for entry in valid:
-            check_observers(entry, f"{manifest.name}: {entry.get('body')!r}")
+            where = f"{manifest.name}: {entry.get('body')!r}"
+            check_observers(entry, where)
+            check_layer(entry, where)
             entry["_source_dir"] = source_dir
         entries.extend(valid)
     return entries
@@ -194,24 +316,26 @@ def _manifests(textures_dir: Path) -> Iterator[tuple[Path, Path]]:
         yield manifest, textures_dir / manifest.parent.relative_to(MANIFESTS_DIR)
 
 
-# Suffix marking a bundle that is not its body's best map: `naif-299_alt-usgs`.
-# Parallel to the `_clouds` / `_night` sibling convention, so the loaders that
-# already split siblings off a body's own directory keep working.
+# These mark a bundle that is not its body's default map: a fallback
+# (`naif-299_alt-usgs`) or an instrument layer (`naif-299_layer-emissivity`).
 ALT_INFIX = "_alt-"
+LAYER_INFIX = "_layer-"
 
 
 def bundle_id(entry: dict, is_best: bool) -> str | None:
     """Export directory name for one manifest entry.
 
     The best map of a body keeps the body's own id, so ranking a new map above
-    an old one doesn't move the old bundle. Anything below it needs a
-    ``variant`` slug to be told apart; without one there is nowhere to put it
-    and the entry is dropped.
+    an old one doesn't move the old bundle. Anything else needs a ``variant``
+    slug to be told apart: `check_layer` requires it of a layer, and a map
+    without one is dropped.
     """
     body = entry["body"]
     if is_best:
         return body
     variant = entry.get("variant")
+    if entry.get("layer"):
+        return f"{body}{LAYER_INFIX}{variant}"
     if not variant:
         logger.warning(
             "%s: ranked below the best map of %s but names no variant, dropping",
@@ -226,20 +350,35 @@ def rank_by_body(entries: list[dict]) -> dict[str, str]:
     """``{manifest file: bundle id}`` for every surface entry worth processing.
 
     Entries are ranked per body by ``preference`` (default 0), highest first;
-    ties keep manifest order. Only plain and monthly cylindrical maps compete —
+    ties keep manifest order. An instrument layer does not compete: it always
+    sits beside the best map. Only plain and monthly cylindrical maps compete —
     the sibling layers (clouds, night, specular, displacement) are one per body
-    by construction.
+    by construction. Raises on a file or a body's variant that two maps have.
     """
     by_body: dict[str, list[dict]] = {}
+    result: dict[str, str] = {}
+    variants: set[tuple[str, str]] = set()
+
+    def place(entry: dict, is_best: bool) -> None:
+        if (name := bundle_id(entry, is_best)) is None:
+            return
+        if entry["file"] in result:
+            raise ValueError(f"{entry['file']}: the file of two maps")
+        result[entry["file"]] = name
+        if variant := entry.get("variant"):
+            if (entry["body"], variant) in variants:
+                raise ValueError(f"{entry['body']}: two maps of variant {variant!r}")
+            variants.add((entry["body"], variant))
+
     for entry in entries:
         if not builds_tiers(entry) or entry.get("type") not in _RANKED_TYPES:
             continue
+        if entry.get("layer"):
+            place(entry, is_best=False)
+            continue
         by_body.setdefault(entry["body"], []).append(entry)
-    result: dict[str, str] = {}
     for ranked in by_body.values():
         ranked.sort(key=lambda e: -(e.get("preference") or 0))
         for position, entry in enumerate(ranked):
-            name = bundle_id(entry, is_best=position == 0)
-            if name is not None:
-                result[entry["file"]] = name
+            place(entry, is_best=position == 0)
     return result

@@ -31,6 +31,7 @@ from space_map_data.export.system_groups import (
 )
 from space_map_data.export.systems import (
     TextureLayers,
+    layer_identity,
     load_model_metadata,
     load_radii,
     load_ring_metadata,
@@ -267,6 +268,8 @@ def map_row(
     }
     if alternate:
         row["alternate"] = True
+    if layer == "surface" and (instrument := layer_identity(meta)):
+        row["instrument"] = instrument
     frames = shown.get("frames", meta.get("frames"))
     count = len(frames) if isinstance(frames, list) else frames
     if count and count > 1:
@@ -289,12 +292,16 @@ def has_no_surface(body_id: str) -> bool:
     return facts is not None and facts.note == "no_surface"
 
 
+# The layers that hold a list of maps for each body.
+_LISTED = ("alternates", "instruments")
+
+
 def real_maps(layers: TextureLayers) -> TextureLayers:
     """``layers`` without the artist's impressions: the page counts only the
     worlds that a map of real images covers."""
 
     def real(name: str, metas: dict) -> dict:
-        if name == "alternates":
+        if name in _LISTED:
             return {
                 body_id: kept
                 for body_id, found in metas.items()
@@ -313,6 +320,7 @@ def real_maps(layers: TextureLayers) -> TextureLayers:
 _ROW_KINDS = {
     "textures": "surface",
     "alternates": "surface",
+    "instruments": "surface",
     "displacement": "topography",
 }
 
@@ -326,9 +334,15 @@ def world_maps(
         if (found := metas.get(body_id)) is None:
             continue
         kind = _ROW_KINDS.get(layer, layer)
-        if layer == "alternates":
+        if layer in _LISTED:
             rows.extend(
-                map_row(kind, meta, tier_rows(meta), radius_km, alternate=True)
+                map_row(
+                    kind,
+                    meta,
+                    tier_rows(meta),
+                    radius_km,
+                    alternate=layer == "alternates",
+                )
                 for meta in found
             )
         elif layer == "clouds":

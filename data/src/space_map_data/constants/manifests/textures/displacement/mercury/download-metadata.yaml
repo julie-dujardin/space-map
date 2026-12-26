@@ -12,7 +12,21 @@ bodies:
     instrument: MDIS
   license: Public domain
   attribution: "NASA/USGS — MESSENGER global DEM (665 m/px), derived from MDIS stereo and limb imaging. Reference sphere radius 2439.4 km."
-  description: "Mercury topography displacement sibling — drives the renderer's vertex displacement at true physical scale."
   file: Mercury_Messenger_USGS_DEM_Global_665m_v2.tif
   type: cylindrical_displacement
+  layer:
+    kind: relief
+    name: elevation
+    scale:
+      unit: kilometre
+      stops:
+      - [-4, '#011959']
+      - [-2.2, '#114360']
+      - [-1.3, '#226061']
+      - [-0.6, '#4d734d']
+      - [0, '#818232']
+      - [0.7, '#bf9035']
+      - [1.4, '#f29d6c']
+      - [2.4, '#fdb4b4']
+      - [4.5, '#faccfa']
   lon_at_left_deg: 0

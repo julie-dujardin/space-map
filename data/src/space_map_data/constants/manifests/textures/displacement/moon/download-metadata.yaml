@@ -11,9 +11,23 @@ bodies:
     instrument: LOLA
   license: Public domain
   attribution: "NASA's Scientific Visualization Studio. Elevation: Lunar Orbiter Laser Altimeter (LOLA), LRO. Reference sphere radius 1737.4 km."
-  description: "Lunar topography displacement sibling — drives the renderer's vertex displacement at true physical scale."
   file: ldem_64.tif
   type: cylindrical_displacement
+  layer:
+    kind: relief
+    name: elevation
+    scale:
+      unit: kilometre
+      stops:
+      - [-9.11, '#011959']
+      - [-4.5, '#114360']
+      - [-2.5, '#226061']
+      - [-1, '#4d734d']
+      - [0, '#818232']
+      - [1.5, '#bf9035']
+      - [3, '#f29d6c']
+      - [5.5, '#fdb4b4']
+      - [10.5, '#faccfa']
   height_unit: km
 # LOLA alone leaves kilometre-wide gaps between tracks near the equator, which
 # the 256 ppd grid interpolates. SLDEM2015 fills them from Kaguya stereo but
@@ -31,7 +45,6 @@ bodies:
     role: partial
   license: Public domain
   attribution: "NASA/GSFC/USGS. Elevation: Lunar Orbiter Laser Altimeter (LOLA), LRO, 256 px/deg; between 60°S and 60°N, SLDEM2015 (LOLA merged with SELENE Kaguya Terrain Camera stereo, 512 px/deg; Barker et al. 2016, doi:10.1016/j.icarus.2015.07.039). Reference sphere radius 1737.4 km."
-  description: "Lunar topography tile pyramid."
   file: Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014.tif
   type: cylindrical_displacement
   tiles: only

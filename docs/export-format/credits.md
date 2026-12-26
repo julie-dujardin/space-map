@@ -27,6 +27,7 @@ interface Credits {
       tiles?: TilesBlock;        // the tile pyramid of this map and its own credit, see tiles.md
     }>;
     alternates?: Array<…>;       // the maps ranked below a body's best (shape of `textures`, no `tiles`), drawn where a host may not show the best; `textures` holds only the map a body draws
+    layers?: Array<…>;           // the instrument layers (shape of `textures`), with `layer: { kind, name }` (textures.md); a relief is in `displacement`
     rings?: Array<{
       body_id: string;           // real Object.id of the ringed host (e.g. "naif-699"); the array name is the disambiguator, not a synthetic "-rings" suffix
       name: string;              // English display name of the host body

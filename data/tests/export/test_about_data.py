@@ -358,6 +358,14 @@ class TestMapRow:
         meta = _meta("naif-299_alt-usgs")
         assert map_row("surface", meta, [], None, alternate=True)["alternate"] is True
 
+    def test_a_layer_names_its_kind(self):
+        layer = {"kind": "fields", "name": "emissivity"}
+        meta = _meta("naif-299_layer-emissivity", layer=layer)
+        row = map_row("surface", meta, [], None)
+        assert row["instrument"] == layer
+        assert "alternate" not in row
+        assert "instrument" not in map_row("topography", meta, [], None)
+
     def test_map_without_a_pyramid_has_the_credit_of_its_bundle(self):
         row = map_row("surface", _meta("naif-499"), [], None)
         assert (row["source"], row["organisation"], row["attribution"]) == (

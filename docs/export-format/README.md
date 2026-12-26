@@ -75,6 +75,7 @@ v1/
   systems/global.json                             (not gzipped) always-loaded: per-body GMs + IAU nutation angles
   systems/{barycenter_id}.json                    per-system body metadata, loaded on system entry
   atmospheres.json                                (not gzipped) always-loaded: per-body scattering params + shared aerosol phase LUTs
+  surface-maps.json                               (not gzipped) the maps of each body that has more than one, see textures.md
   spacecraft.json                                 (not gzipped) always-loaded: launch-vehicle C3 curves + spacecraft Δv primitives
   spacecraft/{lang}.json                          (not gzipped) vehicle names + Wikidata one-liners, one bundle per locale
 ```

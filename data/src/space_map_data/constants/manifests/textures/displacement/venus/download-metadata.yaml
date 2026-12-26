@@ -12,6 +12,23 @@ bodies:
   - id: probe-66510848  # Magellan
   license: Public domain
   attribution: "NASA/USGS — Magellan Global Topography Data Record (GTDR), 4641 m/px. Elevation relative to the 6051 km datum sphere."
-  description: "Venus topography displacement sibling — drives the renderer's vertex displacement at true physical scale."
   file: Venus_Magellan_Topography_Global_4641m_v02.tif
   type: cylindrical_displacement
+  # The grey end is the fill of the gaps, at the lowest height.
+  layer:
+    kind: relief
+    name: elevation
+    scale:
+      unit: kilometre
+      stops:
+      - [-2.95, '#484848']
+      - [-2.87, '#484848']
+      - [-2.8, '#011959']
+      - [-1, '#114360']
+      - [-0.3, '#226061']
+      - [0.2, '#4d734d']
+      - [0.6, '#818232']
+      - [1.1, '#bf9035']
+      - [2, '#f29d6c']
+      - [4.5, '#fdb4b4']
+      - [11, '#faccfa']

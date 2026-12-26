@@ -17,7 +17,24 @@ bodies:
     instrument: LORRI/MVIC
   license: Public domain
   attribution: "NASA/JHUAPL/SwRI/USGS — Pluto global DEM (300 m/px) from New Horizons LORRI/MVIC stereo. Reference sphere radius 1188.3 km."
-  description: "Pluto topography displacement sibling — drives the renderer's vertex displacement at true physical scale."
   file: Pluto_NewHorizons_Global_DEM_300m_Jul2017_16bit.tif
   type: cylindrical_displacement
+  # The grey end is the fill of the gaps, at the lowest height.
+  layer:
+    kind: relief
+    name: elevation
+    scale:
+      unit: kilometre
+      stops:
+      - [-4.1, '#484848']
+      - [-4.03, '#484848']
+      - [-4, '#011959']
+      - [-2.2, '#114360']
+      - [-1.2, '#226061']
+      - [-0.5, '#4d734d']
+      - [0.1, '#818232']
+      - [0.7, '#bf9035']
+      - [1.6, '#f29d6c']
+      - [3, '#fdb4b4']
+      - [6, '#faccfa']
   lon_at_left_deg: 0

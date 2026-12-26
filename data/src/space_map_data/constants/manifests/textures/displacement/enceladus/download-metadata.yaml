@@ -16,8 +16,22 @@ bodies:
     instrument: ISS
   license: Public domain
   attribution: "NASA/JPL-Caltech/SSI/LPI/USGS — Schenk & McKinnon (2024) global topographic map of Enceladus (Cassini ISS)."
-  description: "Enceladus topography displacement sibling — drives the renderer's vertex displacement at true physical scale."
   file: Enceladus_Cassini_DEM_global_200m_schenk2024.tif
   type: cylindrical_displacement
+  layer:
+    kind: relief
+    name: elevation
+    scale:
+      unit: kilometre
+      stops:
+      - [-1.6, '#011959']
+      - [-0.9, '#114360']
+      - [-0.5, '#226061']
+      - [-0.2, '#4d734d']
+      - [0, '#818232']
+      - [0.25, '#bf9035']
+      - [0.5, '#f29d6c']
+      - [0.9, '#fdb4b4']
+      - [2, '#faccfa']
   height_unit: km
   lon_at_left_deg: 0

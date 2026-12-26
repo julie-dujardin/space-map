@@ -20,6 +20,14 @@
 # images of the body. The site shows a notice with it, and /about does not
 # count the body as a mapped world. Put it on each layer of the body.
 #
+# `layer` marks an instrument layer: a map that the reader chooses, never the
+# default and never a fallback. `kind` is one of `LAYER_KINDS`, and `name` is a
+# slug that the frontend has a translated label for. It needs a `variant`, and
+# exports to `textures/<body>_layer-<variant>/`. Its optional `scale` says what
+# the colours mean (`_check_scale`): give it only where the source documents
+# the ramp, or where the ramp is ours. A `relief` layer is on the height map's
+# own entry (displacement/), which the frontend recolours: it has no file here.
+#
 # `observers` names the spacecraft whose images or measurements the map is
 # made from (`check_observers`).
 bodies:

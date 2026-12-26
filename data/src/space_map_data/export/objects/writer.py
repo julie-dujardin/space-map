@@ -99,11 +99,9 @@ from space_map_data.export.quantities import UnitConverter
 from space_map_data.export.small_body_color import resolve_major_body_color
 from space_map_data.export.systems import (
     TextureLayers,
-    alternate_blocks,
     clouds_block,
     displacement_block,
     ring_block,
-    texture_attribution,
 )
 from space_map_data.export.wikidata import (
     WikidataEntity,
@@ -546,12 +544,8 @@ def _build_global(
     }
     if obj.map_texture_available:
         data["map_texture_available"] = True
-        meta = layers.textures.get(obj.id)
-        if meta is not None:
-            data["texture"] = texture_attribution(meta)
-            alternates = alternate_blocks(layers.alternates.get(obj.id))
-            if alternates:
-                data["alternates"] = alternates
+        if maps := layers.map_blocks(obj.id):
+            data.update(maps)
         else:
             logger.warning(
                 "Texture metadata missing for %s; skipping attribution", obj.id

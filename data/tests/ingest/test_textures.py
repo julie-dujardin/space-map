@@ -28,8 +28,12 @@ from space_map_data.ingest.providers.textures import (
     expand_entry_files,
     save_webp,
 )
-from space_map_data.ingest.providers.textures.image_io import repair_thin_gaps
-from space_map_data.ingest.providers.textures.metadata import refresh_metadata_from_yaml
+from space_map_data.ingest.providers.textures.image_io import (
+    repair_thin_gaps,
+)
+from space_map_data.ingest.providers.textures.metadata import (
+    refresh_metadata_from_yaml,
+)
 
 STACK = config.EARTH_CLOUD_STACK_ID
 
@@ -331,7 +335,7 @@ class TestProcessMonthly:
         proc._raw_meta = [entry]
         # Skip the DB writes; the texture-availability flag is exercised by the
         # full ingest harness, not this unit test.
-        monkeypatch.setattr(proc, "_mark_texture_available", lambda _object_id: None)
+        monkeypatch.setattr(proc, "_mark_texture_available", lambda *_: None)
         monkeypatch.setattr(proc, "_reset_texture_available", lambda: None)
         return proc
 
@@ -506,8 +510,11 @@ class TestProcessSingleFrame:
             first = np.asarray(image.convert("RGB"))[:, 0].astype(int)
         assert np.abs(first - 120).max() < 12
 
-    def test_file_also_listed_as_a_pyramid_source_still_gets_its_tiers(
-        self, tmp_path, monkeypatch
+    @pytest.mark.parametrize(
+        "other", [{"tiles": "only"}, {"type": "cylindrical_displacement"}]
+    )
+    def test_file_also_listed_for_another_use_still_gets_its_tiers(
+        self, tmp_path, monkeypatch, other
     ):
         entry = {
             "body": "naif-601",
@@ -519,12 +526,48 @@ class TestProcessSingleFrame:
             "type": "cylindrical",
         }
         proc = TestProcessMonthly._make_processor(monkeypatch, tmp_path, entry)
-        proc._raw_meta.insert(0, {**entry, "tiles": "only"})
+        proc._raw_meta.insert(0, entry | other)
         _make_gradient(256, 128).save(config.RAW_DIR / entry["file"])
 
         proc.process(config.RAW_DIR / entry["file"])
 
-        assert (config.PROCESSED_DIR / "naif-601" / "metadata.json").exists()
+        meta = json.loads(
+            (config.PROCESSED_DIR / "naif-601" / "metadata.json").read_text()
+        )
+        assert meta["type"] == "cylindrical"
+
+
+class TestProcessAll:
+    def test_a_bad_manifest_stops_before_the_flags_are_cleared(
+        self, tmp_path, monkeypatch
+    ):
+        entry = {"body": "naif-601", "file": "a.tif", "type": "cylindrical"}
+        proc = TestProcessMonthly._make_processor(monkeypatch, tmp_path, entry)
+        proc._raw_meta.append(entry | {"variant": "b"})
+        cleared = []
+        monkeypatch.setattr(
+            proc, "_reset_texture_available", lambda: cleared.append(True)
+        )
+        with pytest.raises(ValueError, match="the file of two maps"):
+            proc.process_all()
+        assert not cleared
+
+
+class TestPruneStaleVariants:
+    def test_drops_the_maps_that_no_manifest_names(self, tmp_path, monkeypatch):
+        entry = {
+            "body": "naif-299",
+            "file": "a.tif",
+            "type": "cylindrical",
+            "variant": "emissivity",
+            "layer": {"kind": "fields", "name": "emissivity"},
+        }
+        proc = TestProcessMonthly._make_processor(monkeypatch, tmp_path, entry)
+        kept = ("naif-299", "naif-299_layer-emissivity")
+        for name in (*kept, "naif-299_alt-old", "naif-299_layer-old"):
+            (config.PROCESSED_DIR / name).mkdir()
+        proc._prune_stale_variants()
+        assert {p.name for p in config.PROCESSED_DIR.iterdir()} == set(kept)
 
 
 class TestProcessClouds:
@@ -548,7 +591,7 @@ class TestProcessClouds:
         monkeypatch.setattr(config, "CLOUD_SOURCES", {"earth": cls.EARTH_BODY_ID})
         proc = TextureProcessor.__new__(TextureProcessor)
         proc._raw_meta = []
-        monkeypatch.setattr(proc, "_mark_texture_available", lambda _object_id: None)
+        monkeypatch.setattr(proc, "_mark_texture_available", lambda *_: None)
         monkeypatch.setattr(proc, "_reset_texture_available", lambda: None)
         return proc, src_dir
 

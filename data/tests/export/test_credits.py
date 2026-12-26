@@ -296,6 +296,19 @@ class TestExtrasolarBuckets:
         (alt,) = bucket["alternates"]
         assert (alt["body_id"], alt["source"]) == ("x-5-b-1", "alt")
 
+    def test_a_layer_is_credited_apart(self, session, tmp_path):
+        pages = {"x-5": Names("Host"), "x-5-b-1": Names("Host b")}
+        instrument = {"kind": "fields", "name": "emissivity"}
+        layer = self._meta("x-5-b-1_layer-a", "cylindrical") | {"layer": instrument}
+        layers = layers_of(
+            {"x-5-b-1": self._meta("x-5-b-1", "cylindrical")},
+            instruments={"x-5-b-1": [layer]},
+        )
+        (bucket,) = self._credits(session, tmp_path, layers, pages)["systems"]
+        assert "alternates" not in bucket
+        (credit,) = bucket["layers"]
+        assert (credit["name"], credit["layer"]) == ("Host b", instrument)
+
     def test_a_page_with_no_name_keeps_its_credit(self, session, tmp_path, caplog):
         """The host takes its planet's name, and a planet its page id."""
         pages = {"x-5": None, "x-5-b-1": Names("Host b"), "x-6-b-1": None}

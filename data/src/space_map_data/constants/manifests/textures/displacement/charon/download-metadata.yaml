@@ -11,6 +11,23 @@ bodies:
     instrument: LORRI/MVIC
   license: Public domain
   attribution: "NASA/JHUAPL/SwRI/USGS — Charon global DEM (300 m/px) from New Horizons LORRI/MVIC stereo. Reference sphere radius 606 km."
-  description: "Charon topography displacement sibling — drives the renderer's vertex displacement at true physical scale."
   file: Charon_NewHorizons_Global_DEM_300m_Jul2017_16bit.tif
   type: cylindrical_displacement
+  # The grey end is the fill of the gaps, at the lowest height.
+  layer:
+    kind: relief
+    name: elevation
+    scale:
+      unit: kilometre
+      stops:
+      - [-14.13, '#484848']
+      - [-14, '#484848']
+      - [-13.9, '#011959']
+      - [-6, '#114360']
+      - [-3.5, '#226061']
+      - [-2, '#4d734d']
+      - [-0.6, '#818232']
+      - [0.6, '#bf9035']
+      - [2, '#f29d6c']
+      - [3.7, '#fdb4b4']
+      - [6.5, '#faccfa']

@@ -97,6 +97,7 @@ interface Map extends Credit {
   id: string;                      // bundle id, "naif-499_displacement"
   layer: "surface" | "clouds" | "night" | "glow" | "specular" | "topography";
   alternate?: true;                // a map that ranks below the best map of its body
+  instrument?: { kind: string; name: string };  // an instrument layer (textures.md); its `layer` is "surface"
   frames?: number;                 // monthly maps and cloud overlays with more than one frame
   tiers: Array<{                   // the whole-globe images, coarsest first
     name: string;                  // "low" | "medium" | "high"

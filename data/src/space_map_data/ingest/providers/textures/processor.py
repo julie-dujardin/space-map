@@ -15,6 +15,8 @@ import py360convert
 from PIL import Image
 
 from space_map_data.constants.manifests.textures import (
+    ALT_INFIX,
+    LAYER_INFIX,
     TILES_EXTERNAL,
     TILES_ONLY,
     builds_tiers,
@@ -400,7 +402,12 @@ class TextureProcessor:
         session.query(Object).update({Object.map_texture_available: False})
         session.commit()
 
-    def _mark_texture_available(self, object_id: str) -> None:
+    def _mark_texture_available(
+        self, object_id: str, layer: dict | None = None
+    ) -> None:
+        """Flag that the body has a default map, which a ``layer`` is not."""
+        if layer:
+            return
         session = get_session()
         session.query(Object).filter(Object.id == object_id).update(
             {Object.map_texture_available: True}
@@ -500,7 +507,7 @@ class TextureProcessor:
 
         log.debug("skipping %s (already processed, use force=True to reprocess)", label)
         refresh_metadata_from_yaml(out_dir, entry, attribution_file)
-        self._mark_texture_available(entry["body"])
+        self._mark_texture_available(entry["body"], entry.get("layer"))
         return True
 
     def _prune_stale_tiers(self, out_dir: Path, exports: dict, object_id: str) -> None:
@@ -532,7 +539,7 @@ class TextureProcessor:
         concrete filename used to look up scraped attribution (the first
         frame for monthly entries).
         """
-        self._mark_texture_available(entry["body"])
+        self._mark_texture_available(entry["body"], entry.get("layer"))
         attribution = entry.get("attribution") or scraped_attribution(attribution_file)
         metadata: dict = {
             # The bundle, not the body: a sibling layer and a body's
@@ -544,6 +551,8 @@ class TextureProcessor:
             "license": entry.get("license"),
             "distribution": entry.get("distribution"),
             "artist_impression": entry.get("artist_impression"),
+            "layer": entry.get("layer"),
+            "observers": entry.get("observers"),
             "attribution": attribution,
             "description": entry.get("description"),
             "type": entry["type"],
@@ -562,6 +571,8 @@ class TextureProcessor:
 
         Warns about any image files in RAW_DIR not referenced by the metadata.
         """
+        # Ranking raises on a bad manifest: first, while the flags still stand.
+        _ = self._bundles
         self._reset_texture_available()
         # `known_files` only gates the RAW_DIR untracked-files check below, so
         # we restrict it to entries actually sourced from raw/. misc/ entries
@@ -594,6 +605,7 @@ class TextureProcessor:
                 log.warning("listed in metadata but not found: %s", entry["file"])
                 continue
             self.process(src, force=force)
+        self._prune_stale_variants()
 
         self._process_clouds(force=force)
 
@@ -613,8 +625,12 @@ class TextureProcessor:
         if not entries:
             log.warning("%s not found in the texture manifests", src.name)
             return config.PROCESSED_DIR
-        # A file may also be listed as the source of a pyramid alone.
-        entry = next((b for b in entries if builds_tiers(b)), None)
+        # A file may also be listed as the source of a pyramid alone, or of
+        # another sort of map.
+        entry = next(
+            (b for b in entries if builds_tiers(b) and b.get("type") == "cylindrical"),
+            None,
+        )
         if entry is None:
             log.debug("skipping %s (no tiers asked for in the manifest)", src.name)
             return config.PROCESSED_DIR
@@ -956,6 +972,7 @@ class TextureProcessor:
             "license": entry.get("license"),
             "distribution": entry.get("distribution"),
             "artist_impression": entry.get("artist_impression"),
+            "observers": entry.get("observers"),
             "attribution": entry.get("attribution")
             or scraped_attribution(layer_files(base_specs[0])[0][0]),
             "description": entry.get("description"),
@@ -1862,27 +1879,36 @@ class TextureProcessor:
         self._prune_stale_clouds()
 
     def _prune_stale_clouds(self) -> None:
-        """Delete cloud bundles for bodies no longer in ``CLOUD_SOURCES``.
-
-        The export reads the bundles off disk, so dropping a source leaves the
-        overlay shipping until its directory goes.
-        """
+        """Delete cloud bundles for bodies no longer in ``CLOUD_SOURCES``."""
         wanted = {
             config.clouds_object_id(body_id)
             for body_id in config.CLOUD_SOURCES.values()
         }
+        self._prune_bundles(
+            lambda name: name.endswith(config.CLOUDS_SUFFIX) and name not in wanted
+        )
+
+    def _prune_stale_variants(self) -> None:
+        """Delete the bundles of alternates and instrument layers that no
+        manifest names."""
+        wanted = set(self._bundles.values())
+        self._prune_bundles(
+            lambda name: (
+                (ALT_INFIX in name or LAYER_INFIX in name) and name not in wanted
+            )
+        )
+
+    @staticmethod
+    def _prune_bundles(stale: Callable[[str], bool]) -> None:
+        """Delete each bundle whose name is ``stale``, with its metadata. The
+        export reads the bundles off disk, so one ships until it goes."""
         for root in (config.PROCESSED_DIR, mirror_path(config.PROCESSED_DIR)):
             if not root.exists():
                 continue
             for bundle in root.iterdir():
-                if not bundle.is_dir() or not bundle.name.endswith(
-                    config.CLOUDS_SUFFIX
-                ):
-                    continue
-                if bundle.name in wanted:
-                    continue
-                log.info("pruning stale cloud bundle: %s", bundle)
-                shutil.rmtree(bundle)
+                if bundle.is_dir() and stale(bundle.name):
+                    log.info("pruning stale bundle: %s", bundle)
+                    shutil.rmtree(bundle)
 
     def _process_clouds_timeseries(
         self, body_id: str, src_dir: Path, force: bool = False
