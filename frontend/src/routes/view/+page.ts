@@ -55,16 +55,23 @@ export const load: PageLoad = ({ fetch }) => ({ gallery: gallery(fetch) });
 
 function gallery(fetch: typeof globalThis.fetch): Promise<GalleryData> {
 	if (held) return held;
-	const pending = buildGallery(fetch);
+	const built = buildGallery(fetch);
+	const pending = built.then(({ data }) => data);
 	held = pending;
 	// A failure is not an answer to keep: the next load reads it all again.
-	pending.catch(() => {
+	const drop = () => {
 		if (held === pending) held = null;
-	});
+	};
+	built.then(({ complete }) => {
+		if (!complete) drop();
+	}, drop);
 	return pending;
 }
 
-async function buildGallery(fetch: typeof globalThis.fetch): Promise<GalleryData> {
+/** `complete`: every body of the index answered. */
+async function buildGallery(
+	fetch: typeof globalThis.fetch
+): Promise<{ data: GalleryData; complete: boolean }> {
 	const summaries = await fetchPanoramaIndex(fetch);
 
 	// The craft that drove each traverse, so a card can borrow its name. Keyed
@@ -80,9 +87,6 @@ async function buildGallery(fetch: typeof globalThis.fetch): Promise<GalleryData
 		Promise.all(summaries.map((body) => fetchObjectDetail(body.id).catch(() => null))),
 		Promise.all(summaries.map((body) => traverseCrewNames(body)))
 	]);
-	// A body with no panoramas left is data moving on; no body at all is a failure.
-	if (summaries.length && !details.some((detail) => detail?.global))
-		throw new Error('No body of the panorama index loaded');
 	const bodies: CoveredBody[] = [];
 	// A craft counts once however many bodies or traverses carry it; a traverse
 	// with no probe on record stands for itself.
@@ -109,10 +113,14 @@ async function buildGallery(fetch: typeof globalThis.fetch): Promise<GalleryData
 			traverses
 		});
 	}
+	// Bodies with no panoramas left are data moving on. A body that did not load is
+	// a failure where the others leave nothing to show.
+	if (!bodies.length && details.some((detail) => !detail?.global))
+		throw new Error('No body of the panorama index loaded');
 	const summary: GallerySummary = {
 		panoramas,
 		probes: counted.size,
 		worlds: bodies.length
 	};
-	return { bodies, summary };
+	return { data: { bodies, summary }, complete: !details.includes(null) };
 }
