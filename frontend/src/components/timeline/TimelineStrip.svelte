@@ -34,13 +34,19 @@
 		onPick: (index: number) => void;
 		/** The axis was scrubbed to `jd`. */
 		onScrub: (jd: number) => void;
+		/** A drag along the axis ended at `jd`, or at null when the browser called
+		 *  it off. Given by a run that has nothing between its items: the arrow
+		 *  keys then move from item to item. */
+		onScrubEnd?: (jd: number | null) => void;
 		playing: boolean;
 		onTogglePlay: () => void;
 		/** What playing this particular run is called — flying a trip and flying a
 		 *  mission are not the same act. */
 		playLabel: string;
-		/** Move `delta` items along from where the clock stands. */
-		onStep: (delta: number) => void;
+		/** Move `delta` items along from where the clock stands. `held`, with
+		 *  `onScrubEnd` only: a key is down, and an item is to be shown and not
+		 *  opened. Its release steps by 0. */
+		onStep: (delta: number, held?: boolean) => void;
 		/** Which item is the subject, when the host knows it. Several stops can
 		 *  share a timestamp, and the clock alone cannot tell them apart. */
 		activeId?: string;
@@ -68,6 +74,7 @@
 		clock,
 		onPick,
 		onScrub,
+		onScrubEnd,
 		playing,
 		onTogglePlay,
 		playLabel,
@@ -90,6 +97,25 @@
 		return named >= 0 ? named : entryIndexAt(items, clock.askedJd);
 	});
 	let clockLabel = $derived(formatClock(clock.askedJd));
+	/** What the axis says of itself: the item where its keys move by items, as
+	 *  several can share a date. */
+	const slider = $derived.by(() => {
+		if (!onScrubEnd)
+			return {
+				min: 0,
+				max: Math.round(spanDays),
+				now: Math.round(clockFraction * spanDays),
+				text: clockLabel
+			};
+		const now = activeIndex + 1;
+		const label = items[activeIndex]?.label;
+		return {
+			min: 1,
+			max: items.length,
+			now,
+			text: [`${now}/${items.length}`, label, clockLabel].filter(Boolean).join(', ')
+		};
+	});
 	const calendar = $derived(getSettings().resolvedCalendar);
 	const decimalTime = $derived(getSettings().resolvedDecimalTime);
 	let ticks = $derived(spanDays > 0 ? axisTicks(startJd, endJd, 7, calendar, decimalTime) : []);
@@ -192,8 +218,8 @@
 		if (to !== from) el.scrollLeft = getComputedStyle(el).direction === 'rtl' ? -to : to;
 	});
 
-	function scrubToFraction(f: number): void {
-		onScrub(startJd + spanDays * Math.min(1, Math.max(0, f)));
+	function jdAt(f: number): number {
+		return startJd + spanDays * Math.min(1, Math.max(0, f));
 	}
 
 	function fractionFromClientX(clientX: number): number {
@@ -204,26 +230,80 @@
 		return f;
 	}
 
+	/** The drag along the axis, and the pointer that makes it. */
+	let drag: { pointerId: number; from: number; jd: number } | null = null;
+
 	function startScrub(e: PointerEvent): void {
+		// macOS opens a menu on Ctrl and a click, and keeps the release.
+		if (drag || e.button !== 0 || e.ctrlKey) return;
 		e.preventDefault();
-		scrubToFraction(fractionFromClientX(e.clientX));
-		const move = (ev: PointerEvent) => scrubToFraction(fractionFromClientX(ev.clientX));
-		const up = () => {
-			window.removeEventListener('pointermove', move);
-			window.removeEventListener('pointerup', up);
-			window.removeEventListener('pointercancel', up);
+		trackEl?.setPointerCapture(e.pointerId);
+		drag = { pointerId: e.pointerId, from: clock.askedJd, jd: clock.askedJd };
+		steppedBy = null;
+		moveScrub(e);
+	}
+
+	function moveScrub(e: PointerEvent): void {
+		if (e.pointerId !== drag?.pointerId) return;
+		drag.jd = jdAt(fractionFromClientX(e.clientX));
+		onScrub(drag.jd);
+	}
+
+	function endScrub(e: PointerEvent): void {
+		if (e.pointerId !== drag?.pointerId) return;
+		const { from, jd } = drag;
+		drag = null;
+		const cancelled = e.type !== 'pointerup';
+		if (onScrubEnd) onScrubEnd(cancelled ? null : jd);
+		else if (cancelled) onScrub(from);
+	}
+
+	// A track taken away mid-drag gets no more events of the pointer.
+	$effect(() => {
+		void trackEl;
+		return () => {
+			if (!drag) return;
+			drag = null;
+			onScrubEnd?.(null);
 		};
-		window.addEventListener('pointermove', move);
-		window.addEventListener('pointerup', up);
-		window.addEventListener('pointercancel', up);
+	});
+
+	/** The key that moved the run to an item that is not open yet. */
+	let steppedBy: string | null = null;
+
+	function openStepped(e: KeyboardEvent): void {
+		// macOS sends no release of a key while Cmd is down.
+		if (steppedBy === null || (e.code !== steppedBy && e.key !== 'Meta')) return;
+		steppedBy = null;
+		onStep(0);
+	}
+
+	/** The strip lost the keys, so no release comes. */
+	function dropStepped(): void {
+		if (steppedBy === null) return;
+		steppedBy = null;
+		onScrubEnd?.(null);
 	}
 
 	function onTrackKey(e: KeyboardEvent): void {
-		const nudge = e.shiftKey ? 0.1 : 0.02;
-		if (e.key === 'ArrowRight' || e.key === 'ArrowUp') scrubToFraction(clockFraction + nudge);
-		else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') scrubToFraction(clockFraction - nudge);
-		else if (e.key === 'Home') scrubToFraction(0);
-		else if (e.key === 'End') scrubToFraction(1);
+		// The browser's own shortcuts: back, for one.
+		if (drag || e.altKey || e.ctrlKey || e.metaKey) return;
+		const hold = (delta: number) => {
+			steppedBy = e.code;
+			onStep(delta, true);
+		};
+		const nudge = (way: 1 | -1) => {
+			if (onScrubEnd) hold(way * (e.shiftKey ? 10 : 1));
+			else onScrub(jdAt(clockFraction + way * (e.shiftKey ? 0.1 : 0.02)));
+		};
+		const jump = (way: 1 | -1) => {
+			if (onScrubEnd) hold(way * Infinity);
+			else onScrub(way < 0 ? startJd : endJd);
+		};
+		if (e.key === 'ArrowRight' || e.key === 'ArrowUp') nudge(1);
+		else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') nudge(-1);
+		else if (e.key === 'Home') jump(-1);
+		else if (e.key === 'End') jump(1);
 		else return;
 		e.preventDefault();
 	}
@@ -445,13 +525,18 @@
 					bind:this={trackEl}
 					role="slider"
 					aria-label={m.timeline_scrub()}
-					aria-valuemin={0}
-					aria-valuemax={Math.round(spanDays)}
-					aria-valuenow={Math.round(clockFraction * spanDays)}
-					aria-valuetext={clockLabel}
+					aria-valuemin={slider.min}
+					aria-valuemax={slider.max}
+					aria-valuenow={slider.now}
+					aria-valuetext={slider.text}
 					onpointerdown={startScrub}
+					onpointermove={moveScrub}
+					onpointerup={endScrub}
+					onlostpointercapture={endScrub}
 					onkeydown={onTrackKey}
-					class="focus-visible:ring-ring absolute inset-x-0 top-0 h-4 cursor-pointer rounded-full focus-visible:ring-2 focus-visible:outline-none"
+					onkeyup={openStepped}
+					onblur={dropStepped}
+					class="focus-visible:ring-ring absolute inset-x-0 top-0 h-4 cursor-pointer touch-none rounded-full focus-visible:ring-2 focus-visible:outline-none"
 				>
 					<span class="bg-border absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full"
 					></span>
