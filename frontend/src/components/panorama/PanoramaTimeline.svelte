@@ -101,11 +101,16 @@
 		shownId = itemNear(jd)?.id;
 	}
 
-	function endScrub(jd: number): void {
+	function endScrub(jd: number | null): void {
 		player.stop();
-		const item = itemNear(jd);
+		open(jd === null ? items.find((item) => item.id === activeId) : itemNear(jd));
+	}
+
+	/** Rest on a stop, and open its panorama if another one is on screen. */
+	function open(item: Item | undefined): void {
 		if (!item) return;
 		clock.setJD(item.startJd);
+		shownId = item.id;
 		if (item.id !== activeId) onPick(item.entry);
 	}
 
@@ -119,8 +124,7 @@
 			at >= 0
 				? Math.min(items.length - 1, Math.max(0, at + delta))
 				: stepEntryIndex(items, clock.jd, delta);
-		const item = items[index];
-		if (item) onPick(item.entry);
+		open(items[index]);
 	}
 </script>
 

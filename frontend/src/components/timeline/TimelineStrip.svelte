@@ -34,9 +34,10 @@
 		onPick: (index: number) => void;
 		/** The axis was scrubbed to `jd`. */
 		onScrub: (jd: number) => void;
-		/** A drag along the axis ended at `jd`. Given by a run that has nothing
-		 *  between its items: the arrow keys then move from item to item. */
-		onScrubEnd?: (jd: number) => void;
+		/** A drag along the axis ended at `jd`, or at null when the browser called
+		 *  it off. Given by a run that has nothing between its items: the arrow
+		 *  keys then move from item to item. */
+		onScrubEnd?: (jd: number | null) => void;
 		playing: boolean;
 		onTogglePlay: () => void;
 		/** What playing this particular run is called — flying a trip and flying a
@@ -208,31 +209,35 @@
 		return f;
 	}
 
+	/** The drag along the axis, and the pointer that makes it. */
+	let drag: { pointerId: number; from: number; jd: number } | null = null;
+
 	function startScrub(e: PointerEvent): void {
+		if (drag || e.button !== 0) return;
 		e.preventDefault();
-		const from = clock.jd;
-		let jd = from;
-		const move = (ev: PointerEvent) => onScrub((jd = jdAt(fractionFromClientX(ev.clientX))));
-		move(e);
-		const release = () => {
-			window.removeEventListener('pointermove', move);
-			window.removeEventListener('pointerup', up);
-			window.removeEventListener('pointercancel', cancel);
-		};
-		const up = () => {
-			release();
-			onScrubEnd?.(jd);
-		};
-		const cancel = () => {
-			release();
-			onScrub(from);
-		};
-		window.addEventListener('pointermove', move);
-		window.addEventListener('pointerup', up);
-		window.addEventListener('pointercancel', cancel);
+		trackEl?.setPointerCapture(e.pointerId);
+		drag = { pointerId: e.pointerId, from: clock.askedJd, jd: clock.askedJd };
+		moveScrub(e);
+	}
+
+	function moveScrub(e: PointerEvent): void {
+		if (e.pointerId !== drag?.pointerId) return;
+		drag.jd = jdAt(fractionFromClientX(e.clientX));
+		onScrub(drag.jd);
+	}
+
+	function endScrub(e: PointerEvent): void {
+		if (e.pointerId !== drag?.pointerId) return;
+		const { from, jd } = drag;
+		drag = null;
+		const cancelled = e.type === 'pointercancel';
+		if (onScrubEnd) onScrubEnd(cancelled ? null : jd);
+		else if (cancelled) onScrub(from);
 	}
 
 	function onTrackKey(e: KeyboardEvent): void {
+		// The browser's own shortcuts: back, for one.
+		if (e.altKey || e.ctrlKey || e.metaKey) return;
 		const nudge = (way: 1 | -1) => {
 			if (onScrubEnd) onStep(way * (e.shiftKey ? 10 : 1));
 			else onScrub(jdAt(clockFraction + way * (e.shiftKey ? 0.1 : 0.02)));
@@ -471,6 +476,9 @@
 					aria-valuenow={Math.round(clockFraction * spanDays)}
 					aria-valuetext={clockLabel}
 					onpointerdown={startScrub}
+					onpointermove={moveScrub}
+					onpointerup={endScrub}
+					onpointercancel={endScrub}
 					onkeydown={onTrackKey}
 					class="focus-visible:ring-ring absolute inset-x-0 top-0 h-4 cursor-pointer touch-none rounded-full focus-visible:ring-2 focus-visible:outline-none"
 				>
