@@ -219,7 +219,9 @@
 		// Persistent: they fire during the load, whose main-thread churn would eat
 		// a timed toast before it paints. The next one replaces it.
 		const sticky = { duration: Number.POSITIVE_INFINITY, closeButton: true };
-		if (arrival.clockMoved && clock.jumps === jumps) {
+		if (arrival.clockMoved) {
+			// A later navigation moved the clock while the name loaded.
+			if (clock.jumps !== jumps) return;
 			toast.info(m.clock_moved_title(), {
 				id: 'clock-moved',
 				description: m.clock_moved_body({
