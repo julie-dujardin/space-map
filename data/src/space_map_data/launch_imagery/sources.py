@@ -12,7 +12,7 @@ On disk, under ``sources/textures/launch-sites/<site>/``::
         the same block in green and near infrared, at level 15 at the finest,
         for a photo that has it
 
-A site with structures has the photo of other years too, only over its lidar,
+A site with structures has the photo of other years too, only at its buildings,
 and the files of ``structures.files``.
 
 Sentinel-2 comes from the quarterly mosaics that the pyramid is made from, at
@@ -119,12 +119,13 @@ class Sources:
             return False
         if self.site.photo and self._missing_blocks(self.blocks.all):
             return False
-        return not self.site.structures or (
-            self.structures.complete
-            and not any(
-                self.flight(year)._missing_blocks(self.surveyed)
-                for year in self._other_years
-            )
+        if not self.site.structures:
+            return True
+        if not self.structures.complete(self.surveyed):
+            return False
+        built = self.built
+        return not any(
+            self.flight(year)._missing_blocks(built) for year in self._other_years
         )
 
     def download(self, client: httpx.Client, *, force: bool) -> None:
@@ -135,9 +136,10 @@ class Sources:
         if self.site.photo:
             self._download_photo(client, self.blocks.all, force=force)
         if self.site.structures:
+            self.structures.download(client, self.surveyed, force=force)
+            built = self.built
             for year in self._other_years:
-                self.flight(year)._download_photo(client, self.surveyed, force=force)
-            self.structures.download(client, force=force)
+                self.flight(year)._download_photo(client, built, force=force)
 
     @property
     def _mosaics(self) -> list[tuple[str, tuple[str, ...]]]:
@@ -154,16 +156,31 @@ class Sources:
         assert self.site.photo is not None
         return self.site.photo
 
-    @property
+    @cached_property
     def structures(self) -> StructureFiles:
         assert self.site.structures is not None
         return StructureFiles(self.site.structures, self._folder)
 
-    @property
+    @cached_property
     def surveyed(self) -> list[tuple[int, int]]:
-        """The blocks that the lidar touches."""
-        x0, y0, x1, y1 = self.structures.structures.area.at(BLOCK_LEVEL).tiles()
-        return [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
+        """The blocks with lidar."""
+        area = self.structures.structures.area
+        if area is None:
+            return self.blocks.all
+        # The boxes can share some.
+        return list(
+            dict.fromkeys(
+                (x, y)
+                for x0, y0, x1, y1 in (box.tiles() for box in area)
+                for y in range(y0, y1 + 1)
+                for x in range(x0, x1 + 1)
+            )
+        )
+
+    @property
+    def built(self) -> list[tuple[int, int]]:
+        """Those of ``surveyed`` with buildings, or near some."""
+        return self.structures.built(self.surveyed)
 
     @property
     def _other_years(self) -> list[int]:
@@ -172,7 +189,7 @@ class Sources:
 
     def flight(self, year: int) -> Sources:
         """The photo as it was taken in a year. That of another year is only on
-        ``surveyed``."""
+        ``built``."""
         photo = replace(self.photo, year=year)
         return Sources(replace(self.site, photo=photo))
 

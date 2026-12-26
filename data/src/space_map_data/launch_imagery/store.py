@@ -7,6 +7,11 @@ from pathlib import Path
 import numpy as np
 
 
+def name_of(kind: str, block: tuple[int, int]) -> str:
+    """The name of an array of a block of the photo."""
+    return "{}-{}-{}".format(kind, *block)
+
+
 @dataclass(frozen=True)
 class Store:
     """Arrays kept on disk: a site does not fit in memory, and a stopped build

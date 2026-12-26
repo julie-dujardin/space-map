@@ -83,10 +83,17 @@ class TestStructures:
     def test_needs_its_own_files_and_every_flight(self, built, monkeypatch):
         files = Sources(built)
         assert not files.complete
-        monkeypatch.setattr(StructureFiles, "complete", property(lambda self: True))
+        monkeypatch.setattr(StructureFiles, "complete", lambda self, blocks: True)
+        monkeypatch.setattr(StructureFiles, "built", lambda self, blocks: blocks)
         assert files.complete
         files.flight(2013)._block_path("infrared", *files.surveyed[0]).unlink()
         assert not files.complete
+
+    def test_a_block_of_two_areas_is_done_once(self, site):
+        boxes = Box.of_tiles(14, 1, 5, 2, 5), Box.of_tiles(14, 2, 5, 3, 5)
+        both = replace(CAPE_CANAVERAL, area=boxes)
+        files = Sources(replace(site, structures=both))
+        assert files.surveyed == [(1, 5), (2, 5), (3, 5)]
 
     def test_signs_every_flight_and_only_with_structures(self, site, built):
         plain, more = Sources(site).signature(), Sources(built).signature()

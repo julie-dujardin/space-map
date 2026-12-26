@@ -2,9 +2,11 @@
 
 A photo is taken from one side, so a tall roof lies beside its building and
 hides the ground there. ``upright`` puts the roofs back and fills that ground
-from other flights. ``survey`` holds what this needs: the heights, the
-buildings, and what each flight sees. ``frames`` says from where and when a
-place was taken, and ``leans`` how each building leans there.
+from other flights. ``survey`` holds what this needs for one block of the photo:
+the heights, the buildings, and what each flight sees. ``site`` does the work on
+all of them, and ``findings`` decides what they must agree on. ``frames`` says
+from where and when a place was taken, and ``leans`` how each building leans
+there.
 
 ``tiles`` cuts the meshes, which wear the photo as the map shows it: those of
 ``buildings``, with the pictures of their ``walls``, and those of ``trees``.

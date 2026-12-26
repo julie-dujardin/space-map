@@ -18,7 +18,8 @@ from space_map_data.launch_imagery.structures import files as structures_files
 from space_map_data.launch_imagery.structures.config import CAPE_CANAVERAL
 from space_map_data.launch_imagery.structures.files import StructureFiles
 
-AREA = Box.of_tiles(16, 36168, 22358, 36168, 22358)
+AREA = Box.of_tiles(14, 9042, 5589, 9042, 5589)
+BLOCKS = [(9042, 5589)]
 GROUND = Box.of_tiles(12, 36168 >> 4, 22358 >> 4, 36168 >> 4, 22358 >> 4)
 
 
@@ -128,7 +129,7 @@ def _cloud(path, points: list[tuple[float, float, float, int]]) -> None:
 
 
 class TestLidar:
-    def test_walks_the_pages_of_the_hierarchy_over_the_box(self):
+    def test_walks_the_pages_of_the_hierarchy_over_the_ground(self):
         side = 20037508.0
         pages = {
             "0-0-0-0": {"0-0-0-0": 5, "1-0-1-0": -1, "1-1-1-0": 7},
@@ -144,7 +145,46 @@ class TestLidar:
             return httpx.Response(200, json=pages[name])
 
         with _client(answer) as client:
-            assert lidar.nodes(client, "cloud", AREA) == ["0-0-0-0", "1-0-1-0"]
+            listed = lidar.listing(client, "cloud", [AREA], np.array([], object))
+        assert listed["nodes"] == ["0-0-0-0", "1-0-1-0"]
+        assert lidar.nodes_over(listed, AREA) == listed["nodes"]
+        assert lidar.nodes_over(listed, Box.of_tiles(1, 3, 1, 3, 1)) == ["0-0-0-0"]
+
+    def test_the_smallest_nodes_are_for_buildings_alone(self):
+        west, south, east, north = AREA.bounds
+        to_metres = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True)
+        x, y = to_metres.transform((west + east) / 2, (south + north) / 2)
+        house = shapely.Point(west + 0.8 * (east - west), (south + north) / 2)
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("ept.json"):
+                bounds = [x - 150, y - 150, 0, x + 150, y + 150, 300]
+                return httpx.Response(200, json={"bounds": bounds})
+            corners = [(i, j) for i in (0, 1) for j in (0, 1)]
+            nodes = ["0-0-0-0", *(f"1-{i}-{j}-0" for i, j in corners)]
+            nodes += [
+                f"2-{2 * i + k}-{2 * j + n}-0" for i, j in corners for k, n in corners
+            ]
+            return httpx.Response(200, json=dict.fromkeys(nodes, 1))
+
+        def listed(*built: shapely.Geometry) -> set[str]:
+            with _client(answer) as client:
+                shapes = np.array(built, object)
+                return set(lidar.listing(client, "cloud", [AREA], shapes)["nodes"])
+
+        assert {node[0] for node in listed()} == {"0", "1"}
+        near = shapely.Point((west + east) / 2, (south + north) / 2)
+        assert {node[0] for node in listed(near)} == {"0", "1", "2"}
+        assert {node[0] for node in listed(house)} == {"0", "1"}
+
+    def test_no_points_over_the_ground_is_an_error(self):
+        def answer(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("ept.json"):
+                return httpx.Response(200, json={"bounds": [0, 0, 0, 9, 9, 9]})
+            return httpx.Response(200, json={"0-0-0-0": 1})
+
+        with _client(answer) as client, pytest.raises(DownloadError):
+            lidar.listing(client, "cloud", [AREA], np.array([], object))
 
     def test_heights_are_over_the_ground_and_without_noise(self, tmp_path):
         x0, y0 = AREA.at(15).x0, AREA.at(15).y0
@@ -162,16 +202,20 @@ class TestLidar:
                 if row == column == 30:
                     points.append((*place, 900.0, 18))
         _cloud(tmp_path / "a.laz", points)
-        heights = lidar.heights([tmp_path / "a.laz"], box)
+        heights = lidar.heights(*lidar.cells([tmp_path / "a.laz"], box))
         assert heights[14, 14] == pytest.approx(10, abs=0.05)
         assert np.abs(heights[25:]).max() < 0.05
+
+    def test_ground_without_points_has_no_height(self):
+        box = Box(15, 0, 0, 40, 40)
+        assert not lidar.heights(*lidar.cells([], box)).any()
 
 
 class TestStructureFiles:
     @pytest.fixture
     def files(self, tmp_path, monkeypatch) -> StructureFiles:
         """Every file there but empty."""
-        structures = replace(CAPE_CANAVERAL, area=AREA, mapped=GROUND)
+        structures = replace(CAPE_CANAVERAL, area=(AREA,), mapped=GROUND)
         files = StructureFiles(structures, tmp_path)
         paths = [files._outline(kind) for kind in outlines.KINDS]
         paths += [files.model(model) for model in structures.models]
@@ -180,27 +224,30 @@ class TestStructureFiles:
         for path in paths:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
-        files._list.write_text(json.dumps(["0-0-0-0", "1-0-0-0"]))
+        listed = {"bounds": [0] * 6, "nodes": ["0-0-0-0", "1-0-0-0"]}
+        files._list.write_text(json.dumps(listed | files._asked(BLOCKS)))
+        rows = [{"geometry": shapely.box(*AREA.bounds).centroid.buffer(1e-4)}]
+        monkeypatch.setattr(StructureFiles, "outlines", lambda _self, _kind: rows)
         monkeypatch.setattr(structures_files, "HEIGHTS", tmp_path / "heights.tif")
         structures_files.HEIGHTS.touch()
         return files
 
     def test_is_complete_when_every_file_is_there(self, files):
-        assert files.complete
+        assert files.complete(BLOCKS)
         assert len(files.all()) == 12
 
     def test_needs_the_heights_of_the_ground(self, files):
         structures_files.HEIGHTS.unlink()
-        assert not files.complete
+        assert not files.complete(BLOCKS)
 
     def test_other_ground_does_not_reuse_the_outlines(self, files):
         other = replace(files.structures, mapped=Box.of_tiles(12, 0, 0, 0, 0))
-        assert not replace(files, structures=other).complete
+        assert not replace(files, structures=other).complete(BLOCKS)
 
     def test_fetches_only_the_seams_that_are_missing(self, files):
         first, *_ = files.structures.flights
         files.seams(first).unlink()
-        assert not files.complete
+        assert not files.complete(BLOCKS)
         asked = []
 
         def answer(request: httpx.Request) -> httpx.Response:
@@ -208,16 +255,33 @@ class TestStructureFiles:
             return httpx.Response(200, json={"features": [{}]})
 
         with _client(answer) as client:
-            files.download(client, force=False)
-        assert files.complete and files.seams(first).stat().st_size
+            files.download(client, BLOCKS, force=False)
+        assert files.complete(BLOCKS) and files.seams(first).stat().st_size
         assert len(asked) == 1 and first.seams.service in asked[0]
+
+    def test_other_blocks_need_another_list(self, files):
+        assert not files.complete([*BLOCKS, (9043, 5589)])
+
+    def test_other_outlines_need_another_list(self, files):
+        files._outline("building").write_bytes(b"more")
+        assert not files.complete(BLOCKS)
+
+    def test_only_blocks_near_a_building_are_built(self, files, monkeypatch):
+        """The house is 230 m from the block to the east: the longest shadow of
+        the Cape is as long."""
+        west, south, east, north = AREA.bounds
+        house = shapely.Point(east - 230 * (east - west) / 1075, (south + north) / 2)
+        rows = [{"geometry": house.buffer(1e-5)}]
+        monkeypatch.setattr(StructureFiles, "outlines", lambda _self, _kind: rows)
+        blocks = [(x, y) for y in (5588, 5589, 5590) for x in (9041, 9042, 9043)]
+        assert files.built(blocks) == [(9042, 5589), (9043, 5589)]
 
     def test_a_missing_node_or_list_is_seen(self, files):
         files._node("1-0-0-0").unlink()
-        assert not files.complete
+        assert not files.complete(BLOCKS)
         files._node("1-0-0-0").touch()
         files._list.unlink()
-        assert not files.complete
+        assert not files.complete(BLOCKS)
 
     def test_a_stopped_download_leaves_no_file(self, files):
         files._node("0-0-0-0").unlink()
@@ -228,5 +292,5 @@ class TestStructureFiles:
         with _client(answer) as client, pytest.MonkeyPatch.context() as patch:
             patch.setattr(fetch.time, "sleep", lambda _: None)
             with pytest.raises(DownloadError):
-                files.download(client, force=False)
-        assert files._missing_nodes() == ["0-0-0-0"]
+                files.download(client, BLOCKS, force=False)
+        assert files._missing_nodes(BLOCKS) == ["0-0-0-0"]

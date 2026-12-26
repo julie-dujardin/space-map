@@ -43,7 +43,7 @@ from .sources import INFRARED, Sources, moved
 from .store import Store
 from .structures import buildings, pack, tiles
 from .structures.credits import photo_attribution, structure_credits
-from .structures.survey import Survey
+from .structures.site import Site
 from .structures.upright import straighten
 
 log = logging.getLogger(__name__)
@@ -52,9 +52,11 @@ BUILD_DIR = CACHE_DIR / "launch-sites"
 # Bumped when a change to the build changes the bytes of the tiles.
 _RECIPE = 2
 # The same for the sites with structures alone.
-_STRUCTURES_RECIPE = 3
+_STRUCTURES_RECIPE = 4
 # Processes that cut tiles, of 1.6 GB each.
 _WORKERS = 3
+# Windows of structures at a time, of 3.5 GB each.
+_WINDOWS = 2
 # Light added to both sides of a ratio, so that black is not noise.
 _FLOOR = 0.01
 _SENTINEL_M = 10
@@ -109,10 +111,10 @@ class SiteBuilder:
         self.version = signature_version(signature)
         self.out = BUILD_DIR / site.slug / self.version
         self.store = Store(BUILD_DIR / site.slug / f"{self.version}.work")
-        self.survey = None
+        self.standing = None
         if site.structures:
             self.sources = replace(self.sources, upright=self.store.folder / "upright")
-            self.survey = Survey(self.sources, self.store)
+            self.standing = Site(self.sources, self.store, _WINDOWS)
 
     def build(self, workers: int) -> None:
         """Build what is missing of the folder to install, ``out``."""
@@ -120,28 +122,28 @@ class SiteBuilder:
         if done.exists():
             log.info("%s %s is already built", self.site.slug, self.version)
             return
-        standing: dict = {}
-        if self.survey:
+        extra: dict = {}
+        if self.standing:
             # What can fail on a new download or on another machine does so
             # before the hours of work.
             pack.check()
-            buildings.check(self.survey)
+            buildings.check(self.standing)
             files, picture = self.sources.structures, self.sources.photo
-            standing = {
+            extra = {
                 "attribution": photo_attribution(files, picture),
                 STRUCTURES: {"credits": structure_credits(files, picture)},
             }
         self.store.folder.mkdir(parents=True, exist_ok=True)
         for quarter in QUARTERS:
             self._ground(quarter)
-        if self.survey:
-            straighten(self.survey)
+        if self.standing:
+            straighten(self.standing)
         if self.site.photo:
             self._overview()
             for quarter in QUARTERS:
                 self._photo(quarter)
-            if self.survey:
-                standing[STRUCTURES] |= tiles.cut(self.survey, self.out / STRUCTURES)
+            if self.standing:
+                extra[STRUCTURES] |= tiles.cut(self.standing, self.out / STRUCTURES)
         self._water()
         wide: Counter[tuple[int, str]] = Counter()
         fine: Counter[tuple[int, str]] = Counter()
@@ -152,7 +154,7 @@ class SiteBuilder:
             log.info("%s %s: cut", self.site.slug, quarter)
         site = {
             "pyramid": self.served.info["version"],
-            "patches": self._patches(wide, fine, standing),
+            "patches": self._patches(wide, fine, extra),
         }
         done.write_text(json.dumps(site, indent=2))
         shutil.rmtree(self.store.folder)
@@ -366,9 +368,9 @@ class SiteBuilder:
         self,
         wide: Counter[tuple[int, str]],
         fine: Counter[tuple[int, str]],
-        standing: dict,
+        extra: dict,
     ) -> list[dict]:
-        """``standing`` is what the patch of the photo says of its structures."""
+        """``extra`` is what the patch of the photo says of its structures."""
 
         def patch(box: Box, level: int, counts: Counter, metres: float) -> dict:
             x0, y0, x1, y1 = box.at(level).tiles()
@@ -427,7 +429,7 @@ class SiteBuilder:
                         "level": BLOCK_LEVEL,
                         "x": [list(span) for span in spans.values()],
                     },
-                    **standing,
+                    **extra,
                 }
             )
         return patches

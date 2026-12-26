@@ -4,9 +4,8 @@ On disk, in the folder of the site::
 
     overture-<level>-<tiles>/<kind>.parquet
         what is mapped on those tiles, with its release in the metadata
-    lidar-<dataset>-<tiles>/<node>.laz, nodes.json
-        the point cloud over those tiles of its finest level, and the list of
-        its files
+    lidar-<dataset>/<node>.laz, nodes.json
+        the point cloud, and which of its files the site needs
     seams-<level>-<tiles>/<service>-<layer>.geojson
         the parts of the mosaic of a year that touch those tiles, with their
         times
@@ -14,18 +13,23 @@ On disk, in the folder of the site::
         models placed by hand
 """
 
+import hashlib
 import json
 import logging
+import math
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
 import httpx
+import numpy as np
+import shapely
 
 from space_map_data.export.sidecar_io import write_atomic
 
 from ..grid import Box
+from ..sites import BLOCK_LEVEL
 from . import frames, lidar, outlines
 from .config import Flight, Model, Structures
 from .fetch import fetched
@@ -39,9 +43,18 @@ _NASA = (
 )
 _WORKERS = 2
 
+# Metres that a building can lie in a picture or put the ground in shadow, and
+# so those around a block that its window has too. The longest shadow at the
+# Cape is 226 m, that of its tallest building. A shadow ends up to 8 m from
+# where it should, and the colours of a flight blur over some 200 m.
+MARGIN_M = 260
 
-def _tiles(box: Box) -> str:
-    return "-".join(map(str, box.tiles()))
+# The column and the row of a block of the photo.
+Block = tuple[int, int]
+
+
+def block_box(block: Block, level: int) -> Box:
+    return Box.of_tiles(BLOCK_LEVEL, *block, *block).at(level)
 
 
 @dataclass(frozen=True)
@@ -50,17 +63,19 @@ class StructureFiles:
     # That of the site.
     folder: Path
 
-    @property
-    def complete(self) -> bool:
+    def complete(self, blocks: list[Block]) -> bool:
+        """Whether all is there for the ground of ``blocks``."""
         return HEIGHTS.exists() and not (
             self._missing_outlines()
             or self._missing_seams()
-            or self._missing_nodes()
+            or self._missing_nodes(blocks)
             or self._missing_models()
         )
 
-    def download(self, client: httpx.Client, *, force: bool) -> None:
-        """Fetch what is missing, or everything."""
+    def download(
+        self, client: httpx.Client, blocks: list[Block], *, force: bool
+    ) -> None:
+        """Fetch what is missing for the ground of ``blocks``, or everything."""
         if force or self._missing_outlines():
             found = outlines.fetch(client, self.structures.mapped)
             for kind, content in found.items():
@@ -72,10 +87,16 @@ class StructureFiles:
         for model in self.structures.models if force else self._missing_models():
             url = f"{_NASA}/{model.file}"
             write_atomic(self.model(model), fetched(client, quote(url, safe=":/")))
-        if force or not self._list.exists():
-            nodes = lidar.nodes(client, self.structures.lidar, self.structures.area)
-            write_atomic(self._list, json.dumps(nodes).encode())
-        todo = self._nodes() if force else self._missing_nodes()
+        if force or not self._lists(blocks):
+            listed = lidar.listing(
+                client,
+                self.structures.lidar,
+                [block_box(block, BLOCK_LEVEL) for block in blocks],
+                self._buildings(),
+            )
+            content = json.dumps(listed | self._asked(blocks))
+            write_atomic(self._list, content.encode())
+        todo = self._listed["nodes"] if force else self._missing_nodes(blocks)
         log.info("%s: %d files of lidar to fetch", self.folder.name, len(todo))
 
         def fetch(node: str) -> None:
@@ -89,7 +110,7 @@ class StructureFiles:
         """The files that the site reads. Some may be missing."""
         return [
             *map(self._outline, outlines.KINDS),
-            *sorted(self._list.parent.glob("*.laz")),
+            *(map(self._node, self._listed["nodes"]) if self._list.exists() else ()),
             *map(self.seams, self.structures.flights),
             *map(self.model, self.structures.models),
             HEIGHTS,
@@ -99,8 +120,23 @@ class StructureFiles:
         """The rows of Overture of a kind, with their ``geometry`` in shapely."""
         return outlines.read(self._outline(kind))
 
-    def lidar(self) -> list[Path]:
-        return [self._node(node) for node in self._nodes()]
+    def built(self, blocks: list[Block]) -> list[Block]:
+        """Those of ``blocks`` that a building can lean over or put in shadow."""
+        near = set()
+        for bounds in shapely.bounds(self._buildings()).reshape(-1, 4):
+            box = Box.over(BLOCK_LEVEL, *bounds)
+            pixels = MARGIN_M / (box.metres * box.shrink)
+            x0, y0, x1, y1 = box.grown(math.ceil(pixels)).tiles()
+            near |= {(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)}
+        return [block for block in blocks if block in near]
+
+    def _buildings(self) -> np.ndarray:
+        rows = self.outlines("building")
+        return np.array([row["geometry"] for row in rows], object)
+
+    def lidar(self, box: Box) -> list[Path]:
+        """The files with points on ``box``."""
+        return [self._node(node) for node in lidar.nodes_over(self._listed, box)]
 
     def seams(self, flight: Flight) -> Path:
         """What ``frames`` reads of a flight."""
@@ -117,18 +153,33 @@ class StructureFiles:
     @property
     def _mapped(self) -> str:
         ground = self.structures.mapped
-        return f"{ground.level}-{_tiles(ground)}"
+        return "-".join(map(str, (ground.level, *ground.tiles())))
 
     @property
     def _list(self) -> Path:
-        name = f"lidar-{self.structures.lidar}-{_tiles(self.structures.area)}"
-        return self.folder / name / "nodes.json"
+        return self.folder / f"lidar-{self.structures.lidar}" / "nodes.json"
 
     def _node(self, node: str) -> Path:
         return self._list.with_name(f"{node}.laz")
 
-    def _nodes(self) -> list[str]:
+    @property
+    def _listed(self) -> dict:
         return json.loads(self._list.read_text())
+
+    def _asked(self, blocks: list[Block]) -> dict:
+        """What a list of the lidar is for, as JSON has it."""
+        mapped = self._outline("building").read_bytes()
+        return {
+            "blocks": [*map(list, blocks)],
+            "buildings": hashlib.sha256(mapped).hexdigest()[:10],
+        }
+
+    def _lists(self, blocks: list[Block]) -> bool:
+        """Whether the list is there, for ``blocks`` and the buildings mapped
+        now."""
+        if not self._list.exists() or not self._outline("building").exists():
+            return False
+        return self._asked(blocks).items() <= self._listed.items()
 
     def _missing_outlines(self) -> bool:
         return not all(self._outline(kind).exists() for kind in outlines.KINDS)
@@ -145,9 +196,9 @@ class StructureFiles:
             model for model in self.structures.models if not self.model(model).exists()
         ]
 
-    def _missing_nodes(self) -> list[str]:
+    def _missing_nodes(self, blocks: list[Block]) -> list[str]:
         """The files of the lidar that are missing, or its list."""
-        if not self._list.exists():
+        if not self._lists(blocks):
             return [self._list.name]
         there = {path.stem for path in self._list.parent.glob("*.laz")}
-        return [node for node in self._nodes() if node not in there]
+        return [node for node in self._listed["nodes"] if node not in there]

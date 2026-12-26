@@ -7,14 +7,16 @@ lighter. What the photo does not show of the lidar's buildings changes nothing.
 
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 
 import cv2
 import numpy as np
 
 from ..grid import TILE, Box, blur, enlarged, ramp, shrunk
-from ..sites import BLOCK_LEVEL
 from ..sources import write_block
+from .files import Block, block_box
 from .forest import Tone
+from .site import Site
 from .survey import Grade, Survey, View
 
 log = logging.getLogger(__name__)
@@ -44,56 +46,62 @@ class _Layer:
     share: np.ndarray
 
 
-def straighten(survey: Survey) -> None:
-    """Write the blocks that ``survey.sources`` reads in place of those of the
-    photo."""
-    folder = survey.sources.upright
-    assert folder is not None
-    photo = survey.views[0].sources
-    level = photo.photo.edge_level
-    done = [
-        folder / kind / f"{column}_{row}.tif"
-        for kind in ("colour", "infrared")
-        for column, row in photo.surveyed
+def straighten(site: Site) -> None:
+    """Write the blocks that ``site.sources`` reads in place of those of the
+    photo, where there are buildings."""
+    todo = [
+        block
+        for block in site.built
+        if not all(path.exists() for path in _paths(site, block))
     ]
-    if all(path.exists() for path in done):
-        return
-    pick = _best(survey)
+    if todo:
+        # The windows take it with the site.
+        _ = site.found
+        site.each(_straighten, todo)
+
+
+def _paths(site: Site, block: Block) -> list[Path]:
+    folder = site.sources.upright
+    assert folder is not None
+    return [
+        folder / kind / "{}_{}.tif".format(*block) for kind in ("colour", "infrared")
+    ]
+
+
+def _straighten(survey: Survey) -> None:
     first = survey.views[0]
+    photo = first.sources
+    pick = _best(survey)
     changed = (pick > 0) | (first.solid > 0) | ~first.lit
     changed = cv2.dilate(changed.astype(np.uint8), np.ones((7, 7))) > 0
-    tint, layers = _layers(survey, pick)
-    for column, row in photo.surveyed:
-        block = Box.of_tiles(BLOCK_LEVEL, column, row, column, row)
-        colours = photo.block(column, row)
-        coarse = block.at(level)
-        infrared, _ = photo.read_infrared(coarse)
-        x0, y0, x1, y1 = block.at(survey.area.level).overlap(survey.area).tiles()
-        for y in range(y0, y1 + 1):
-            for x in range(x0, x1 + 1):
-                box = Box.of_tiles(survey.area.level, x, y, x, y)
-                cells = box.at(survey.box.level)
-                new = changed[cells.within(survey.box)]
-                if not new.any():
-                    continue
-                part = colours[box.within(block.at(box.level))]
-                fine = np.repeat(np.repeat(new, 2, 0), 2, 1)
-                part[fine, :3] = _filled(survey, layers, tint, box)[fine]
-                # The infrared can be coarser than the cells.
-                there = box.at(level)
-                part = infrared[there.within(coarse)]
-                near = shrunk(_filled_infrared(survey, layers, cells), there.shape)
-                touched = shrunk(new.astype(np.float32), there.shape) > 0
-                part[touched] = near[touched]
-        green = shrunk(colours[..., 1], coarse.shape)
-        bands = np.rint(np.stack([green, infrared])).clip(0, 255).astype(np.uint8)
-        name = f"{column}_{row}.tif"
-        write_block(
-            folder / "colour" / name,
-            colours.transpose(2, 0, 1),
-            block.at(survey.area.level),
-        )
-        write_block(folder / "infrared" / name, bands, coarse)
+    block = block_box(survey.block, survey.area.level)
+    coarse = block.at(photo.photo.edge_level)
+    colours = photo.block(*survey.block)
+    infrared, _ = photo.read_infrared(coarse)
+    if changed[survey.inner].any():
+        tint, layers = _layers(survey, pick)
+        x0, y0, x1, y1 = block.tiles()
+        tiles = [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
+        for x, y in tiles:
+            box = Box.of_tiles(block.level, x, y, x, y)
+            cells = box.at(survey.box.level)
+            new = changed[cells.within(survey.box)]
+            if not new.any():
+                continue
+            part = colours[box.within(block)]
+            fine = np.repeat(np.repeat(new, 2, 0), 2, 1)
+            part[fine, :3] = _filled(survey, layers, tint, box)[fine]
+            # The infrared can be coarser than the cells.
+            there = box.at(coarse.level)
+            part = infrared[there.within(coarse)]
+            near = shrunk(_filled_infrared(survey, layers, cells), there.shape)
+            touched = shrunk(new.astype(np.float32), there.shape) > 0
+            part[touched] = near[touched]
+    green = shrunk(colours[..., 1], coarse.shape)
+    bands = np.rint(np.stack([green, infrared])).clip(0, 255).astype(np.uint8)
+    path, infrared_path = _paths(survey.site, survey.block)
+    write_block(path, colours.transpose(2, 0, 1), block)
+    write_block(infrared_path, bands, coarse)
 
 
 def _best(survey: Survey) -> np.ndarray:
@@ -113,7 +121,8 @@ def _best(survey: Survey) -> np.ndarray:
     ).astype(np.float32)
     pick = cost.argmin(0)
     log.info(
-        "ground and roofs from %s, and %.3f%% that no flight shows",
+        "%s: ground and roofs from %s, and %.3f%% that no flight shows",
+        survey.block,
         ", ".join(
             f"{view.flight.year} {100 * (pick == index).mean():.2f}%"
             for index, view in enumerate(survey.views)

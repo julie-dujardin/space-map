@@ -1,7 +1,12 @@
+import logging
+import os
+import shutil
+import sys
 from collections.abc import Callable
 from dataclasses import replace
 from types import SimpleNamespace
 
+import cv2
 import numpy as np
 import pytest
 import shapely
@@ -10,84 +15,145 @@ from space_map_data.launch_imagery import sites, sources
 from space_map_data.launch_imagery.grid import Box
 from space_map_data.launch_imagery.sites import ImagerySite
 from space_map_data.launch_imagery.sources import Sources, write_block
-from space_map_data.launch_imagery.store import Store
-from space_map_data.launch_imagery.structures import leans, lidar, survey, upright
+from space_map_data.launch_imagery.store import Store, name_of
+from space_map_data.launch_imagery.structures import (
+    files as structure_files,
+)
+from space_map_data.launch_imagery.structures import (
+    findings,
+    leans,
+    lidar,
+    shade,
+    survey,
+    upright,
+)
+from space_map_data.launch_imagery.structures import (
+    site as structure_site,
+)
 from space_map_data.launch_imagery.structures.config import Structures
 from space_map_data.launch_imagery.structures.files import StructureFiles
 from space_map_data.launch_imagery.structures.forest import Forest
 from space_map_data.launch_imagery.structures.frames import Frames
+from space_map_data.launch_imagery.structures.site import Site
 from space_map_data.launch_imagery.structures.survey import Survey
 from space_map_data.launch_imagery.structures.upright import straighten
 from tests.launch_imagery.flights import flight, strip, write_seams
 
-# One tile of the photo, the first of its block.
+# A block of the photo: a tile of its finest level here, to be quick.
 AREA = Box.of_tiles(16, 36168, 22356, 36168, 22356)
-BLOCK = AREA.at(14).tiles()[:2]
-CELLS = AREA.at(15)
+BLOCK = AREA.tiles()[:2]
+# The cells of the block, and of its window.
+PAD = 128
+INNER = AREA.at(15)
+CELLS = INNER.grown(PAD)
 CELL_M = CELLS.metres * CELLS.shrink
-# A house on these cells, 20 m high.
+# A house on these cells of the block, 20 m high; and the same in the window.
+MIDDLE = 230 + PAD, 230 + PAD
 ROWS, COLUMNS, HEIGHT = slice(200, 260), slice(200, 260), 20
+HOUSE = np.s_[200 + PAD : 260 + PAD, 200 + PAD : 260 + PAD]
 FLIGHTS = flight(2025), flight(2023, cost=0.3)
 # Metres east that each lays the roof for a metre of height.
 LEANS = {2025: 0.6, 2023: -0.6}
 GRASS, ROOF, WALL = (80, 110, 70), (200, 190, 180), (30, 30, 40)
 
 
-def _seen_by(year: int) -> np.ndarray:
-    """The block as the flight of a year sees it: its roof to the side, and the wall
-    between the roof and its foot."""
-    picture = np.empty((4096, 4096, 3), np.uint8)
+def _seen_by(year: int, shape: tuple[int, int], *houses: tuple[slice, slice]):
+    """Some blocks as the flight of a year sees them: the roofs to the side, and the
+    walls between each and its foot."""
+    picture = np.empty((*shape, 3), np.uint8)
     picture[:] = GRASS
     # A grain, or its contrast would say nothing.
-    picture[:1024, :1024] += np.random.default_rng(1).integers(
-        0, 9, (1024, 1024, 1), np.uint8
-    )
+    picture += np.random.default_rng(1).integers(0, 9, (*shape, 1), np.uint8)
     lies = round(2 * LEANS[year] * HEIGHT / CELL_M)
-    y0, y1 = 2 * ROWS.start, 2 * ROWS.stop
-    x0, x1 = 2 * COLUMNS.start, 2 * COLUMNS.stop
-    picture[y0:y1, min(x0, x0 + lies) : max(x1, x1 + lies)] = WALL
-    picture[y0:y1, x0 + lies : x1 + lies] = ROOF
+    for rows, columns in houses:
+        y0, y1 = 2 * rows.start, 2 * rows.stop
+        x0, x1 = 2 * columns.start, 2 * columns.stop
+        picture[y0:y1, min(x0, x0 + lies) : max(x1, x1 + lies)] = WALL
+        picture[y0:y1, x0 + lies : x1 + lies] = ROOF
     return picture
 
 
+def _outline(ground: Box, rows: slice, columns: slice) -> shapely.Polygon:
+    """Some cells of ``ground``, in degrees."""
+    west, _, _, north = ground.bounds
+    corners = (columns.start, rows.start, columns.stop, rows.stop)
+    x0, y0, x1, y1 = (value * ground.degrees for value in corners)
+    return shapely.box(west + x0, north - y1, west + x1, north - y0)
+
+
+def _tile(block: tuple[int, int]) -> Box:
+    return Box.of_tiles(16, *block, *block)
+
+
+def _write(files: Sources, area: Box, picture: np.ndarray, year: int) -> None:
+    """The blocks of a flight, from a picture of ``area`` in three bands or four."""
+    if picture.shape[2] == 3:
+        picture = np.dstack([picture, np.ones(picture.shape[:2], np.uint8)])
+    x0, y0, x1, y1 = area.tiles()
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            box = Box.of_tiles(16, x, y, x, y)
+            bands = picture[box.within(area)]
+            own = files.flight(year)
+            write_block(own._block_path("colour", x, y), bands.transpose(2, 0, 1), box)
+            near = bands[::2, ::2, :2].transpose(2, 0, 1)
+            write_block(own._block_path("infrared", x, y), near, box.at(15))
+
+
 @pytest.fixture
-def standing(tmp_path, monkeypatch) -> Survey:
+def made(tmp_path, monkeypatch) -> Callable[..., Site]:
+    """A site of some blocks, with houses on some of their cells."""
+    for module in (sources, structure_files, survey, structure_site):
+        monkeypatch.setattr(module, "BLOCK_LEVEL", 16)
+    for module in (survey, structure_files):
+        monkeypatch.setattr(module, "MARGIN_M", 50)
     monkeypatch.setattr(sources, "SOURCES_TEXTURES_DIR", tmp_path)
-    heights = np.zeros(CELLS.shape, np.float32)
-    heights[ROWS, COLUMNS] = HEIGHT
-    # A tree, which is not a building.
-    heights[400:410, 400:410] = 9
-    monkeypatch.setattr(StructureFiles, "lidar", lambda self: [])
-    monkeypatch.setattr(lidar, "heights", lambda files, box: heights)
-    west, _, _, north = CELLS.bounds
-    corners = (COLUMNS.start, ROWS.start, COLUMNS.stop, ROWS.stop)
-    x0, y0, x1, y1 = (value * CELLS.degrees for value in corners)
-    house = shapely.box(west + x0, north - y1, west + x1, north - y0)
-    monkeypatch.setattr(
-        StructureFiles,
-        "outlines",
-        lambda self, kind: [{"geometry": house, "names": None}],
-    )
-    structures = Structures("cloud", AREA, AREA, FLIGHTS, ())
-    photo = sites._naip(2025, 16, 0.3, ("Q2",))
-    site = ImagerySite("cape", "Cape", ((-80.6, 28.6),), photo, structures)
-    files = Sources(site, upright=tmp_path / "upright")
-    for flown in FLIGHTS:
-        write_seams(
-            files.structures.seams(flown),
-            strip(house.centroid.x, house.centroid.y, LEANS[flown.year]),
-        )
-        colours = _seen_by(flown.year)
-        bands = np.dstack([colours, np.full(colours.shape[:2], 1, np.uint8)])
-        block = Box.of_tiles(14, *BLOCK, *BLOCK)
-        year = files.flight(flown.year)
-        write_block(
-            year._block_path("colour", *BLOCK), bands.transpose(2, 0, 1), block.at(16)
-        )
-        near = colours[::2, ::2, :2].transpose(2, 0, 1)
-        write_block(year._block_path("infrared", *BLOCK), near, block.at(15))
-    (tmp_path / "work").mkdir()
-    return Survey(files, Store(tmp_path / "work"))
+    monkeypatch.setattr(StructureFiles, "lidar", lambda self, box: [])
+
+    def make(
+        area: Box, *houses: tuple[slice, slice], trees: tuple[slice, slice]
+    ) -> Site:
+        ground = area.at(15)
+        top = np.zeros(ground.shape, np.float32)
+        top[trees] = 9
+        for house in houses:
+            top[house] = HEIGHT
+
+        def cells(_files: object, box: Box) -> np.ndarray:
+            part = top[box.within(ground)]
+            return np.stack([part, np.zeros_like(part)])
+
+        monkeypatch.setattr(lidar, "cells", cells)
+        rows = [
+            {"geometry": _outline(ground, *house), "names": None} for house in houses
+        ]
+        monkeypatch.setattr(StructureFiles, "outlines", lambda self, kind: rows)
+        photo = sites._naip(2025, 16, 0.3, ("Q2",))
+        structures = Structures("cloud", (area,), area, FLIGHTS)
+        site = ImagerySite("cape", "Cape", ((-80.6, 28.6),), photo, structures)
+        files = Sources(site, upright=tmp_path / "upright")
+        middle = _outline(ground, *(houses or [(ROWS, COLUMNS)])[0]).centroid
+        for flown in FLIGHTS:
+            write_seams(
+                files.structures.seams(flown),
+                strip(middle.x, middle.y, LEANS[flown.year]),
+            )
+            picture = _seen_by(flown.year, area.shape, *houses)
+            _write(files, area, picture, flown.year)
+        (tmp_path / "work").mkdir()
+        return Site(files, Store(tmp_path / "work"))
+
+    return make
+
+
+@pytest.fixture
+def standing(made) -> Survey:
+    """The window of the only block."""
+    # A tree is not a building.
+    site = made(AREA, (ROWS, COLUMNS), trees=np.s_[400:410, 400:410])
+    folder = site.store.folder / "own"
+    folder.mkdir()
+    return Survey(site, BLOCK, Store(folder))
 
 
 class TestStraighten:
@@ -95,7 +161,7 @@ class TestStraighten:
         self, standing
     ):
         files = standing.sources
-        straighten(standing)
+        upright._straighten(standing)
         colours, seen = files.read_photo(AREA)
         house = colours[2 * ROWS.start + 8 : 2 * ROWS.stop - 8]
         roof = house[:, 2 * COLUMNS.start + 8 : 2 * COLUMNS.stop - 8]
@@ -104,13 +170,13 @@ class TestStraighten:
         # Where the wall and the roof lay.
         beside = house[:, 2 * COLUMNS.stop + 8 : 2 * COLUMNS.stop + 70]
         assert np.abs(np.median(beside, (0, 1)) - GRASS).max() < 6
-        infrared, _ = files.read_infrared(CELLS)
+        infrared, _ = files.read_infrared(INNER)
         assert np.median(infrared[210:250, 210:250]) == pytest.approx(190, abs=4)
         assert np.median(infrared[210:250, 266:290]) == pytest.approx(110, abs=6)
 
     def test_leaves_the_rest_as_the_flight_took_it(self, standing):
         files = standing.sources
-        straighten(standing)
+        upright._straighten(standing)
         raw = files.flight(2025).block(*BLOCK)
         new = files.block(*BLOCK)
         assert np.array_equal(raw[600:], new[600:])
@@ -118,7 +184,7 @@ class TestStraighten:
 
     def test_lightens_a_shadow_without_steps(self, standing, monkeypatch):
         lit = np.ones(CELLS.shape, bool)
-        lit[300:360, 100:160] = False
+        lit[300 + PAD : 360 + PAD, 100 + PAD : 160 + PAD] = False
         # Every flight has it in shadow, so the first keeps it.
         views = tuple(replace(view, lit=lit) for view in standing.views)
         monkeypatch.setitem(vars(standing), "views", views)
@@ -126,9 +192,8 @@ class TestStraighten:
         path = files.flight(2025)._block_path("colour", *BLOCK)
         bands = files.flight(2025).block(*BLOCK).copy()
         bands[600:720, 200:320, :3] = np.multiply(GRASS, 0.7)
-        block = Box.of_tiles(14, *BLOCK, *BLOCK)
-        write_block(path, bands.transpose(2, 0, 1), block.at(16))
-        straighten(standing)
+        write_block(path, bands.transpose(2, 0, 1), AREA)
+        upright._straighten(standing)
         shadow = files.block(*BLOCK)[600:720, 200:320, :3].mean(-1)
         assert shadow[40:80, 40:80].mean() > 0.7 * np.mean(GRASS) + 8
         assert np.ptp(shadow[20:100, 20:100]) < 4
@@ -137,7 +202,7 @@ class TestStraighten:
         """The later flight shows grass, where the lidar and the other flight have
         the house."""
         files = standing.sources
-        middle = standing.buildings[0]["geometry"].centroid
+        middle = standing.site.buildings[0]["geometry"].centroid
         # An hour or two after noon, for a shadow that is long enough.
         write_seams(
             files.structures.seams(FLIGHTS[0]),
@@ -145,23 +210,260 @@ class TestStraighten:
         )
         path = files.flight(2025)._block_path("colour", *BLOCK)
         bands = files.flight(2025).block(*BLOCK).copy()
-        bands[300:700, 300:700, :3] = bands[700:1100, 300:700, :3].clip(0, 119)
-        block = Box.of_tiles(14, *BLOCK, *BLOCK)
-        write_block(path, bands.transpose(2, 0, 1), block.at(16))
+        bands[300:700, 300:700, :3] = bands[300:700, 624:, :3].clip(0, 119)
+        write_block(path, bands.transpose(2, 0, 1), AREA)
         first, second = standing.views
         assert not first.solid.any() and second.solid.max() == HEIGHT
-        straighten(standing)
+        upright._straighten(standing)
         assert np.array_equal(files.block(*BLOCK), bands)
 
-    def test_goes_on_after_a_stop(self, standing):
-        files = standing.sources
-        straighten(standing)
+    def test_goes_on_after_a_stop(self, standing, monkeypatch):
+        files, site = standing.sources, standing.site
+        straighten(site)
         whole = files.block(*BLOCK)
+        with monkeypatch.context() as patch:
+            patch.setattr(upright, "_straighten", None)
+            straighten(site)
         path = files.upright / "colour" / "{}_{}.tif".format(*BLOCK)
         path.unlink()
         path.with_suffix(".partial").touch()
-        straighten(standing)
+        straighten(site)
         assert np.array_equal(files.block(*BLOCK), whole)
+
+
+class TestWindows:
+    """Three blocks in a row: a house on the first join, whose shadow falls east, one
+    beside it on the first, and only a tree on the third."""
+
+    WIDE = Box.of_tiles(16, BLOCK[0], BLOCK[1], BLOCK[0] + 2, BLOCK[1])
+    HOUSES = (ROWS, slice(480, 540)), (slice(80, 130), slice(440, 495))
+    BLOCKS = tuple((BLOCK[0] + index, BLOCK[1]) for index in range(3))
+
+    @pytest.fixture
+    def row(self, made) -> Site:
+        site = made(self.WIDE, *self.HOUSES, trees=np.s_[400:410, 1300:1310])
+        middle = site.buildings[0]["geometry"].centroid
+        for flown in FLIGHTS:
+            write_seams(
+                site.sources.structures.seams(flown),
+                strip(middle.x, middle.y, LEANS[flown.year], "06/21/2025 20:24"),
+            )
+        return site
+
+    def _windows(self, site: Site) -> list[Survey]:
+        out = []
+        for index, block in enumerate(self.BLOCKS):
+            folder = site.store.folder / f"own-{index}"
+            folder.mkdir()
+            out.append(Survey(site, block, Store(folder)))
+        return out
+
+    def test_only_blocks_near_buildings_take_the_other_flights(self, row):
+        assert row.built == list(self.BLOCKS[:2])
+        assert row.surveyed == set(self.BLOCKS)
+        straighten(row)
+        assert {path.stem for path in row.sources.upright.rglob("*.tif")} == {
+            "{}_{}".format(*block) for block in self.BLOCKS[:2]
+        }
+
+    def test_neighbours_see_the_same(self, row):
+        first, second, _ = self._windows(row)
+        both = first.box.overlap(second.box)
+        # Past this the margins do not know all that reaches them.
+        near = both.grown(-90)
+        one, other = near.within(first.box), near.within(second.box)
+        assert not first.views[0].lit[one].all()
+        for name in ("heights", "owner", "solid"):
+            assert np.array_equal(
+                getattr(first, name)[one], getattr(second, name)[other]
+            )
+        for left, right in zip(first.views, second.views, strict=True):
+            for name in ("cover", "seen", "lit", "dark"):
+                here, there = getattr(left, name)[one], getattr(right, name)[other]
+                assert np.array_equal(here, there), name
+
+    def test_a_shadow_on_a_block_without_buildings_is_taken_out(self, made):
+        """The house ends 5 m from the join, and its shadow is longer."""
+        house = ROWS, slice(440, 502)
+        site = made(self.WIDE, house, trees=np.s_[400:410, 1300:1310])
+        middle = site.buildings[0]["geometry"].centroid
+        for flown in FLIGHTS:
+            write_seams(
+                site.sources.structures.seams(flown),
+                strip(middle.x, middle.y, LEANS[flown.year], "06/21/2025 21:54"),
+            )
+        solid = np.zeros(self.WIDE.at(15).shape, np.float32)
+        solid[house] = HEIGHT
+        frames = Frames.read(site.sources.structures.seams(FLIGHTS[0]), FLIGHTS[0])
+        way = frames.shadow(*site.places, np.zeros(len(frames.days)))
+        owner = np.where(solid > 0, 0, -1)
+        shadow = shade.covered(solid, owner, way, self.WIDE.at(15))[0] > 0
+        assert shadow[:, 512 + 8 :].any()
+        picture = _seen_by(2025, self.WIDE.shape, house)
+        dark = np.repeat(np.repeat(shadow & (solid == 0), 2, 0), 2, 1)
+        dark &= (picture == picture[-1, -1]).all(-1) | (picture[..., 0] < 100)
+        picture[dark] = np.multiply(picture[dark], 0.5)
+        _write(site.sources, self.WIDE, picture, 2025)
+        assert site.built == list(self.BLOCKS[:2])
+        straighten(site)
+        joined, _ = site.sources.read_photo(self.WIDE)
+        beyond = joined[2 * ROWS.start + 20 : 2 * ROWS.stop, 1024:1064]
+        assert np.abs(np.median(beyond, (0, 1)) - GRASS).max() < 8
+
+    def test_a_shadow_on_forest_has_no_join(self, made, monkeypatch):
+        """A tall house beside a wood on the first join. Only the window of the
+        second block has another shadow, of other colours."""
+        monkeypatch.setattr(sys.modules[__name__], "HEIGHT", 60)
+        for module in (survey, structure_files):
+            monkeypatch.setattr(module, "MARGIN_M", 110)
+        tall, other = (
+            (slice(120, 330), slice(400, 470)),
+            (slice(150, 300), slice(820, 880)),
+        )
+        ground = self.WIDE.at(15)
+        site = made(self.WIDE, tall, other, trees=np.s_[:, 472:])
+        middle = site.buildings[0]["geometry"].centroid
+        for flown in FLIGHTS:
+            write_seams(
+                site.sources.structures.seams(flown),
+                strip(middle.x, middle.y, 0, "06/21/2025 20:54"),
+            )
+        rng = np.random.default_rng(3)
+        crowns = cv2.GaussianBlur(rng.normal(0, 1, (*ground.shape, 3)), (0, 0), 3)
+        crowns = 95 + 60 * crowns.astype(np.float32)[..., :1] + 25 * crowns
+        plain = np.repeat(np.repeat(crowns, 2, 0), 2, 1) * (0.8, 1.1, 0.7)
+        solid = np.zeros(ground.shape, np.float32)
+        owner = np.full(ground.shape, -1, np.int32)
+        for number, house in enumerate((tall, other)):
+            solid[house], owner[house] = HEIGHT, number
+        frames = Frames.read(site.sources.structures.seams(FLIGHTS[0]), FLIGHTS[0])
+        way = frames.shadow(*site.places, np.zeros(len(frames.days)))
+        _, whose = shade.covered(np.maximum(solid - 9, 0), owner, way, ground)
+        dark = np.ones((*ground.shape, 3), np.float32)
+        dark[whose == 0] = 0.4
+        dark[whose == 1] = 0.3, 0.45, 0.6
+        dark = cv2.GaussianBlur(dark, (0, 0), 1)
+        dark[solid > 0] = 1
+        picture = plain * np.repeat(np.repeat(dark, 2, 0), 2, 1)
+        picture = picture.clip(1, 255).astype(np.uint8)
+        for flown in FLIGHTS:
+            _write(site.sources, self.WIDE, picture, flown.year)
+        _ = site.found
+        box = Box.of_tiles(16, BLOCK[0], BLOCK[1], BLOCK[0], BLOCK[1])
+        box = replace(box, x0=box.x0 + 512, x1=box.x1 + 512)
+        found = []
+        for window in self._windows(site)[:2]:
+            shaded = window.forest.there & ~window.views[0].lit
+            assert shaded[box.at(15).within(window.box)].sum() > 10_000
+            tint, layers = upright._layers(window, upright._best(window))
+            found.append(upright._filled(window, layers, tint, box).astype(int))
+        assert np.abs(found[0] - found[1])[:, 480:544].max() <= 3
+
+    def test_a_house_past_the_lidar_is_measured_from_beside_it(self, row):
+        first, second, _ = self.BLOCKS
+        assert [row.built[home] for home in row.homes] == [first, first]
+        only = replace(row.sources.structures.structures, area=(_tile(second),))
+        files = replace(row.sources, site=replace(row.sources.site, structures=only))
+        alone = Site(files, Store(row.store.folder / "alone"))
+        alone.store.folder.mkdir()
+        assert alone.surveyed == {second} and alone.homes.tolist() == [0, 0]
+        assert alone.found and alone._evidence("tall")[0] > 0
+
+    def test_a_house_and_its_shadow_have_no_join(self, row, monkeypatch):
+        straighten(row)
+        joined, _ = row.sources.read_photo(self.WIDE)
+        roof = joined[2 * ROWS.start + 8 : 2 * ROWS.stop - 8, 968:1072]
+        assert np.abs(np.median(roof, 0) - ROOF).max() < 6
+        shutil.rmtree(row.sources.upright)
+        for path in row.store.folder.glob("grade-*"):
+            path.unlink()
+        # Twice the margin.
+        monkeypatch.setattr(survey, "MARGIN_M", 110)
+        straighten(row)
+        whole, _ = row.sources.read_photo(self.WIDE)
+        assert np.abs(joined.astype(int) - whole).max() <= 3
+
+    def test_each_house_belongs_to_one_block(self, row):
+        own = np.stack([window.own for window in self._windows(row)])
+        assert np.array_equal(own.sum(0), [1, 1])
+
+    def test_a_stopped_site_goes_on_from_its_last_window(self, row, monkeypatch):
+        done, real = [], structure_site._on_window
+
+        def stops(work: Callable, site: Site, block: tuple[int, int]) -> None:
+            if work is upright._straighten and block == self.BLOCKS[1]:
+                raise KeyboardInterrupt
+            real(work, site, block)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(structure_site, "_on_window", stops)
+            with pytest.raises(KeyboardInterrupt):
+                straighten(row)
+
+        def noted(work: Callable, site: Site, block: tuple[int, int]) -> None:
+            done.append((work, block))
+            real(work, site, block)
+
+        monkeypatch.setattr(structure_site, "_on_window", noted)
+        straighten(Site(row.sources, row.store))
+        assert done == [(upright._straighten, self.BLOCKS[1])]
+        # Only what the meshes and the neighbours need is left.
+        assert not list(row.store.folder.glob("window-*"))
+
+    def test_a_block_that_nothing_reaches_stays_as_it_is(self, row, monkeypatch):
+        monkeypatch.setattr(structure_files, "MARGIN_M", 400)
+        assert row.built == list(self.BLOCKS)
+        straighten(row)
+        photo, block = row.sources.flight(2025), self.BLOCKS[2]
+        assert np.array_equal(row.sources.block(*block), photo.block(*block))
+        ground = _tile(block).at(15)
+        for new, old in zip(
+            row.sources.read_infrared(ground), photo.read_infrared(ground), strict=True
+        ):
+            assert np.array_equal(new, old)
+
+    def test_lidar_without_ground_is_an_error(self, row, monkeypatch):
+        monkeypatch.setattr(
+            lidar, "cells", lambda _files, box: np.full((2, *box.shape), np.inf)
+        )
+        with pytest.raises(ValueError, match="cloud"):
+            _ = row.found
+
+    def test_a_site_without_buildings_keeps_the_photo(self, made):
+        site = made(AREA, trees=np.s_[400:410, 400:410])
+        assert site.built == []
+        straighten(site)
+        assert not site.sources.upright.exists()
+        assert site.found == {}
+
+
+def _noted(window: Survey) -> None:
+    window.site.store.keep(name_of("noted", window.block), np.array(os.getpid()))
+    logging.getLogger(__name__).info("noted")
+
+
+def _broken(window: Survey) -> None:
+    raise ValueError(f"no {window.block}")
+
+
+class TestEach:
+    """Windows in processes of their own."""
+
+    def test_works_beside_each_other_and_raises_what_one_does(
+        self, tmp_path, caplog, capfd
+    ):
+        caplog.set_level(logging.INFO)
+        photo = sites._naip(2025, 16, 0.3, ("Q2",))
+        site = ImagerySite("cape", "Cape", ((-80.6, 28.6),), photo)
+        whole = Site(Sources(site), Store(tmp_path), 2)
+        blocks = [(1, 1), (2, 1), (3, 1)]
+        whole.each(_noted, blocks)
+        found = {int(whole.store.get(name_of("noted", block))) for block in blocks}
+        assert os.getpid() not in found
+        assert "noted" in capfd.readouterr().err
+        assert not list(tmp_path.glob("window-*"))
+        with pytest.raises(ValueError, match="no "):
+            whole.each(_broken, blocks)
 
 
 class TestBest:
@@ -177,7 +479,7 @@ class TestBest:
             for flown, own in zip(FLIGHTS, (first, second), strict=True)
         ]
         cells = SimpleNamespace(
-            views=views, forest=SimpleNamespace(there=np.array([[forest]]))
+            block=BLOCK, views=views, forest=SimpleNamespace(there=np.array([[forest]]))
         )
         # Only the views and the forest are read.
         return upright._best(cells)[0, 0]  # ty: ignore[invalid-argument-type]
@@ -206,60 +508,63 @@ class TestBest:
 
 class TestSurvey:
     def test_trees_are_not_solid(self, standing):
-        assert standing.heights[405, 405] == 9
-        assert standing.solid[405, 405] == 0
-        assert standing.solid[230, 230] == HEIGHT
+        assert standing.heights[405 + PAD, 405 + PAD] == 9
+        assert standing.solid[405 + PAD, 405 + PAD] == 0
+        assert standing.solid[MIDDLE] == HEIGHT
 
     def test_a_mast_on_a_wide_deck_is_not_a_roof(self, standing):
-        west, south, east, north = standing.buildings[0]["geometry"].bounds
-        standing.buildings[0]["geometry"] = shapely.box(
+        west, south, east, north = standing.site.buildings[0]["geometry"].bounds
+        standing.site.buildings[0]["geometry"] = shapely.box(
             west - 2 * (east - west), south, east, north
         )
         assert not standing.solid.any()
 
     def test_an_outline_under_another_is_still_a_roof(self, standing):
-        west, south, east, north = standing.buildings[0]["geometry"].bounds
+        west, south, east, north = standing.site.buildings[0]["geometry"].bounds
         on_top = shapely.box(west + 0.3 * (east - west), south, east, north)
-        standing.buildings.append({"geometry": on_top, "names": None})
-        assert (standing.solid[ROWS, COLUMNS] == HEIGHT).mean() > 0.95
+        standing.site.buildings.append({"geometry": on_top, "names": None})
+        assert (standing.solid[HOUSE] == HEIGHT).mean() > 0.95
 
     def test_a_flight_does_not_see_behind_a_leaning_house(self, standing):
         first, second = standing.views
-        behind = 230, COLUMNS.stop + 8
+        behind = 230 + PAD, COLUMNS.stop + PAD + 8
         assert not first.seen[behind] and second.seen[behind]
         assert first.cover[behind] > 5 and second.cover[behind] == 0
-        assert first.seen[230, 230] and first.seen[230, 100]
+        assert first.seen[MIDDLE] and first.seen[230 + PAD, 100 + PAD]
 
     def test_a_house_leans_as_its_edges_say(self, standing):
         # The seams say 0.5.
         path = standing.sources.structures.seams(FLIGHTS[0])
-        middle = standing.buildings[0]["geometry"].centroid
+        middle = standing.site.buildings[0]["geometry"].centroid
         write_seams(path, strip(middle.x, middle.y, 0.5))
-        assert standing.views[0].lean[0] == pytest.approx([0.6, 0], abs=0.06)
+        assert standing.views[0].found.lean[0] == pytest.approx([0.6, 0], abs=0.06)
 
     def test_a_house_can_lean_north_too(self, standing):
         lean = np.array([(0.6, -0.3)], np.float32)
         # It lies to the south, and the ground north of it is free.
-        free, cover = survey._clear(standing.solid, standing.owner, lean, CELLS, 1)
+        cover, _ = shade.covered(standing.solid, standing.owner, lean, CELLS)
+        free = shade.is_free(cover, standing.solid, standing.owner, lean, CELLS, 1)
         south = round(0.3 * HEIGHT / CELLS.metres)
-        assert cover[ROWS.stop + south - 2, 240] > 15
-        assert not free[ROWS.stop + south - 2, 240] and free[ROWS.start - 3, 240]
+        below = ROWS.stop + PAD + south - 2
+        assert cover[below, 240 + PAD] > 15
+        assert not free[below, 240 + PAD]
+        assert free[ROWS.start + PAD - 3, 240 + PAD]
         picture = np.zeros(CELLS.shape, np.float32)
         east = round(0.6 * HEIGHT / CELL_M)
-        picture[210 + south, 210 + east] = 1
-        lying = survey._lying(standing.solid, standing.owner, lean, CELLS)
-        put_back = survey._righted(picture, lying)
+        picture[340 + south, 340 + east] = 1
+        lying = shade.lying(standing.solid, standing.owner, lean, CELLS)
+        put_back = shade.righted(picture, lying)
         row, column = np.unravel_index(put_back.argmax(), put_back.shape)
-        assert abs(row - 210) <= 1 and abs(column - 210) <= 1
+        assert abs(row - 340) <= 1 and abs(column - 340) <= 1
 
     def test_a_roof_past_the_edge_is_not_seen(self, standing):
         solid = np.zeros(CELLS.shape, np.float32)
-        solid[200:260, -40:] = HEIGHT
+        solid[200:260, PAD + 472 : PAD + 512] = HEIGHT
         standing.store.keep("solid", solid)
         standing.store.keep("owner", np.where(solid > 0, 0, -1).astype(np.int32))
         east, west = standing.views
         lies = 0.6 * HEIGHT / CELL_M
-        roof = CELLS.shape[1] - 1 - np.arange(40)
+        roof = PAD + 511 - np.arange(40)
         assert np.array_equal(east.seen[230, roof], np.arange(40) >= lies)
         assert np.array_equal(east.there[230, roof], np.arange(40) >= lies)
         assert west.seen[230, roof].all()
@@ -267,18 +572,18 @@ class TestSurvey:
     def test_reads_infrared_coarser_than_the_cells(self, standing, monkeypatch):
         fine = standing.upright(standing.views[0], "infrared").astype(int)
         monkeypatch.setattr(sites, "_EDGE_LEVEL", 14)
-        block = Box.of_tiles(14, *BLOCK, *BLOCK)
         files = standing.sources.flight(2025)
-        near = _seen_by(2025)[::4, ::4, :2].transpose(2, 0, 1)
-        write_block(files._block_path("infrared", *BLOCK), near, block)
+        picture = _seen_by(2025, AREA.shape, (ROWS, COLUMNS))
+        near = picture[::4, ::4, :2].transpose(2, 0, 1)
+        write_block(files._block_path("infrared", *BLOCK), near, AREA.at(14))
         standing.store.path("infrared-2025").unlink()
         coarse = standing.upright(standing.views[0], "infrared")
-        assert np.median(coarse[210:250, 210:250]) == 190
+        assert np.median(coarse[HOUSE][10:50, 10:50]) == 190
         assert np.percentile(np.abs(coarse - fine), 95) < 12
 
     def test_places_move_with_the_photo(self, standing):
-        standing.store.keep("shift", np.array([3, -2]))
-        lon, lat = standing.on_map(np.array(-80.6), np.array(28.6))
+        standing.site.store.keep("shift", np.array([3, -2]))
+        lon, lat = standing.site.on_map(np.array(-80.6), np.array(28.6))
         assert (lon + 80.6) / AREA.degrees == pytest.approx(3, abs=1e-3)
         assert (lat - 28.6) / AREA.degrees == pytest.approx(2, abs=1e-3)
 
@@ -291,7 +596,7 @@ class TestGone:
         """The buildings that the flight lacks, once its plain grass is painted.
         The painter gets the picture, and the pixels of the shadow expected."""
         files = standing.sources
-        middle = standing.buildings[0]["geometry"].centroid
+        middle = standing.site.buildings[0]["geometry"].centroid
         path = files.structures.seams(FLIGHTS[0])
         write_seams(path, strip(middle.x, middle.y, 0, "06/21/2025 20:24"))
         frames = Frames.read(path, FLIGHTS[0])
@@ -299,18 +604,15 @@ class TestGone:
             np.array([middle.x]), np.array([middle.y]), np.zeros(len(frames.days))
         )
         solid, owner = standing.solid, standing.owner
-        shadow = (survey._cover(solid, owner, way, CELLS)[0] > 0) & (solid == 0)
+        shadow = (shade.covered(solid, owner, way, CELLS)[0] > 0) & (solid == 0)
+        shadow = shadow[standing.inner]
 
         def gone(paint: Callable[..., None]) -> np.ndarray:
             picture = files.flight(2025).block(*BLOCK).copy()
-            picture[:1024, :1024, :3] = GRASS
+            picture[..., :3] = GRASS
             paint(picture[..., :3], np.repeat(np.repeat(shadow, 2, 0), 2, 1))
-            write_block(
-                files.flight(2025)._block_path("colour", *BLOCK),
-                picture.transpose(2, 0, 1),
-                Box.of_tiles(14, *BLOCK, *BLOCK).at(16),
-            )
-            return standing.views[0].gone
+            _write(files, AREA, picture, 2025)
+            return standing.views[0].found.gone
 
         return gone
 
@@ -336,21 +638,21 @@ class TestGone:
 
     def test_a_house_whose_shadow_does_not_show_is_not(self, standing, shown):
         # Trees stand where the shadow falls.
-        heights = np.where(standing.owner < 0, 5, standing.heights)
-        standing.store.keep("heights", heights.astype(np.float32))
-        del vars(standing)["heights"]
+        top, low = standing.site.cells(BLOCK)
+        top = np.where(standing.owner[standing.inner] < 0, 5, top)
+        standing.site.store.keep(name_of("lidar", BLOCK), np.stack([top, low]))
         assert not shown(lambda picture, shadow: None).any()
 
 
 class TestCrowns:
     """Forest from row 300 on, some of it in shadow."""
 
-    SHADED = slice(340, 380), slice(100, 160)
+    SHADED = slice(340 + PAD, 380 + PAD), slice(100 + PAD, 160 + PAD)
 
     @pytest.fixture
     def wood(self, standing, monkeypatch) -> Survey:
         there = np.zeros(CELLS.shape, bool)
-        there[300:] = True
+        there[300 + PAD :] = True
         lit = np.ones(CELLS.shape, bool)
         lit[self.SHADED] = False
         height = np.full(CELLS.shape, 9, np.float32)
@@ -361,8 +663,8 @@ class TestCrowns:
 
     def test_are_those_in_shadow_in_the_photo_and_in_the_sun_elsewhere(self, wood):
         first, second = (wood.crowns(view, "colour")[1] for view in wood.views)
-        assert first[360, 130] == 1 and second[360, 130] == 0
-        assert first[360, 300] == 0 and second[360, 300] == 1
+        assert first[360 + PAD, 130 + PAD] == 1 and second[360 + PAD, 130 + PAD] == 0
+        assert first[360 + PAD, 300 + PAD] == 0 and second[360 + PAD, 300 + PAD] == 1
 
     def test_are_none_without_sunlit_forest_near(self, wood):
         wood.forest.there[:] = False
@@ -379,8 +681,8 @@ class TestShadows:
     def view(self, standing, monkeypatch) -> survey.View:
         """The ground darkens by a half where the shadow of the later end is,
         and most of that of the earlier end has no data."""
-        monkeypatch.setattr(survey, "_HEADING_CELLS", 50)
-        middle = standing.buildings[0]["geometry"].centroid
+        monkeypatch.setattr(findings, "_HEADING_CELLS", 50)
+        middle = standing.site.buildings[0]["geometry"].centroid
         path = standing.sources.structures.seams(FLIGHTS[0])
         # The house is near the north end.
         strips = strip(middle.x, middle.y - 0.08, 0, *self.TIMES)
@@ -390,35 +692,34 @@ class TestShadows:
         earlier, later = (frames.shadow(*places, np.array([way])) for way in (-1, 1))
         assert later[0, 0] > 0.3
         dark, empty = (
-            np.repeat(np.repeat((cover > 0) & (standing.solid == 0), 2, 0), 2, 1)
+            np.repeat(
+                np.repeat(((cover > 0) & (standing.solid == 0))[standing.inner], 2, 0),
+                2,
+                1,
+            )
             for cover in (
-                survey._cover(standing.solid, standing.owner, shadow, CELLS)[0]
+                shade.covered(standing.solid, standing.owner, shadow, CELLS)[0]
                 for shadow in (later, earlier)
             )
         )
         empty &= ~dark
         empty[2 * ROWS.stop - 40 :] = False
-        files = standing.sources.flight(2025)
-        colours = np.empty((4096, 4096, 3), np.uint8)
+        colours = np.empty((*AREA.shape, 3), np.uint8)
         colours[:] = GRASS
         colours[
             2 * ROWS.start : 2 * ROWS.stop, 2 * COLUMNS.start : 2 * COLUMNS.stop
         ] = ROOF
-        rows, columns = dark.shape
-        colours[:rows, :columns][dark] //= 2
-        bands = np.dstack([colours, np.full(colours.shape[:2], 1, np.uint8)])
-        bands[:rows, :columns][empty] = 0
-        block = Box.of_tiles(14, *BLOCK, *BLOCK).at(16)
-        write_block(
-            files._block_path("colour", *BLOCK), bands.transpose(2, 0, 1), block
-        )
+        colours[dark] //= 2
+        bands = np.dstack([colours, np.full(AREA.shape, 1, np.uint8)])
+        bands[empty] = 0
+        _write(standing.sources, AREA, bands, 2025)
         return standing.views[0]
 
     def test_say_which_way_it_was_flown(self, view):
-        assert view.shadow[0, 0] > 0.3
+        assert view.found.shadow[0, 0] > 0.3
 
     def test_say_how_dark_they_are(self, view, monkeypatch):
-        monkeypatch.setattr(survey, "_DARK_CELLS", 1)
+        monkeypatch.setattr(findings, "_DARK_CELLS", 1)
         assert view.dark == pytest.approx(np.log(2), abs=0.08)
 
 
@@ -427,7 +728,9 @@ def test_a_shadow_falls_north_of_what_stands():
     solid[30:40, 30:40] = 10
     owner = np.where(solid > 0, 0, -1).astype(np.int32)
     box = Box(15, 0, 0, 60, 60)
-    lit, _ = survey._clear(solid, owner, np.array([[0, 1]]), box, 1)
+    lean = np.array([[0, 1]])
+    cover, _ = shade.covered(solid, owner, lean, box)
+    lit = shade.is_free(cover, solid, owner, lean, box, 1)
     fallen = round(10 / box.metres)
     assert not lit[30 - fallen + 3 : 29, 35].any()
     assert lit[30 - fallen - 4, 35] and lit[45, 35] and lit[35, 35]

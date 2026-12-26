@@ -91,9 +91,9 @@ class Model:
 class Structures:
     # The name of the point cloud in the USGS's public bucket.
     lidar: str
-    # The ground with lidar: whole tiles of the finest level of the photo.
-    area: Box
-    # The ground whose outlines are needed, ``area`` within it: whole tiles.
+    # The ground with lidar: blocks of the photo, or None for all of them.
+    area: tuple[Box, ...] | None
+    # The ground whose outlines are needed, ``area`` within it: whole blocks.
     mapped: Box
     # That of the photo first.
     flights: tuple[Flight, ...]
@@ -106,7 +106,7 @@ class Structures:
 
 CAPE_CANAVERAL = Structures(
     lidar="FL_Peninsular_FDEM_Brevard_2018",
-    area=Box.of_tiles(16, 36168, 22358, 36173, 22363),
+    area=(Box.of_tiles(14, 9042, 5589, 9043, 5590),),
     # The launch pads too.
     mapped=Box.of_tiles(14, 9038, 5585, 9052, 5597),
     flights=(

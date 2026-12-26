@@ -17,6 +17,7 @@ import hashlib
 import json
 import logging
 import math
+import pickle
 import shutil
 from collections import defaultdict
 from collections.abc import Collection
@@ -28,14 +29,17 @@ from PIL import Image
 
 from space_map_data.export.sidecar_io import write_atomic
 
-from ..grid import TILE
+from ..grid import TILE, Box
+from ..sites import BLOCK_LEVEL
+from ..store import name_of
 from . import pack
 from .buildings import Buildings
 from .config import Model
+from .files import Block
 from .glb import Mesh, write
 from .shapes import Draped, Painted, Thing
+from .site import Site
 from .survey import Survey
-from .terrain import Terrain
 from .trees import Trees
 
 log = logging.getLogger(__name__)
@@ -75,11 +79,11 @@ _LEVELS = {
 _WHITE_PX, _GAP_PX = 4, 2
 
 
-def cut(survey: Survey, out: Path) -> dict:
+def cut(site: Site, out: Path) -> dict:
     """Write the tiles of a site to ``out``, and return their ``version``, their
     number and their size. The photo must be on the map, in its colours."""
     if not (out / "site.json").exists():
-        _write(survey, out)
+        _write(site, out)
     files = sorted(path for path in out.rglob("*") if path.is_file())
     digest = hashlib.sha256()
     for path in files:
@@ -92,37 +96,56 @@ def cut(survey: Survey, out: Path) -> dict:
     }
 
 
-def _write(survey: Survey, out: Path) -> None:
-    terrain = Terrain(survey.structures.mapped, survey.on_map)
-    raw = survey.store.folder / "structures"
-    for folder in (raw, out):
-        shutil.rmtree(folder, ignore_errors=True)
-    things = Buildings(survey, terrain).things()
-    trees = Trees(survey, terrain)
-    surfaces = {
-        (level, *tile): surface
-        for level, rule in _LEVELS.items()
-        if rule.trees
-        for tile, surface in trees.tiles(level)
+def _write(site: Site, out: Path) -> None:
+    # What a stopped run left can have half a file.
+    shutil.rmtree(out, ignore_errors=True)
+    folder = site.store.folder / "structures"
+    folder.mkdir(exist_ok=True)
+    blocks = site.surveyed | site.mapped
+    todo = [
+        block for block in sorted(blocks) if not _path(site, "things", block).exists()
+    ]
+    if todo:
+        # The windows take it with the site.
+        _ = site.found
+        site.each(_keep, todo)
+    top = min(_LEVELS)
+    ways = max(_LEVELS) - top
+    # A part of a building can be past the edge of its block.
+    tops = {
+        (x + i >> BLOCK_LEVEL - top, y + j >> BLOCK_LEVEL - top)
+        for x, y in blocks
+        for i in (-1, 0, 1)
+        for j in (-1, 0, 1)
     }
-    models = [_placed(model, survey, terrain) for model in survey.structures.models]
-    placed = [tuple(model["tile"]) for model in models]
-    for tile, standing in standing_on(things, surfaces, placed).items():
-        level, x, y = tile
-        write(
-            raw / str(level) / str(x) / f"{y}.glb",
-            _meshes(level, (x, y), surfaces.get(tile), standing),
-        )
-    tiles = with_parents(pack.pack(raw, out, models))
-    lon, lat = terrain.origin
-    site = {
+    models = [_placed(model, site) for model in site.structures.models]
+    for model in models:
+        if (model["tile"][1] >> ways, model["tile"][2] >> ways) not in tops:
+            raise ValueError(f"{model['path']} stands past the site")
+    packed = {}
+    for x, y in sorted(tops):
+        done = folder / f"{top}-{x}-{y}.json"
+        if not done.exists():
+            own = [
+                model
+                for model in models
+                if (model["tile"][1] >> ways, model["tile"][2] >> ways) == (x, y)
+            ]
+            tiles = _joined_tiles(site, (x, y), own, done.with_suffix(""))
+            write_atomic(done, json.dumps(tiles).encode())
+        packed |= json.loads(done.read_text())
+        if done.with_suffix("").exists():
+            shutil.copytree(done.with_suffix("") / "packed", out, dirs_exist_ok=True)
+    tiles = with_parents(packed)
+    lon, lat = site.terrain.origin
+    whole = {
         "lat": lat,
         "lon": lon,
-        "top": min(_LEVELS),
+        "top": top,
         "error": {str(level): rule.error for level, rule in _LEVELS.items()},
         "tiles": tiles,
     }
-    content = json.dumps(site, separators=(",", ":")).encode()
+    content = json.dumps(whole, separators=(",", ":")).encode()
     write_atomic(out / "site.json", content)
     for level in _LEVELS:
         own = [
@@ -137,6 +160,70 @@ def _write(survey: Survey, out: Path) -> None:
             sum(tile["triangles"] for tile in own),
             sum(tile["bytes"] for tile in own) / 1e6,
         )
+
+
+def _path(site: Site, kind: str, block: Block) -> Path:
+    return site.store.folder / "structures" / name_of(kind, block)
+
+
+def _kept(site: Site, kind: str, block: Block) -> list:
+    """The ``things`` or the ``trees`` of a block, as `_keep` left them."""
+    path = _path(site, kind, block)
+    return pickle.loads(path.read_bytes()) if path.exists() else []
+
+
+def _keep(survey: Survey) -> None:
+    """Keep the shapes of a block until its neighbours have theirs."""
+    site = survey.site
+    trees = []
+    if survey.block in site.surveyed:
+        grown = Trees(survey, site.terrain)
+        trees = [
+            ((level, *tile), surface)
+            for level, rule in _LEVELS.items()
+            if rule.trees
+            for tile, surface in grown.tiles(level)
+        ]
+    things = []
+    if survey.block in site.mapped:
+        things = Buildings(survey, site.terrain).things()
+    # The last says that both are there.
+    for kind, shapes in (("trees", trees), ("things", things)):
+        write_atomic(_path(site, kind, survey.block), pickle.dumps(shapes))
+
+
+def _joined_tiles(
+    site: Site, top: tuple[int, int], models: list[dict], folder: Path
+) -> dict[str, dict]:
+    """Write a tile of the coarsest level and those under it to ``folder``, and
+    return what `pack.pack` says of them."""
+    shutil.rmtree(folder, ignore_errors=True)
+    ground = Box.of_tiles(min(_LEVELS), *top, *top).at(BLOCK_LEVEL)
+    x0, y0, x1, y1 = ground.tiles()
+    things, surfaces = [], {}
+    for y in range(y0 - 1, y1 + 2):
+        for x in range(x0 - 1, x1 + 2):
+            things += [
+                thing
+                for thing in _kept(site, "things", (x, y))
+                if tile_of(min(_LEVELS), *thing.place) == top
+            ]
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                surfaces |= dict(_kept(site, "trees", (x, y)))
+    placed = [tuple(model["tile"]) for model in models]
+    standing = standing_on(things, surfaces, placed)
+    if not standing:
+        if models:
+            raise ValueError(f"{models[0]['path']} stands where nothing else does")
+        return {}
+    for (level, x, y), there in standing.items():
+        write(
+            folder / "raw" / str(level) / str(x) / f"{y}.glb",
+            _meshes(level, (x, y), surfaces.get((level, x, y)), there),
+        )
+    tiles = pack.pack(folder / "raw", folder / "packed", models)
+    shutil.rmtree(folder / "raw")
+    return tiles
 
 
 def standing_on(
@@ -216,8 +303,9 @@ def with_parents(tiles: dict[str, dict]) -> dict[str, dict]:
     return dict(sorted(out.items()))
 
 
-def _placed(model: Model, survey: Survey, terrain: Terrain) -> dict:
+def _placed(model: Model, site: Site) -> dict:
     """A model for ``pack``."""
+    terrain = site.terrain
     spot = terrain.plane(np.array(model.lon), np.array(model.lat))
     angle = math.radians(model.heading)
     east, north = math.sin(angle), math.cos(angle)
@@ -229,7 +317,7 @@ def _placed(model: Model, survey: Survey, terrain: Terrain) -> dict:
     finest = max(_LEVELS)
     lon, lat = terrain.shown(spot)
     return {
-        "path": str(survey.sources.structures.model(model)),
+        "path": str(site.sources.structures.model(model)),
         "tile": [finest, *tile_of(finest, float(lon), float(lat))],
         "matrix": matrix.T.ravel().tolist(),
     }

@@ -47,7 +47,7 @@ class WallPhotos:
             return None
         found = [
             seen
-            for index in self._colours
+            for index in self._pictures
             if (seen := self._seen(index, number, tall, height, start, end))
         ]
         if not found:
@@ -55,11 +55,12 @@ class WallPhotos:
         return self._drawn(max(found, key=lambda seen: seen.sharp))
 
     @cached_property
-    def _colours(self) -> dict[int, np.ndarray]:
-        """The pictures of the flights that show walls, by their index."""
+    def _pictures(self) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+        """The colours of the flights that show walls, and where they have
+        data, by their index."""
         return {
-            index: view.sources.read_photo(self.survey.area)[0]
-            for index, view in enumerate(self.survey.views)
+            index: view.sources.read_photo(self.survey.area)
+            for index, view in enumerate(self.survey.sights)
             if view.flight.walls_m
         }
 
@@ -73,10 +74,10 @@ class WallPhotos:
         end: np.ndarray,
     ) -> _Seen | None:
         """The wall as a flight sees it, or None where it sees too little."""
-        view = self.survey.views[index]
-        if view.gone[number]:
+        view = self.survey.sights[index]
+        if view.found.gone[number]:
             return None
-        lean = view.lean[number].astype(np.float64)
+        lean = view.found.lean[number].astype(np.float64)
         length = float(np.hypot(*(end - start)))
         along = (end - start) / length
         out = np.array([along[1], -along[0]])
@@ -97,6 +98,8 @@ class WallPhotos:
             for at, side in zip((rows, columns), box.shape, strict=True)
         )
         hidden = view.cover[cell] > up[..., 0] + 2 + 0.8 / facing
+        _, there = self._pictures[index]
+        hidden |= ~there[2 * cell[0], 2 * cell[1]]
         brush = np.ones((min(9, down), min(9, across)))
         hidden = cv2.morphologyEx(hidden.astype(np.uint8), cv2.MORPH_OPEN, brush)
         # Cars and bushes hide the foot of many walls.
@@ -107,13 +110,13 @@ class WallPhotos:
 
     def _drawn(self, seen: _Seen) -> Image.Image:
         picture = cv2.remap(
-            self._colours[seen.view],
+            self._pictures[seen.view][0],
             (2 * seen.columns - 0.5).astype(np.float32),
             (2 * seen.rows - 0.5).astype(np.float32),
             cv2.INTER_LINEAR,
             borderMode=cv2.BORDER_REPLICATE,
         )
-        grade = self.survey.grade(self.survey.views[seen.view], "colour")
+        grade = self.survey.grade(self.survey.sights[seen.view], "colour")
         scale = 1 << (self.survey.box.level - grade.box.level)
         cell = tuple(
             min(max(int(at.mean() / scale), 0), side - 1)

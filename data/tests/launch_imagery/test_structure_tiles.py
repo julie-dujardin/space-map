@@ -35,6 +35,7 @@ from space_map_data.launch_imagery.structures.credits import (
     structure_credits,
 )
 from space_map_data.launch_imagery.structures.files import StructureFiles
+from space_map_data.launch_imagery.structures.frames import Frames
 from space_map_data.launch_imagery.structures.shapes import (
     Painted,
     Thing,
@@ -46,9 +47,11 @@ from space_map_data.launch_imagery.structures.terrain import Terrain
 from space_map_data.launch_imagery.structures.trees import Trees
 from tests.launch_imagery.flights import flight, strip, write_seams
 
-# Two by two tiles of the photo.
-AREA = Box.of_tiles(16, 36168, 22356, 36169, 22357)
-CELLS = AREA.at(15)
+BLOCK = 9042, 5589
+AREA = Box.of_tiles(14, *BLOCK, *BLOCK)
+PIXEL = AREA.at(16)
+# The cells of the block, and some to the south and to the east.
+CELLS = Box(15, AREA.x0 * 2, AREA.y0 * 2, AREA.x1 * 2 + 8, AREA.y1 * 2 + 8)
 MAPPED = Box.of_tiles(14, 9042, 5588, 9043, 5590)
 # The photo is this many pixels east and south of the outlines.
 SHIFT = (-1, 8)
@@ -76,39 +79,78 @@ def _row(shape: shapely.Geometry, **extra) -> dict:
     } | extra
 
 
-class _Survey(SimpleNamespace):
-    """What the meshes read of a survey, with a photo of one colour."""
+class _Site(SimpleNamespace):
+    """What the meshes read of a site, with a photo of one colour."""
 
     def __init__(self, buildings=(), works=(), **structures) -> None:
-        settings = Structures("cloud", AREA, MAPPED, (), **structures)
-        rows = {"building": list(buildings), "infrastructure": list(works)}
-        files = SimpleNamespace(
-            structures=settings,
-            outlines=rows.__getitem__,
-            model=lambda model: Path(model.file),
-        )
+        settings = Structures("cloud", (AREA,), MAPPED, (FLIGHT,), **structures)
+        files = SimpleNamespace(model=lambda model: Path(model.file))
+        places = [row["geometry"].centroid.coords[0] for row in buildings]
         super().__init__(
             structures=settings,
-            area=AREA,
-            box=CELLS,
-            buildings=rows["building"],
-            heights=np.zeros(CELLS.shape, np.float32),
-            views=[self._view()],
-            sources=SimpleNamespace(structures=files, read_photo=self._photo),
+            buildings=list(buildings),
+            works=list(works),
+            places=np.reshape(places, (-1, 2)).T,
+            found={2025: _FOUND},
+            sources=SimpleNamespace(structures=files),
+            surveyed={BLOCK},
+            mapped={BLOCK},
+            terrain=Terrain(MAPPED, self.on_map),
         )
 
-    def _view(self) -> SimpleNamespace:
-        """A flight from the east, that sees the east walls."""
-        return SimpleNamespace(
-            flight=flight(2025, walls_m=0.3),
+    def each(self, work: Callable, blocks) -> None:
+        for block in blocks:
+            work(self.window(block))
+
+    @staticmethod
+    def frames(_flight: object) -> SimpleNamespace:
+        return SimpleNamespace(lean=lambda lon, _lat: np.tile((0.5, 0), (len(lon), 1)))
+
+    @staticmethod
+    def colour(_lon: np.ndarray, _lat: np.ndarray) -> np.ndarray:
+        return np.array(GREEN) / 255
+
+    @staticmethod
+    def on_map(lon: np.ndarray, lat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        east, south = SHIFT
+        return lon + east * PIXEL.degrees, lat - south * PIXEL.degrees
+
+
+# A flight from the east, that sees the east walls.
+FLIGHT = flight(2025, walls_m=0.3)
+_FOUND = SimpleNamespace(
+    lean=np.tile(np.array([(-0.5, 0)], np.float32), (9, 1)), gone=np.zeros(9, bool)
+)
+
+
+class _Survey(SimpleNamespace):
+    """The same of a window."""
+
+    def __init__(self, buildings=(), works=(), **structures) -> None:
+        site = _Site(buildings, works, **structures)
+        site.found = {2025: SimpleNamespace(lean=_FOUND.lean, gone=np.zeros(9, bool))}
+        site.window = lambda _block: self
+        sight = SimpleNamespace(
+            flight=FLIGHT,
             sources=SimpleNamespace(read_photo=self._photo),
-            frames=SimpleNamespace(
-                lean=lambda lon, _lat: np.tile((0.5, 0), (len(lon), 1))
-            ),
-            lean=np.tile(np.array([(-0.5, 0)], np.float32), (9, 1)),
+            found=site.found[2025],
             cover=np.zeros(CELLS.shape, np.float32),
-            gone=np.zeros(9, bool),
         )
+        super().__init__(
+            site=site,
+            block=BLOCK,
+            area=CELLS.at(16),
+            box=CELLS,
+            inner=AREA.at(15).within(CELLS),
+            heights=np.zeros(CELLS.shape, np.float32),
+            known=np.ones(CELLS.shape, bool),
+            own=np.ones(len(site.buildings), bool),
+            sights=[sight],
+        )
+
+    @staticmethod
+    def holds(lon: np.ndarray, _lat: np.ndarray) -> np.ndarray:
+        return np.ones(np.shape(lon), bool)
 
     @staticmethod
     def grade(_view: object, _kind: str) -> SimpleNamespace:
@@ -121,22 +163,11 @@ class _Survey(SimpleNamespace):
         return np.full((*box.shape, 3), GREEN, np.uint8), np.ones(box.shape, bool)
 
     @staticmethod
-    def light(_view: object, kind: str) -> np.ndarray:
-        if kind == "colour":
-            return np.full((*CELLS.shape, 3), np.array(GREEN) / 255, np.float32)
+    def photo() -> tuple[np.ndarray, np.ndarray]:
         # Nothing grows in the north west.
-        near = np.ones((*CELLS.shape, 1), np.float32)
+        near = np.full(CELLS.shape, 255, np.float32)
         near[:300, :300] = 0
-        return near
-
-    @staticmethod
-    def colour(_lon: np.ndarray, _lat: np.ndarray) -> np.ndarray:
-        return np.array(GREEN) / 255
-
-    @staticmethod
-    def on_map(lon: np.ndarray, lat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        east, south = SHIFT
-        return lon + east * AREA.degrees, lat - south * AREA.degrees
+        return np.full(CELLS.shape, GREEN[0], np.float32), near
 
 
 @pytest.fixture(autouse=True)
@@ -162,7 +193,7 @@ def ground(tmp_path, monkeypatch) -> None:
 
 @pytest.fixture
 def land() -> Terrain:
-    return Terrain(MAPPED, _Survey.on_map)
+    return Terrain(MAPPED, _Site.on_map)
 
 
 def _facing(points: np.ndarray, triangles: np.ndarray) -> np.ndarray:
@@ -176,8 +207,8 @@ class TestTerrain:
         flat = Terrain(MAPPED, lambda lon, lat: (lon, lat))
         spot = np.zeros((1, 2))
         moved = land.placed(spot, 0) - flat.placed(spot, 0)
-        east, south = np.array(SHIFT) * AREA.metres
-        assert np.allclose(moved, [(east * AREA.shrink, 0, south)], atol=0.02)
+        east, south = np.array(SHIFT) * PIXEL.metres
+        assert np.allclose(moved, [(east * PIXEL.shrink, 0, south)], atol=0.02)
 
     def test_the_axes_are_east_up_and_south(self, land):
         flat = Terrain(MAPPED, lambda lon, lat: (lon, lat))
@@ -190,7 +221,7 @@ class TestTerrain:
         flat = Terrain(MAPPED, lambda lon, lat: (lon, lat))
         spot = np.array([(30.0, 70.0)])
         rises = land.ground(spot) - flat.ground(spot)
-        assert rises == pytest.approx(SHIFT[1] * AREA.degrees * 1200, rel=1e-3)
+        assert rises == pytest.approx(SHIFT[1] * PIXEL.degrees * 1200, rel=1e-3)
 
 
 class TestShapes:
@@ -333,11 +364,11 @@ class TestCheck:
     GANTRY = _row(_square(0, 0, 20), names={"primary": "Gantry"}, height=100)
     PAD = _row(_square(0, 0, 90), names={"primary": "Pad"})
 
-    def _check(self, survey) -> None:
-        check(survey)
+    def _check(self, site) -> None:
+        check(site)
 
     def test_all_is_there(self):
-        self._check(_Survey([self.GANTRY], [self.PAD], **self.SETTINGS))
+        self._check(_Site([self.GANTRY], [self.PAD], **self.SETTINGS))
 
     @pytest.mark.parametrize(
         ("buildings", "works", "fault"),
@@ -349,17 +380,16 @@ class TestCheck:
     )
     def test_names_what_is_not(self, buildings, works, fault):
         with pytest.raises(ValueError, match=fault):
-            self._check(_Survey(buildings, works, **self.SETTINGS))
+            self._check(_Site(buildings, works, **self.SETTINGS))
 
-    def test_names_the_seams_that_do_not_fit_the_clock(self, tmp_path):
-        survey = _Survey([self.GANTRY], [self.PAD], **self.SETTINGS)
-        flown = flight(2025, "America/New_York")
-        survey.structures = replace(survey.structures, flights=(flown,))
+    def test_names_the_seams_that_do_not_fit_the_clock(self, tmp_path, monkeypatch):
+        site = _Site([self.GANTRY], [self.PAD], **self.SETTINGS)
         path = tmp_path / "dates.geojson"
         write_seams(path, strip(-80.65, 28.58, 0, "07/30/2025 23:00"))
-        survey.sources.structures.seams = lambda _flight: path
+        flown = flight(2025, "America/New_York")
+        monkeypatch.setattr(_Site, "frames", lambda *_: Frames.read(path, flown))
         with pytest.raises(ValueError, match="dates.geojson"):
-            self._check(survey)
+            self._check(site)
 
 
 class TestWalls:
@@ -375,13 +405,13 @@ class TestWalls:
 
     def test_the_wall_that_a_flight_sees_has_its_picture(self, survey, land):
         # Ten metres of picture for twenty of wall, west of its foot.
-        colours, seen = survey._photo(AREA)
-        colours[400:520, 520 - round(10 / AREA.metres / AREA.shrink) : 520] = (
+        colours, seen = survey._photo(survey.area)
+        colours[400:520, 520 - round(10 / PIXEL.metres / PIXEL.shrink) : 520] = (
             200,
             0,
             0,
         )
-        survey.views[0].sources.read_photo = lambda _box: (colours, seen)
+        survey.sights[0].sources.read_photo = lambda _box: (colours, seen)
         (wall,) = self._pictures(survey, land)
         assert np.allclose(wall.normals, (1, 0, 0))
         picture = np.asarray(wall.picture)
@@ -389,12 +419,19 @@ class TestWalls:
         # The photo's own height, not that of the plinth in the ground.
         assert np.ptp(wall.points[:, 1]) == pytest.approx(20, abs=0.3)
 
+    def test_a_wall_past_the_edge_of_the_data_has_none(self, survey, land):
+        colours, seen = survey._photo(survey.area)
+        # It shows west of its foot.
+        colours[:, :515], seen[:, :515] = 0, False
+        survey.sights[0].sources.read_photo = lambda _box: (colours, seen)
+        assert self._pictures(survey, land) == []
+
     def test_a_wall_behind_a_taller_building_has_none(self, survey, land):
-        survey.views[0].cover[:] = 60
+        survey.sights[0].cover[:] = 60
         assert self._pictures(survey, land) == []
 
     def test_a_building_that_the_photo_lacks_takes_nothing_from_it(self, survey, land):
-        survey.views[0].gone[0] = True
+        survey.site.found[2025].gone[0] = True
         (thing,) = Buildings(survey, land).things()
         assert not thing.draped
         assert all(part.picture is None for part in thing.painted)
@@ -439,7 +476,7 @@ class TestTrees:
         x = np.concatenate([part.points[:, 0] for part in parts])
         feet = land.placed(land.plane(np.array([west]), np.array([28.6])), 0)[0, 0]
         shown = (lon - west) / CELLS.degrees * CELLS.metres * CELLS.shrink
-        east = SHIFT[0] * AREA.metres * AREA.shrink
+        east = SHIFT[0] * PIXEL.metres * PIXEL.shrink
         leans = shown - (x - feet) - east
         assert leans.max() == pytest.approx(5, abs=0.6)
         assert leans.min() == pytest.approx(0, abs=0.6)
@@ -547,7 +584,8 @@ class TestCut:
         model = Model("launcher.glb", -80.66, 28.59, 10, 0, 2)
         survey = _Survey(rows, models=(model,))
         survey.heights[600:680, 100:180] = 9
-        survey.store = Store(tmp_path / "work")
+        survey.site.store = Store(tmp_path / "work")
+        survey.site.store.folder.mkdir()
         return survey
 
     @pytest.fixture
@@ -575,7 +613,7 @@ class TestCut:
 
     def test_a_coarse_level_has_the_large_things_alone(self, survey, packed, tmp_path):
         out = tmp_path / "out"
-        block = tiles.cut(survey, out)
+        block = tiles.cut(survey.site, out)
         site = json.loads((out / "site.json").read_text())
         files = {str(p.relative_to(out).with_suffix("")) for p in out.rglob("*.glb")}
         assert set(site) == {"lat", "lon", "top", "error", "tiles"}
@@ -600,7 +638,7 @@ class TestCut:
         assert meshes == {13: {"photo", "walls"}, 16: {"photo", "walls", "trees"}}
 
     def test_a_model_is_placed_on_its_tile(self, survey, packed, tmp_path):
-        tiles.cut(survey, tmp_path / "out")
+        tiles.cut(survey.site, tmp_path / "out")
         (model,) = packed
         matrix = np.array(model["matrix"]).reshape(4, 4).T
         # Its x axis to the north, its y axis up.
@@ -609,12 +647,60 @@ class TestCut:
         assert np.linalg.det(matrix[:3, :3]) == pytest.approx(8)
         assert model["tile"][0] == 16
 
+    def test_a_house_on_a_join_is_drawn_once(self, survey, packed, tmp_path):
+        """The block to the east has the west half of the house in its window."""
+        site = survey.site
+        site.buildings[0]["geometry"] = _square(200, 2010, 100)
+        east = _Survey(site.buildings)
+        east.site, east.block = site, (BLOCK[0] + 1, BLOCK[1])
+        west, _, _, _ = CELLS.bounds
+        join = west + 2048 * CELLS.degrees
+        middles = np.array([row["geometry"].centroid.x for row in site.buildings])
+        survey.own, east.own = middles < join, middles >= join
+        east.box = Box(15, CELLS.x1 - 8, CELLS.y0, CELLS.x1 + 2048, CELLS.y1)
+        site.window = {BLOCK: survey, east.block: east}.__getitem__
+        site.mapped = {BLOCK, east.block}
+        tiles.cut(site, tmp_path / "out")
+        (hut,), (hall,) = (
+            tiles._kept(site, "things", block) for block in (BLOCK, east.block)
+        )
+        assert hut.height == 3 and hall.height == 40
+        whole = site.terrain.flat(site.buildings[0]["geometry"]).bounds
+        assert np.ptp(hall.draped[0].points[:, 0]) == pytest.approx(
+            whole[2] - whole[0], rel=0.01
+        )
+
+    @pytest.mark.parametrize(
+        ("lon", "fault"), [(-80.655, "nothing else"), (-70, "past the site")]
+    )
+    def test_a_model_on_nothing_is_an_error(self, survey, packed, tmp_path, lon, fault):
+        model = Model("launcher.glb", lon, 28.59, 10, 0, 2)
+        survey.site.structures = replace(survey.site.structures, models=(model,))
+        survey.heights[:] = 0
+        survey.site.mapped = set()
+        with pytest.raises(ValueError, match=fault):
+            tiles.cut(survey.site, tmp_path / "out")
+
+    def test_goes_on_after_a_stop(self, survey, packed, tmp_path, monkeypatch):
+        with monkeypatch.context() as patch:
+            patch.setattr(tiles, "_joined_tiles", lambda *_: 1 / 0)
+            with pytest.raises(ZeroDivisionError):
+                tiles.cut(survey.site, tmp_path / "out")
+        assert not (tmp_path / "out" / "site.json").exists()
+        survey.site.each = None
+        # As a kill in the middle of a copy leaves it.
+        half = tmp_path / "out" / "16" / "1" / "1.glb"
+        half.parent.mkdir(parents=True)
+        half.touch()
+        assert tiles.cut(survey.site, tmp_path / "out")["tiles"]
+        assert not half.exists()
+
     def test_the_version_is_that_of_the_bytes(self, survey, packed, tmp_path):
-        first = tiles.cut(survey, tmp_path / "a")
-        assert tiles.cut(survey, tmp_path / "b") == first
+        first = tiles.cut(survey.site, tmp_path / "a")
+        assert tiles.cut(survey.site, tmp_path / "b") == first
         path = next((tmp_path / "b").rglob("*.glb"))
         path.write_bytes(path.read_bytes()[:-1] + b"x")
-        assert tiles.cut(survey, tmp_path / "b")["version"] != first["version"]
+        assert tiles.cut(survey.site, tmp_path / "b")["version"] != first["version"]
 
 
 class TestPack:
@@ -640,7 +726,7 @@ class TestCredits:
         )
         settings = Structures(
             "cloud",
-            AREA,
+            (AREA,),
             MAPPED,
             self.FLIGHTS,
             models=(Model("Tower/a.glb", 0, 0, 0, 0, 1),),

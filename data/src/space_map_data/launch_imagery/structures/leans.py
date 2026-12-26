@@ -70,15 +70,17 @@ class Edges:
             tall / np.maximum(count, 1),
         )
 
-    def refined(
-        self, light: np.ndarray, expected: np.ndarray
-    ) -> tuple[np.ndarray, np.ndarray]:
+    def fitted(
+        self, light: np.ndarray, there: np.ndarray, expected: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """The lean, metres east and north for a metre of height, of each
-        building in the picture ``light``: ``expected`` where its edges do not
-        say. Then its trace: 1 for clear edges, -1 for none near the expected
-        lean though they are many, and 0 where nothing is sure."""
+        building in the picture ``light``, which has data ``there``:
+        ``expected`` where its edges are not clear. Then whether they are, and how steep the picture is there: 0 for
+        a building with few edges."""
         picture = blur(np.log1p(light), 0.7)
-        slopes = ndimage.sobel(picture, 1), ndimage.sobel(picture, 0)
+        # The edge of the data is none of a roof.
+        sure = ndimage.binary_erosion(there, iterations=5, border_value=1)
+        slopes = ndimage.sobel(picture, 1) * sure, ndimage.sobel(picture, 0) * sure
         count = np.maximum(self.count, 1)
 
         def fit(east: np.ndarray) -> np.ndarray:
@@ -94,16 +96,15 @@ class Edges:
         chance = np.median([fit(np.full(len(count), lean)) for lean in _ANY], 0)
         fits = np.array([fit(expected[:, 0] + off) for off in _NEAR])
         many = (self.count >= _CELLS) & (self.tall > _LEAST_M)
-        steep = np.where(many, fits.max(0), np.nan)
-        faint = steep < _FAINT * np.nanmedian(steep) if many.any() else many
+        steep = np.where(many, np.maximum(fits.max(0), 1e-6), 0)
         fits /= np.maximum(chance, 1e-6)
         cost = _COST * np.clip(_COST_CELLS / count, _COST_LEAST, 1)
         worth = fits - cost * (_NEAR[:, None] / _COST_AT) ** 2
         clear = np.take_along_axis(fits, worth.argmax(0)[None], 0)[0] > _CLEAR
-        sure = many & clear & ~faint
+        clear &= many
         out = expected.copy()
-        out[sure, 0] += _peak(worth)[sure]
-        return out, sure.astype(np.float32) - faint
+        out[clear, 0] += _peak(worth)[clear]
+        return out, clear, steep
 
     def _fit(
         self, slopes: tuple[np.ndarray, np.ndarray], moved: np.ndarray
@@ -119,6 +120,18 @@ class Edges:
         )
         steep = np.abs(across * self.east + down * self.south)
         return np.bincount(self.owner, np.minimum(steep, 1.5), len(self.count))
+
+
+def sure_leans(
+    expected: np.ndarray, lean: np.ndarray, clear: np.ndarray, steep: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """The lean of each building, from what `Edges.fitted` gave for all of a
+    site. Then its trace: 1 for clear edges, -1 for none near the expected lean
+    though they are many, and 0 where nothing is sure."""
+    many = steep > 0
+    faint = many & (steep < _FAINT * np.median(steep[many])) if many.any() else many
+    sure = clear & ~faint
+    return np.where(sure[:, None], lean, expected), sure.astype(np.float32) - faint
 
 
 def _peak(fits: np.ndarray) -> np.ndarray:

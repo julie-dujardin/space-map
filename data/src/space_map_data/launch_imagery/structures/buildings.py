@@ -1,4 +1,4 @@
-"""The mapped buildings, tanks, towers and launch pads of a site as meshes.
+"""The mapped buildings, tanks, towers and launch pads of a block as meshes.
 
 A building in the lidar has the heights of its roofs from there. The others
 have the height of the map, or one that is usual for their size.
@@ -20,8 +20,8 @@ from shapely import Point, Polygon
 
 from ..grid import TILE, Box, to_linear
 from .config import Deck, Tower
-from .frames import Frames
 from .shapes import Painted, Thing, framework, polygons, roof, sides, water_tower
+from .site import Site
 from .survey import Survey
 from .terrain import Terrain
 from .walls import WallPhotos
@@ -65,17 +65,17 @@ class _Pad:
         return np.maximum(climbs, self.terrain.ground(points) + 0.4)
 
 
-def check(survey: Survey) -> None:
+def check(site: Site) -> None:
     """Raise where the outlines lack what the configuration of the site names,
     or where the seams do not fit it: each download has the newest ones."""
-    structures, rows = survey.structures, survey.buildings
+    structures, rows = site.structures, site.buildings
     for flight in structures.flights:
-        Frames.read(survey.sources.structures.seams(flight), flight)
+        site.frames(flight)
     towers = {
         tower.building: [row for row in rows if _is(row, tower)]
         for tower in structures.towers
     }
-    works = {_name(row) for row in survey.sources.structures.outlines("infrastructure")}
+    works = {_name(row) for row in site.works}
     faults = [
         *(f"no building {name}" for name, found in towers.items() if not found),
         *(
@@ -101,32 +101,39 @@ class Buildings:
 
     def things(self) -> list[Thing]:
         out = [
-            *(thing for pad in self._pads for thing in self._deck(pad)),
             *(
                 thing
-                for number in range(len(self.survey.buildings))
+                for pad in self._pads
+                if self._holds(pad.shape)
+                for thing in self._deck(pad)
+            ),
+            *(
+                thing
+                for number in np.flatnonzero(self.survey.own).tolist()
                 for thing in self._building(number)
             ),
             *self._tanks(),
-            *map(self._water_tower, self._water_towers),
+            *map(self._water_tower, filter(self._holds, self._water_towers)),
         ]
         log.info(
-            "%d structures: %s",
+            "%s: %d structures: %s",
+            self.survey.block,
             len(out),
             ", ".join(f"{count} {kind}" for kind, count in self._found.items()),
         )
         return out
 
-    @cached_property
-    def _works(self) -> list[dict]:
-        return self.survey.sources.structures.outlines("infrastructure")
+    def _holds(self, shape: shapely.Geometry) -> bool:
+        """Whether a shape on the plane belongs to the block."""
+        middle = shapely.get_coordinates(shape.centroid)
+        return bool(self.survey.holds(*self.terrain.degrees(middle))[0])
 
     @cached_property
     def _pads(self) -> list[_Pad]:
-        decks = {deck.name: deck for deck in self.survey.structures.decks}
+        decks = {deck.name: deck for deck in self.survey.site.structures.decks}
         return [
             _Pad(decks[name], self.terrain.flat(row["geometry"]), self.terrain)
-            for row in self._works
+            for row in self.survey.site.works
             if (name := _name(row)) in decks
         ]
 
@@ -135,7 +142,7 @@ class Buildings:
         """Those that the map knows the height of."""
         return [
             self.terrain.flat(row["geometry"])
-            for row in self._works
+            for row in self.survey.site.works
             if row["class"] == "water_tower" and row["height"]
         ]
 
@@ -188,18 +195,18 @@ class Buildings:
             yield thing
 
     def _water_tower(self, tower: Point) -> Thing:
-        height = self.survey.structures.water_tower_m
+        height = self.survey.site.structures.water_tower_m
         thing = self._thing(tower, 130, height)
         middle = shapely.get_coordinates(tower)[0]
         thing.painted += water_tower(self.terrain, middle, self._foot(tower), height)
         return thing
 
     def _building(self, number: int) -> Iterator[Thing]:
-        row = self.survey.buildings[number]
+        row = self.survey.site.buildings[number]
         shape = self.terrain.flat(row["geometry"])
         if row["is_underground"] or self._of_water_tower(shape):
             return
-        for tower in self.survey.structures.towers:
+        for tower in self.survey.site.structures.towers:
             if _is(row, tower):
                 middle, height = shape.centroid, row["height"]
                 thing = self._thing(middle, shape.area, height)
@@ -217,7 +224,8 @@ class Buildings:
                 self._found[how] += 1
                 yield from self._solids(flat, foot, height)
                 continue
-            shown = not self.survey.views[0].gone[number]
+            year = self.survey.site.structures.flights[0].year
+            shown = not self.survey.site.found[year].gone[number]
             self._found["buildings in the lidar"] += 1
             tall = max(height for _, height in roofs) > _TALL_M
             picture = partial(self._photos.picture, number, tall)
@@ -225,10 +233,13 @@ class Buildings:
                 yield from self._solids(part, foot, height, picture, shown=shown)
 
     def _tanks(self) -> Iterator[Thing]:
-        for row in self._works:
+        for row in self.survey.site.works:
             if row["class"] != "storage_tank":
                 continue
-            for flat in polygons(self.terrain.flat(row["geometry"])):
+            whole = self.terrain.flat(row["geometry"])
+            if not self._holds(whole):
+                continue
+            for flat in polygons(whole):
                 if self._of_water_tower(flat):
                     continue
                 across = 2 * math.sqrt(flat.area / math.pi)
@@ -282,7 +293,7 @@ class Buildings:
     def _colour(self, outline: Polygon) -> np.ndarray:
         """That of the map around ``outline``, sRGB 0..1."""
         corners = np.reshape(outline.bounds, (2, 2))
-        return self.survey.colour(*self.terrain.shown(corners))
+        return self.survey.site.colour(*self.terrain.shown(corners))
 
     @cached_property
     def _heights(self) -> np.ndarray:
@@ -293,6 +304,8 @@ class Buildings:
         where the lidar has no such building."""
         cells = Box.over(self.survey.box.level, *outline.bounds).grown(2)
         if cells.overlap(self.survey.box) != cells:
+            return []
+        if not self.survey.known[cells.within(self.survey.box)].all():
             return []
         inside = rasterize([outline], cells.shape, transform=cells.transform) > 0
         heights = self._heights[cells.within(self.survey.box)]

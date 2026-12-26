@@ -1,4 +1,4 @@
-"""The trees of a site: one surface over their crowns, from the lidar."""
+"""The trees of a block: one surface over their crowns, from the lidar."""
 
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -11,6 +11,8 @@ from rasterio.features import rasterize
 from scipy import ndimage
 
 from ..grid import TILE, blur
+from .files import block_box
+from .frames import Frames
 from .shapes import Draped
 from .survey import Survey
 from .terrain import Terrain
@@ -41,55 +43,59 @@ class Trees:
         near = shapely.box(*box.bounds)
         outlines = [
             shape.buffer(_BUILT_DEG)
-            for building in self.survey.buildings
+            for building in self.survey.site.buildings
             if (shape := building["geometry"]).intersects(near)
         ]
         built = np.zeros(box.shape, np.uint8)
         if outlines:
             built = rasterize(outlines, box.shape, transform=box.transform)
-        red, near = (
-            blur(self.survey.light(self.survey.views[0], kind)[..., 0], 4)
-            for kind in ("colour", "infrared")
-        )
+        trees = (heights > _LEAST_M) & (built == 0)
+        if not trees.any():
+            return np.zeros(box.shape, np.float32)
         # Leaves are brighter in the near infrared than in red.
-        trees = (heights > _LEAST_M) & (built == 0) & (near > red)
+        red, near = self.survey.photo()
+        trees &= blur(near, 4) > blur(red, 4)
         trees = ndimage.binary_closing(ndimage.binary_opening(trees), iterations=2)
         groups, _ = ndimage.label(trees)
         area = np.bincount(groups.ravel()) * box.metres**2 * box.shrink
         trees &= area[groups] > _LEAST_M2
         return np.where(trees, np.maximum(blur(heights, 0.6), 1), 0).astype(np.float32)
 
+    @cached_property
+    def _frames(self) -> Frames:
+        """Those of the photo."""
+        site = self.survey.site
+        return site.frames(site.structures.flights[0])
+
     def tiles(self, level: int) -> Iterator[tuple[tuple[int, int], Draped]]:
-        """The surface of each tile of ``level`` that has trees."""
+        """The surface of each tile of ``level`` on the block with trees."""
         box = self.survey.box
         # Cells along the side of a tile, and of a square.
         side = round(TILE * 2.0 ** (box.level - level))
         step = side // _SQUARES
         heights = self._heights
+        if not heights.any():
+            return
         if level < self.survey.area.level:
             around = (step // 2 + 1, step // 2 + 1)
             share = cv2.blur((heights > 0).astype(np.float32), around)
             mean = cv2.blur(heights, around) / np.maximum(share, 0.01)
             heights = np.where(share > 0.45, mean, 0)
-        corners = [
-            np.minimum(np.arange(0, count + 1, step), count - 1) for count in box.shape
-        ]
-        heights = heights[np.ix_(*corners)]
+        heights = heights[::step, ::step]
         down, right = np.gradient(blur(heights, 1))
         width = step * box.metres
         normals = np.stack(
             [-right / box.shrink, np.full_like(down, 1.6 * width), -down], -1
         )
         normals /= np.linalg.norm(normals, axis=-1, keepdims=True)
-        x0, y0, x1, y1 = box.at(level).tiles()
+        x0, y0, x1, y1 = block_box(self.survey.block, level).tiles()
         for y in range(y0, y1 + 1):
             for x in range(x0, x1 + 1):
                 rows, columns = (
-                    slice(max(first, 0), min(first + _SQUARES, count - 1) + 1)
-                    for first, count in zip(
-                        ((y * side - box.y0) // step, (x * side - box.x0) // step),
-                        heights.shape,
-                        strict=True,
+                    slice(first, first + _SQUARES + 1)
+                    for first in (
+                        (y * side - box.y0) // step,
+                        (x * side - box.x0) // step,
                     )
                 )
                 if found := self._surface(
@@ -125,7 +131,7 @@ class Trees:
         ground = self.terrain.ground(points)
         placed = self.terrain.placed(points, ground + np.where(tall > 0, tall, _RIM_M))
         # The photo shows a crown to the side of its foot.
-        lean = self.survey.views[0].frames.lean(lon.ravel(), lat.ravel())
+        lean = self._frames.lean(lon.ravel(), lat.ravel())
         shown = points + lean * tall[:, None]
         triangles = _triangles(squares, heights)
         edges = _edges(squares)

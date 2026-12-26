@@ -5,16 +5,19 @@ heights in metres.
 """
 
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 import cv2
 import httpx
 import laspy
 import numpy as np
+import shapely
 from pyproj import Transformer
-from rasterio.warp import transform_bounds
 from scipy import ndimage
+from shapely import Polygon
+
+from space_map_data.download.downloader import DownloadError
 
 from ..grid import Box, blur
 from .fetch import fetched
@@ -24,6 +27,10 @@ _MERCATOR = "EPSG:3857"
 # Classes of the points: the ground, and what is noise.
 _GROUND, _NOISE = 2, (7, 18)
 _CHUNK = 4_000_000
+# The least side of the nodes that all ground has, in metres of web Mercator:
+# with them it has some four points for each square metre. And the degrees
+# around a building that have the smaller ones too.
+_LEAST_NODE_M, _BESIDE_DEG = 100, 3e-4
 # Cells from a point past which the height is not known, as over water.
 _REACH = 6
 
@@ -32,21 +39,24 @@ def node_url(dataset: str, node: str) -> str:
     return f"{_BUCKET}/{dataset}/ept-data/{node}.laz"
 
 
-def nodes(client: httpx.Client, dataset: str, box: Box) -> list[str]:
-    """The files of ``dataset`` with points over ``box``."""
+def listing(
+    client: httpx.Client, dataset: str, ground: list[Box], built: np.ndarray
+) -> dict:
+    """The ``nodes`` of ``dataset`` with points over ``ground``, and the
+    ``bounds`` of the first of them. Only what is ``built``, some shapes in
+    degrees, has the smallest ones: they hold two of three points."""
     root = f"{_BUCKET}/{dataset}"
-    left, bottom, _, right, _, _ = json.loads(fetched(client, f"{root}/ept.json"))[
-        "bounds"
-    ]
-    west, south, east, north = transform_bounds(box.crs, _MERCATOR, *box.bounds)
+    bounds = json.loads(fetched(client, f"{root}/ept.json"))["bounds"]
+    wide = _tree([shapely.box(*box.bounds) for box in ground])
+    fine = _tree(shapely.buffer(built, _BESIDE_DEG))
     counts: dict[str, int] = {}
     found, todo = [], ["0-0-0-0"]
     while todo:
         node = todo.pop()
-        depth, x, y, z = map(int, node.split("-"))
-        side = (right - left) / 2**depth
-        x0, y0 = left + x * side, bottom + y * side
-        if x0 > east or x0 + side < west or y0 > north or y0 + side < south:
+        square = _square(bounds, node)
+        west, _, east, _ = square.bounds
+        near = wide if east - west >= _LEAST_NODE_M else fine
+        if not len(near.query(square)):
             continue
         # The hierarchy is in files too: -1 is a node that heads its own.
         if not counts or counts.get(node) == -1:
@@ -56,18 +66,46 @@ def nodes(client: httpx.Client, dataset: str, box: Box) -> list[str]:
             continue
         if counts[node] > 0:
             found.append(node)
+        depth, x, y, z = map(int, node.split("-"))
         todo += [
             f"{depth + 1}-{2 * x + i}-{2 * y + j}-{2 * z + k}"
             for i in (0, 1)
             for j in (0, 1)
             for k in (0, 1)
         ]
-    return sorted(found)
+    if not found:
+        raise DownloadError(f"{dataset} has no points there")
+    return {"bounds": bounds, "nodes": sorted(found)}
 
 
-def heights(files: Iterable[Path], box: Box) -> np.ndarray:
-    """Metres from the ground to the highest point in each cell of ``box``, 0
-    where the lidar has none."""
+def nodes_over(listed: dict, box: Box) -> list[str]:
+    """Those of a `listing` that can have points on ``box``."""
+    ground = _tree([shapely.box(*box.bounds)])
+    squares = [_square(listed["bounds"], node) for node in listed["nodes"]]
+    return [listed["nodes"][index] for index in np.unique(ground.query(squares)[0])]
+
+
+def _square(bounds: list[float], node: str) -> Polygon:
+    """The ground of a node, in web Mercator."""
+    left, bottom, _, right, _, _ = bounds
+    depth, x, y, _ = map(int, node.split("-"))
+    side = (right - left) / 2**depth
+    x0, y0 = left + x * side, bottom + y * side
+    return shapely.box(x0, y0, x0 + side, y0 + side)
+
+
+def _tree(shapes: Sequence[shapely.Geometry] | np.ndarray) -> shapely.STRtree:
+    """The bounds of some shapes in degrees, in web Mercator."""
+    bounds = shapely.bounds(shapes).reshape(-1, 4)
+    to_metres = Transformer.from_crs("EPSG:4326", _MERCATOR, always_xy=True)
+    west, south = to_metres.transform(*bounds[:, :2].T)
+    east, north = to_metres.transform(*bounds[:, 2:].T)
+    return shapely.STRtree(shapely.box(west, south, east, north))
+
+
+def cells(files: Iterable[Path], box: Box) -> np.ndarray:
+    """The highest point and the lowest one of the ground in each cell of
+    ``box``, in metres: -inf and inf where there is none."""
     top = np.full(box.shape, -np.inf, np.float32)
     low = np.full(box.shape, np.inf, np.float32)
     to_degrees = Transformer.from_crs(_MERCATOR, box.crs, always_xy=True)
@@ -86,8 +124,14 @@ def heights(files: Iterable[Path], box: Box) -> np.ndarray:
                 np.maximum.at(top, cell, height)
                 ground = kind[keep] == _GROUND
                 np.minimum.at(low, tuple(at[ground] for at in cell), height[ground])
+    return np.stack([top, low])
+
+
+def heights(top: np.ndarray, low: np.ndarray) -> np.ndarray:
+    """Metres from the ground to the highest point in each of some `cells`, 0
+    where the lidar has none."""
     if not np.isfinite(low).any():
-        raise ValueError(f"no lidar of the ground on {box}")
+        return np.zeros(low.shape, np.float32)
     apart, nearest = ndimage.distance_transform_edt(
         ~np.isfinite(top), return_indices=True
     )
