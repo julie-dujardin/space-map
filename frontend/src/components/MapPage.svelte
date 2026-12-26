@@ -132,8 +132,7 @@
 	import { coverageOf } from '#lib/fetch/coverage.ts';
 	import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
 	import { watchDataVersion } from '#lib/fetch/version-check.ts';
-	import { fetchGroupDetail } from '#lib/fetch/groups/details.ts';
-	import { MISSION_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
+	import { fetchGroupDetail, leadMemberId } from '#lib/fetch/groups/details.ts';
 	import { isModelBearing } from '#lib/scene/objects/body/model.ts';
 	import { pageSkyOf, urlTypeFromId } from '#lib/state/url.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -1252,44 +1251,51 @@
 		});
 	}
 
-	// Opening a mission flies the camera to its primary probe, unless already
-	// focused on one of its craft, in which case the mission page just opens
-	// over the current view.
-	let missionFlownSlug: string | null = null;
+	// Opening a group flies the camera to its lead member, where it has one: a
+	// mission's primary probe, the best known of a kind of star or galaxy. A
+	// camera already on a member stays, as does one among the stars when the lead
+	// is there too: a page lists only its best-known members.
+	let flownSlug: string | null = null;
 	$effect(() => {
 		// Read renderer/loading synchronously so a direct /g/mission-… load retries
 		// once the renderer mounts (the effect first runs while ctx.loading).
 		const ready = !ctx.loading && map.renderer !== null;
-		const slug =
-			appState.view.type === UrlType.Group && appState.view.groupSlug
-				? appState.view.groupSlug
-				: null;
-		if (!slug?.startsWith(MISSION_SLUG_PREFIX)) {
-			missionFlownSlug = null;
+		const slug = groupSlug;
+		if (!slug) {
+			flownSlug = null;
 			return;
 		}
-		if (!ready || slug === missionFlownSlug) return;
-		missionFlownSlug = slug;
+		if (!ready || slug === flownSlug) return;
+		flownSlug = slug;
 		const fromId = untrack(() => cameraFocus?.data.id);
 		void (async () => {
-			const detail = await fetchGroupDetail(slug);
+			// The panel reports a page that does not load.
+			const detail = await fetchGroupDetail(slug).catch(() => null);
 			if (appState.view.groupSlug !== slug) return;
-			const primary = detail.global?.primary;
-			if (!primary) return;
+			const lead = leadMemberId(detail?.global);
+			if (!lead) return;
 			const memberIds = new Set(
-				(detail.global?.notable_members ?? []).map((mm) => mm.id).filter(Boolean)
+				(detail?.global?.notable_members ?? []).map((mm) => mm.id).filter(Boolean)
 			);
-			// Already on a craft (or deep-linked onto one): keep the camera.
+			// Already on a member (or deep-linked onto one): keep the camera.
 			const heldId = untrack(() => appState.view.id);
 			if (memberIds.has(heldId) || (fromId && memberIds.has(fromId))) return;
-			// EVENTS-DB primaries have no ephemeris: nothing to fly to. The
-			// mission page still opens; camera stays put.
-			if ((await coverageOf(primary.primary_id)).length === 0) return;
-			if (appState.view.groupSlug !== slug) return;
-			const arrival = await map.goTo(primary.primary_id, {
-				view: (body) => ({ distance: framingZoom(body) })
+			if (isExtrasolarObjectId(lead) && isExtrasolarObjectId(heldId)) return;
+			// EVENTS-DB primaries have no ephemeris, and some stars no distance:
+			// nothing to fly to. The page still opens; camera stays put.
+			const covered = await coverageOf(lead).catch((e) => {
+				console.warn(`[map] no place read for ${lead}:`, e);
+				return [];
 			});
-			void reportArrival(arrival, primary.primary_id);
+			if (covered.length === 0) return;
+			if (appState.view.groupSlug !== slug) return;
+			const arrival = await map.goTo(lead, {
+				view: (body) =>
+					isExtrasolarObjectId(body.data.id)
+						? starSystemView(body)
+						: { distance: framingZoom(body) }
+			});
+			void reportArrival(arrival, lead);
 		})();
 	});
 </script>

@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('$app/paths', () => ({
 	resolve: (route: string, params: Record<string, string | undefined>) =>
@@ -34,7 +34,6 @@ import {
 	parseUrl,
 	serializeUrl
 } from './url';
-import { configureHost } from '#lib/host.ts';
 import { CHART_PICTURE } from '#lib/fetch/objects/galleries.ts';
 import { DEFAULT_TRIP } from '#lib/travel/trip.ts';
 import { figureKey } from '#lib/fetch/groups/registry.ts';
@@ -468,26 +467,6 @@ describe('pageOf', () => {
 });
 
 describe('applyGroup', () => {
-	const groupZoom = (slug: string) => applyGroup(baseView, slug, '', { frame: true }).zoom;
-	afterEach(() => configureHost({}));
-
-	it.each([
-		['cat-galaxies', 'cat-stars'],
-		['galaxy-blazar', 'star-white-dwarf'],
-		['star-white-dwarf', 'cat-solar-system'],
-		['cat-planetary-systems', 'planet-gas-giant'],
-		['cat-asteroids', 'cat-satellites']
-	])('frames %s from farther out than %s', (far, near) => {
-		configureHost({ tilesUrl: 'https://tiles.example.org' });
-		expect(groupZoom(far)).toBeGreaterThan(groupZoom(near));
-	});
-
-	it('frames the stars from the Solar System where the host has no catalogue', () => {
-		configureHost({});
-		expect(groupZoom('cat-galaxies')).toBe(groupZoom('cat-solar-system'));
-		expect(groupZoom('star-white-dwarf')).toBe(groupZoom('cat-solar-system'));
-	});
-
 	it('names the Sun as focus on a sky page, where it is also the anchor', () => {
 		const sun = { ...baseView, id: 'naif-10' };
 		const view = applyGroup(sun, 'culture-greek_almagest', 'Canis Minor', { figure: 'CMi' });

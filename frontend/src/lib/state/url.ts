@@ -3,29 +3,20 @@ import { page } from '$app/state';
 import {
 	CATEGORY_SLUG_PREFIX,
 	CAT_DEBRIS,
-	CAT_GALAXIES,
-	CAT_NEBULAE,
-	CAT_PLANETARY_SYSTEMS,
 	CAT_SATELLITES,
-	CAT_STARS,
-	CAT_STAR_SYSTEMS,
 	CLASS_SLUG_PREFIX,
 	COMET_FAMILY_SLUG_PREFIX,
 	FEATURE_TYPE_SLUG_PREFIX,
-	GALAXY_FAMILY_SLUG_PREFIX,
 	isFamilySlug,
-	NEBULA_FAMILY_SLUG_PREFIX,
 	SKY_CULTURE_SLUG_PREFIX,
-	SMALL_BODY_FLAG_SLUG_PREFIX,
-	STAR_FAMILY_SLUG_PREFIX
+	SMALL_BODY_FLAG_SLUG_PREFIX
 } from '#lib/fetch/groups/registry.ts';
-import { tilesBase } from '#lib/fetch/data-base.ts';
 import { CHART_PICTURE, type ShelfPicture } from '#lib/fetch/objects/galleries.ts';
 import { SAT_ORBIT_ZONES } from '#lib/charts/orbit-zones.ts';
 import { isLagrangeClass } from '#lib/math/orbit/lagrange.ts';
 import { DEFAULT_TRIP, parseTrip, serializeTripSuffix, type TripState } from '#lib/travel/trip.ts';
 import { EARTH_ID, SUN_ID } from '#lib/constants.ts';
-import { GALAXIES_VIEW_ZOOM, STARS_VIEW_ZOOM, SUN_VIEW_ZOOM } from '#lib/scene/framing.ts';
+import { SUN_VIEW_ZOOM } from '#lib/scene/framing.ts';
 import type { PageSky } from '#lib/scene/settings.svelte.ts';
 import { parseNorth } from './north';
 import { formatNavEnd, isBodyId, NAV_UNSET, parseNavEnd } from './nav-end';
@@ -113,31 +104,11 @@ const EARTH_GROUP_ZOOM = 0.005;
 const LAGRANGE_GROUP_ZOOM = 0.3;
 /** Solar-system framing for small-body (orbit-class) groups. */
 const SUN_GROUP_ZOOM = SUN_VIEW_ZOOM;
-/** The categories whose members are stars or stand among them. */
-const STAR_CATEGORIES: ReadonlySet<string> = new Set([
-	CAT_STARS,
-	CAT_STAR_SYSTEMS,
-	CAT_PLANETARY_SYSTEMS,
-	CAT_NEBULAE
-]);
 
 /** Camera anchor + zoom for /g/<slug>. Small-body groups (orbit class + NEO/
- *  PHA designations) frame heliocentrically, stars and galaxies from farther
- *  out; every other category currently centers on Earth. */
+ *  PHA designations) frame heliocentrically; every other category currently
+ *  centers on Earth. */
 export function groupAnchor(slug: string): { id: string; zoom: number } {
-	// A host without the star catalogue draws nothing that far out.
-	const starfield = tilesBase() !== '';
-	if (starfield && (slug === CAT_GALAXIES || slug.startsWith(GALAXY_FAMILY_SLUG_PREFIX))) {
-		return { id: SUN_ID, zoom: GALAXIES_VIEW_ZOOM };
-	}
-	if (
-		starfield &&
-		(STAR_CATEGORIES.has(slug) ||
-			slug.startsWith(STAR_FAMILY_SLUG_PREFIX) ||
-			slug.startsWith(NEBULA_FAMILY_SLUG_PREFIX))
-	) {
-		return { id: SUN_ID, zoom: STARS_VIEW_ZOOM };
-	}
 	if (slug.startsWith(CATEGORY_SLUG_PREFIX)) {
 		// The two Earth-orbiter collections frame on Earth; the rest of the tree is
 		// heliocentric.
@@ -162,8 +133,8 @@ export function groupAnchor(slug: string): { id: string; zoom: number } {
 	if (slug.startsWith(FEATURE_TYPE_SLUG_PREFIX)) {
 		return { id: SUN_ID, zoom: SUN_GROUP_ZOOM };
 	}
-	// The Solar System leads most planet families, and a constellation is seen
-	// from here.
+	// A family's members are all over the sky, with no one star to frame, and a
+	// constellation is seen from here.
 	if (isFamilySlug(slug) || isSkyPage(slug)) {
 		return { id: SUN_ID, zoom: SUN_GROUP_ZOOM };
 	}
