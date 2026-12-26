@@ -25,6 +25,7 @@ import {
 	applyFeature,
 	applyFocus,
 	applyGroup,
+	isCameraFree,
 	pageSkyOf,
 	applyNav,
 	applyTab,
@@ -554,11 +555,12 @@ describe('parseUrl on a group', () => {
 		expect(view.zoom).toBe(0.5);
 	});
 
-	it('reads a camera that the page can move, and does not write it back', () => {
+	it('reads a camera that the page is still to place', () => {
 		open('http://x/g/cat-galaxies/Galaxies?at=now,10,20,0.5&camera=free&focus=naif-399');
 		const view = parseUrl()!;
-		expect(view).toMatchObject({ framed: 'click', id: 'naif-399', zoom: 0.5 });
-		expect(serializeUrl({ ...view, name: 'Galaxies' })).not.toContain('camera');
+		expect(view).toMatchObject({ framed: 'free', id: 'naif-399', zoom: 0.5 });
+		expect(isCameraFree(view)).toBe(true);
+		expect(serializeUrl({ ...view, name: 'Galaxies' })).toContain('&camera=free');
 	});
 
 	it('lands on a focus= feature, on its body', () => {

@@ -61,7 +61,7 @@ export function groupHref(
 ): string | undefined {
 	if (!appState) return undefined;
 	return serializeUrl(applyGroup(appState.view, slug, name, open), {
-		camera: isSkyPage(slug) ? 'held' : framed ? 'none' : 'free'
+		camera: !framed || isSkyPage(slug)
 	});
 }
 

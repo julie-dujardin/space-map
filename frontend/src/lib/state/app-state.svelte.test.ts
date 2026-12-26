@@ -27,7 +27,7 @@ vi.mock('$app/paths', () => ({
 vi.mock('$app/state', () => ({ page: { params: {}, url: new URL('http://x/') } }));
 
 import { AppState, DATE_THROTTLE_MS } from './app-state.svelte';
-import { navEndOf } from './url';
+import { isCameraFree, navEndOf } from './url';
 import { DEFAULT_TRIP } from '#lib/travel/trip.ts';
 import { isOverView, pageOf, type MapViewState } from './view';
 
@@ -252,7 +252,7 @@ describe('an object page open over the view', () => {
 		s.setGroup('cat-stars', 'Stars');
 		expect(s.view.pageId).toBeNull();
 		expect(pushStateSpy.mock.lastCall?.[0]).toBe(
-			`/g/cat-stars/Stars?at=${camera}&focus=x-20593262`
+			`/g/cat-stars/Stars?at=${camera}&camera=free&focus=x-20593262`
 		);
 	});
 
@@ -657,21 +657,17 @@ describe('history.state payload is structured-cloneable', () => {
 	});
 });
 
-describe('AppState.cameraHeld', () => {
-	it('is off for a bare group link, and one that opens as its click', () => {
-		expect(new AppState({ ...initialView, framed: 'anchor' }).cameraHeld).toBe(false);
-		expect(new AppState({ ...initialView, framed: 'click' }).cameraHeld).toBe(false);
-		expect(new AppState({ ...initialView, framed: 'link' }).cameraHeld).toBe(true);
-		// A link that names what it is on: framed by size, and still held.
-		expect(new AppState({ ...initialView }).cameraHeld).toBe(true);
-	});
-
-	it('is off for a group opened in the map, and on for its history entry', () => {
-		const s = new AppState({ ...initialView });
+describe('AppState.settleCamera', () => {
+	it('keeps the camera free in the URL and the entry until it settles', () => {
+		const s = new AppState({ ...initialView, framed: 'link' });
 		s.setGroup('cat-galaxies', 'Galaxies');
-		expect(s.cameraHeld).toBe(false);
-		s.awaitPopState();
-		s.syncFromPopState({ ...initialView, type: 'g', groupSlug: 'cat-galaxies' });
-		expect(s.cameraHeld).toBe(true);
+		expect(pushStateSpy.mock.lastCall?.[0]).toContain('&camera=free');
+		const entry = pushStateSpy.mock.lastCall?.[1] as { view: MapViewState };
+		expect(isCameraFree(entry.view)).toBe(true);
+
+		s.settleCamera();
+		expect(replaceStateSpy.mock.lastCall?.[0]).not.toContain('camera');
+		const settled = replaceStateSpy.mock.lastCall?.[1] as { view: MapViewState };
+		expect(isCameraFree(settled.view)).toBe(false);
 	});
 });

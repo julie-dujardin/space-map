@@ -134,7 +134,13 @@
 	import { watchDataVersion } from '#lib/fetch/version-check.ts';
 	import { fetchGroupDetail, leadMemberId } from '#lib/fetch/groups/details.ts';
 	import { isModelBearing } from '#lib/scene/objects/body/model.ts';
-	import { groupAnchor, isSkyPage, pageSkyOf, urlTypeFromId } from '#lib/state/url.ts';
+	import {
+		groupAnchor,
+		isCameraFree,
+		isSkyPage,
+		pageSkyOf,
+		urlTypeFromId
+	} from '#lib/state/url.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { loadProgress } from '#lib/scene/state/load-progress.svelte.ts';
@@ -221,7 +227,8 @@
 		const sticky = { duration: Number.POSITIVE_INFINITY, closeButton: true };
 		if (arrival.clockMoved) {
 			// A later navigation moved the clock while the name loaded.
-			if (clock.jumps !== jumps) return;
+			if (clock.jumps !== jumps)
+				return reportArrival({ ...arrival, clockMoved: undefined }, id, label);
 			toast.info(m.clock_moved_title(), {
 				id: 'clock-moved',
 				description: m.clock_moved_body({
@@ -1073,8 +1080,9 @@
 		};
 	});
 
+	let openingView = Promise.resolve();
 	onMount(() => {
-		void openInitialView()
+		openingView = openInitialView()
 			.catch((e) => {
 				// Before the scene is up, a failure here is the page's: with no error
 				// to show, the loading bar would stay for good.
@@ -1265,7 +1273,7 @@
 		if (!slug || !ready || slug === flownSlug) return;
 		flownSlug = slug;
 		untrack(() => {
-			if (!appState.cameraHeld) void flyToGroup(slug);
+			if (isCameraFree(appState.view)) void flyToGroup(slug);
 		});
 	});
 
@@ -1284,6 +1292,14 @@
 	 *  lists only its best-known members. Without a lead to fly to, `orAnchor`
 	 *  frames the group's anchor. */
 	async function flyToGroup(slug: string, { orAnchor = false } = {}): Promise<void> {
+		// The opening view places the camera first.
+		await openingView;
+		if (appState.view.groupSlug !== slug) return;
+		await moveToGroup(slug, orAnchor);
+		if (appState.view.groupSlug === slug) appState.settleCamera();
+	}
+
+	async function moveToGroup(slug: string, orAnchor: boolean): Promise<void> {
 		const { navigationId } = map;
 		const viewId = appState.view.id;
 		const heldIds = [viewId, cameraFocus?.data.id].filter((id) => id !== undefined);

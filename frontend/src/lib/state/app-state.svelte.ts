@@ -16,6 +16,7 @@ import {
 	applyFeature,
 	applyFocus,
 	applyGroup,
+	isCameraFree,
 	applyGallery,
 	applyImage,
 	applyNav,
@@ -87,15 +88,10 @@ export class AppState {
 
 	private popHeld = false;
 
-	/** Whether the view came with its camera: a history entry, or a link that
-	 *  gives one or names what it is on. A group opened in the map has none. */
-	cameraHeld: boolean;
-
 	constructor(initial: MapViewState, opts?: { ownsUrl?: boolean }) {
 		this.view = initial;
 		this.ownsUrl = opts?.ownsUrl ?? true;
 		this.cameraKnown = initial.framed !== undefined;
-		this.cameraHeld = initial.framed !== 'anchor' && initial.framed !== 'click';
 	}
 
 	/** Give the address bar up, for good: the page that made this state is
@@ -200,8 +196,15 @@ export class AppState {
 	 *  on that drawer tab. */
 	setGroup(slug: string, name: string, open?: GroupOpen) {
 		this.view = applyGroup(this.view, slug, name, open);
-		this.cameraHeld = false;
 		this.pushNow();
+	}
+
+	/** The camera of the open group is settled: a reload or a history entry
+	 *  keeps it from here. */
+	settleCamera() {
+		if (!isCameraFree(this.view)) return;
+		this.view = { ...this.view, framed: 'link' };
+		this.replaceNow();
 	}
 
 	/** Move the camera's subject under the open page: to a member of its group,
@@ -406,7 +409,6 @@ export class AppState {
 		if (!popped) return null;
 		const view = { ...DEFAULT_VIEW, ...popped };
 		this.view = view;
-		this.cameraHeld = true;
 		return view;
 	}
 }
