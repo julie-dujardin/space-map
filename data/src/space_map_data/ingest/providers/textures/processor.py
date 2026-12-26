@@ -6,6 +6,7 @@ import json
 import logging
 import shutil
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
@@ -144,6 +145,10 @@ _EMISSIVE_SIBLINGS = {
 # lossless, so the order of its heights holds exactly.
 MODEL_TIER = "model"
 
+# Cloud frames encoded at once. Each holds up to about 1.4 GB. Pillow and numpy
+# release the GIL for nearly all of the work.
+_CLOUD_WORKERS = 4
+
 
 def _coverage_runs(slots: list[str]) -> list[list[str]]:
     """``[first, last]`` slot id for each contiguous run of snapshots.
@@ -222,152 +227,159 @@ def _model_digest(path: Path, height: str, cached: dict | None) -> dict:
     }
 
 
-def _write_cloud_models(
-    digests: dict[str, dict], cached: dict, out_dir: Path
+def _distinct_frames(
+    object_id: str, slots: list[str], digests: dict[str, dict]
 ) -> list[str]:
-    """Encode the model picture of each frame of ``digests`` that is new or
-    changed, delete every other one, and return the frames that have one.
-
-    A stored picture of another recipe is left out.
-    """
-    frames = []
-    for frame, digest in digests.items():
-        path = out_dir / f"{MODEL_TIER}_{frame}.webp"
-        if cached.get(frame) == digest and path.exists():
-            frames.append(frame)
-            continue
-        picture = earth_cloud_model.served(frame)
-        if picture is None:
-            path.unlink(missing_ok=True)
-            continue
-        Image.fromarray(picture).save(path, "webp", lossless=True, quality=100)
-        frames.append(frame)
-    for path in out_dir.glob(f"{MODEL_TIER}_*.webp"):
-        if path.stem.removeprefix(f"{MODEL_TIER}_") not in frames:
-            path.unlink()
-    if len(frames) < len(digests):
+    """``slots`` without those whose digest repeats the one before: upstream
+    freezes for days at a time, and a held picture needs one file."""
+    frames = [
+        slot
+        for i, slot in enumerate(slots)
+        if i == 0 or digests[slot]["sha256"] != digests[slots[i - 1]]["sha256"]
+    ]
+    if len(frames) < len(slots):
         log.info(
-            "clouds: %d model pictures of another recipe left out",
-            len(digests) - len(frames),
+            "clouds %s: %d of %d slots repeat the frame before them",
+            object_id,
+            len(slots) - len(frames),
+            len(slots),
         )
     return frames
 
 
-def _encode_cloud_frames(
-    object_id: str,
-    inputs: list[tuple[str, Path]],
-    digests: dict[str, dict],
-    cached: dict,
-    out_dir: Path,
-    encode: Callable[[str, Path, str], list[str]],
-) -> tuple[list[str], list[str]]:
-    """Encode the tiers of one set of cloud snapshots into ``out_dir``, and
-    return its frames and tiers.
+class _CloudSet:
+    """The pictures of one kind of the cloud snapshots, ``{tier}_{frame}.webp``
+    in ``out_dir``: the tiers of a layout, or the model pictures.
 
-    A slot whose ``digests`` repeat the one before it is left out: upstream
-    freezes for days at a time, and a held picture needs one file, not one per
-    slot. Only the frames that are new or changed against ``cached`` are
-    encoded, by ``encode(frame, source, suffix)``, which returns the tiers it
-    wrote. The tiers of every other frame are deleted; model pictures are
-    left to ``_write_cloud_models``.
+    ``digests``, ``frames`` and ``tiers`` cover the finished frames only. A
+    digest in the metadata means that all files of its frame are complete.
     """
-    kept: list[tuple[str, Path]] = []
-    previous_sha: str | None = None
-    for fid, src in inputs:
-        if digests[fid]["sha256"] == previous_sha:
-            continue
-        previous_sha = digests[fid]["sha256"]
-        kept.append((fid, src))
-    frames = [fid for fid, _ in kept]
-    if len(kept) < len(inputs):
-        log.info(
-            "clouds %s: %d of %d slots repeat the frame before them",
-            object_id,
-            len(inputs) - len(kept),
-            len(inputs),
+
+    def __init__(
+        self,
+        out_dir: Path,
+        names: tuple[str, ...],
+        frames: list[str],
+        digests: dict[str, dict],
+        unchanged: set[str],
+        encode: Callable[[str], list[str]],
+    ) -> None:
+        """``digests`` are those of every slot, ``unchanged`` the slots whose
+        digest is that of the last run. ``encode`` writes the files of a frame
+        and returns their tiers, none for a frame without a picture."""
+        self.out_dir = out_dir
+        self.names = names
+        self.encode = encode
+        self._frames = frames
+        self._digests = digests
+        self.pending = [
+            frame
+            for frame in frames
+            if frame not in unchanged
+            or not (out_dir / f"{names[0]}_{frame}.webp").exists()
+        ]
+        self._unfinished = set(self.pending)
+        self._blank: set[str] = set()
+        self.tiers = sorted(
+            name
+            for frame in self.frames[:1]
+            for name in names
+            if (out_dir / f"{name}_{frame}.webp").exists()
         )
 
-    out_dir.mkdir(parents=True, exist_ok=True)
-    target_set = set(frames)
-    for f in out_dir.glob("*.webp"):
-        m = CLOUD_OUTPUT_RE.match(f.name)
-        if not m or m.group(1) == MODEL_TIER:
-            continue
-        if m.group(2) not in target_set:
-            f.unlink()
-            log.info("removed stale cloud frame %s/%s", object_id, f.name)
+    @property
+    def digests(self) -> dict[str, dict]:
+        return {f: d for f, d in self._digests.items() if f not in self._unfinished}
 
-    tiers: list[str] = []
-    for fid, src in kept:
-        suffix = f"_{fid}"
-        unchanged = cached.get(fid, {}).get("sha256") == digests[fid]["sha256"]
-        if unchanged and (out_dir / f"low{suffix}.webp").exists():
-            continue
-        written = encode(fid, src, suffix)
-        if not tiers:
-            tiers = sorted(written)
-    # Every frame was already on disk: the tiers of one of them tell the list.
-    if not tiers and frames:
-        tiers = sorted(
-            t
-            for t in ("low", "medium", "high")
-            if (out_dir / f"{t}_{frames[0]}.webp").exists()
-        )
-    return frames, tiers
+    @property
+    def frames(self) -> list[str]:
+        without = self._unfinished | self._blank
+        return [frame for frame in self._frames if frame not in without]
+
+    def finish(self, frame: str, written: list[str]) -> None:
+        self._unfinished.remove(frame)
+        if not written:
+            self._blank.add(frame)
+        if frame == self.pending[0] or not self.tiers:
+            self.tiers = sorted(written)
+
+    def prune(self) -> None:
+        """Delete the files of the frames that are not in the set."""
+        frames = set(self._frames)
+        stale = [
+            path
+            for path in self.out_dir.glob("*.webp")
+            if (m := CLOUD_OUTPUT_RE.match(path.name))
+            and m.group(1) in self.names
+            and m.group(2) not in frames
+        ]
+        for path in stale:
+            path.unlink()
+        if stale:
+            log.info(
+                "removed %d stale cloud files from %s", len(stale), self.out_dir.name
+            )
 
 
-def _encode_cloud_stack(
-    inputs: list[tuple[str, Path]],
-    frames: list[str],
-    digests: dict[str, dict],
-    cached: dict,
-    model_digests: dict[str, dict],
-    cached_models: dict,
-) -> dict:
-    """Encode the stacked set of the older set's ``frames`` that have a
-    height (the keys of ``digests``), and the model pictures, and return
-    the ``stack`` block of the metadata."""
-    stack_dir = config.PROCESSED_DIR / config.EARTH_CLOUD_STACK_ID
-    chosen = set(frames).intersection(digests)
-    stack_frames, stack_tiers = _encode_cloud_frames(
-        config.EARTH_CLOUD_STACK_ID,
-        [(fid, src) for fid, src in inputs if fid in chosen],
-        digests,
-        cached,
-        stack_dir,
-        lambda fid, src, suffix: cloud_tiles.write_tiers(
-            src, height_path("map", fid), stack_dir, suffix
-        ),
-    )
-    models = _write_cloud_models(model_digests, cached_models, stack_dir)
-    stack: dict = {
-        "id": config.EARTH_CLOUD_STACK_ID,
-        "tiers": stack_tiers,
-        "frames": stack_frames,
-        "height_km": HEIGHT_KM,
-        "digests": digests,
-        "model_digests": model_digests,
+def _encode_clouds(sets: list[_CloudSet], save: Callable[[], None]) -> None:
+    """Encode the pending frames of ``sets``. ``save`` stores their state
+    before the first write and after each frame, so a stopped run goes on from
+    there. The first error stops the run."""
+    save()
+    for cloud_set in sets:
+        cloud_set.out_dir.mkdir(parents=True, exist_ok=True)
+        cloud_set.prune()
+    pool = ThreadPoolExecutor(_CLOUD_WORKERS)
+    jobs = {
+        pool.submit(cloud_set.encode, frame): (cloud_set, frame)
+        for cloud_set in sets
+        for frame in cloud_set.pending
     }
-    if models:
-        stack["model"] = {
-            "frames": models,
-            "coverage": _coverage_runs(models),
+    try:
+        for job in as_completed(jobs):
+            cloud_set, frame = jobs.pop(job)
+            cloud_set.finish(frame, job.result())
+            save()
+    finally:
+        pool.shutdown(cancel_futures=True)
+        # The frames that were still being encoded when the run stopped.
+        for job, (cloud_set, frame) in jobs.items():
+            if not job.cancelled() and job.exception() is None:
+                cloud_set.finish(frame, job.result())
+        save()
+
+
+def _write_cloud_model(frame: str, out_dir: Path) -> list[str]:
+    """Write the model picture of ``frame``, and return its tier. A stored
+    picture of another recipe gives none."""
+    path = out_dir / f"{MODEL_TIER}_{frame}.webp"
+    picture = earth_cloud_model.served(frame)
+    if picture is None:
+        path.unlink(missing_ok=True)
+        return []
+    Image.fromarray(picture).save(path, "webp", lossless=True, quality=100)
+    return [MODEL_TIER]
+
+
+def _cloud_stack_block(stack: _CloudSet, models: _CloudSet) -> dict:
+    """The ``stack`` block of the metadata."""
+    block: dict = {
+        "id": config.EARTH_CLOUD_STACK_ID,
+        "tiers": stack.tiers,
+        "frames": stack.frames,
+        "height_km": HEIGHT_KM,
+        "digests": stack.digests,
+        "model_digests": models.digests,
+    }
+    if frames := models.frames:
+        block["model"] = {
+            "frames": frames,
+            "coverage": _coverage_runs(frames),
             "fields": list(earth_cloud_model.FIELDS),
             "height_km": HEIGHT_KM,
             "wind_ms": earth_cloud_model.WIND_MS,
         }
-    log.info(
-        "processed clouds → %s: %d frames, %d with a height, %d without; "
-        "%d stacked frames × %d tiers, %d model pictures",
-        config.EARTH_CLOUD_STACK_ID,
-        len(frames),
-        len(chosen),
-        len(frames) - len(chosen),
-        len(stack_frames),
-        len(stack_tiers),
-        len(models),
-    )
-    return stack
+    return block
 
 
 def _refresh_cloud_credits(meta_path: Path, download_meta: dict) -> None:
@@ -1998,7 +2010,8 @@ class TextureProcessor:
 
         Only the frames whose PNG is new or changed are encoded, and outputs
         for vanished snapshots are deleted. ``force=True`` re-encodes every
-        frame.
+        frame. The metadata of a stopped run describes the finished frames, and
+        the next run encodes the others.
         """
         pngs = sorted(src_dir.rglob("*.png"))
         if not pngs:
@@ -2051,7 +2064,11 @@ class TextureProcessor:
         cached_stack: dict = {} if force else dict(existing.get("stack") or {})
         cached_stack_digests: dict = dict(cached_stack.get("digests") or {})
         stack_digests = {
-            fid: _cloud_digest(src, height, cached_stack_digests.get(fid))
+            fid: _cloud_digest(
+                src,
+                height,
+                {**cached_stack_digests.get(fid, {}), "mask": digests[fid]},
+            )
             for fid, src in inputs
             if stacked and (height := height_path("map", fid)).exists()
         }
@@ -2077,48 +2094,99 @@ class TextureProcessor:
             self._mark_texture_available(object_id)
             return out_dir
 
-        def encode(fid: str, src: Path, suffix: str) -> list[str]:
-            img = open_image(src, keep_alpha=True)
-            img = img.reduce(max(img.width // config.CLOUDS_TIER_WIDTH, 1))
-            return list(self._export(img, object_id, out_dir, suffix))
+        sources = dict(inputs)
+        tier_names = ("low", "medium", "high")
 
-        target_frames, tiers = _encode_cloud_frames(
-            object_id, inputs, digests, cached_digests, out_dir, encode
+        def encode(frame: str) -> list[str]:
+            img = open_image(sources[frame], keep_alpha=True)
+            img = img.reduce(max(img.width // config.CLOUDS_TIER_WIDTH, 1))
+            return list(self._export(img, object_id, out_dir, f"_{frame}"))
+
+        def unchanged(now: dict[str, dict], cached: dict) -> set[str]:
+            return {
+                fid
+                for fid, digest in now.items()
+                if cached.get(fid, {}).get("sha256") == digest["sha256"]
+            }
+
+        target_frames = _distinct_frames(object_id, slots, digests)
+        flat = _CloudSet(
+            out_dir,
+            tier_names,
+            target_frames,
+            digests,
+            unchanged(digests, cached_digests),
+            encode,
         )
-        metadata: dict = {
-            "id": object_id,
-            "source": download_meta.get("source_url", ""),
-            "organisation": "EUMETSAT, NOAA",
-            "license": download_meta.get("license"),
-            "attribution": download_meta.get("attribution"),
-            "description": "Near-real-time cloud-cover overlay (3-hour cadence), from geostationary infrared and, over the poles, VIIRS passes.",
-            "type": "clouds_overlay",
-            "tiers": tiers,
-            "frames": target_frames,
-            "coverage": coverage,
-            # Build-only, dropped by clouds_block: the slot inventory drives the
-            # cheap skip check, the digests spare a rerun the full rehash.
-            "slots": slots,
-            "digests": digests,
-        }
+        sets = [flat]
         if stacked:
-            metadata["stack"] = _encode_cloud_stack(
-                inputs,
-                target_frames,
+            stack_dir = config.PROCESSED_DIR / config.EARTH_CLOUD_STACK_ID
+            with_height = [fid for fid in target_frames if fid in stack_digests]
+            stack = _CloudSet(
+                stack_dir,
+                tier_names,
+                _distinct_frames(
+                    config.EARTH_CLOUD_STACK_ID, with_height, stack_digests
+                ),
                 stack_digests,
-                cached_stack_digests,
-                model_digests,
-                cached_models,
+                unchanged(stack_digests, cached_stack_digests),
+                lambda frame: cloud_tiles.write_tiers(
+                    sources[frame], height_path("map", frame), stack_dir, f"_{frame}"
+                ),
             )
-        metadata["processed_at"] = datetime.now(UTC).isoformat()
+            models = _CloudSet(
+                stack_dir,
+                (MODEL_TIER,),
+                list(model_digests),
+                model_digests,
+                {f for f, d in model_digests.items() if cached_models.get(f) == d},
+                lambda frame: _write_cloud_model(frame, stack_dir),
+            )
+            sets += [stack, models]
+
+        def save() -> None:
+            metadata: dict = {
+                "id": object_id,
+                "source": download_meta.get("source_url", ""),
+                "organisation": "EUMETSAT, NOAA",
+                "license": download_meta.get("license"),
+                "attribution": download_meta.get("attribution"),
+                "description": "Near-real-time cloud-cover overlay (3-hour cadence), from geostationary infrared and, over the poles, VIIRS passes.",
+                "type": "clouds_overlay",
+                "tiers": flat.tiers,
+                "frames": flat.frames,
+                "coverage": coverage,
+                # Build-only, dropped by clouds_block: the slot inventory drives the
+                # cheap skip check, the digests spare a rerun the full rehash.
+                "slots": slots,
+                "digests": flat.digests,
+            }
+            if stacked:
+                metadata["stack"] = _cloud_stack_block(stack, models)
+            metadata["processed_at"] = datetime.now(UTC).isoformat()
+            write_atomic(meta_path, json.dumps(metadata, indent=2).encode())
+
+        _encode_clouds(sets, save)
         self._mark_texture_available(object_id)
-        meta_path.parent.mkdir(parents=True, exist_ok=True)
-        meta_path.write_text(json.dumps(metadata, indent=2))
+        if stacked:
+            log.info(
+                "processed clouds → %s: %d frames, %d with a height, %d without; "
+                "%d stacked frames × %d tiers, %d model pictures, %d of another "
+                "recipe left out",
+                config.EARTH_CLOUD_STACK_ID,
+                len(target_frames),
+                len(with_height),
+                len(target_frames) - len(with_height),
+                len(stack.frames),
+                len(stack.tiers),
+                len(models.frames),
+                len(model_digests) - len(models.frames),
+            )
         log.info(
             "processed clouds → %s (%d frames × %d tiers)",
             object_id,
             len(target_frames),
-            len(tiers),
+            len(flat.tiers),
         )
         return out_dir
 

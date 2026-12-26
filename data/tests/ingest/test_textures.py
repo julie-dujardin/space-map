@@ -28,6 +28,7 @@ from space_map_data.ingest.providers.textures import (
     config,
     expand_entry_files,
     image_io,
+    processor,
     save_webp,
 )
 from space_map_data.ingest.providers.textures.image_io import (
@@ -1149,6 +1150,102 @@ class TestProcessClouds:
         proc._process_clouds()
         second_ts = json.loads((out_dir / "metadata.json").read_text())["processed_at"]
         assert first_ts == second_ts
+
+    def _seed_day(self, src_dir) -> list[str]:
+        """Four slots that differ, each with a height and a model picture."""
+        self._seed_metadata(src_dir)
+        frames = []
+        for hour in (0, 3, 6, 9):
+            self._seed_snapshot(src_dir, (2026, 5, 5, hour), height=60 + 10 * hour)
+            frames.append(f"20260505{hour:02d}")
+            self._seed_model(frames[-1], value=50 + hour)
+        return frames
+
+    def test_workers_do_not_change_the_output(self, tmp_path, monkeypatch):
+        runs = []
+        for workers in (1, 4):
+            monkeypatch.setattr(processor, "_CLOUD_WORKERS", workers)
+            root = tmp_path / str(workers)
+            proc, src_dir = self._make_processor(monkeypatch, root)
+            self._seed_day(src_dir)
+            for path in root.rglob("*.png"):
+                os.utime(path, (1e9, 1e9))
+            proc._process_clouds()
+            meta = self._meta()
+            del meta["processed_at"]
+            files = {
+                path.relative_to(root): path.read_bytes()
+                for path in (root / "processed").rglob("*.webp")
+            }
+            # The dump also compares the order of the keys.
+            runs.append((json.dumps(meta), files))
+        assert len(runs[0][1]) >= 12
+        assert runs[0] == runs[1]
+
+    @pytest.mark.parametrize("force", [False, True])
+    def test_a_stopped_run_goes_on_from_its_finished_frames(
+        self, tmp_path, monkeypatch, force
+    ):
+        proc, src_dir = self._make_processor(monkeypatch, tmp_path)
+        frames = self._seed_day(src_dir)
+        if force:
+            proc._process_clouds()
+        write_tiers = cloud_tiles.write_tiers
+
+        def stop_at_the_third(mask, height, out_dir, suffix):
+            if suffix == f"_{frames[2]}":
+                (out_dir / f"low{suffix}.webp").write_bytes(b"half")
+                raise OSError("stopped")
+            return write_tiers(mask, height, out_dir, suffix)
+
+        monkeypatch.setattr(processor, "_CLOUD_WORKERS", 1)
+        monkeypatch.setattr(cloud_tiles, "write_tiers", stop_at_the_third)
+        with pytest.raises(OSError, match="stopped"):
+            proc._process_clouds(force=force)
+
+        stack_dir = config.PROCESSED_DIR / STACK
+        meta = self._meta()
+        assert meta["frames"] == frames
+        # The worker can take one more frame before the stop.
+        done = meta["stack"]["frames"]
+        assert done[:2] == frames[:2]
+        assert frames[2] not in done
+        assert list(meta["stack"]["digests"]) == done
+        finished = [
+            *(config.PROCESSED_DIR / EARTH_CLOUDS_OBJECT_ID).glob("*.webp"),
+            *(stack_dir / f"low_{frame}.webp" for frame in done),
+        ]
+        before = {path: path.stat().st_mtime_ns for path in finished}
+
+        monkeypatch.setattr(cloud_tiles, "write_tiers", write_tiers)
+        proc._process_clouds()
+
+        assert {path: path.stat().st_mtime_ns for path in finished} == before
+        meta = self._meta()
+        assert meta["stack"]["frames"] == frames
+        assert meta["stack"]["model"]["frames"] == frames
+        for frame in frames:
+            with Image.open(stack_dir / f"low_{frame}.webp") as tier:
+                tier.load()
+
+    def test_a_killed_run_leaves_no_digest_of_a_frame_in_work(
+        self, tmp_path, monkeypatch
+    ):
+        """A kill runs no cleanup, so the metadata on disk must be right while
+        a frame is being encoded."""
+        proc, src_dir = self._make_processor(monkeypatch, tmp_path)
+        frames = self._seed_day(src_dir)
+        proc._process_clouds()
+        write_tiers = cloud_tiles.write_tiers
+        seen = []
+
+        def look(mask, height, out_dir, suffix):
+            seen.append(suffix[1:] in self._meta()["stack"]["digests"])
+            return write_tiers(mask, height, out_dir, suffix)
+
+        monkeypatch.setattr(cloud_tiles, "write_tiers", look)
+        proc._process_clouds(force=True)
+        assert seen == [False] * len(frames)
 
     def test_a_static_layer_takes_the_flag_of_its_sidecar(self, tmp_path, monkeypatch):
         proc, src_dir = self._make_processor(monkeypatch, tmp_path)

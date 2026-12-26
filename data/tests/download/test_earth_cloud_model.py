@@ -311,10 +311,7 @@ class TestServedPicture:
 
         out = tmp_path / "out"
         out.mkdir()
-        digest = {"sha256": "x"}
-        assert processor._write_cloud_models({self.FRAME: digest}, {}, out) == [
-            self.FRAME
-        ]
+        assert processor._write_cloud_model(self.FRAME, out) == [processor.MODEL_TIER]
         with Image.open(out / f"{processor.MODEL_TIER}_{self.FRAME}.webp") as webp:
             picture = np.asarray(webp.convert("L"))
 
