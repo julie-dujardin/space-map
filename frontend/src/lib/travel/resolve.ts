@@ -21,6 +21,9 @@ export interface TripBodies {
 	/** Each end and the chain above it up to the Sun. An end outside the solar
 	 *  system is its own row, by the id it was asked by. */
 	bodies: Map<string, BodyData>;
+	/** The bodies whose bundle did not load. Any other body that is absent has
+	 *  no orbit in the catalogue. */
+	failed: Set<string>;
 	/** The ends outside the solar system, by the id they were asked by. */
 	extrasolar: Map<string, ExtrasolarEnd>;
 	/** What gravity holds the solar system in, as `ExtrasolarEnd.group`.
@@ -29,7 +32,8 @@ export interface TripBodies {
 }
 
 /** Bundle-derived rows, kept for the session: the catalogue does not change
- *  under us, and a trip re-walks the same ancestors on every swap. */
+ *  under us, and a trip re-walks the same ancestors on every swap. A failure
+ *  is not kept. */
 const cache = new Map<string, Promise<BodyData | null>>();
 
 /** How many links up the chain to follow before calling it a cycle. */
@@ -38,18 +42,13 @@ const MAX_HOPS = 8;
 function fromBundle(id: string): Promise<BodyData | null> {
 	const hit = cache.get(id);
 	if (hit) return hit;
-	const pending = fetchObjectDetail(id, false)
-		.then((detail) => {
-			const body = bodyDataFromGlobal(id, detail);
-			if (!body) console.debug(`[travel] ${id} has no orbit in its bundle — not a trip end.`);
-			return body;
-		})
-		.catch((e) => {
-			console.warn(`[travel] could not read ${id} from the catalogue:`, e);
-			cache.delete(id);
-			return null;
-		});
+	const pending = fetchObjectDetail(id, false).then((detail) => {
+		const body = bodyDataFromGlobal(id, detail);
+		if (!body) console.debug(`[travel] ${id} has no orbit in its bundle — not a trip end.`);
+		return body;
+	});
 	cache.set(id, pending);
+	pending.catch(() => cache.delete(id));
 	return pending;
 }
 
@@ -66,6 +65,7 @@ export async function resolveTripBodies(
 	resident: (id: string) => BodyData | null | undefined
 ): Promise<TripBodies> {
 	const bodies = new Map<string, BodyData>();
+	const failed = new Set<string>();
 	const extrasolar = new Map<string, ExtrasolarEnd>();
 	// The Δv map also walks trips and never has an end outside the solar system,
 	// so its page does not load this module.
@@ -73,26 +73,33 @@ export async function resolveTripBodies(
 	const sunGroup = outside?.boundGroupOf(null);
 	await Promise.all(
 		ids.map(async (id) => {
-			if (!outside || !isExtrasolarObjectId(id)) return walk(id, resident, bodies);
+			if (!outside || !isExtrasolarObjectId(id)) return walk(id, resident, bodies, failed);
 			const end = await outside.resolveExtrasolarEnd(id);
 			if (!end) return;
 			bodies.set(id, end.body);
 			extrasolar.set(id, end);
 		})
 	);
-	return { bodies, extrasolar, sunGroup: await sunGroup };
+	return { bodies, failed, extrasolar, sunGroup: await sunGroup };
 }
 
 async function walk(
 	id: string,
 	resident: (id: string) => BodyData | null | undefined,
-	out: Map<string, BodyData>
+	out: Map<string, BodyData>,
+	failed: Set<string>
 ): Promise<void> {
 	let currentId = id;
 	for (let hop = 0; hop < MAX_HOPS; hop++) {
 		// Already walked, from this trip's other end.
 		if (out.has(currentId)) return;
-		const body = resident(currentId) ?? (await fromBundle(currentId));
+		let body = resident(currentId);
+		try {
+			body ??= await fromBundle(currentId);
+		} catch (e) {
+			console.warn(`[travel] could not read ${currentId} from the catalogue:`, e);
+			failed.add(currentId);
+		}
 		if (!body) {
 			console.debug(`[travel] chain above ${id} stops at ${currentId} — no orbit for it.`);
 			return;

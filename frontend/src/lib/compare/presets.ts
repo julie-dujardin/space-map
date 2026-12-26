@@ -460,7 +460,7 @@ function fits(preset: ComparePreset, body: BodyData): boolean {
  *  row cannot draw the body, or where the page has nothing to hold it up
  *  against. */
 export async function compareSeed(body: BodyData): Promise<string[] | null> {
-	if (!(await resolveObject(body.id, { name: '' }))) return null;
+	if (!(await resolveObject(body.id, { name: '' }).catch(() => null))) return null;
 	const star = isStarObjectId(body.id) || body.objectType === ObjectType.STAR;
 	const stars = star ? await loadStarsPreset().catch(() => null) : null;
 	const planet = body.objectType === ObjectType.EXOPLANET;

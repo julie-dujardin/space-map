@@ -9,7 +9,7 @@
 import { naifId } from '#lib/constants.ts';
 import type { NutPrec, NutPrecSums } from '#lib/math/orientation.ts';
 import { dataBase } from './data-base';
-import { fetchWithTimeout } from './fetch-timeout';
+import { fetchPreloaded } from './fetch-timeout';
 import { untilOnline } from './online';
 import { RetryBackoff, StatusError, isLasting } from './retry-backoff';
 
@@ -30,7 +30,7 @@ const retry = new RetryBackoff<typeof RETRY_KEY>(() => void askAgain());
 export function loadSystemsGlobal(): Promise<void> {
 	if (loadPromise) return loadPromise;
 	const p = (async () => {
-		const r = await fetchWithTimeout(`${dataBase()}/v1/systems/global.json`);
+		const r = await fetchPreloaded(`${dataBase()}/v1/systems/global.json`);
 		if (!r.ok) throw new StatusError(r.status, `systems/global.json: ${r.status}`);
 		const raw = (await r.json()) as {
 			gm?: Record<string, number>;

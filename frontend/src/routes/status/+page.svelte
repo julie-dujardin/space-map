@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { refreshAll } from '$app/navigation';
 	import * as m from '#lib/paraglide/messages.js';
+	import LoadError from '../../components/LoadError.svelte';
 	import SitePage from '../../components/nav/SitePage.svelte';
 	import SitePending from '../../components/nav/SitePending.svelte';
 	import StatusReport from '../../components/status/StatusReport.svelte';
@@ -22,7 +24,7 @@
 	{#if status.value}
 		<StatusReport status={status.value} />
 	{:else if status.error}
-		<p class="text-sm text-muted-foreground">{m.detail_error_body()}</p>
+		<LoadError onretry={refreshAll} />
 	{:else}
 		<SitePending rows={10} />
 	{/if}

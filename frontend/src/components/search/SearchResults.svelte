@@ -6,6 +6,7 @@
 	import { inceptionYear, optionDomId } from '#lib/search/format.ts';
 	import { formatNumber } from '#lib/format/quantities.ts';
 	import { CHUNK, type SearchModel } from '#lib/search/model.svelte.ts';
+	import LoadError from '../LoadError.svelte';
 	import type { TextLine } from '#lib/format/bidi.ts';
 	import ResultRow from './ResultRow.svelte';
 	import SearchStatus from './SearchStatus.svelte';
@@ -112,15 +113,29 @@
 	);
 </script>
 
+{#snippet pageError()}
+	<LoadError
+		title={m.members_load_error()}
+		body={m.search_error_hint()}
+		onretry={model.retry}
+		class="px-3 py-6"
+	/>
+{/snippet}
+
 <ScrollArea class="min-h-0 flex-1" bind:viewportRef={scrollEl}>
 	{#if model.error || model.hits.length === 0}
 		<SearchStatus
 			status={model.error ? 'error' : model.loading ? 'loading' : 'empty'}
 			query={model.query}
+			onretry={model.retry}
 		/>
 	{:else}
 		<!-- spacer: hits above the window -->
-		<div style="height: {model.firstIndex * ROW_H}px"></div>
+		<div class="flex flex-col justify-end" style="height: {model.firstIndex * ROW_H}px">
+			{#if model.prevFailed}
+				<div class="sticky bottom-0">{@render pageError()}</div>
+			{/if}
+		</div>
 		<ul
 			class="px-2"
 			id="search-results-listbox"
@@ -144,6 +159,10 @@
 			{/each}
 		</ul>
 		<!-- spacer: hits below the window -->
-		<div style="height: {bottomPad}px"></div>
+		<div style="height: {bottomPad}px">
+			{#if model.nextFailed}
+				<div class="sticky top-0">{@render pageError()}</div>
+			{/if}
+		</div>
 	{/if}
 </ScrollArea>

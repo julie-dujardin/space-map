@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	ExtrasolarLookup,
 	extrasolarLookup,
@@ -123,5 +123,22 @@ describe('a star in the comparison', () => {
 	it('leaves out a point whose first member does not dominate it', async () => {
 		synthetic({ solar: 2, source: 'jmdc' }, false);
 		expect(await resolveObject(`x-${BINARY}`, { name: 'A point' })).toBeNull();
+	});
+});
+
+describe('an object whose bundle does not load', () => {
+	beforeEach(() => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('is a failure, not an object with no size', async () => {
+		await expect(resolveObject('naif-499', { name: '' })).rejects.toThrow();
+	});
+
+	it('is drawn at the size that its search hit gave', async () => {
+		const object = await resolveObject('naif-499', { name: 'Mars', diameter_km: 6779 });
+		expect(object?.radiusKm).toBe(6779 / 2);
 	});
 });

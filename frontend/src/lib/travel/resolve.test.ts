@@ -120,6 +120,17 @@ describe('resolveTripBodies', () => {
 		expect(bodies.size).toBe(0);
 	});
 
+	it('names a body whose bundle did not load, and reads it again next time', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		bundles.set('spkid-6-moon', { parent: 'spkid-6', a: 0.00001 });
+		const first = await resolveTripBodies(['spkid-6-moon'], () => undefined);
+		expect([...first.failed]).toEqual(['spkid-6']);
+		bundles.set('spkid-6', { parent: 'naif-10', a: 3.1 });
+		const second = await resolveTripBodies(['spkid-6-moon'], () => undefined);
+		expect(second.failed.size).toBe(0);
+		expect(second.bodies.has('spkid-6')).toBe(true);
+	});
+
 	it('reads an end outside the solar system from the extrasolar export', async () => {
 		const star = { ...residentBody('x-21238067', ''), objectType: ObjectType.EXTRASOLAR };
 		away.set('x-21238067', star);

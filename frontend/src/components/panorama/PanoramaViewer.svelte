@@ -53,6 +53,7 @@
 	import PanoramaTimeline from './PanoramaTimeline.svelte';
 	import PanoramaCreditBar from './PanoramaCreditBar.svelte';
 	import SiteMenuButton from '../nav/SiteMenuButton.svelte';
+	import LoadError from '../LoadError.svelte';
 	import SitePage from '../nav/SitePage.svelte';
 	import PanoramaGyroButton from './PanoramaGyroButton.svelte';
 	import PanoramaLayersButton from './PanoramaLayersButton.svelte';
@@ -66,6 +67,8 @@
 
 	let detail = $state<ObjectDetailData | null>(null);
 	let detailError = $state(false);
+	/** Bumped by a retry of a detail that did not load. */
+	let detailAttempt = $state(0);
 	let textureState = $state<'loading' | 'ready' | 'error'>('loading');
 	let container = $state<HTMLElement | null>(null);
 	/** The view once its first panorama is on screen. */
@@ -119,6 +122,7 @@
 
 	$effect(() => {
 		const id = bodyId;
+		void detailAttempt;
 		let cancelled = false;
 		detail = null;
 		detailError = false;
@@ -538,7 +542,11 @@
 		<h2 class="mb-3 text-lg font-medium">{bodyName}</h2>
 
 		{#if detailError}
-			<p class="text-sm text-muted-foreground">{m.panorama_error()}</p>
+			<LoadError
+				title={m.panorama_error()}
+				body={m.search_error_hint()}
+				onretry={() => detailAttempt++}
+			/>
 		{:else if at}
 			<p class="mb-4 text-sm text-muted-foreground">{m.panorama_not_found()}</p>
 		{:else if traverses}

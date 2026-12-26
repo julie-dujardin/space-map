@@ -19,5 +19,6 @@ export async function shareUrl(title: string): Promise<void> {
 		toast.success(m.link_copied());
 	} catch (err) {
 		console.warn('Share failed:', err);
+		toast.error(m.link_copy_failed());
 	}
 }

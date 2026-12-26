@@ -95,3 +95,17 @@ export async function fetchWithTimeout(
 		headers: res.headers
 	});
 }
+
+/**
+ * {@link fetchWithTimeout} for a file that `app.html` preloads. The browser
+ * answers the first request with the preload, however old, a failed one too:
+ * a failure from before anyone asked says nothing about the server at present.
+ */
+export async function fetchPreloaded(url: string): Promise<Response> {
+	const answers = performance.getEntriesByType('resource').filter((e) => e.name.endsWith(url));
+	if (answers.length === 1) {
+		const preload = await fetchWithTimeout(url).catch(() => null);
+		if (preload?.ok) return preload;
+	}
+	return fetchWithTimeout(url);
+}
