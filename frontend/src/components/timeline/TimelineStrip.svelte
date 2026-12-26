@@ -34,6 +34,9 @@
 		onPick: (index: number) => void;
 		/** The axis was scrubbed to `jd`. */
 		onScrub: (jd: number) => void;
+		/** A drag along the axis ended at `jd`. Given by a run that has nothing
+		 *  between its items: the arrow keys then move from item to item. */
+		onScrubEnd?: (jd: number) => void;
 		playing: boolean;
 		onTogglePlay: () => void;
 		/** What playing this particular run is called — flying a trip and flying a
@@ -68,6 +71,7 @@
 		clock,
 		onPick,
 		onScrub,
+		onScrubEnd,
 		playing,
 		onTogglePlay,
 		playLabel,
@@ -192,8 +196,8 @@
 		if (to !== from) el.scrollLeft = getComputedStyle(el).direction === 'rtl' ? -to : to;
 	});
 
-	function scrubToFraction(f: number): void {
-		onScrub(startJd + spanDays * Math.min(1, Math.max(0, f)));
+	function jdAt(f: number): number {
+		return startJd + spanDays * Math.min(1, Math.max(0, f));
 	}
 
 	function fractionFromClientX(clientX: number): number {
@@ -206,12 +210,14 @@
 
 	function startScrub(e: PointerEvent): void {
 		e.preventDefault();
-		scrubToFraction(fractionFromClientX(e.clientX));
-		const move = (ev: PointerEvent) => scrubToFraction(fractionFromClientX(ev.clientX));
+		let jd = 0;
+		const move = (ev: PointerEvent) => onScrub((jd = jdAt(fractionFromClientX(ev.clientX))));
+		move(e);
 		const up = () => {
 			window.removeEventListener('pointermove', move);
 			window.removeEventListener('pointerup', up);
 			window.removeEventListener('pointercancel', up);
+			onScrubEnd?.(jd);
 		};
 		window.addEventListener('pointermove', move);
 		window.addEventListener('pointerup', up);
@@ -219,11 +225,14 @@
 	}
 
 	function onTrackKey(e: KeyboardEvent): void {
-		const nudge = e.shiftKey ? 0.1 : 0.02;
-		if (e.key === 'ArrowRight' || e.key === 'ArrowUp') scrubToFraction(clockFraction + nudge);
-		else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') scrubToFraction(clockFraction - nudge);
-		else if (e.key === 'Home') scrubToFraction(0);
-		else if (e.key === 'End') scrubToFraction(1);
+		const nudge = (way: 1 | -1) => {
+			if (onScrubEnd) onStep(way * (e.shiftKey ? 10 : 1));
+			else onScrub(jdAt(clockFraction + way * (e.shiftKey ? 0.1 : 0.02)));
+		};
+		if (e.key === 'ArrowRight' || e.key === 'ArrowUp') nudge(1);
+		else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') nudge(-1);
+		else if (e.key === 'Home') (onScrubEnd ?? onScrub)(startJd);
+		else if (e.key === 'End') (onScrubEnd ?? onScrub)(endJd);
 		else return;
 		e.preventDefault();
 	}

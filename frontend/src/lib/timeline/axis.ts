@@ -30,6 +30,17 @@ export function entryIndexAt(entries: readonly TimelineSpan[], jd: number): numb
 	return index;
 }
 
+/** The entry that starts closest to `jd`, the earlier of two as close. */
+export function nearestEntryIndex(entries: readonly TimelineSpan[], jd: number): number {
+	let nearest = -1;
+	let gap = Infinity;
+	for (const [i, { startJd }] of entries.entries()) {
+		const away = Math.abs(startJd - jd);
+		if (away < gap) [nearest, gap] = [i, away];
+	}
+	return nearest;
+}
+
 /** Where a step of `delta` entries lands from `jd`, clamped to the run.
  *  Stepping back from inside a phase means that phase's start, not the entry
  *  before it — the clock is past the entry, not on it. */

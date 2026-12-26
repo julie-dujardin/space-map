@@ -11,7 +11,7 @@
 	import { formatIsoDate } from '#lib/format/date.ts';
 	import { entryJd } from '#lib/panorama/minimap.ts';
 	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
-	import { stepEntryIndex } from '#lib/timeline/axis.ts';
+	import { nearestEntryIndex, stepEntryIndex } from '#lib/timeline/axis.ts';
 	import type { StripItem } from '#lib/timeline/strip.ts';
 	import { TripPlayback } from '#lib/travel/playback.svelte.ts';
 
@@ -83,6 +83,23 @@
 	});
 	$effect(() => () => player.dispose());
 
+	/** The card in view: the panorama on screen, or the one a drag is over. */
+	let shownId = $derived(activeId);
+
+	function scrub(jd: number): void {
+		player.stop();
+		clock.setJD(jd);
+		shownId = items[nearestEntryIndex(items, jd)]?.id;
+	}
+
+	function endScrub(jd: number): void {
+		player.stop();
+		const item = items[nearestEntryIndex(items, jd)];
+		if (!item) return;
+		clock.setJD(item.startJd);
+		if (item.id !== activeId) onPick(item.entry);
+	}
+
 	// Stepping walks from the stop on screen, not from the clock: two cameras
 	// shooting at once share a timestamp, and a step off the clock would land
 	// back on the first of them.
@@ -108,15 +125,13 @@
 	{clock}
 	{positionClass}
 	{onClose}
-	{activeId}
+	activeId={shownId}
 	{aside}
 	{bare}
 	closeLabel={m.panorama_map_collapse()}
 	onPick={() => player.stop()}
-	onScrub={(jd) => {
-		player.stop();
-		clock.setJD(jd);
-	}}
+	onScrub={scrub}
+	onScrubEnd={endScrub}
 	playing={player.playing}
 	onTogglePlay={() => player.toggle()}
 	playLabel={m.panorama_traverse_play()}
