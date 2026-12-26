@@ -12,9 +12,14 @@
 	const settings = getSettings();
 </script>
 
-<!-- A modal dialog closes on a press that reaches the document. One on a toast
-     over it is for the toast. -->
-<div class="contents" role="presentation" onpointerdown={(e) => e.stopPropagation()}>
+<!-- A modal dialog and the search close on a press that reaches the document. One
+     on a toast over them is for the toast. -->
+<div
+	class="contents"
+	role="presentation"
+	onpointerdown={(e) => e.stopPropagation()}
+	onmousedown={(e) => e.stopPropagation()}
+>
 	<Sonner
 		theme={settings.resolvedTheme}
 		class="toaster group"
