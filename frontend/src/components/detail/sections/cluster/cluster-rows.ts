@@ -6,7 +6,7 @@
 
 import * as m from '#lib/paraglide/messages.js';
 import type { ClusterAge, ClusterRow, Measured } from '#lib/fetch/extrasolar/clusters.ts';
-import { ageParts, printedAge } from '#lib/format/age.ts';
+import { printedAge, yearsReading } from '#lib/format/age.ts';
 import { formatNumber, isolatedQuantity, sigFigures } from '#lib/format/quantities.ts';
 import { lengthReading, solarMassReading } from '#lib/format/readings.ts';
 import type { Stat } from '../kit/StatCard.svelte';
@@ -38,12 +38,13 @@ function radiusRow(label: string, pc: number | null, definition?: string): StarR
 }
 
 /** A measured age at the panel's figures; a range or a limit as printed. */
-function ageRow(age: ClusterAge | null): StarRowEntry | null {
+function ageRow(age: ClusterAge | null, style?: { card: boolean }): StarRowEntry | null {
 	if (!age) return null;
 	const label = m.star_row_age();
-	if (age.value !== null) return { label, value: isolatedQuantity(ageParts(age.value * 1e6)) };
+	if (age.value !== null) return { label, ...yearsReading(age.value * 1e6, style) };
 	const gyr = (myr: number | null) => (myr === null ? null : myr / 1e3);
-	const printed = printedAge({ value: null, lower: gyr(age.lower), upper: gyr(age.upper) });
+	const bounds = { value: null, lower: gyr(age.lower), upper: gyr(age.upper) };
+	const printed = printedAge(bounds, style);
 	return printed && { label, ...printed };
 }
 
@@ -148,7 +149,7 @@ export function clusterSections(
 /** The cards, one row: how far, how old, and how heavy or else how many members. */
 export function clusterStats(cluster: ClusterRow | null): Stat[][] {
 	if (!cluster) return [];
-	const age = ageRow(cluster.age);
+	const age = ageRow(cluster.age, { card: true });
 	const { mass, memberCount: members } = cluster;
 	// A card holds the value alone, as the distance card does: the error is in the row.
 	const cards: (Stat | null)[] = [

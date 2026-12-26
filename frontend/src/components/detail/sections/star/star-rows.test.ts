@@ -61,7 +61,7 @@ describe("a star's distance", () => {
 		]);
 		const rows = position(star);
 		const distance = rows.find((r) => r.label === 'Distance');
-		expect(plain(distance!.value)).toBe('20,400 light-years (15,700–27,800 light-years)');
+		expect(plain(distance!.value)).toBe('20,400 (15,700–27,800) light-years');
 		expect(distance!.tooltip).toBe(UNCERTAIN);
 		expect(rows.find((r) => r.label === 'Distance source')).toBeUndefined();
 	});
@@ -387,7 +387,7 @@ describe.skipIf(!HAS_EXPORT)("a star's panel rows from its records", () => {
 		// FLAME's fit of a mass under 0.5 M☉ gives the stage. The age is α Cen's,
 		// from a paper: FLAME flags its own as very uncertain.
 		expect(rows.classification['Evolutionary stage']).toBe('Main sequence');
-		expect(rows.classification['System age']).toBe('5.3 ± 0.3 Ga');
+		expect(rows.classification['System age']).toBe('5.3 ± 0.3 billion years');
 		expect(rows.classification.Age).toBeUndefined();
 	});
 
@@ -777,7 +777,7 @@ describe("a star's sections", () => {
 	it("show a Gaia star's computed values and FLAME's fit", () => {
 		expect(section(flame, 'classification')).toEqual({
 			'Evolutionary stage': 'Main sequence',
-			Age: '4.5 Ga (2.0–8.0 Ga)'
+			Age: '4.5 (2.0–8.0) billion years'
 		});
 		expect(section(flame, 'surface')).toEqual({
 			Diameter: '1,252,000 ± 28,000 km',
@@ -910,22 +910,19 @@ describe("a star's sections", () => {
 		// The same fits stand for a star that is not compact.
 		const notWhiteDwarf = { ...sampleWhiteDwarf, compact: false, mass_literature: null };
 		expect(section(notWhiteDwarf, 'surface').Diameter).toBe('626,000 km');
-		expect(section(notWhiteDwarf, 'classification').Age).toBe('9.00 Ga');
+		expect(section(notWhiteDwarf, 'classification').Age).toBe('9 billion years');
 	});
 
-	it('say when the star formed, at the figures of its age row', () => {
-		const tooltip = (values: Values) => plain(entry(values, 'classification', 'Age')!.tooltip!);
-		expect(tooltip(flame)).toBe('Formed 4.5 (2.0–8.0) billion years ago');
+	it('give the age with its bounds, at the scale of its value', () => {
+		const age = (values: Values) => section(values, 'classification').Age;
+		expect(age(flame)).toBe('4.5 (2.0–8.0) billion years');
 		const young = { ...flame, age_flame: 0.35, age_flame_lower: 0.2, age_flame_upper: 0.6 };
-		expect(section(young, 'classification').Age).toBe('0.35 Ga (0.20–0.60 Ga)');
-		expect(tooltip(young)).toBe('Formed 0.35 (0.20–0.60) billion years ago');
+		expect(age(young)).toBe('350 (200–600) million years');
 		const unbounded = { ...flame, age_flame_lower: null, age_flame_upper: null };
-		expect(tooltip(unbounded)).toBe('Formed 4.50 billion years ago');
-		expect(tooltip({ ...unbounded, age_flame: 0.9996 })).toBe('Formed 1.00 billion years ago');
-		const host = { ...flame, age_flame: null, host_age: 0.4 };
-		expect(section(host, 'classification').Age).toBe('0.4 Ga');
-		expect(tooltip(host)).toBe('Formed 0.4 billion years ago');
-		expect(section({ ...flame, host_age: 0.4 }, 'classification').Age).toBe('0.4 Ga');
+		expect(age(unbounded)).toBe('4.5 billion years');
+		expect(age({ ...unbounded, age_flame: 0.9996 })).toBe('1 billion years');
+		expect(age({ ...flame, age_flame: null, host_age: 0.4 })).toBe('400 million years');
+		expect(age({ ...flame, host_age: 0.4 })).toBe('400 million years');
 	});
 
 	it('compare a metallicity and a density with the Sun and with materials', () => {
@@ -1033,7 +1030,7 @@ describe("a star's sections", () => {
 		expect(section(spec, 'interior').Mass).toBe('1.93×10³⁰ kg');
 		expect(section(spec, 'classification')).toEqual({
 			'Evolutionary stage': 'Main sequence',
-			Age: '3.90 Ga'
+			Age: '3.9 billion years'
 		});
 	});
 
@@ -1055,7 +1052,7 @@ describe("a star's sections", () => {
 		};
 		expect(section({ ...low, ...spec }, 'classification')).toMatchObject({
 			'Evolutionary stage': 'Main sequence',
-			Age: '3.90 Ga'
+			Age: '3.9 billion years'
 		});
 		// FLAME flags the age of a mass under 0.5 M☉ as very uncertain.
 		expect(section(low, 'classification')).toEqual({ 'Evolutionary stage': 'Red giant' });
@@ -1064,32 +1061,25 @@ describe("a star's sections", () => {
 	it("show a paper's age first, as the paper prints it", () => {
 		const paper = (age: Values) => ({ ...flame, host_age: 0.4, ...age });
 		const age = (values: Values) => section(paper(values), 'classification').Age;
-		const tooltip = (values: Values, label = 'Age') =>
-			entry(paper(values), 'classification', label)!.tooltip;
 		const alphaCen = {
 			age_literature: 5.3,
 			age_literature_lower: 5.0,
 			age_literature_upper: 5.6
 		};
-		expect(age(alphaCen)).toBe('5.3 ± 0.3 Ga');
-		expect(plain(tooltip(alphaCen)!)).toBe('Formed 5.3 ± 0.3 billion years ago');
+		expect(age(alphaCen)).toBe('5.3 ± 0.3 billion years');
 		const siriusB = {
 			age_literature: 0.228,
 			age_literature_lower: 0.22,
 			age_literature_upper: 0.238
 		};
-		expect(age(siriusB)).toBe('228 Ma (220–238 Ma)');
-		expect(plain(tooltip(siriusB)!)).toBe('Formed 228 (220–238) million years ago');
-		expect(age({ age_literature: 1.8 })).toBe('1.8 Ga');
+		expect(age(siriusB)).toBe('228 (220–238) million years');
+		expect(age({ age_literature: 1.8 })).toBe('1.8 billion years');
 		const barnard = { age_literature_lower: 7, age_literature_upper: 10 };
-		expect(age(barnard)).toBe('7–10 Ga');
-		expect(plain(tooltip(barnard)!)).toBe('Formed 7–10 billion years ago');
+		expect(age(barnard)).toBe('7–10 billion years');
 		const canopus = { age_literature_lower: 0.024, age_literature_upper: 0.034 };
-		expect(age(canopus)).toBe('24–34 Ma');
-		expect(age({ age_literature_lower: 5 })).toBe('> 5 Ga');
-		expect(plain(tooltip({ age_literature_lower: 5 })!)).toBe('More than 5 billion years ago');
-		expect(age({ age_literature_upper: 0.5 })).toBe('< 500 Ma');
-		expect(tooltip({ age_literature_upper: 0.5 })).toBeUndefined();
+		expect(age(canopus)).toBe('24–34 million years');
+		expect(age({ age_literature_lower: 5 })).toBe('> 5 billion years');
+		expect(age({ age_literature_upper: 0.5 })).toBe('< 500 million years');
 	});
 
 	it("label the age of a star's system", () => {
@@ -1101,10 +1091,10 @@ describe("a star's sections", () => {
 			age_literature_system: true
 		};
 		const rows = section(proxima, 'classification');
-		expect(rows['System age']).toBe('5.3 ± 0.3 Ga');
+		expect(rows['System age']).toBe('5.3 ± 0.3 billion years');
 		expect(rows.Age).toBeUndefined();
 		expect(section({ ...proxima, age_literature_system: false }, 'classification').Age).toBe(
-			'5.3 ± 0.3 Ga'
+			'5.3 ± 0.3 billion years'
 		);
 	});
 
@@ -1112,14 +1102,14 @@ describe("a star's sections", () => {
 		const age = (values: Values) =>
 			section({ ...flame, host_age: 0.4, ...values }, 'classification').Age;
 		const seismic = { age_apokasc3: 2.9, age_apokasc3_lower: 2.6, age_apokasc3_upper: 3.2 };
-		expect(age(seismic)).toBe('2.9 ± 0.3 Ga');
-		expect(age({ ...seismic, age_literature: 1.8 })).toBe('1.8 Ga');
+		expect(age(seismic)).toBe('2.9 ± 0.3 billion years');
+		expect(age({ ...seismic, age_literature: 1.8 })).toBe('1.8 billion years');
 		// An activity age has no bounds.
-		expect(age({ age_mamajek_hillenbrand: 2.1 })).toBe('2.1 Ga');
+		expect(age({ age_mamajek_hillenbrand: 2.1 })).toBe('2.1 billion years');
 		// Casagrande et al. rank before David & Hillenbrand.
-		expect(age({ age_david_hillenbrand: 1.2, age_casagrande: 1.5 })).toBe('1.5 Ga');
+		expect(age({ age_david_hillenbrand: 1.2, age_casagrande: 1.5 })).toBe('1.5 billion years');
 		// No catalogue sets a prior at the age of the universe.
-		expect(age({ age_xiang_rix: 14.5 })).toBe('14.5 Ga');
+		expect(age({ age_xiang_rix: 14.5 })).toBe('14.5 billion years');
 	});
 
 	it('show no stage where FLAME fitted no mass', () => {

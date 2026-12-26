@@ -206,23 +206,40 @@
 	"symbol_arcsecond": "″",
 	"symbol_kiloelectronvolt": "keV",
 	"activity_dynamo_ended": "Magnetischer Dynamo endete",
-	"activity_age_billion_years": "vor {value} Milliarden Jahren",
-	"activity_age_million_years": "vor {value} Millionen Jahren",
-	"activity_age_thousand_years": "vor {value} Tausend Jahren",
-	"age_formed": "Entstanden {ago}",
-	"age_formed_galaxy": "Entstanden {ago}",
-	"age_over_billion_years": "Vor mehr als {value} Milliarden Jahren",
-	"age_over_million_years": "Vor mehr als {value} Millionen Jahren",
-	"age_over_thousand_years": "Vor mehr als {value} Tausend Jahren",
-	"age_under_billion_years": "Vor weniger als {value} Milliarden Jahren",
-	"age_under_million_years": "Vor weniger als {value} Millionen Jahren",
-	"age_under_thousand_years": "Vor weniger als {value} Tausend Jahren",
+	"spelled_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} Jahr",
+				"countPlural=other": "{value} Jahre"
+			}
+		}
+	],
+	"ago_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Vor {value} Jahr",
+				"countPlural=other": "Vor {value} Jahren"
+			}
+		}
+	],
+	"ago_under_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Vor weniger als {value} Jahr",
+				"countPlural=other": "Vor weniger als {value} Jahren"
+			}
+		}
+	],
 	"symbol_gigaannum": "Ga",
 	"symbol_megaannum": "Ma",
 	"symbol_kiloannum": "ka",
 	"symbol_annum": "a",
-	"symbol_megayear": "Mio. Jahre",
-	"symbol_gigayear": "Mrd. Jahre",
 	"body_age": "Alter",
 	"body_age_formation": "Entstehung",
 	"body_age_accretion_midpoint": "Halbe Masse erreicht",
@@ -1853,8 +1870,6 @@
 	"galaxy_row_position_angle": "Positionswinkel",
 	"symbol_million_light_years": "Mio. Lj",
 	"symbol_billion_light_years": "Mrd. Lj",
-	"spelled_million_light_years": "{value} Millionen Lichtjahre",
-	"spelled_billion_light_years": "{value} Milliarden Lichtjahre",
 	"galaxy_method_trgb": "Spitze des Roten Riesenasts",
 	"galaxy_method_cepheid": "Cepheiden",
 	"galaxy_method_maser": "Wassermaser",
@@ -2141,21 +2156,21 @@
 	"symbol_radio_surface_brightness": "W m⁻² Hz⁻¹ sr⁻¹",
 	"spelled_tonnes": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "Tonne",
-				"countPlural=other": "Tonnen"
+				"countPlural=one": "{value} Tonne",
+				"countPlural=other": "{value} Tonnen"
 			}
 		}
 	],
 	"spelled_light_years": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "Lichtjahr",
-				"countPlural=other": "Lichtjahre"
+				"countPlural=one": "{value} Lichtjahr",
+				"countPlural=other": "{value} Lichtjahre"
 			}
 		}
 	],

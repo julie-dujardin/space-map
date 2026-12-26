@@ -206,23 +206,46 @@
 	"symbol_arcsecond": "″",
 	"symbol_kiloelectronvolt": "кэВ",
 	"activity_dynamo_ended": "Магнитное динамо прекратилось",
-	"activity_age_billion_years": "{value} млрд лет назад",
-	"activity_age_million_years": "{value} млн лет назад",
-	"activity_age_thousand_years": "{value} тыс. лет назад",
-	"age_formed": "Образовалась {ago}",
-	"age_formed_galaxy": "Образовалась {ago}",
-	"age_over_billion_years": "Более {value} млрд лет назад",
-	"age_over_million_years": "Более {value} млн лет назад",
-	"age_over_thousand_years": "Более {value} тыс. лет назад",
-	"age_under_billion_years": "Менее {value} млрд лет назад",
-	"age_under_million_years": "Менее {value} млн лет назад",
-	"age_under_thousand_years": "Менее {value} тыс. лет назад",
+	"spelled_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} год",
+				"countPlural=few": "{value} года",
+				"countPlural=many": "{value} лет",
+				"countPlural=other": "{value} года"
+			}
+		}
+	],
+	"ago_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} год назад",
+				"countPlural=few": "{value} года назад",
+				"countPlural=many": "{value} лет назад",
+				"countPlural=other": "{value} года назад"
+			}
+		}
+	],
+	"ago_under_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Менее чем {value} год назад",
+				"countPlural=few": "Менее чем {value} года назад",
+				"countPlural=many": "Менее чем {value} лет назад",
+				"countPlural=other": "Менее чем {value} года назад"
+			}
+		}
+	],
 	"symbol_gigaannum": "млрд лет",
 	"symbol_megaannum": "млн лет",
 	"symbol_kiloannum": "тыс. лет",
 	"symbol_annum": "лет",
-	"symbol_megayear": "млн лет",
-	"symbol_gigayear": "млрд лет",
 	"body_age": "возраст",
 	"body_age_formation": "Образование",
 	"body_age_accretion_midpoint": "Набор половины массы",
@@ -1910,8 +1933,6 @@
 	"galaxy_row_position_angle": "Позиционный угол",
 	"symbol_million_light_years": "млн св. лет",
 	"symbol_billion_light_years": "млрд св. лет",
-	"spelled_million_light_years": "{value} млн световых лет",
-	"spelled_billion_light_years": "{value} млрд световых лет",
 	"galaxy_method_trgb": "Вершина ветви красных гигантов",
 	"galaxy_method_cepheid": "Цефеиды",
 	"galaxy_method_maser": "Водяные мазеры",
@@ -2204,25 +2225,25 @@
 	"symbol_mag": "зв. вел.",
 	"spelled_tonnes": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "тонна",
-				"countPlural=few": "тонны",
-				"countPlural=many": "тонн",
-				"countPlural=other": "тонны"
+				"countPlural=one": "{value} тонна",
+				"countPlural=few": "{value} тонны",
+				"countPlural=many": "{value} тонн",
+				"countPlural=other": "{value} тонны"
 			}
 		}
 	],
 	"spelled_light_years": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "световой год",
-				"countPlural=few": "световых года",
-				"countPlural=many": "световых лет",
-				"countPlural=other": "светового года"
+				"countPlural=one": "{value} световой год",
+				"countPlural=few": "{value} световых года",
+				"countPlural=many": "{value} световых лет",
+				"countPlural=other": "{value} светового года"
 			}
 		}
 	],

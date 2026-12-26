@@ -49,7 +49,7 @@ describe('the timing of a pulsar', () => {
 		expect(values(timing)).toEqual([
 			['Rotation period', '5.255749014 ms'],
 			['Period derivative', '(1.70000 ± 0.00020)×10⁻²⁰'],
-			['Characteristic age', '4.9 Ga'],
+			['Characteristic age', '4.9 billion years'],
 			['Surface magnetic field', '3×10⁴ T'],
 			['Spin-down luminosity', '4.70×10²⁶ W'],
 			['Dispersion measure', '9.0230 ± 0.0005 pc cm⁻³']
@@ -71,7 +71,7 @@ describe('the timing of a pulsar', () => {
 
 	it('takes the unit of an age after rounding it', () => {
 		const age = pulsarRows(timingRow({ age: 999.6e6 })).timing[2];
-		expect([age.label, plain(age.value)]).toEqual(['Characteristic age', '1 Ga']);
+		expect([age.label, plain(age.value)]).toEqual(['Characteristic age', '1 billion years']);
 	});
 
 	it('gives the error of a period it can show to ten figures', () => {

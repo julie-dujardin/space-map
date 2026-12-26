@@ -206,23 +206,52 @@
 	"symbol_arcsecond": "″",
 	"symbol_kiloelectronvolt": "‎keV‎",
 	"activity_dynamo_ended": "توقف الدينامو المغناطيسي",
-	"activity_age_billion_years": "قبل {value} مليار سنة",
-	"activity_age_million_years": "قبل {value} مليون سنة",
-	"activity_age_thousand_years": "قبل {value} ألف سنة",
-	"age_formed": "تشكّل {ago}",
-	"age_formed_galaxy": "تشكّلت {ago}",
-	"age_over_billion_years": "قبل أكثر من {value} مليار سنة",
-	"age_over_million_years": "قبل أكثر من {value} مليون سنة",
-	"age_over_thousand_years": "قبل أكثر من {value} ألف سنة",
-	"age_under_billion_years": "قبل أقل من {value} مليار سنة",
-	"age_under_million_years": "قبل أقل من {value} مليون سنة",
-	"age_under_thousand_years": "قبل أقل من {value} ألف سنة",
+	"spelled_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=zero": "{value} سنة",
+				"countPlural=one": "{value} سنة",
+				"countPlural=two": "{value} سنتان",
+				"countPlural=few": "{value} سنوات",
+				"countPlural=many": "{value} سنة",
+				"countPlural=other": "{value} سنة"
+			}
+		}
+	],
+	"ago_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=zero": "قبل {value} سنة",
+				"countPlural=one": "قبل {value} سنة",
+				"countPlural=two": "قبل {value} سنتين",
+				"countPlural=few": "قبل {value} سنوات",
+				"countPlural=many": "قبل {value} سنة",
+				"countPlural=other": "قبل {value} سنة"
+			}
+		}
+	],
+	"ago_under_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=zero": "قبل أقل من {value} سنة",
+				"countPlural=one": "قبل أقل من {value} سنة",
+				"countPlural=two": "قبل أقل من {value} سنتين",
+				"countPlural=few": "قبل أقل من {value} سنوات",
+				"countPlural=many": "قبل أقل من {value} سنة",
+				"countPlural=other": "قبل أقل من {value} سنة"
+			}
+		}
+	],
 	"symbol_gigaannum": "مليار سنة",
 	"symbol_megaannum": "مليون سنة",
 	"symbol_kiloannum": "ألف سنة",
 	"symbol_annum": "سنة",
-	"symbol_megayear": "مليون سنة",
-	"symbol_gigayear": "مليار سنة",
 	"body_age": "العمر",
 	"body_age_formation": "التشكّل",
 	"body_age_accretion_midpoint": "بلوغ نصف الكتلة",
@@ -1959,8 +1988,6 @@
 	"galaxy_row_position_angle": "زاوية الموقع",
 	"symbol_million_light_years": "مليون سنة ضوئية",
 	"symbol_billion_light_years": "مليار سنة ضوئية",
-	"spelled_million_light_years": "{value} مليون سنة ضوئية",
-	"spelled_billion_light_years": "{value} مليار سنة ضوئية",
 	"galaxy_method_trgb": "قمة فرع العمالقة الحمراء",
 	"galaxy_method_cepheid": "المتغيرات القيفاوية",
 	"galaxy_method_maser": "ميزرات الماء",
@@ -2261,29 +2288,29 @@
 	"symbol_mag": "قدر",
 	"spelled_tonnes": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=zero": "طن",
-				"countPlural=one": "طن",
-				"countPlural=two": "طنان",
-				"countPlural=few": "أطنان",
-				"countPlural=many": "طنًا",
-				"countPlural=other": "طن"
+				"countPlural=zero": "{value} طن",
+				"countPlural=one": "{value} طن",
+				"countPlural=two": "{value} طنان",
+				"countPlural=few": "{value} أطنان",
+				"countPlural=many": "{value} طنًا",
+				"countPlural=other": "{value} طن"
 			}
 		}
 	],
 	"spelled_light_years": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=zero": "سنة ضوئية",
-				"countPlural=one": "سنة ضوئية",
-				"countPlural=two": "سنتان ضوئيتان",
-				"countPlural=few": "سنوات ضوئية",
-				"countPlural=many": "سنة ضوئية",
-				"countPlural=other": "سنة ضوئية"
+				"countPlural=zero": "{value} سنة ضوئية",
+				"countPlural=one": "{value} سنة ضوئية",
+				"countPlural=two": "{value} سنتان ضوئيتان",
+				"countPlural=few": "{value} سنوات ضوئية",
+				"countPlural=many": "{value} سنة ضوئية",
+				"countPlural=other": "{value} سنة ضوئية"
 			}
 		}
 	],

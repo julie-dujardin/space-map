@@ -1,18 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { getLocale, overwriteGetLocale } from '#lib/paraglide/runtime.js';
+import { PC_LY } from '#lib/math/units.ts';
 import { EARTH_MASS_KG } from './mass';
+import { sigFigures } from './quantities';
 import { SOLAR_LUMINOSITY_W } from './light';
-import { joinParts } from './quantities';
 import {
-	ageReading,
 	countReading,
+	craftMassReading,
 	densityReading,
 	diameterReading,
 	fieldReading,
 	gravityReading,
+	lengthReading,
 	lightYearsReading,
 	luminosityReading,
-	craftMassReading,
 	massReading,
 	pressureReading,
 	solarMassReading,
@@ -74,7 +75,7 @@ describe('the mass of a craft', () => {
 
 describe('a length in light years', () => {
 	it('spells the unit, in the tooltip of a card', () => {
-		const written = (unit: string) => `≥ 170,000\u00a0${unit}`;
+		const written = () => '≥ 170,000';
 		expect(plainReading(lightYearsReading(170_000, written))).toEqual({
 			value: '≥ 170,000 light-years',
 			tooltip: undefined
@@ -86,17 +87,23 @@ describe('a length in light years', () => {
 	});
 
 	it('breaks a line before the words, never inside them', () => {
-		const written = (unit: string) => `4.25\u00a0${unit}`;
-		expect(lightYearsReading(4.25, written).value).toBe('4.25 light-\u2060years');
-		expect(lightYearsReading(4.25, written, { card: true }).value).toBe('4.25\u00a0ly');
+		const written = () => '4.25';
+		const shown = (card: boolean) =>
+			lightYearsReading(4.25, written, { card }).value.replace(/[\u2066-\u2069]/g, '');
+		expect(shown(false)).toBe('4.25 light-\u2060years');
+		expect(shown(true)).toBe('4.25\u00a0ly');
+		const scaled = lightYearsReading(2.5e6, () => '2.5').value;
+		expect(scaled.replace(/[\u2066-\u2069]/g, '')).toBe('2.5 million light-\u2060years');
 	});
 
 	it('spells the unit in the plural of the figure', () => {
 		const base = getLocale;
 		overwriteGetLocale(() => 'ru');
 		try {
-			expect(plain(lightYearsReading(170_000, (unit) => unit).value)).toBe('световых лет');
-			expect(plain(lightYearsReading(1.5, (unit) => unit).value)).toBe('светового года');
+			const read = (ly: number) => lightYearsReading(ly, (factor) => sigFigures(ly * factor));
+			expect(plain(read(170_000).value)).toBe('170 000 световых лет');
+			expect(plain(read(1.5).value)).toBe('1,5 светового года');
+			expect(plain(read(2.5e6).value)).toBe('2,5 миллиона световых лет');
 		} finally {
 			overwriteGetLocale(base);
 		}
@@ -106,7 +113,7 @@ describe('a length in light years', () => {
 		const base = getLocale;
 		overwriteGetLocale(() => 'ja');
 		try {
-			const card = lightYearsReading(170_000, (unit) => `170,000 ${unit}`, { card: true });
+			const card = lightYearsReading(170_000, () => '170,000', { card: true });
 			expect(card.tooltip).toBeUndefined();
 		} finally {
 			overwriteGetLocale(base);
@@ -216,17 +223,6 @@ describe('a luminosity', () => {
 	});
 });
 
-describe('an age', () => {
-	it('reads in Ga, and says when the object formed', () => {
-		const reading = ageReading((unit) => joinParts({ value: '13.8', unit }));
-		expect(plainReading(reading)).toEqual({
-			value: '13.8 Ga',
-			tooltip: 'Formed 13.8 billion years ago',
-			definition: undefined
-		});
-	});
-});
-
 describe('the temperature of a star', () => {
 	it.each([
 		['Proxima Centauri', 3_042, "53% of the Sun's temperature"],
@@ -327,5 +323,26 @@ describe('a count', () => {
 		} finally {
 			overwriteGetLocale(base);
 		}
+	});
+});
+
+describe('a length in a language that counts in 10⁴ and 10⁸', () => {
+	const base = getLocale;
+	afterEach(() => overwriteGetLocale(base));
+
+	it.each([
+		['ja', '万光年', '億光年'],
+		['zh', '万光年', '亿光年']
+	] as const)('has its words, on a card too: %s', (locale, man, oku) => {
+		overwriteGetLocale(() => locale);
+		const pc = (ly: number) => ly / PC_LY;
+		expect(plainReading(lengthReading(pc(2.54e6), { error: pc(0.11e6) })).value).toBe(
+			`254 ± 11${man}`
+		);
+		expect(plainReading(lengthReading(pc(1.32e9), { card: true }))).toEqual({
+			value: `13.2${oku}`,
+			tooltip: undefined,
+			definition: undefined
+		});
 	});
 });

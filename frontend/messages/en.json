@@ -208,23 +208,40 @@
 	"symbol_jansky": "Jy",
 	"symbol_mag": "mag",
 	"activity_dynamo_ended": "Magnetic dynamo ended",
-	"activity_age_billion_years": "{value} billion years ago",
-	"activity_age_million_years": "{value} million years ago",
-	"activity_age_thousand_years": "{value} thousand years ago",
-	"age_formed": "Formed {ago}",
-	"age_formed_galaxy": "Formed {ago}",
-	"age_over_billion_years": "More than {value} billion years ago",
-	"age_over_million_years": "More than {value} million years ago",
-	"age_over_thousand_years": "More than {value} thousand years ago",
-	"age_under_billion_years": "Less than {value} billion years ago",
-	"age_under_million_years": "Less than {value} million years ago",
-	"age_under_thousand_years": "Less than {value} thousand years ago",
+	"spelled_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} year",
+				"countPlural=other": "{value} years"
+			}
+		}
+	],
+	"ago_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} year ago",
+				"countPlural=other": "{value} years ago"
+			}
+		}
+	],
+	"ago_under_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Less than {value} year ago",
+				"countPlural=other": "Less than {value} years ago"
+			}
+		}
+	],
 	"symbol_gigaannum": "Ga",
 	"symbol_megaannum": "Ma",
 	"symbol_kiloannum": "ka",
 	"symbol_annum": "a",
-	"symbol_megayear": "Myr",
-	"symbol_gigayear": "Gyr",
 	"body_age": "age",
 	"body_age_formation": "Formed",
 	"body_age_accretion_midpoint": "Reached half its mass",
@@ -2132,8 +2149,6 @@
 	"symbol_arcminute": "′",
 	"symbol_million_light_years": "Mly",
 	"symbol_billion_light_years": "Gly",
-	"spelled_million_light_years": "{value} million light-years",
-	"spelled_billion_light_years": "{value} billion light-years",
 	"galaxy_method_trgb": "Tip of the red giant branch",
 	"galaxy_method_cepheid": "Cepheid variables",
 	"galaxy_method_maser": "Water masers",
@@ -2418,21 +2433,21 @@
 	"symbol_radio_surface_brightness": "W m⁻² Hz⁻¹ sr⁻¹",
 	"spelled_tonnes": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "tonne",
-				"countPlural=other": "tonnes"
+				"countPlural=one": "{value} tonne",
+				"countPlural=other": "{value} tonnes"
 			}
 		}
 	],
 	"spelled_light_years": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "light-year",
-				"countPlural=other": "light-years"
+				"countPlural=one": "{value} light-year",
+				"countPlural=other": "{value} light-years"
 			}
 		}
 	],

@@ -1,6 +1,7 @@
 import * as m from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { ltrIsolate, quantityIsolate } from './bidi';
+import type { Reading } from './readings';
 
 export function ucfirst(s: string): string {
 	return s.charAt(0).toUpperCase() + s.slice(1);
@@ -580,6 +581,71 @@ function multipleScale(ratio: number): Scale {
 /** The figures of a multiple, then its scale word. */
 function withScale(figures: string, scale: Scale): string {
 	return scale ? isolatedQuantity({ value: figures, ...scale }) : ltrIsolate(figures);
+}
+
+/** A unit in words and in symbols. */
+export interface CountedUnit {
+	/** "{value} years", with the plural of `count`. */
+	words: (inputs: { value: string; count: number }) => string;
+	/** The symbols, each with the number of units it stands for, largest first. */
+	symbols: readonly (readonly [per: number, symbol: () => string])[];
+}
+
+/** A count that takes the plural of a figure with a scale word: "4,6 milliards
+ *  d'années", not "ans". */
+const SCALED_COUNT = 1e6;
+
+/** A hyphen inside a word, where a line would break. */
+const WORD_HYPHEN = /(?<=\p{L})-(?=\p{L})/gu;
+
+/** `n` of a unit in words, "4.5 (2.0–8.0) billion years". `figures` writes the
+ *  figure and its bounds, each times `factor`. A `card` has the symbol, and
+ *  the words in its tooltip. */
+export function countedReading(
+	n: number,
+	figures: (factor: number) => string,
+	unit: CountedUnit,
+	{ card }: { card?: boolean } = {}
+): Reading {
+	const scale = multipleScale(n);
+	const figure = ltrIsolate(figures(10 ** -(scale?.power ?? 0)));
+	// A plain space: a narrow row breaks inside a word that is glued to its figure.
+	const value = scale ? joinParts({ value: figure, ...scale }) : figure;
+	const words = unit
+		.words({ value, count: scale ? SCALED_COUNT : n })
+		.replace(WORD_HYPHEN, '-\u2060');
+	if (!card || tightScaleWords()) return { value: words };
+	const [per, symbol] = symbolOf(n, unit);
+	return {
+		value: isolatedQuantity({ value: figures(1 / per), unit: symbol() }),
+		tooltip: words
+	};
+}
+
+/** `n` of a unit as a figure and its symbol, for an axis. */
+export function countedParts(n: number, unit: CountedUnit): Parts {
+	const scale = tightScaleWords() ? scaleWord(n) : null;
+	if (scale) {
+		const [, symbol] = unit.symbols.at(-1)!;
+		return {
+			value: sigFigures(n / 10 ** scale.power),
+			unit: `${scale.unit}${symbol()}`,
+			tight: true
+		};
+	}
+	const [per, symbol] = symbolOf(n, unit);
+	return { value: sigFigures(n / per), unit: symbol() };
+}
+
+function symbolOf(n: number, { symbols }: CountedUnit): CountedUnit['symbols'][number] {
+	const shown = Number(n.toPrecision(3));
+	return symbols.find(([per]) => shown >= per) ?? symbols.at(-1)!;
+}
+
+/** Japanese and Chinese write a scale word as one character on the figure
+ *  ("46億年"), which is as short as a symbol. */
+function tightScaleWords(): boolean {
+	return scaleWord(SPELLED_MULTIPLE)?.tight === true;
 }
 
 /** Within rounding of 1 at `digits` significant figures, where a comparison

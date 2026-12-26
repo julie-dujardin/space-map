@@ -98,23 +98,46 @@
 	"symbol_arcsecond": "″",
 	"symbol_kiloelectronvolt": "keV",
 	"activity_dynamo_ended": "הדינמו המגנטי פסק",
-	"activity_age_billion_years": "לפני {value} מיליארד שנה",
-	"activity_age_million_years": "לפני {value} מיליון שנה",
-	"activity_age_thousand_years": "לפני {value} אלף שנה",
-	"age_formed": "נוצר {ago}",
-	"age_formed_galaxy": "נוצרה {ago}",
-	"age_over_billion_years": "לפני יותר מ־{value} מיליארד שנה",
-	"age_over_million_years": "לפני יותר מ־{value} מיליון שנה",
-	"age_over_thousand_years": "לפני יותר מ־{value} אלף שנה",
-	"age_under_billion_years": "לפני פחות מ־{value} מיליארד שנה",
-	"age_under_million_years": "לפני פחות מ־{value} מיליון שנה",
-	"age_under_thousand_years": "לפני פחות מ־{value} אלף שנה",
+	"spelled_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} שנה",
+				"countPlural=two": "{value} שנים",
+				"countPlural=many": "{value} שנה",
+				"countPlural=other": "{value} שנה"
+			}
+		}
+	],
+	"ago_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "לפני {value} שנה",
+				"countPlural=two": "לפני {value} שנים",
+				"countPlural=many": "לפני {value} שנה",
+				"countPlural=other": "לפני {value} שנה"
+			}
+		}
+	],
+	"ago_under_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "לפני פחות מ־{value} שנה",
+				"countPlural=two": "לפני פחות מ־{value} שנים",
+				"countPlural=many": "לפני פחות מ־{value} שנה",
+				"countPlural=other": "לפני פחות מ־{value} שנה"
+			}
+		}
+	],
 	"symbol_gigaannum": "מיליארד שנה",
 	"symbol_megaannum": "מיליון שנה",
 	"symbol_kiloannum": "אלף שנה",
 	"symbol_annum": "שנה",
-	"symbol_megayear": "מיליון שנה",
-	"symbol_gigayear": "מיליארד שנה",
 	"body_age": "גיל",
 	"body_age_formation": "היווצרות",
 	"body_age_accretion_midpoint": "הגעה למחצית המסה",
@@ -1789,8 +1812,6 @@
 	"galaxy_row_position_angle": "זווית מצב",
 	"symbol_million_light_years": "מיליון ש״א",
 	"symbol_billion_light_years": "מיליארד ש״א",
-	"spelled_million_light_years": "{value} מיליון שנות אור",
-	"spelled_billion_light_years": "{value} מיליארד שנות אור",
 	"galaxy_method_trgb": "קצה ענף הענקים האדומים",
 	"galaxy_method_cepheid": "משתנים קפאידיים",
 	"galaxy_method_maser": "מייזרי מים",
@@ -2083,25 +2104,25 @@
 	"symbol_mag": "מגניטודה",
 	"spelled_tonnes": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "טונה",
-				"countPlural=two": "טונות",
-				"countPlural=many": "טונות",
-				"countPlural=other": "טונות"
+				"countPlural=one": "{value} טונה",
+				"countPlural=two": "{value} טונות",
+				"countPlural=many": "{value} טונות",
+				"countPlural=other": "{value} טונות"
 			}
 		}
 	],
 	"spelled_light_years": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "שנת אור",
-				"countPlural=two": "שנות אור",
-				"countPlural=many": "שנות אור",
-				"countPlural=other": "שנות אור"
+				"countPlural=one": "{value} שנת אור",
+				"countPlural=two": "{value} שנות אור",
+				"countPlural=many": "{value} שנות אור",
+				"countPlural=other": "{value} שנות אור"
 			}
 		}
 	],

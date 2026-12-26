@@ -206,23 +206,43 @@
 	"symbol_arcsecond": "″",
 	"symbol_kiloelectronvolt": "keV",
 	"activity_dynamo_ended": "Fin de la dinamo magnética",
-	"activity_age_billion_years": "hace {value} mil millones de años",
-	"activity_age_million_years": "hace {value} millones de años",
-	"activity_age_thousand_years": "hace {value} mil años",
-	"age_formed": "Se formó {ago}",
-	"age_formed_galaxy": "Se formó {ago}",
-	"age_over_billion_years": "Hace más de {value} mil millones de años",
-	"age_over_million_years": "Hace más de {value} millones de años",
-	"age_over_thousand_years": "Hace más de {value} mil años",
-	"age_under_billion_years": "Hace menos de {value} mil millones de años",
-	"age_under_million_years": "Hace menos de {value} millones de años",
-	"age_under_thousand_years": "Hace menos de {value} mil años",
+	"spelled_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{value} año",
+				"countPlural=many": "{value} de años",
+				"countPlural=other": "{value} años"
+			}
+		}
+	],
+	"ago_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Hace {value} año",
+				"countPlural=many": "Hace {value} de años",
+				"countPlural=other": "Hace {value} años"
+			}
+		}
+	],
+	"ago_under_years": [
+		{
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Hace menos de {value} año",
+				"countPlural=many": "Hace menos de {value} de años",
+				"countPlural=other": "Hace menos de {value} años"
+			}
+		}
+	],
 	"symbol_gigaannum": "Ga",
 	"symbol_megaannum": "Ma",
 	"symbol_kiloannum": "ka",
 	"symbol_annum": "a",
-	"symbol_megayear": "Ma",
-	"symbol_gigayear": "Ga",
 	"body_age": "edad",
 	"body_age_formation": "Formación",
 	"body_age_accretion_midpoint": "Mitad de la masa alcanzada",
@@ -1875,8 +1895,6 @@
 	"galaxy_row_position_angle": "Ángulo de posición",
 	"symbol_million_light_years": "Mal",
 	"symbol_billion_light_years": "Gal",
-	"spelled_million_light_years": "{value} millones de años luz",
-	"spelled_billion_light_years": "{value} mil millones de años luz",
 	"galaxy_method_trgb": "Punta de la rama de gigantes rojas",
 	"galaxy_method_cepheid": "Variables cefeidas",
 	"galaxy_method_maser": "Máseres de agua",
@@ -2165,23 +2183,23 @@
 	"symbol_radio_surface_brightness": "W m⁻² Hz⁻¹ sr⁻¹",
 	"spelled_tonnes": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "tonelada",
-				"countPlural=many": "toneladas",
-				"countPlural=other": "toneladas"
+				"countPlural=one": "{value} tonelada",
+				"countPlural=many": "{value} de toneladas",
+				"countPlural=other": "{value} toneladas"
 			}
 		}
 	],
 	"spelled_light_years": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
+			"declarations": ["input value", "input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "año luz",
-				"countPlural=many": "años luz",
-				"countPlural=other": "años luz"
+				"countPlural=one": "{value} año luz",
+				"countPlural=many": "{value} de años luz",
+				"countPlural=other": "{value} años luz"
 			}
 		}
 	],

@@ -10,6 +10,7 @@ import type {
 	GlobalObjectData,
 	QuantityWithUnit
 } from '#lib/fetch/objects/object-data.ts';
+import { PAPER_YEARS, timeReading } from '#lib/format/age.ts';
 import { published, written } from '#lib/format/published.ts';
 import { densityReading, massReading } from '#lib/format/readings.ts';
 
@@ -72,13 +73,19 @@ export function densityRow(global: GlobalObjectData | null): BodyValueRow | null
 	};
 }
 
-/** The label of each kind of age, and what the label means where it does not
- *  say. */
-const AGE_KINDS: Record<BodyAgeKind, { label: () => string; definition?: () => string }> = {
-	formation: { label: m.body_age_formation },
-	accretion_midpoint: { label: m.body_age_accretion_midpoint },
-	core_formation: { label: m.body_age_core_formation },
-	differentiation: { label: m.body_age_differentiation },
+interface AgeKind {
+	label: () => string;
+	/** What the label means, where it does not say. */
+	definition?: () => string;
+	/** It dates an event. The others are the ages of something. */
+	event?: true;
+}
+
+const AGE_KINDS: Record<BodyAgeKind, AgeKind> = {
+	formation: { label: m.body_age_formation, event: true },
+	accretion_midpoint: { label: m.body_age_accretion_midpoint, event: true },
+	core_formation: { label: m.body_age_core_formation, event: true },
+	differentiation: { label: m.body_age_differentiation, event: true },
 	surface: { label: m.activity_surface_age, definition: m.body_age_surface_definition },
 	oldest_surface: {
 		label: m.body_age_oldest_surface,
@@ -90,14 +97,9 @@ const AGE_KINDS: Record<BodyAgeKind, { label: () => string; definition?: () => s
 	},
 	parent_body_accretion: {
 		label: m.body_age_parent_body_accretion,
-		definition: m.body_age_parent_body_definition
+		definition: m.body_age_parent_body_definition,
+		event: true
 	}
-};
-
-/** The symbol of an age's unit: an age before present, or a span of time. */
-const AGE_UNITS = {
-	before_present: { Gyr: m.symbol_gigaannum, Myr: m.symbol_megaannum },
-	after_cais: { Gyr: m.symbol_gigayear, Myr: m.symbol_megayear }
 };
 
 /** The published ages of a body, each under the name of what it dates and
@@ -105,16 +107,21 @@ const AGE_UNITS = {
 export function ageRows(ages: readonly BodyAge[] | undefined): BodyValueRow[] {
 	return (ages ?? []).flatMap((age) => {
 		// An export newer than the app can name a kind that has no label here.
-		const kind = AGE_KINDS[age.kind] as (typeof AGE_KINDS)[BodyAgeKind] | undefined;
+		const kind = AGE_KINDS[age.kind] as AgeKind | undefined;
 		const write = written(age);
 		if (!kind || !write) return [];
-		const figure = write(published(AGE_UNITS[age.frame][age.unit]()));
 		const afterCais = age.frame === 'after_cais';
+		const years = PAPER_YEARS[age.unit];
+		const { value } = timeReading(
+			(age.value ?? age.upper ?? age.lower)! * years,
+			(factor) => write(published('', { factor: years * factor })),
+			{ ago: kind.event && !afterCais }
+		);
 		return [
 			{
 				label: age.feature ? m.body_age_surface_of({ feature: age.feature }) : kind.label(),
 				tooltip: kind.definition?.(),
-				value: afterCais ? m.body_age_after_cais({ age: figure }) : figure,
+				value: afterCais ? m.body_age_after_cais({ age: value }) : value,
 				valueTooltip: afterCais ? m.body_age_cais_definition() : undefined
 			}
 		];

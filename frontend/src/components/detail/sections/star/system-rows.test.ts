@@ -275,7 +275,7 @@ describe('a held star', () => {
 			'position'
 		]);
 		const age = entry(section(sections, 'classification')?.rows, 'Age')!;
-		expect(plain(age.value)).toBe('4.5 Ga');
+		expect(plain(age.value)).toBe('4.5 billion years');
 		expect(section(sections, 'atmosphere')!.rows).toHaveLength(1);
 		const gravity = entry(section(sections, 'surface')?.rows, 'Gravity')!;
 		expect(plain(gravity.value)).toBe('32 g');

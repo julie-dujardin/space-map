@@ -45,7 +45,7 @@ import {
 	fractionDigits,
 	powerOfTen
 } from '#lib/format/quantities.ts';
-import { printedAge } from '#lib/format/age.ts';
+import { printedAge, timeReading, yearsReading } from '#lib/format/age.ts';
 import { ltrIsolate } from '#lib/format/bidi.ts';
 import {
 	formatKelvin,
@@ -56,7 +56,6 @@ import {
 import { SOLAR_MASS_KG } from '#lib/format/mass.ts';
 import { SOLAR_LUMINOSITY_W } from '#lib/format/light.ts';
 import {
-	ageReading,
 	densityReading,
 	diameterReading,
 	gravityReading,
@@ -366,8 +365,7 @@ export function units() {
 		masPerYear: m.symbol_milliarcsecond_per_year(),
 		kms: m.symbol_kilometre_per_second(),
 		dex: m.symbol_dex(),
-		km: formatUnit('kilometre'),
-		gigayear: m.symbol_gigaannum()
+		km: formatUnit('kilometre')
 	};
 }
 
@@ -555,15 +553,16 @@ function metallicityRows(ps: TableRow, orbit: TableRow | null, dex: string): Sta
 	];
 }
 
-/** An age in Gyr with its bounds, and when the star formed. */
+/** An age in Gyr with its bounds. */
 function ageRow(ps: TableRow, name: string): StarRowEntry | null {
 	const gyr = ps.number(name);
 	if (gyr === null) return null;
 	const [lower, upper] = [ps.number(`${name}_lower`), ps.number(`${name}_upper`)];
-	return {
-		label: m.star_row_age(),
-		...ageReading((unit) => withBounds(gyr, lower, upper, unit))
-	};
+	const label = m.star_row_age();
+	if (lower === null || upper === null) return { label, ...yearsReading(gyr * 1e9) };
+	const figures = (factor: number) =>
+		withBounds(gyr * 1e9 * factor, lower * 1e9 * factor, upper * 1e9 * factor);
+	return { label, ...timeReading(gyr * 1e9, figures) };
 }
 
 /** A paper's age of the star, or of its system for a star that the paper
@@ -583,14 +582,10 @@ function catalogueAgeRow(ps: TableRow): StarRowEntry | null {
 	return printed ? { label: m.star_row_age(), ...printed } : null;
 }
 
-/** A planet catalogue's age of its host in Gyr, and when the star formed. */
+/** A planet catalogue's age of its host in Gyr. */
 export function hostAgeRow(age: number | null): StarRowEntry | null {
-	const gyr = float32Value(age);
-	if (gyr === null) return null;
-	return {
-		label: m.star_row_age(),
-		...ageReading((unit) => cataloguedValue(gyr, null, unit, 1))
-	};
+	const printed = printedAge({ value: age, lower: null, upper: null });
+	return printed && { label: m.star_row_age(), ...printed };
 }
 
 /** The percentiles of a temperature (K), where they do not round alike. */
