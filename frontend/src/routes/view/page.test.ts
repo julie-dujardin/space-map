@@ -12,7 +12,7 @@ vi.mock('#lib/fetch/objects/object-data.ts', () => ({
 }));
 vi.mock('#lib/fetch/objects/physical.ts', () => ({ meanRadiusKm: () => 1 }));
 vi.mock('#lib/panorama/traverses.ts', () => ({
-	traverseCrewNames: async () => new Map(),
+	traverseNames: async () => new Map(),
 	traversesOf: (entries: unknown[]) => (entries.length ? [{ mission: 'm', entries }] : [])
 }));
 
