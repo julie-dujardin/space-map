@@ -38,7 +38,7 @@ from tqdm import tqdm
 
 from space_map_data.export.in_place import patch_global_bundles, refresh_versions
 from space_map_data.export.sidecar_io import write_atomic
-from space_map_data.panoramas.missions import probe_id
+from space_map_data.panoramas.missions import page_id
 from space_map_data.utils.content_stamp import content_stamps
 from space_map_data.utils.paths import CACHE_DIR, EXPORT_DIR, PANORAMA_DERIVED_DIR
 
@@ -463,7 +463,7 @@ def panoramas_block(object_id: str) -> list[dict] | None:
 
 def write_panorama_index(out_dir: Path) -> None:
     """Write `v1/panoramas.json`: every traverse that has coverage, as body
-    plus mission with its span and the probe that drove it. The points
+    plus mission with its span and the page it belongs to. The points
     themselves stay in the body bundle."""
     bodies = []
     for body_id, products in sorted(_cached().items()):
@@ -476,7 +476,7 @@ def write_panorama_index(out_dir: Path) -> None:
         for mission, entries in sorted(missions.items()):
             summary = {
                 "mission": mission,
-                "probe": probe_id(mission),
+                "page": page_id(mission),
                 "count": len(entries),
                 "first_time": entries[0]["time"],
                 "last_time": entries[-1]["time"],

@@ -41,7 +41,7 @@
 	import { fly } from 'svelte/transition';
 	import { getSettings } from '#lib/state/settings.svelte.ts';
 	import { entryJd } from '#lib/panorama/minimap.ts';
-	import { bodyTraverses, crewName } from '#lib/panorama/traverses.ts';
+	import { bodyTraverses, traverseName } from '#lib/panorama/traverses.ts';
 	import { gyroAvailability } from '#lib/panorama/gyro.ts';
 	import { PanoramaView, type ArrowKey, type ScreenAnchor } from '#lib/panorama/view.ts';
 	import { lockPageZoom } from '#lib/page-zoom.ts';
@@ -234,7 +234,7 @@
 		const id = bodyId;
 		const named = mission;
 		let cancelled = false;
-		void crewName(id, named).then((name) => {
+		void traverseName(id, named).then((name) => {
 			if (!cancelled) craft = { mission: named, name: name ?? capitalize(named) };
 		});
 		return () => {

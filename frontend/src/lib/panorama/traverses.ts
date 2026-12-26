@@ -1,19 +1,15 @@
 /** A body's panorama coverage as the galleries draw it: one traverse per craft,
  *  carrying only the stops a reader can open. */
 
-import {
-	fetchObjectDetail,
-	localizeLink,
-	type PanoramaEntry
-} from '#lib/fetch/objects/object-data.ts';
+import { fetchObjectDetail, type PanoramaEntry } from '#lib/fetch/objects/object-data.ts';
+import { fetchGroupDetail } from '#lib/fetch/groups/details.ts';
 import { fetchPanoramaIndex, type PanoramaBodySummary } from '#lib/fetch/panoramas.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { capitalize } from '#lib/search/format.ts';
 
 export interface Traverse {
 	mission: string;
-	/** The name of the mission's page, or of the craft where the mission has
-	 *  none or `KEEPS_OWN_PANORAMAS` holds it, else the slug the pipeline minted. */
+	/** The name of the page it belongs to, else the slug the pipeline minted. */
 	name: string;
 	/** In the order the bundle publishes them, which is time order. */
 	entries: PanoramaEntry[];
@@ -21,8 +17,8 @@ export interface Traverse {
 
 /**
  * The traverses of one body. `entries` must hold only the stops a reader can
- * open, so callers filter with `isViewable` first. `name` gives the craft
- * behind a mission.
+ * open, so callers filter with `isViewable` first. `name` gives the name
+ * of a mission's traverse.
  */
 export function traversesOf(
 	entries: readonly PanoramaEntry[],
@@ -42,40 +38,37 @@ export function traversesOf(
 	}));
 }
 
-/** Craft that readers know by their own name, on a mission with another craft.
- *  Their panoramas are theirs and not the mission's: Huygens. */
-export const KEEPS_OWN_PANORAMAS: ReadonlySet<string> = new Set(['probe-89915392']);
-
-/** What to call each of a body's traverses, by mission. The index points at the
- *  craft, and the craft's page at its mission. */
-export async function traverseCrewNames(
+/** What to call each of a body's traverses, by mission. */
+export async function traverseNames(
 	summary: PanoramaBodySummary | undefined
 ): Promise<Map<string, string>> {
 	const pairs = await Promise.all(
-		(summary?.missions ?? [])
-			.filter((mm) => !!mm.probe)
-			.map(async (mm) => [mm.mission, await probeName(mm.probe as string)] as const)
+		(summary?.missions ?? []).map(
+			async ({ mission, page }) => [mission, await pageName(page)] as const
+		)
 	);
 	return new Map(pairs.filter((p): p is readonly [string, string] => !!p[1]));
 }
 
-/** The craft behind one traverse, for a page that shows one panorama: one
- *  craft's page, not every craft on the body. Undefined where the index links
- *  none. */
-export async function crewName(bodyId: string, mission: string): Promise<string | undefined> {
+/** What to call one traverse, for a view of one panorama: it reads one page,
+ *  not the page of every traverse on the body. */
+export async function traverseName(bodyId: string, mission: string): Promise<string | undefined> {
 	const body = await fetchPanoramaIndex().then(
 		(bodies) => bodies.find((b) => b.id === bodyId),
 		() => undefined
 	);
-	const probe = body?.missions.find((mm) => mm.mission === mission)?.probe;
-	return probe ? probeName(probe) : undefined;
+	return pageName(body?.missions.find((mm) => mm.mission === mission)?.page);
 }
 
-async function probeName(probe: string): Promise<string | undefined> {
-	const detail = await fetchObjectDetail(probe).catch(() => null);
-	const mission = detail?.global?.mission ?? detail?.global?.part_of_mission;
-	if (mission && !KEEPS_OWN_PANORAMAS.has(probe))
-		return localizeLink(mission, detail?.localized).name;
+/** The name of the page a traverse belongs to. Undefined where the index links
+ *  none. */
+async function pageName(page: string | undefined): Promise<string | undefined> {
+	if (!page) return undefined;
+	if (page.startsWith('mission-')) {
+		const detail = await fetchGroupDetail(page).catch(() => null);
+		return detail?.localized?.name;
+	}
+	const detail = await fetchObjectDetail(page).catch(() => null);
 	return detail?.localized?.name ?? detail?.global?.name;
 }
 
@@ -95,7 +88,7 @@ export function bodyTraverses(
 		const summary = await fetchPanoramaIndex()
 			.then((bodies) => bodies.find((b) => b.id === bodyId))
 			.catch(() => undefined);
-		const names = await traverseCrewNames(summary);
+		const names = await traverseNames(summary);
 		return traversesOf(entries, (mission) => names.get(mission));
 	})();
 	byBody.set(bodyId, found);

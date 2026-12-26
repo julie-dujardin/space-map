@@ -12,12 +12,12 @@ import { dataBase, versionedUrl } from './data-base';
 import { fetchWithTimeout } from './fetch-timeout';
 import { fetchObjectDetail, type PanoramaEntry } from './objects/object-data';
 
-/** One probe's coverage on a body, as `export/panoramas.py` writes it. */
+/** One traverse's coverage on a body, as `export/panoramas.py` writes it. */
 export interface PanoramaMissionSummary {
 	mission: string;
-	/** `probe-<id>` of the craft that drove this traverse; absent where the
-	 *  spacecraft table does not describe it. */
-	probe?: string;
+	/** The page this traverse belongs to and is named after: `probe-<id>` or
+	 *  `mission-<slug>`. Absent where neither is on record. */
+	page?: string;
 	count: number;
 	first_time: string;
 	last_time: string;
@@ -42,8 +42,12 @@ export function fetchPanoramaIndex(
 	index = (async () => {
 		const res = await fetcher(`${dataBase()}/v1/panoramas.json`);
 		if (!res.ok) throw new Error(`Failed to load panoramas.json: ${res.status}`);
-		const body = (await res.json()) as { bodies?: PanoramaBodySummary[] };
-		return body.bodies ?? [];
+		const { bodies = [] } = (await res.json()) as { bodies?: PanoramaBodySummary[] };
+		// An index exported before `page` has the craft in `probe`.
+		for (const summary of bodies.flatMap((body) => body.missions)) {
+			summary.page ??= (summary as { probe?: string }).probe;
+		}
+		return bodies;
 	})();
 	index.catch(() => (index = null));
 	return index;

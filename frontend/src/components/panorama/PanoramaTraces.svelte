@@ -24,7 +24,7 @@
 	import { effectiveRadiusKm, type PositionedBody } from '#lib/types/objects.ts';
 	import { OrbitalSource } from '#lib/fetch/position/format.ts';
 	import { TraverseTrace } from '#lib/panorama/trace.ts';
-	import { crewName } from '#lib/panorama/traverses.ts';
+	import { traverseName } from '#lib/panorama/traverses.ts';
 	import { panoramaHref } from '#lib/state/panorama-link.ts';
 	import { getSettings } from '#lib/state/settings.svelte.ts';
 
@@ -124,7 +124,7 @@
 				// The craft is named by its page, which may still be on its way.
 				caption.textContent = when;
 				shown = entry.id;
-				void crewName(body, mission).then((name) => {
+				void traverseName(body, mission).then((name) => {
 					if (shown === entry.id) caption.textContent = `${name ?? capitalize(mission)} · ${when}`;
 				});
 			}

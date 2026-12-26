@@ -51,7 +51,6 @@
 	import { orbitZoneTarget } from '#lib/travel/orbit-zone-target.ts';
 	import { parentCrumb, type Crumb, type GalaxyPage } from '#lib/state/breadcrumb.ts';
 	import { fetchHomeGalaxy } from '#lib/state/home-galaxy.ts';
-	import { KEEPS_OWN_PANORAMAS } from '#lib/panorama/traverses.ts';
 	import { figureKey } from '#lib/fetch/groups/registry.ts';
 	import ImageViewer from '../image-viewer/ImageViewer.svelte';
 	import ImagesPanel from './frame/ImagesPanel.svelte';
@@ -171,18 +170,14 @@
 		data: () => data,
 		appState: () => appState
 	});
-	// The traverse of this probe, or of a craft of this mission: its panoramas live
-	// on the body's bundle, so the tab resolves the link itself.
-	let traverseProbes = $derived.by(() => {
-		if (isGroupMode)
-			return groupDetail?.global?.type === 'mission'
-				? (groupDetail.global.notable_members ?? [])
-						.flatMap((member) => member.id ?? [])
-						.filter((id) => !KEEPS_OWN_PANORAMAS.has(id))
-				: [];
-		return body?.data.id.startsWith('probe-') ? [body.data.id] : [];
+	// The traverse that belongs to this probe or mission: its panoramas live on
+	// the body's bundle, so the tab resolves the link itself.
+	const traverse = new TraverseState({
+		pageId: () => {
+			const id = groupSlug ?? body?.data.id;
+			return id && /^(probe|mission)-/.test(id) ? id : undefined;
+		}
 	});
-	const traverse = new TraverseState({ probeIds: () => traverseProbes });
 
 	// Read up front, not on the first effect: the two frames differ by the whole
 	// width of the panel, and starting on the wrong one reflows the page.
