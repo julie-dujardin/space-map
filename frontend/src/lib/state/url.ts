@@ -102,6 +102,9 @@ const EARTH_GROUP_ZOOM = 0.005;
 /** Wide Earth framing for Sun–Earth L-point pages (~3 M km out; the points sit
  *  ~1.5 M km away). */
 const LAGRANGE_GROUP_ZOOM = 0.3;
+/** `&camera=free` on a group whose camera is not settled, see `isCameraFree`. */
+const CAMERA_PARAM = 'camera';
+
 /** Solar-system framing for small-body (orbit-class) groups. */
 const SUN_GROUP_ZOOM = SUN_VIEW_ZOOM;
 
@@ -252,7 +255,7 @@ export function parseUrl(): MapViewState | null {
 			type: UrlType.Group,
 			id: focus?.bodyId ?? anchor.id,
 			zoom: focus ? DEFAULT_VIEW.zoom : anchor.zoom,
-			framed: focus === null, // the anchor zoom is deliberate framing, not a default
+			framed: focus === null ? 'anchor' : undefined,
 			groupSlug: idStr,
 			figure,
 			imageIndex: parseImageIndex(page.url.searchParams.get('img')),
@@ -321,6 +324,7 @@ function applySharedParams(view: MapViewState): MapViewState {
 		...parseAngle(page.url.searchParams.get('angle'))
 	};
 	const at = page.url.searchParams.get('at');
+	const free = page.url.searchParams.get(CAMERA_PARAM) === 'free';
 	if (!at) return defaults;
 
 	const parts = at.split(',');
@@ -336,7 +340,7 @@ function applySharedParams(view: MapViewState): MapViewState {
 	if (!isFinite(latitude) || !isFinite(longitude) || !isFinite(zoom))
 		return { ...defaults, date, isNow };
 
-	return { ...defaults, date, isNow, latitude, longitude, zoom, framed: true };
+	return { ...defaults, date, isNow, latitude, longitude, zoom, framed: free ? 'free' : 'link' };
 }
 
 /** `&angle=<pitch>,<bearing>` in degrees; a level view for anything else. */
@@ -535,7 +539,6 @@ export function applyGallery(current: MapViewState, key: string | null): MapView
  *  caller about to fly there; `tab` opens a drawer tab other than the overview;
  *  `figure` opens the page of that figure of a culture. */
 export interface GroupOpen {
-	frame?: boolean;
 	tab?: Exclude<DrawerTab, 'overview'>;
 	figure?: string | null;
 }
@@ -543,6 +546,12 @@ export interface GroupOpen {
 /** A culture page, or the page of one of its figures. */
 export function isSkyPage(slug: string): boolean {
 	return slug.startsWith(SKY_CULTURE_SLUG_PREFIX);
+}
+
+/** Whether the open group is still to place the camera. A link that gives a
+ *  camera, or names what it is on, places it. */
+export function isCameraFree(view: MapViewState): boolean {
+	return view.framed === 'anchor' || view.framed === 'free';
 }
 
 /** What the page shows of the sky: its culture, whatever the reader picked,
@@ -561,29 +570,25 @@ export function pageSkyOf(
 	};
 }
 
-/** Next view when opening a group. Opening one moves no camera, so `id` stays
- *  on the body in view unless `frame` is set. */
+/** Next view when opening a group. `id` stays on the body in view, and a camera
+ *  left on a feature on it, until the page moves the camera. The sky is in view
+ *  from anywhere, so its pages do not. */
 export function applyGroup(
 	current: MapViewState,
 	slug: string,
 	name: string,
-	{ frame = false, tab, figure = null }: GroupOpen = {}
+	{ tab, figure = null }: GroupOpen = {}
 ): MapViewState {
-	// The sky is in view from anywhere, so the camera stays on its body.
-	const anchor = frame && !isSkyPage(slug) ? groupAnchor(slug) : null;
 	return {
 		...current,
 		...CLEAR_TAB_SCOPE,
 		...CLEAR_NAV_SCOPE,
 		type: UrlType.Group,
-		id: anchor?.id ?? current.id,
-		zoom: anchor?.zoom ?? current.zoom,
+		framed: isSkyPage(slug) ? 'link' : 'free',
 		groupSlug: slug,
 		figure,
 		pageId: null,
 		name,
-		// A camera left on a feature stays on it.
-		featureId: anchor ? null : current.featureId,
 		tab: tab ?? null
 	};
 }
@@ -632,18 +637,21 @@ export function applyFeature(
  *  `/g/culture-<key>/f/<figure>/<name>` for figures,
  *  `/x/<host>/b/<n>/<name>` for planets, or
  *  `/<type>/<id>/f/<featureId>/<name>` for features — plus the shared
- *  `?at=<date>,<lat>,<lon>,<zoom>`, `&north=` and `&angle=` query blocks. */
-export function serializeUrl(state: MapViewState): string {
+ *  `?at=<date>,<lat>,<lon>,<zoom>`, `&north=` and `&angle=` query blocks.
+ *  Without `camera` the link gives the date only, and the page frames its
+ *  subject when it opens. */
+export function serializeUrl(state: MapViewState, { camera = true } = {}): string {
 	const r = (n: number) => n.toFixed(5);
 	const dateStr = state.isNow ? 'now' : state.date.toISOString();
 	// The distance is from the body's centre: near the ground, nine digits keep
 	// a camera tens of metres up where it was.
 	const zoom = String(Number(state.zoom.toPrecision(9))).replace('e+', 'e');
-	const at = `${dateStr},${r(state.latitude)},${r(state.longitude)},${zoom}`;
+	const at = camera ? `${dateStr},${r(state.latitude)},${r(state.longitude)},${zoom}` : dateStr;
 	// The camera's north and its angle go with the camera, on every route.
-	const north =
-		(state.north ? `&north=${encodeURIComponent(state.north)}` : '') +
-		serializeAngle(state.pitch, state.bearing);
+	const north = camera
+		? (state.north ? `&north=${encodeURIComponent(state.north)}` : '') +
+			serializeAngle(state.pitch, state.bearing)
+		: '';
 
 	const img =
 		state.imageIndex === CHART_PICTURE || Number.isInteger(state.imageIndex)
@@ -686,11 +694,13 @@ export function serializeUrl(state: MapViewState): string {
 		// The path names the group; what the camera is on rides the query.
 		// A sky page has no subject of its own to frame, so it always names one.
 		const focused =
-			isSkyPage(state.groupSlug) ||
-			state.featureId !== null ||
-			state.id !== groupAnchor(state.groupSlug).id;
+			camera &&
+			(isSkyPage(state.groupSlug) ||
+				state.featureId !== null ||
+				state.id !== groupAnchor(state.groupSlug).id);
 		const focus = focused ? `&focus=${formatNavEnd(state.id, state.featureId)}` : '';
-		return `${path}?at=${at}${north}${focus}${img}${tab}${gal}${surface}${ring}${pages}`;
+		const free = camera && isCameraFree(state) ? `&${CAMERA_PARAM}=free` : '';
+		return `${path}?at=${at}${north}${free}${focus}${img}${tab}${gal}${surface}${ring}${pages}`;
 	}
 
 	if (state.type === UrlType.Feature && state.featureId !== null) {

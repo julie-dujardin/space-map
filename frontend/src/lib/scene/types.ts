@@ -316,6 +316,8 @@ export interface Callbacks {
 		orbited: PositionedBody | undefined,
 		picked: boolean
 	): void;
+	/** The reader clicked a star or a nebula. It takes the focus once it loads. */
+	onStarPick?(): void;
 	/** Start of a drawn frame: the bodies hold this frame's positions and the
 	 *  camera has not been moved yet. `dtMs` is 0 on a frame that follows a
 	 *  skipped one. */

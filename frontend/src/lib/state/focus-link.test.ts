@@ -13,7 +13,7 @@ vi.mock('$app/state', () => ({
 	page: { params: {}, route: { id: null }, url: new URL('http://x/') }
 }));
 
-import { targetHref } from './focus-link';
+import { groupHref, targetHref } from './focus-link';
 import { DEFAULT_TRIP } from '#lib/travel/trip.ts';
 import type { AppState } from './app-state.svelte';
 import type { MapViewState } from './view';
@@ -82,5 +82,32 @@ describe('targetHref', () => {
 
 	it('has nowhere to go without an id', () => {
 		expect(targetHref(appState, {}, 'x')).toBeUndefined();
+	});
+});
+
+describe('groupHref', () => {
+	const from = (id: string) => ({ view: { ...view, id, north: 'galactic' } }) as AppState;
+
+	it('starts from the camera in view and lets the page move it', () => {
+		const href = groupHref(from('naif-599'), 'cat-galaxies', 'Galaxies', { tab: 'members' })!;
+		const params = new URL(href, 'http://x').searchParams;
+		expect(params.get('at')).toBe('2026-01-15T12:00:00.000Z,45.00000,0.00000,42.43');
+		expect(params.get('camera')).toBe('free');
+		expect(params.get('focus')).toBe('naif-599');
+		expect(params.get('tab')).toBe('members');
+	});
+
+	it('leaves the camera out where a click frames the group', () => {
+		const href = groupHref(from('spkid-20000001'), 'class-MBA', 'Main belt', { framed: true });
+		const params = new URL(href!, 'http://x').searchParams;
+		expect(params.get('at')).toBe('2026-01-15T12:00:00.000Z');
+		expect(params.has('focus')).toBe(false);
+		expect(params.has('camera')).toBe(false);
+	});
+
+	it('keeps the camera of a sky page', () => {
+		expect(groupHref(from('naif-599'), 'culture-maya', 'Maya')).toContain(
+			'45.00000,0.00000,42.43&north=galactic&focus=naif-599'
+		);
 	});
 });

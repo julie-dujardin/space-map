@@ -263,6 +263,9 @@ export interface GoToOptions {
 	/** Called once the object is in the scene, before it takes the focus:
 	 *  where a page records the navigation. */
 	commit?: (body: PositionedBody) => void;
+	/** Whether the caller no longer wants it. Read up to `commit`: the navigation
+	 *  then ends as superseded. */
+	cancelled?: () => boolean;
 }
 
 /** @internal How a navigation ended. */
@@ -282,7 +285,8 @@ export interface Arrival {
 	/** What the load failed with, on `failed`. */
 	error?: unknown;
 	body?: PositionedBody;
-	/** Set when the clock moved: the date it left, and the date it is at. */
+	/** Set when the clock moved: the date it left, and the date it is at. Left
+	 *  out on `superseded` when the clock jumped again since. */
 	clockMoved?: { from: number; to: number };
 	/** How long the flight takes, in milliseconds. */
 	flightMs: number;
@@ -921,9 +925,11 @@ export class SpaceMap {
 				this.initialFocusPending = false;
 				this.focusedBody = body;
 				this.cameraBody = orbited;
+				if (picked) this.dropNavigation();
 				const feature = this.movingToFeature;
 				this.emit('focuschange', { body: this.getFocusedBody(), initial, feature, picked });
 			},
+			onStarPick: () => this.dropNavigation(),
 			onFrame: (jd, dtMs) => {
 				if (this.listeners.frame.size > 0) this.emit('frame', { jd, dtMs });
 			},
@@ -1058,8 +1064,7 @@ export class SpaceMap {
 	 */
 	async goTo(id: string, options: GoToOptions = {}): Promise<Arrival> {
 		const token = ++this.navigation;
-		const superseded = (): boolean => token !== this.navigation;
-		const gone: Arrival = { outcome: 'superseded', flightMs: 0 };
+		const superseded = (): boolean => token !== this.navigation || options.cancelled?.() === true;
 		const coverage = (): Promise<CoverageWindow[]> =>
 			coverageOf(id).catch((e) => {
 				console.warn(`[map] goTo ${id}: no coverage to read, the clock stays:`, e);
@@ -1070,17 +1075,24 @@ export class SpaceMap {
 		// where the focused body went.
 		const distanceBefore = this.cameraDistance();
 		let clockMoved: Arrival['clockMoved'];
+		let jump = 0;
+		const gone = (): Arrival => ({
+			outcome: 'superseded',
+			clockMoved: jump === this.clock.jumps ? clockMoved : undefined,
+			flightMs: 0
+		});
 		let windows: CoverageWindow[] | null = null;
 		// The scene stays at the old date while the data of the new one loads.
 		let release = (): void => {};
 		if (options.clock !== 'keep') {
 			windows = await coverage();
-			if (superseded()) return gone;
+			if (superseded()) return gone();
 			const from = this.clock.jd;
 			const to = nearestCoveredJd(windows, from);
 			if (to !== null && to !== from) {
 				release = this.renderer?.holdDate() ?? release;
 				this.clock.jumpTo(to);
+				jump = this.clock.jumps;
 				clockMoved = { from, to };
 			}
 		}
@@ -1107,7 +1119,7 @@ export class SpaceMap {
 		} finally {
 			release();
 		}
-		if (superseded()) return gone;
+		if (superseded()) return gone();
 		const body = this.ctx.getBody(id);
 		if (!body || !renderer) {
 			if (loadError !== undefined) return failed();
@@ -1118,7 +1130,7 @@ export class SpaceMap {
 		const placed = renderer.placeOf(body) !== null;
 		if (!placed && loadError !== undefined) {
 			windows ??= await coverage();
-			if (superseded()) return gone;
+			if (superseded()) return gone();
 			// The export gives it a place at this date: the failed load is why it has none.
 			if (nearestCoveredJd(windows, this.clock.jd) === this.clock.jd) return failed();
 		}
@@ -1362,8 +1374,14 @@ export class SpaceMap {
 		this.renderer?.setStarSelectEnabled(enabled);
 	}
 
-	/** @internal End a {@link goTo} still on its way as superseded. */
-	dropNavigation(): void {
+	/** @internal Changes with each navigation that starts. */
+	get navigationId(): number {
+		return this.navigation;
+	}
+
+	/** End a {@link goTo} still on its way as superseded: the reader or the host
+	 *  moved on. */
+	private dropNavigation(): void {
 		this.navigation++;
 	}
 
@@ -1440,6 +1458,7 @@ export class SpaceMap {
 
 	/** @internal */
 	focusOnBody(id: string, zoom?: number, latitude?: number, longitude?: number): number {
+		this.dropNavigation();
 		// A caller can ask for focus while the scene is still mounting: hold the
 		// ask, and mount applies it.
 		if (!this.renderer) {

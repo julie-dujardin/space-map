@@ -17,6 +17,7 @@ import type {
 	NotableMemberEntry,
 	ObjectImage
 } from '#lib/fetch/objects/object-data.ts';
+import { isExtrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import type { ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
 import type { StarChartPicture } from '#lib/fetch/objects/galleries.ts';
 import type { GroupCategory, GroupType, OrganizationRole, SatelliteCategory } from './registry';
@@ -266,9 +267,7 @@ export interface GlobalGroupData {
 	last_approval_date?: string;
 	/** Feature-type only: IAU name approvals per year, sorted ascending. */
 	approval_histogram?: Record<string, number>;
-	/** Mission groups: focus redirect to the primary probe. The camera flies
-	 *  there when the mission is opened from outside (see MapPage); members open
-	 *  it without moving the camera. */
+	/** Mission groups: focus redirect to the primary probe, see `leadMemberId`. */
 	primary?: { primary_type: 'object'; primary_id: string };
 	/** Wikidata P571 — programme/operator inception (ISO date string). */
 	inception?: string;
@@ -484,6 +483,16 @@ export interface LocalizedGroupData {
 	/** Feature-type pages: the name of `largest_feature` in this language,
 	 *  where it differs from the global one. */
 	largest_feature_name?: string;
+}
+
+/** The member that the camera flies to when the group opens: a mission's
+ *  primary probe, or the best-known member where that is outside the Solar
+ *  System. A constellation figure is seen from here. */
+export function leadMemberId(global: GlobalGroupData | null | undefined): string | undefined {
+	if (global?.primary) return global.primary.primary_id;
+	if (global?.type === 'sky_constellation') return undefined;
+	const best = global?.notable_members?.[0]?.id;
+	return best && isExtrasolarObjectId(best) ? best : undefined;
 }
 
 export type GroupDetailData = BundlePair<GlobalGroupData, LocalizedGroupData>;
