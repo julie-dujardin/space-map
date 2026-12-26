@@ -2659,6 +2659,7 @@ export class SceneRenderer {
 	private pickExtrasolar(id: number | Promise<number> | null): boolean {
 		if (!id) return false;
 		const serial = ++this.pickSerial;
+		this.callbacks.onStarPick?.();
 		const focusChanges = this.focusController.focusChanges;
 		const current = (): boolean =>
 			serial === this.pickSerial && focusChanges === this.focusController.focusChanges;

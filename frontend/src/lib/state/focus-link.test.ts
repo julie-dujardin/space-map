@@ -88,7 +88,7 @@ describe('targetHref', () => {
 describe('groupHref', () => {
 	const from = (id: string) => ({ view: { ...view, id, north: 'galactic' } }) as AppState;
 
-	it('leaves the camera to the page that opens', () => {
+	it('leaves the camera out where a click flies to the lead', () => {
 		const url = new URL(
 			groupHref(from('naif-599'), 'cat-galaxies', 'Galaxies', { tab: 'members' })!,
 			'http://x'
@@ -97,6 +97,21 @@ describe('groupHref', () => {
 		expect(url.searchParams.get('tab')).toBe('members');
 		expect(url.searchParams.has('focus')).toBe(false);
 		expect(url.searchParams.has('north')).toBe(false);
+	});
+
+	it('keeps the camera where a click does', () => {
+		const camera = '45.00000,0.00000,42.43';
+		expect(groupHref(from('spkid-20000001'), 'class-MBA', 'Main belt')).toContain(
+			`${camera}&north=galactic&focus=spkid-20000001`
+		);
+		expect(groupHref(from('x-20593262'), 'star-a-type', 'A-type')).toContain('focus=x-20593262');
+		expect(groupHref(from('probe-1'), 'mission-voyager', 'Voyager')).toContain('focus=probe-1');
+		expect(groupHref(from('naif-599'), 'mission-voyager', 'Voyager')).not.toContain(camera);
+	});
+
+	it('leaves the camera out where a click frames the group', () => {
+		const href = groupHref(from('spkid-20000001'), 'class-MBA', 'Main belt', { framed: true });
+		expect(href).not.toContain('45.00000');
 	});
 
 	it('keeps the camera of a sky page', () => {

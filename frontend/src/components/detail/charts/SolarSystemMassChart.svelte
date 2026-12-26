@@ -3,7 +3,7 @@
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { MASS_RESERVOIRS, SUN_MASS_EARTHS, SUN_COLOR } from '#lib/data/solar-system-mass.ts';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
-	import { applyGroup, serializeUrl } from '#lib/state/url.ts';
+	import { groupHref } from '#lib/state/focus-link.ts';
 	import { solarSystemTab } from '#lib/state/category-config.ts';
 	import { isModifiedClick } from '#lib/modified-click.ts';
 	import { asPercent, formatNumber, joinParts } from '#lib/format/quantities.ts';
@@ -78,9 +78,7 @@
 
 	// The planets' rows open the Planets page on its Solar System tab.
 	function zoneHref(slug: string, label: string): string | undefined {
-		return appState
-			? serializeUrl(applyGroup(appState.view, slug, label, { tab: solarSystemTab(slug) }))
-			: undefined;
+		return groupHref(appState, slug, label, { tab: solarSystemTab(slug) });
 	}
 	function openZone(slug: string, label: string) {
 		return (e: MouseEvent) => {

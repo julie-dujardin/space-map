@@ -43,7 +43,7 @@
 			);
 		if (hit.kind === 'group') {
 			const { slug, figure } = groupHitPage(hit);
-			return groupHref(appState, slug, name, { figure });
+			return groupHref(appState, slug, name, { figure, framed: true });
 		}
 		return serializeUrl(applyFocus(view, { type: urlTypeFromId(hit.id), id: hit.id, name }));
 	});

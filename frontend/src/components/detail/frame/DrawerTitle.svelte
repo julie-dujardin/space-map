@@ -3,8 +3,9 @@
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import type { FocusObject } from '#lib/state/focusable.ts';
+	import { groupHref } from '#lib/state/focus-link.ts';
 	import type { Crumb } from '#lib/state/breadcrumb.ts';
-	import { applyFocus, applyGroup, applyTab, serializeUrl, urlTypeFromId } from '#lib/state/url.ts';
+	import { applyFocus, applyTab, serializeUrl, urlTypeFromId } from '#lib/state/url.ts';
 
 	interface Props {
 		crumb: Crumb | null;
@@ -24,6 +25,7 @@
 		const t = c.target;
 		if (t.kind === 'page') return t.href;
 		if (!appState) return undefined;
+		if (t.kind === 'group') return groupHref(appState, t.slug, t.name);
 		const next =
 			t.kind === 'focus'
 				? applyFocus(appState.view, {
@@ -33,11 +35,9 @@
 						tab: t.tab,
 						keepView: t.keepView
 					})
-				: t.kind === 'group'
-					? applyGroup(appState.view, t.slug, t.name)
-					: t.kind === 'trip'
-						? { ...appState.view, trip: { ...appState.view.trip, profile: null } }
-						: applyTab(appState.view, t.tab);
+				: t.kind === 'trip'
+					? { ...appState.view, trip: { ...appState.view.trip, profile: null } }
+					: applyTab(appState.view, t.tab);
 		return serializeUrl(next);
 	}
 

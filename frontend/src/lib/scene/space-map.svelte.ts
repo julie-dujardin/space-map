@@ -285,8 +285,8 @@ export interface Arrival {
 	/** What the load failed with, on `failed`. */
 	error?: unknown;
 	body?: PositionedBody;
-	/** Set when the clock moved: the date it left, and the date it is at. A later
-	 *  navigation answers for the date itself. */
+	/** Set when the clock moved: the date it left, and the date it is at. Left
+	 *  out on `superseded` when the clock jumped again since. */
 	clockMoved?: { from: number; to: number };
 	/** How long the flight takes, in milliseconds. */
 	flightMs: number;
@@ -925,9 +925,11 @@ export class SpaceMap {
 				this.initialFocusPending = false;
 				this.focusedBody = body;
 				this.cameraBody = orbited;
+				if (picked) this.dropNavigation();
 				const feature = this.movingToFeature;
 				this.emit('focuschange', { body: this.getFocusedBody(), initial, feature, picked });
 			},
+			onStarPick: () => this.dropNavigation(),
 			onFrame: (jd, dtMs) => {
 				if (this.listeners.frame.size > 0) this.emit('frame', { jd, dtMs });
 			},
@@ -1073,9 +1075,10 @@ export class SpaceMap {
 		// where the focused body went.
 		const distanceBefore = this.cameraDistance();
 		let clockMoved: Arrival['clockMoved'];
+		let jump = 0;
 		const gone = (): Arrival => ({
 			outcome: 'superseded',
-			clockMoved: token === this.navigation ? clockMoved : undefined,
+			clockMoved: jump === this.clock.jumps ? clockMoved : undefined,
 			flightMs: 0
 		});
 		let windows: CoverageWindow[] | null = null;
@@ -1089,6 +1092,7 @@ export class SpaceMap {
 			if (to !== null && to !== from) {
 				release = this.renderer?.holdDate() ?? release;
 				this.clock.jumpTo(to);
+				jump = this.clock.jumps;
 				clockMoved = { from, to };
 			}
 		}
@@ -1375,8 +1379,9 @@ export class SpaceMap {
 		return this.navigation;
 	}
 
-	/** @internal End a {@link goTo} still on its way as superseded. */
-	dropNavigation(): void {
+	/** End a {@link goTo} still on its way as superseded: the reader or the host
+	 *  moved on. */
+	private dropNavigation(): void {
 		this.navigation++;
 	}
 
@@ -1453,6 +1458,7 @@ export class SpaceMap {
 
 	/** @internal */
 	focusOnBody(id: string, zoom?: number, latitude?: number, longitude?: number): number {
+		this.dropNavigation();
 		// A caller can ask for focus while the scene is still mounting: hold the
 		// ask, and mount applies it.
 		if (!this.renderer) {

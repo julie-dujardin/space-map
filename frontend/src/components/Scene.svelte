@@ -155,8 +155,6 @@
 				// on that body opens it, once it is known not to be a member.
 				const uncovers =
 					picked && isOverView(appState.view) && !pageStays && inActiveGroup !== undefined;
-				// The page can have a flight on its way, which would leave the body.
-				if (uncovers) map.dropNavigation();
 				// Programmatic navigators (search, deep links) push their target state
 				// first: landing on the body the URL names keeps it. A camera that left
 				// a feature for its host has left the feature, though.

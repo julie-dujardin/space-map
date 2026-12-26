@@ -10,9 +10,19 @@
 import type { ShelfPicture } from '#lib/fetch/objects/galleries.ts';
 import type { RouteOption, TripState } from '#lib/travel/trip.ts';
 import { isModifiedClick } from '#lib/modified-click.ts';
+import { isExtrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import {
+	CAT_GALAXIES,
+	CAT_NEBULAE,
+	CAT_PLANETARY_SYSTEMS,
+	CAT_STAR_SYSTEMS,
+	CAT_STARS,
+	isFamilySlug,
+	MISSION_SLUG_PREFIX
+} from '#lib/fetch/groups/registry.ts';
 import type { AppState } from './app-state.svelte';
 import type { FocusFeature, FocusObject } from './focusable';
-import type { DrawerTab } from './view';
+import { UrlType, type DrawerTab } from './view';
 import {
 	applyFeature,
 	applyFocus,
@@ -50,17 +60,36 @@ export function tabHref(appState: AppState | undefined, tab: DrawerTab): string 
 	return appState ? serializeUrl(applyTab(appState.view, tab)) : undefined;
 }
 
-/** The URL for a `/g/<slug>` collection page. The page finds its own camera, as
- *  it does after a click; a sky page is seen from the camera in view. */
+/** The categories that a member outside the Solar System can lead. */
+const FAR_CATEGORIES = [
+	CAT_STARS,
+	CAT_STAR_SYSTEMS,
+	CAT_PLANETARY_SYSTEMS,
+	CAT_NEBULAE,
+	CAT_GALAXIES
+];
+
+/** Whether opening a group can fly from the body in view to the group's lead
+ *  member: its page tells for sure, and a link is written before that loads. */
+function mayFlyToLead(slug: string, viewId: string): boolean {
+	if (slug.startsWith(MISSION_SLUG_PREFIX)) return urlTypeFromId(viewId) !== UrlType.Probe;
+	return !isExtrasolarObjectId(viewId) && (isFamilySlug(slug) || FAR_CATEGORIES.includes(slug));
+}
+
+/** The URL for a `/g/<slug>` collection page. It holds the camera in view, as a
+ *  click does, unless the click can move it: the page then finds its own.
+ *  `framed` for a link whose click frames the group, as from search. */
 export function groupHref(
 	appState: AppState | undefined,
 	slug: string,
 	name: string,
-	open?: GroupOpen
+	{ framed = false, ...open }: GroupOpen & { framed?: boolean } = {}
 ): string | undefined {
-	return appState
-		? serializeUrl(applyGroup(appState.view, slug, name, open), { camera: isSkyPage(slug) })
-		: undefined;
+	if (!appState) return undefined;
+	const moves = framed || mayFlyToLead(slug, appState.view.id);
+	return serializeUrl(applyGroup(appState.view, slug, name, open), {
+		camera: isSkyPage(slug) || !moves
+	});
 }
 
 /** The URL for the `/nav` trip planner; either end may be null. `terms` sets
