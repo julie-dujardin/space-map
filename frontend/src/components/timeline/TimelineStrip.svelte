@@ -220,6 +220,7 @@
 		e.preventDefault();
 		trackEl?.setPointerCapture(e.pointerId);
 		drag = { pointerId: e.pointerId, from: clock.askedJd, jd: clock.askedJd };
+		steppedBy = null;
 		moveScrub(e);
 	}
 
@@ -238,30 +239,35 @@
 		else if (cancelled) onScrub(from);
 	}
 
-	/** Keys moved the run to an item that is not open yet. */
-	let stepped = false;
+	// A track taken away mid-drag gets no more events of the pointer.
+	$effect(() => {
+		void trackEl;
+		return () => (drag = null);
+	});
 
-	function hold(delta: number): void {
-		stepped = true;
-		onStep(delta, true);
-	}
+	/** The key that moved the run to an item that is not open yet. */
+	let steppedBy: string | null = null;
 
-	function openStepped(): void {
-		if (!stepped) return;
-		stepped = false;
+	function openStepped(e: KeyboardEvent): void {
+		if (e.key !== steppedBy) return;
+		steppedBy = null;
 		onStep(0);
 	}
 
 	/** The strip lost the keys, so no release comes. */
 	function dropStepped(): void {
-		if (!stepped) return;
-		stepped = false;
+		if (steppedBy === null) return;
+		steppedBy = null;
 		onScrubEnd?.(null);
 	}
 
 	function onTrackKey(e: KeyboardEvent): void {
 		// The browser's own shortcuts: back, for one.
-		if (e.altKey || e.ctrlKey || e.metaKey) return;
+		if (drag || e.altKey || e.ctrlKey || e.metaKey) return;
+		const hold = (delta: number) => {
+			steppedBy = e.key;
+			onStep(delta, true);
+		};
 		const nudge = (way: 1 | -1) => {
 			if (onScrubEnd) hold(way * (e.shiftKey ? 10 : 1));
 			else onScrub(jdAt(clockFraction + way * (e.shiftKey ? 0.1 : 0.02)));
