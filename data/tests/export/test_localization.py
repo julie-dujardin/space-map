@@ -168,7 +168,7 @@ class TestMergeIntoFile:
                     "tab_images": "Images",
                     "group_name_foo": "Foo",
                     "property_name_mass": "Mass",
-                    "unit_name_hour": "hour",
+                    "unit_symbol_hour": "h",
                 }
             )
         )
@@ -180,7 +180,7 @@ class TestMergeIntoFile:
             "tab_images",
             "group_name_bar",
             "property_name_mass",
-            "unit_name_hour",
+            "unit_symbol_hour",
         ]  # group_name_foo stale-pruned, unmanaged keys survive in sorted position
 
     def test_stale_generated_key_pruned(self, msg_dir):

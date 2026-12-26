@@ -11,6 +11,7 @@
 	import { page } from '$app/state';
 	import XIcon from '@lucide/svelte/icons/x';
 	import Share2Icon from '@lucide/svelte/icons/share-2';
+	import { MD_UP } from '#lib/breakpoint.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import {
@@ -42,7 +43,7 @@
 	import { fly } from 'svelte/transition';
 	import { getSettings } from '#lib/state/settings.svelte.ts';
 	import { entryJd } from '#lib/panorama/minimap.ts';
-	import { bodyTraverses, crewName } from '#lib/panorama/traverses.ts';
+	import { bodyTraverses, traverseName } from '#lib/panorama/traverses.ts';
 	import { gyroAvailability } from '#lib/panorama/gyro.ts';
 	import { PanoramaView, type ArrowKey, type ScreenAnchor } from '#lib/panorama/view.ts';
 	import { lockPageZoom } from '#lib/page-zoom.ts';
@@ -85,7 +86,7 @@
 	let neighbours = $state.raw<Neighbours | null>(null);
 	let timelineOpen = $state(false);
 	/** From `md` up the timeline lays out beside the minimap. */
-	const wide = new MediaQuery('(min-width: 768px)');
+	const wide = new MediaQuery(MD_UP);
 	/** Below that there is no room beside it: the open timeline takes the
 	 *  whole screen, panorama included. */
 	const covering = $derived(timelineOpen && !wide.current);
@@ -239,7 +240,7 @@
 		const id = bodyId;
 		const named = mission;
 		let cancelled = false;
-		void crewName(id, named).then((name) => {
+		void traverseName(id, named).then((name) => {
 			if (!cancelled) craft = { mission: named, name: name ?? capitalize(named) };
 		});
 		return () => {

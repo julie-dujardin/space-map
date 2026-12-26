@@ -4,7 +4,11 @@
 	import StatCardRow from './kit/StatCardRow.svelte';
 	import type { Stat } from './kit/StatCard.svelte';
 	import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
-	import { meanRadiusKm, rotationPeriodDays } from '#lib/fetch/objects/physical.ts';
+	import {
+		meanRadiusKm,
+		orbitalPeriodDays,
+		rotationPeriodDays
+	} from '#lib/fetch/objects/physical.ts';
 	import {
 		ObjectType,
 		isNaturalBodyType,
@@ -60,13 +64,13 @@
 
 	let isProbe = $derived(body?.data.orbitalSource === OrbitalSource.SPICE_PROBE);
 	// Earth satellites (SGP4 from TLE). These get the card set in place of the
-	// altitude/speed/period rows the Orbital table would otherwise show.
+	// altitude/speed rows the Orbital table would otherwise show.
 	let isEarthSat = $derived(global?.celestrak?.orbit_center === 'earth');
 
 	// The body a moon's elements are measured from: its parent, with a system
 	// barycenter (no radius) resolved to the dominant planet.
-	// Planets borrow their barycenter's heliocentric elements, so they stay on
-	// the Sun-relative branch.
+	// A planet's elements are its system's about the Sun, so it stays on the
+	// Sun-relative branch.
 	let primary = $derived.by(() => {
 		if (body?.data.objectType !== ObjectType.MOON) return undefined;
 		const parentId = body.data.parentId;
@@ -122,11 +126,10 @@
 				: null;
 		if (!state) return null;
 		const altitudeKm = state.rKm - parentBody.data.radiusKm;
-		const periodMin = global?.celestrak?.period;
 		return {
 			altitudeKm: altitudeKm > 0 ? altitudeKm : null,
 			speedKms: state.vKms,
-			periodDays: periodMin != null ? periodMin / 1440 : null,
+			periodDays: orbitalPeriodDays(global, orbitElements),
 			lightLagDays: null
 		};
 	});
@@ -180,7 +183,7 @@
 		// pictures. A triaxial body shows its mean; the Physical panel has the axes.
 		const radiusKm = meanRadiusKm(global);
 		const mass = massRow(global);
-		const size = { card: true, planet: global?.type !== 'star', self: global?.id };
+		const size = { planet: global?.type !== 'star', self: global?.id };
 		if (radiusKm != null)
 			out.push({
 				label: m.diameter(),
@@ -210,7 +213,7 @@
 		if (state && body.data.objectType !== ObjectType.STAR)
 			out.push({
 				label: m.orbital_speed(),
-				value: formatQuantity({ value: state.vKms, unit: 'kilometre_per_second' }, true),
+				value: formatQuantity({ value: state.vKms, unit: 'kilometre_per_second' }),
 				tooltip: m.tooltip_orbital_speed()
 			});
 
@@ -282,7 +285,7 @@
 		if (s.speedKms != null)
 			out.push({
 				label: m.orbital_speed(),
-				value: formatQuantity({ value: s.speedKms, unit: 'kilometre_per_second' }, true),
+				value: formatQuantity({ value: s.speedKms, unit: 'kilometre_per_second' }),
 				tooltip: m.tooltip_orbital_speed()
 			});
 		if (s.periodDays != null)
@@ -297,8 +300,9 @@
 				value: formatDuration(s.lightLagDays),
 				tooltip: m.tooltip_light_lag()
 			});
-		// Stale elements take the third card's slot (orbital period), matching how
-		// the small-body condition code displaces one rather than adding a fourth.
+		// Stale elements take the third card's slot (orbital period, which the
+		// Orbital panel also has), matching how the small-body condition code
+		// displaces one rather than adding a fourth.
 		// No card while the elements are fresh: an always-green tile trains the eye
 		// to skip it, and the accurate case is the overwhelming majority.
 		const age = elementAgeDays;

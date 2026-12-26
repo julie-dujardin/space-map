@@ -13,7 +13,8 @@ import {
 } from './nebula-rows';
 
 /** Strips the bidi isolates that wrap a figure. */
-const plain = (s: string | null | undefined) => s?.replace(/[⁦-⁩]/g, '') ?? null;
+const plain = (s: string | null | undefined) =>
+	s?.replace(/[\u2060⁦-⁩]/g, '').replace(/\u00a0/g, ' ') ?? null;
 
 function row(over: Partial<NebulaRow> = {}): NebulaRow {
 	return {
@@ -74,7 +75,7 @@ describe('a nebula’s panel', () => {
 
 	it('writes its size in space at its adopted distance, the major axis alone on its card', () => {
 		// 420″ at 2 kpc is 4.07 pc, 13.3 ly.
-		expect(plain(physicalSize(row()))).toBe('13.3 × 9.17 ly');
+		expect(plain(physicalSize(row())!.value)).toBe('13.3 × 9.17 light-years');
 		expect(physicalSize(row({ adopted: null }))).toBeNull();
 		const [[, size]] = nebulaStats(row());
 		expect(plain(size.value)).toBe('13.3 ly');
@@ -92,7 +93,7 @@ describe('a nebula’s panel', () => {
 		);
 		expect(distance.tooltip).toMatch(/^Uncertain\./);
 		const [[, , sure]] = nebulaStats(row());
-		expect(sure.tooltip).toBeUndefined();
+		expect(plain(sure.tooltip!)).toBe('6,520 light-years');
 	});
 
 	it('names each of the export’s methods in the reader’s language', () => {
@@ -151,7 +152,7 @@ describe('a nebula’s panel', () => {
 				overwriteGetLocale(base);
 			}
 		};
-		expect(own('en')).toBe('6,520 ± 1,600 ly (Parallax)');
+		expect(own('en')).toBe('6,500 ± 1,600 light-years (Parallax)');
 		expect(own('zh')).toMatch(/（视差）$/);
 	});
 

@@ -6,7 +6,7 @@
  */
 
 import { fetchObjectDetail, isViewable } from '#lib/fetch/objects/object-data.ts';
-import { traverseCrewNames, traversesOf, type Traverse } from '#lib/panorama/traverses.ts';
+import { traverseNames, traversesOf, type Traverse } from '#lib/panorama/traverses.ts';
 import { fetchPanoramaIndex } from '#lib/fetch/panoramas.ts';
 import { meanRadiusKm } from '#lib/fetch/objects/physical.ts';
 import type { PageLoad } from './$types';
@@ -74,22 +74,22 @@ async function buildGallery(
 ): Promise<{ data: GalleryData; complete: boolean }> {
 	const summaries = await fetchPanoramaIndex(fetch);
 
-	// The craft that drove each traverse, so a card can borrow its name. Keyed
-	// the way traverses are grouped — by body and mission both, since a slug is
+	// The page that each traverse belongs to, to count craft by. Keyed the way
+	// traverses are grouped — by body and mission both, since a slug is
 	// only unique within the body it was recorded on.
-	const probes = new Map<string, string>();
+	const pages = new Map<string, string>();
 	for (const body of summaries)
 		for (const summary of body.missions)
-			if (summary.probe) probes.set(`${body.id}/${summary.mission}`, summary.probe);
+			if (summary.page) pages.set(`${body.id}/${summary.mission}`, summary.page);
 	// Bodies and the craft on them, all at once: one waits on the other only
 	// through the index, which is already in hand.
 	const [details, crews] = await Promise.all([
 		Promise.all(summaries.map((body) => fetchObjectDetail(body.id).catch(() => null))),
-		Promise.all(summaries.map((body) => traverseCrewNames(body)))
+		Promise.all(summaries.map((body) => traverseNames(body)))
 	]);
 	const bodies: CoveredBody[] = [];
 	// A craft counts once however many bodies or traverses carry it; a traverse
-	// with no probe on record stands for itself.
+	// with no page on record stands for itself.
 	const counted = new Set<string>();
 	let panoramas = 0;
 	for (const [i, detail] of details.entries()) {
@@ -102,7 +102,7 @@ async function buildGallery(
 		if (!traverses.length) continue;
 		for (const traverse of traverses) {
 			const key = `${global.id}/${traverse.mission}`;
-			counted.add(probes.get(key) ?? key);
+			counted.add(pages.get(key) ?? key);
 			panoramas += traverse.entries.length;
 		}
 		bodies.push({

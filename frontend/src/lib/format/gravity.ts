@@ -60,5 +60,5 @@ export function formatGees(ms2: number): string {
 
 /** The same reading in SI, for the tooltip under the gees. */
 export function formatMs2(ms2: number): string {
-	return joinParts({ value: figure(ms2), unit: formatUnit('metres_per_second_squared', true) });
+	return joinParts({ value: figure(ms2), unit: formatUnit('metres_per_second_squared') });
 }

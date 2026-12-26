@@ -15,7 +15,7 @@
 	import type { ActivityBlock, Measurement } from '#lib/fetch/objects/object-data.ts';
 	import {
 		activitySummary,
-		ageNote,
+		eventReading,
 		degreeParts,
 		dipoleMomentNote,
 		fieldKindLabel,
@@ -27,7 +27,6 @@
 		qualifier,
 		volumeRateParts
 	} from '#lib/format/activity.ts';
-	import { ageParts } from '#lib/format/age.ts';
 	import { kmParts } from '#lib/format/distance.ts';
 	import { isolatedQuantity } from '#lib/format/quantities.ts';
 	import { fieldReading, type Reading } from '#lib/format/readings.ts';
@@ -39,7 +38,7 @@
 		/** The figure, formatted; undefined leaves the row out. */
 		value?: (a: ActivityBlock) => string | undefined;
 		/** What this particular figure is: its qualifier, what it comes to
-		 *  against Earth, how long ago it is in words. */
+		 *  against Earth. */
 		note?: (a: ActivityBlock) => string | undefined;
 		/** What the quantity is, for the label. */
 		definition?: (a: ActivityBlock) => string | undefined;
@@ -106,12 +105,10 @@
 		),
 		measured(m.activity_plumes, (a) => a.volcanism?.plumes),
 		measured(m.activity_plume_mass, (a) => a.volcanism?.plume_mass_kg_per_s, massRateParts),
-		measured(
-			m.activity_youngest_activity,
-			(a) => a.volcanism?.youngest_activity_years,
-			ageParts,
-			ageNote
-		),
+		read(m.activity_youngest_activity, (a) => {
+			const years = a.volcanism?.youngest_activity_years;
+			return years ? eventReading(years) : undefined;
+		}),
 		// Kilometres of lost radius, not a rate — the only row the measurement
 		// formatter has nothing to add to.
 		{
@@ -156,7 +153,10 @@
 			dipoleMomentNote
 		),
 		measured(m.activity_dipole_tilt, (a) => a.magnetism?.dipole_tilt_deg, degreeParts),
-		measured(m.activity_dynamo_ended, (a) => a.magnetism?.dynamo_ended_years, ageParts, ageNote)
+		read(m.activity_dynamo_ended, (a) => {
+			const years = a.magnetism?.dynamo_ended_years;
+			return years ? eventReading(years) : undefined;
+		})
 	];
 </script>
 

@@ -1,15 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { getLocale, overwriteGetLocale } from '#lib/paraglide/runtime.js';
+import { PC_LY } from '#lib/math/units.ts';
 import { EARTH_MASS_KG } from './mass';
+import { sigFigures } from './quantities';
 import { SOLAR_LUMINOSITY_W } from './light';
-import { joinParts } from './quantities';
 import {
-	ageReading,
 	countReading,
+	craftMassReading,
 	densityReading,
 	diameterReading,
 	fieldReading,
 	gravityReading,
+	lengthReading,
 	lightYearsReading,
 	luminosityReading,
 	massReading,
@@ -32,14 +34,13 @@ const plainReading = ({ value, tooltip, definition }: Reading) => ({
 describe('a diameter', () => {
 	it('reads in kilometres against the body it reaches the floor of', () => {
 		expect(plainReading(diameterReading(3_474.8))).toEqual({
-			value: '3,475 kilometre',
+			value: '3,475 km',
 			tooltip: "27% of Earth's",
 			definition: undefined
 		});
 	});
 
-	it('gives the symbol on a card, and a star its millions short', () => {
-		expect(plain(diameterReading(940, { card: true }).value)).toBe('940 km');
+	it('writes the millions of a star short', () => {
 		expect(plainReading(diameterReading(1_391_400, { compact: true }))).toEqual({
 			value: '1.39M km',
 			tooltip: '9.73× Jupiter',
@@ -52,25 +53,57 @@ describe('a diameter', () => {
 	});
 
 	it('never reads a body against itself', () => {
-		const jupiter = diameterReading(139_892, { card: true, planet: true, self: 'naif-599' });
+		const jupiter = diameterReading(139_892, { planet: true, self: 'naif-599' });
 		expect(plain(jupiter.tooltip)).toBe('11× Earth');
 	});
 });
 
+describe('the mass of a craft', () => {
+	const mass = (value: number, unit = 'tonne') => plain(craftMassReading({ value, unit }).value);
+
+	it('has tonnes in words, in the plural of the figure it shows', () => {
+		expect(mass(420)).toBe('420 tonnes');
+		expect(mass(1)).toBe('1 tonne');
+		expect(mass(0.99999)).toBe('1 tonne');
+		expect(mass(1.5)).toBe('1.5 tonnes');
+	});
+
+	it('keeps the symbol of the other units', () => {
+		expect(mass(260, 'kilogram')).toBe('260 kg');
+	});
+});
+
 describe('a length in light years', () => {
-	it('spells the unit in the tooltip, with the bounds of the value', () => {
-		expect(lightYearsReading(170_000, (unit) => `≥ 170,000 ${unit}`)).toEqual({
+	it('spells the unit, in the tooltip of a card', () => {
+		const written = () => '≥ 170,000';
+		expect(plainReading(lightYearsReading(170_000, written))).toEqual({
+			value: '≥ 170,000 light-years',
+			tooltip: undefined
+		});
+		expect(plainReading(lightYearsReading(170_000, written, { card: true }))).toEqual({
 			value: '≥ 170,000 ly',
 			tooltip: '≥ 170,000 light-years'
 		});
+	});
+
+	it('breaks a line before the words, never inside them', () => {
+		const written = () => '4.25';
+		const shown = (card: boolean) =>
+			lightYearsReading(4.25, written, { card }).value.replace(/[\u2066-\u2069]/g, '');
+		expect(shown(false)).toBe('4.25 light-\u2060years');
+		expect(shown(true)).toBe('4.25\u00a0ly');
+		const scaled = lightYearsReading(2.5e6, () => '2.5').value;
+		expect(scaled.replace(/[\u2066-\u2069]/g, '')).toBe('2.5 million light-\u2060years');
 	});
 
 	it('spells the unit in the plural of the figure', () => {
 		const base = getLocale;
 		overwriteGetLocale(() => 'ru');
 		try {
-			expect(lightYearsReading(170_000, (unit) => unit).tooltip).toBe('световых лет');
-			expect(lightYearsReading(1.5, (unit) => unit).tooltip).toBe('светового года');
+			const read = (ly: number) => lightYearsReading(ly, (factor) => sigFigures(ly * factor));
+			expect(plain(read(170_000).value)).toBe('170 000 световых лет');
+			expect(plain(read(1.5).value)).toBe('1,5 светового года');
+			expect(plain(read(2.5e6).value)).toBe('2,5 миллиона световых лет');
 		} finally {
 			overwriteGetLocale(base);
 		}
@@ -80,7 +113,8 @@ describe('a length in light years', () => {
 		const base = getLocale;
 		overwriteGetLocale(() => 'ja');
 		try {
-			expect(lightYearsReading(170_000, (unit) => `170,000 ${unit}`).tooltip).toBeUndefined();
+			const card = lightYearsReading(170_000, () => '170,000', { card: true });
+			expect(card.tooltip).toBeUndefined();
 		} finally {
 			overwriteGetLocale(base);
 		}
@@ -165,13 +199,12 @@ describe('a mass', () => {
 });
 
 describe('a density', () => {
-	it('reads against the nearest material, the unit spelled in a row', () => {
+	it('reads against the nearest material', () => {
 		expect(plainReading(densityReading(5.51))).toEqual({
-			value: '5.51 gram per cubic centimetre',
+			value: '5.51 g/cm³',
 			tooltip: '70% of iron',
 			definition: undefined
 		});
-		expect(plain(densityReading(5.51, { card: true }).value)).toBe('5.51 g/cm³');
 	});
 
 	it('compares a range with the rung between its ends', () => {
@@ -187,17 +220,6 @@ describe('a luminosity', () => {
 			definition: undefined
 		});
 		expect(luminosityReading(SOLAR_LUMINOSITY_W).tooltip).toBeUndefined();
-	});
-});
-
-describe('an age', () => {
-	it('reads in Ga, and says when the object formed', () => {
-		const reading = ageReading((unit) => joinParts({ value: '13.8', unit }));
-		expect(plainReading(reading)).toEqual({
-			value: '13.8 Ga',
-			tooltip: 'Formed 13.8 billion years ago',
-			definition: undefined
-		});
 	});
 });
 
@@ -301,5 +323,26 @@ describe('a count', () => {
 		} finally {
 			overwriteGetLocale(base);
 		}
+	});
+});
+
+describe('a length in a language that counts in 10⁴ and 10⁸', () => {
+	const base = getLocale;
+	afterEach(() => overwriteGetLocale(base));
+
+	it.each([
+		['ja', '万光年', '億光年'],
+		['zh', '万光年', '亿光年']
+	] as const)('has its words, on a card too: %s', (locale, man, oku) => {
+		overwriteGetLocale(() => locale);
+		const pc = (ly: number) => ly / PC_LY;
+		expect(plainReading(lengthReading(pc(2.54e6), { error: pc(0.11e6) })).value).toBe(
+			`254 ± 11${man}`
+		);
+		expect(plainReading(lengthReading(pc(1.32e9), { card: true }))).toEqual({
+			value: `13.2${oku}`,
+			tooltip: undefined,
+			definition: undefined
+		});
 	});
 });

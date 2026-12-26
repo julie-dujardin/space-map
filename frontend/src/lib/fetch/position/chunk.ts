@@ -74,8 +74,8 @@ function chebyshevOsculatingElements(
 
 /**
  * The Sun-centred orbit of a body that the ephemeris places against the
- * barycentre, for the planner. A fit against the barycentre puts the Sun's
- * wobble into the semi-major axis. Motion relative to the Sun runs on the GM of
+ * barycentre, for the planner and the detail panels. A fit against the
+ * barycentre puts the Sun's wobble into the semi-major axis and the period. Motion relative to the Sun runs on the GM of
  * the Sun plus the GM of the body. A barycentre's GM is that of its whole system.
  */
 function chebyshevHelioElements(
@@ -183,7 +183,6 @@ export class ChunkLoader {
 		});
 
 		const cheb = this.cheb;
-		const sun = cheb.body(`naif-${SUN_NAIF_ID}`, jd);
 		for (const { body, startJd, endJd } of all) {
 			// Off the record's span the body is still built, with the orbit of the
 			// nearest covered date: its curve, size and borrowed barycentre need
@@ -222,6 +221,17 @@ export class ChunkLoader {
 			// so dividing by AU_SCALE recovers AU magnitude. Otherwise prefer
 			// the derived |a| so high-e snapshots don't read as small-orbit.
 			const fallbackA = Math.hypot(offset[0], offset[1], offset[2]) / AU_SCALE;
+			// A planet goes round the Sun with its system: its own record is the wobble.
+			const system =
+				objType === ObjectType.PLANET || objType === ObjectType.DWARF_PLANET
+					? chebBodiesByNaif.get(body.parentId)
+					: undefined;
+			const helioRecord = system ?? body;
+			const helioElementsAt = (newJd: number): OrbitalElements | null => {
+				const fresh = cheb.body(helioRecord.id, newJd) ?? helioRecord;
+				const at = nearestCoveredJd(fresh, newJd);
+				return chebyshevHelioElements(fresh, at, cheb.body(`naif-${SUN_NAIF_ID}`, at));
+			};
 			const data: BodyData = {
 				id: body.id,
 				name: pickLabel(labels, body.id),
@@ -239,7 +249,7 @@ export class ChunkLoader {
 				n: elements?.n ?? 0,
 				epoch: elements?.epoch ?? 0,
 				equatorial: false,
-				helioElements: chebyshevHelioElements(body, elementsJd, sun) ?? undefined,
+				helioElements: helioElementsAt(elementsJd) ?? undefined,
 				validityStart: startJd,
 				validityEnd: endJd,
 				orbitalSource: OrbitalSource.SPICE,
@@ -254,7 +264,8 @@ export class ChunkLoader {
 					position: null,
 					orbitElements: elements ?? undefined,
 					orbitCenterId: parentKey,
-					rederiveElements: ownRederive
+					rederiveElements: ownRederive,
+					helioElementsAt
 				});
 				continue;
 			}
@@ -290,7 +301,8 @@ export class ChunkLoader {
 					// The borrowed curve traces the orbit of the barycenter, so the
 					// bright end of the trail belongs on the barycenter.
 					trailAnchorId: borrowedFromParent ? parentKey : undefined,
-					rederiveElements
+					rederiveElements,
+					helioElementsAt
 				});
 			} else {
 				result.push({
@@ -298,7 +310,8 @@ export class ChunkLoader {
 					position: null,
 					orbitElements: elements ?? undefined,
 					orbitCenterId: parentKey,
-					rederiveElements: ownRederive
+					rederiveElements: ownRederive,
+					helioElementsAt
 				});
 			}
 		}

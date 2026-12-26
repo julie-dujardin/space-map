@@ -408,7 +408,7 @@ class TestBundleRadius:
             sizes={"spkid-120050000": BodyRadius(40.5, 40.5, 40.5, "astersat")},
             wikidata_km=lambda qid: 100.0,
         )
-        data = TestPlanetFamilies._global(
+        data = TestPlanetFields._global(
             self._weywot(), {}, body_radii=radii, extracted=self._WIKIDATA_RADIUS
         )
         assert data["radii"] == {"a": 40.5, "b": 40.5, "c": 40.5}
@@ -417,7 +417,7 @@ class TestBundleRadius:
 
     def test_the_wikidata_radius_rides_in_radii(self):
         radii = BodyRadii(wikidata_km=lambda qid: 100.0)
-        data = TestPlanetFamilies._global(
+        data = TestPlanetFields._global(
             self._weywot(), {}, body_radii=radii, extracted=self._WIKIDATA_RADIUS
         )
         assert data["radii"] == {"a": 100.0, "b": 100.0, "c": 100.0}
@@ -431,12 +431,12 @@ class TestBundleRadius:
             id="spkid-20054598", naif_id=2054598, object_type=ObjectType.asteroid
         )
         radii = BodyRadii(kernel_shapes({2054598: {"a": 1.0, "b": 1.0, "c": 1.0}}))
-        data = TestPlanetFamilies._global(bienor, {}, body_radii=radii)
+        data = TestPlanetFields._global(bienor, {}, body_radii=radii)
         assert data["radii_source"] == "occultation"
         assert data["radii_reference"]["url"].endswith("202450833")
 
     def test_a_body_with_no_size_has_no_radii(self):
-        data = TestPlanetFamilies._global(self._weywot(), {})
+        data = TestPlanetFields._global(self._weywot(), {})
         assert "radii" not in data
 
 
@@ -463,7 +463,7 @@ class TestBundleMass:
     def _global(obj, mass: BodyMass | None, size: BodyRadius | None) -> dict:
         radii = BodyRadii(shapes={904: size} if size else {})
         masses = BodyMasses(jpl={904: mass} if mass else {})
-        return TestPlanetFamilies._global(
+        return TestPlanetFields._global(
             obj,
             {},
             body_radii=radii,
@@ -507,7 +507,7 @@ class TestBundleMass:
             id="spkid-20065803", naif_id=2065803, object_type=ObjectType.asteroid
         )
         sphere = BodyRadius(10.0, 10.0, 10.0, "pck")
-        data = TestPlanetFamilies._global(
+        data = TestPlanetFields._global(
             primary,
             {},
             body_radii=BodyRadii(shapes={2065803: sphere, 120065803: sphere}),
@@ -536,13 +536,13 @@ class TestBundleMass:
         assert "mass_kg" not in data
 
 
-class TestPlanetFamilies:
-    """A Solar System planet's page carries its planet families."""
+class TestPlanetFields:
+    """A Solar System planet's page carries the fields of its planet record."""
 
     @staticmethod
     def _global(
         obj,
-        planet_families: dict[str, list[str]],
+        planet_fields: dict[str, dict],
         body_radii: BodyRadii | None = None,
         extracted: dict | None = None,
         body_masses: BodyMasses | None = None,
@@ -576,7 +576,7 @@ class TestPlanetFamilies:
             body_masses=body_masses or BodyMasses(),
             layers=layers_of(),
             nomenclature_body_ids=set(),
-            planet_families=planet_families,
+            planet_fields=planet_fields,
             **empty,
         )
 
@@ -586,13 +586,16 @@ class TestPlanetFamilies:
         monkeypatch.setattr(writer, "panoramas_block", lambda object_id: None)
 
     def test_a_planet(self):
-        families = {"naif-399": ["terrestrial-planet", "goldilocks-planet"]}
-        data = self._global(make_object(), families)
-        assert data["planet_families"] == ["terrestrial-planet", "goldilocks-planet"]
+        fields = {
+            "planet_families": ["terrestrial-planet", "goldilocks-planet"],
+            "orbital_period_days": 365.256,
+        }
+        data = self._global(make_object(), {"naif-399": fields})
+        assert data.items() >= fields.items()
 
     def test_another_body_has_none(self):
         moon = make_object(id="naif-301", name="Moon", object_type=ObjectType.moon)
-        data = self._global(moon, {"naif-399": ["terrestrial-planet"]})
+        data = self._global(moon, {"naif-399": {"planet_families": ["x"]}})
         assert "planet_families" not in data
 
     def test_a_moon_carries_whether_the_db_names_it(self):
@@ -620,7 +623,7 @@ class TestBundleDensity:
 
     @staticmethod
     def _global(obj, gm: float, radii: tuple[float, float, float]) -> dict:
-        return TestPlanetFamilies._global(
+        return TestPlanetFields._global(
             obj,
             {},
             body_radii=BodyRadii(shapes={obj.naif_id: BodyRadius(*radii, "pck")}),

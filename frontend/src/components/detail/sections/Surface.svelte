@@ -210,7 +210,7 @@
 			{#if estimatedDiameterKm}
 				{@const km = (value: number) => ({
 					value: formatNumber(value),
-					unit: formatUnit('kilometre', true)
+					unit: formatUnit('kilometre')
 				})}
 				{@const range = estimatedDiameterKm.range}
 				{@const reading = diameterReading(estimatedDiameterKm.nominal, {
@@ -231,7 +231,7 @@
 			{#if surfaceAreaKm2 != null}
 				<Row
 					label={m.surface_area()}
-					value={formatQuantity({ value: surfaceAreaKm2, unit: 'square_kilometre' }, true)}
+					value={formatQuantity({ value: surfaceAreaKm2, unit: 'square_kilometre' })}
 				/>
 			{/if}
 			{#if wd?.surface_gravity}

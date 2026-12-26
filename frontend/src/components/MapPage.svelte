@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onDestroy, onMount, setContext, tick, untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { MD_UP } from '#lib/breakpoint.ts';
 	import { toast } from 'svelte-sonner';
 	import Scene from './Scene.svelte';
 	import { lockPageZoom } from '#lib/page-zoom.ts';
@@ -439,14 +441,8 @@
 	let searchBar = $state<SearchBar>();
 	// The search overlay is fullscreen-modal on mobile but a non-modal side panel
 	// on desktop, so only mobile inerts the background behind it.
-	let isMobileViewport = $state(false);
-	$effect(() => {
-		const mq = window.matchMedia('(max-width: 767px)');
-		isMobileViewport = mq.matches;
-		const onChange = (e: MediaQueryListEvent) => (isMobileViewport = e.matches);
-		mq.addEventListener('change', onChange);
-		return () => mq.removeEventListener('change', onChange);
-	});
+	const desktop = new MediaQuery(MD_UP);
+	const isMobileViewport = $derived(!desktop.current);
 	const bgInert = $derived(searchExpanded && isMobileViewport);
 	// False when the time bar would run into the bottom-end buttons.
 	let timeBarFits = $state(true);

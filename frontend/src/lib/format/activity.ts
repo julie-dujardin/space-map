@@ -2,7 +2,7 @@
  * Rendering for the activity block — what a body is still doing.
  *
  * Every quantity picks its unit through a `PartsOf`, whether the unit changes
- * with the magnitude (GW to TW, nT to µT, ka to Ga) or is the only one the
+ * with the magnitude (GW to TW, nT to µT) or is the only one the
  * quantity is ever quoted in (kg/s, km³/yr, degrees). One shape for both, so
  * `measurement` punctuates every row the same way — the fixed units used to
  * wrap the finished string in a message of their own and came out
@@ -20,7 +20,8 @@ import type {
 	Measurement,
 	Volcanism
 } from '#lib/fetch/objects/object-data.ts';
-import { spellAge } from './age';
+import { spellAgo } from './age';
+import type { Reading } from './readings';
 import {
 	angleParts,
 	earthRatio,
@@ -151,11 +152,10 @@ export function qualifier(value: Measurement): string | undefined {
 	return notes.length ? notes.join(' — ') : undefined;
 }
 
-/** An age in words, then what the source said about it. The words already
+/** The date of an event, and what the source said about it. The words already
  *  say "less than" for an upper limit. */
-export function ageNote(value: Measurement): string {
-	const said = qualifier({ ...value, upper_limit: undefined });
-	return said ? `${spellAge(value)} — ${said}` : spellAge(value);
+export function eventReading(value: Measurement): Reading {
+	return { value: spellAgo(value), tooltip: qualifier({ ...value, upper_limit: undefined }) };
 }
 
 const VOLCANISM_KIND: Record<string, () => string> = {
