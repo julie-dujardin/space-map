@@ -1509,6 +1509,8 @@ export class SpaceMap {
 	load(targetId?: string): Promise<void>;
 	// @internal
 	mount(container: HTMLElement): void;
+	// @internal
+	get navigationId(): number;
 	readonly objects: MapObjects;
 	// (undocumented)
 	off<K extends keyof MapEvents>(event: K, listener: MapEvents[K]): void;
