@@ -210,18 +210,26 @@
 
 	function startScrub(e: PointerEvent): void {
 		e.preventDefault();
-		let jd = 0;
+		const from = clock.jd;
+		let jd = from;
 		const move = (ev: PointerEvent) => onScrub((jd = jdAt(fractionFromClientX(ev.clientX))));
 		move(e);
-		const up = () => {
+		const release = () => {
 			window.removeEventListener('pointermove', move);
 			window.removeEventListener('pointerup', up);
-			window.removeEventListener('pointercancel', up);
+			window.removeEventListener('pointercancel', cancel);
+		};
+		const up = () => {
+			release();
 			onScrubEnd?.(jd);
+		};
+		const cancel = () => {
+			release();
+			onScrub(from);
 		};
 		window.addEventListener('pointermove', move);
 		window.addEventListener('pointerup', up);
-		window.addEventListener('pointercancel', up);
+		window.addEventListener('pointercancel', cancel);
 	}
 
 	function onTrackKey(e: KeyboardEvent): void {
@@ -229,10 +237,14 @@
 			if (onScrubEnd) onStep(way * (e.shiftKey ? 10 : 1));
 			else onScrub(jdAt(clockFraction + way * (e.shiftKey ? 0.1 : 0.02)));
 		};
+		const jump = (way: 1 | -1) => {
+			if (onScrubEnd) onStep(way * Infinity);
+			else onScrub(way < 0 ? startJd : endJd);
+		};
 		if (e.key === 'ArrowRight' || e.key === 'ArrowUp') nudge(1);
 		else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') nudge(-1);
-		else if (e.key === 'Home') (onScrubEnd ?? onScrub)(startJd);
-		else if (e.key === 'End') (onScrubEnd ?? onScrub)(endJd);
+		else if (e.key === 'Home') jump(-1);
+		else if (e.key === 'End') jump(1);
 		else return;
 		e.preventDefault();
 	}
@@ -460,7 +472,7 @@
 					aria-valuetext={clockLabel}
 					onpointerdown={startScrub}
 					onkeydown={onTrackKey}
-					class="focus-visible:ring-ring absolute inset-x-0 top-0 h-4 cursor-pointer rounded-full focus-visible:ring-2 focus-visible:outline-none"
+					class="focus-visible:ring-ring absolute inset-x-0 top-0 h-4 cursor-pointer touch-none rounded-full focus-visible:ring-2 focus-visible:outline-none"
 				>
 					<span class="bg-border absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full"
 					></span>

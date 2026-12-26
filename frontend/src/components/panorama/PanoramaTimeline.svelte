@@ -86,15 +86,24 @@
 	/** The card in view: the panorama on screen, or the one a drag is over. */
 	let shownId = $derived(activeId);
 
+	/** The stop nearest to `jd`: the one on screen where another shares its
+	 *  timestamp. */
+	function itemNear(jd: number): Item | undefined {
+		const nearest = items[nearestEntryIndex(items, jd)];
+		return (
+			items.find((item) => item.id === activeId && item.startJd === nearest?.startJd) ?? nearest
+		);
+	}
+
 	function scrub(jd: number): void {
 		player.stop();
 		clock.setJD(jd);
-		shownId = items[nearestEntryIndex(items, jd)]?.id;
+		shownId = itemNear(jd)?.id;
 	}
 
 	function endScrub(jd: number): void {
 		player.stop();
-		const item = items[nearestEntryIndex(items, jd)];
+		const item = itemNear(jd);
 		if (!item) return;
 		clock.setJD(item.startJd);
 		if (item.id !== activeId) onPick(item.entry);
