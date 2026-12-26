@@ -281,6 +281,18 @@ class Sources:
         items = self._read("colour", box, (4,), self.photo.level)
         return infrared[..., 0].astype(np.float32), items[..., 0] > 0
 
+    def read_moved_infrared(
+        self, box: Box, east: int, south: int
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """``read_infrared`` of the photo moved by its own pixels."""
+        scale, pad = 1 << (self.photo.level - box.level), 8
+        values, seen = self.read_infrared(box.grown(pad))
+        shift = east / scale, south / scale
+        values = moved(values, *shift, cv2.INTER_LINEAR)
+        has = moved(seen.astype(np.uint8), *shift, cv2.INTER_NEAREST)
+        inner = slice(pad, -pad)
+        return values[inner, inner], has[inner, inner] > 0
+
     def _read(
         self, kind: str, box: Box, bands: tuple[int, ...], level: int
     ) -> np.ndarray:

@@ -8,7 +8,6 @@ from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
-from functools import partial
 from pathlib import Path
 
 import cv2
@@ -19,13 +18,12 @@ from space_map_data.ingest.providers.textures.tiles import signature_version
 from space_map_data.utils.paths import CACHE_DIR
 
 from . import ground, photo, water
+from .cut import Cutter, discard
 from .grid import (
-    TILE,
     Box,
     blur,
     enlarged,
     shrunk,
-    smooth,
     to_linear,
     to_srgb,
 )
@@ -49,16 +47,17 @@ from .structures.upright import straighten
 log = logging.getLogger(__name__)
 
 BUILD_DIR = CACHE_DIR / "launch-sites"
-# Bumped when a change to the build changes the bytes of the tiles.
+# The tiles of each block of a photo as they were last cut.
+KEPT_DIR = CACHE_DIR / "launch-site-blocks"
+# Bumped when a change to the build changes the bytes of the tiles. Without it,
+# a change to the cut goes on serving the kept ones.
 _RECIPE = 2
 # The same for the sites with structures alone.
-_STRUCTURES_RECIPE = 4
-# Processes that cut tiles, of 1.6 GB each.
+_STRUCTURES_RECIPE = 5
+# Processes that cut tiles, of 2.2 GB each.
 _WORKERS = 3
 # Windows of structures at a time, of 3.5 GB each.
 _WINDOWS = 2
-# Light added to both sides of a ratio, so that black is not noise.
-_FLOOR = 0.01
 _SENTINEL_M = 10
 _EQUATOR_M = 40_075_017
 
@@ -75,6 +74,10 @@ def refresh() -> None:
         log.warning("no launch sites without GCAT's pads: %s", error)
         return
     served.keep(sites)
+    pictured = {site.slug for site in sites if site.photo}
+    for folder in KEPT_DIR.glob("*"):
+        if folder.is_dir() and folder.name not in pictured:
+            discard(folder)
     for site in sites:
         try:
             builder = SiteBuilder(site, served)
@@ -147,9 +150,9 @@ class SiteBuilder:
         self._water()
         wide: Counter[tuple[int, str]] = Counter()
         fine: Counter[tuple[int, str]] = Counter()
+        if self.site.photo:
+            fine += self._cut_photo(workers)
         for quarter in QUARTERS:
-            if self.site.photo:
-                fine += self._cut_photo(quarter, workers)
             wide += self._cut_wide(quarter)
             log.info("%s %s: cut", self.site.slug, quarter)
         site = {
@@ -277,58 +280,77 @@ class SiteBuilder:
         log.info("%s: water masks", self.site.slug)
 
     def _infrared_levels(self) -> np.ndarray:
-        box = self.sources.blocks.box.at(self.wide.level)
+        # The photo as it was taken. Each level is a mean over kilometres, so a
+        # changed building would change the tiles of every block.
+        sources = replace(self.sources, upright=None)
+        blocks = self.sources.blocks
+        box = blocks.box.at(self.wide.level)
         infrared = np.zeros(box.shape, np.float32)
         seen = np.zeros(box.shape, bool)
         east, south = self.store.get("shift")
-        for column, row in self.sources.blocks.all:
+        for column, row in blocks.all:
             tile = Box.of_tiles(BLOCK_LEVEL, column, row, column, row)
             part = tile.at(box.level)
-            values, has = _infrared(
-                self.sources, tile.at(self.sources.photo.edge_level), east, south
+            values, has = sources.read_moved_infrared(
+                tile.at(sources.photo.edge_level), east, south
             )
             infrared[part.within(box)] = shrunk(values, part.shape)
             seen[part.within(box)] = shrunk(has, part.shape) > 0.99
         masks = [
             self.store.get(f"water-{quarter}")[box.within(self.wide)]
             for quarter in QUARTERS
-            if quarter.endswith(self.sources.photo.seasons)
+            if quarter.endswith(sources.photo.seasons)
         ]
         mask = np.mean(masks, 0)
         return water.infrared_levels(infrared, seen, mask / 255, box).astype(np.float16)
 
-    def _cut_photo(self, quarter: str, workers: int) -> Counter[tuple[int, str]]:
+    def _cut_photo(self, workers: int) -> Counter[tuple[int, str]]:
         box = self.sources.blocks.box
-        wide = self.store.get(f"water-{quarter}")
-        # Each block writes its part, and the levels above read it whole.
-        mask = np.lib.format.open_memmap(
-            self.store.path(f"fine-water-{quarter}"), "w+", np.uint8, box.shape
-        )
-        mask[:] = enlarged(wide, self.wide, box).clip(0, 255)
-        mask.flush()
-        cut = partial(
-            _cut_block,
-            self.sources,
-            self.store,
-            self.wide,
-            box,
-            quarter,
-            frame(self.out, quarter),
-        )
+        for quarter in QUARTERS:
+            # Each block writes its part, and the levels above read it whole.
+            mask = np.lib.format.open_memmap(
+                self.store.path(f"fine-water-{quarter}"), "w+", np.uint8, box.shape
+            )
+            wide = self.store.get(f"water-{quarter}")
+            mask[:] = enlarged(wide, self.wide, box).clip(0, 255)
+            mask.flush()
+        kept = KEPT_DIR / self.site.slug
+        kept.mkdir(parents=True, exist_ok=True)
+        before = {folder.name for folder in kept.iterdir()}
+        cut = Cutter(self.sources, self.store, self.out, kept, _RECIPE)
         counts: Counter[tuple[int, str]] = Counter()
+        used: Counter[str] = Counter()
         # A fork takes a copy of the locks of OpenCV's threads, and waits on them.
         with ProcessPoolExecutor(
             workers, mp_context=multiprocessing.get_context("spawn")
         ) as pool:
-            for part in pool.map(cut, self.sources.blocks.all):
+            for part, names in pool.map(cut, self.sources.blocks.all):
                 counts += part
-        # The levels that are coarser than a block.
+                used.update(names)
+        # Listed again: a cut can have used up what a stopped one left.
+        for folder in list(kept.iterdir()):
+            if folder.name not in used:
+                discard(folder)
+        log.info(
+            "%s: %d of %d blocks, one for each quarter, were cut before",
+            self.site.slug,
+            sum(count for name, count in used.items() if name in before),
+            used.total(),
+        )
+        for quarter in QUARTERS:
+            counts += self._cut_coarse(quarter)
+        return counts
+
+    def _cut_coarse(self, quarter: str) -> Counter[tuple[int, str]]:
+        """The levels of the photo that are coarser than a block."""
+        box = self.sources.blocks.box
         picture = np.dstack(
             [
-                np.asarray(self.store.get(f"joined-{quarter}"), np.float32),
-                np.asarray(mask, np.float32),
+                np.asarray(self.store.get(name), np.float32)
+                for name in (f"joined-{quarter}", f"fine-water-{quarter}")
             ]
         )
+        counts: Counter[tuple[int, str]] = Counter()
         spans = self.sources.blocks.spans
         for level in range(WORK_LEVEL, PHOTO_LEVEL - 1, -1):
             spans = coarser(spans)
@@ -440,78 +462,3 @@ def _saved(
 ) -> Counter[tuple[int, str]]:
     size = save_tile(root, level, x, y, pixels)
     return Counter({(level, "tiles"): 1, (level, "size_bytes"): size})
-
-
-def _infrared(
-    sources: Sources, box: Box, east: int, south: int
-) -> tuple[np.ndarray, np.ndarray]:
-    """The photo's infrared on ``box``, moved onto Sentinel-2."""
-    scale, pad = 1 << (sources.photo.level - box.level), 8
-    values, seen = sources.read_infrared(box.grown(pad))
-    values = moved(values, east / scale, south / scale, cv2.INTER_LINEAR)
-    has = moved(seen.astype(np.uint8), east / scale, south / scale, cv2.INTER_NEAREST)
-    inner = slice(pad, -pad)
-    return values[inner, inner], has[inner, inner] > 0
-
-
-def _cut_block(
-    sources: Sources,
-    store: Store,
-    wide: Box,
-    work: Box,
-    quarter: str,
-    root: Path,
-    block: tuple[int, int],
-) -> Counter[tuple[int, str]]:
-    """The tiles of one block: the photo's own detail on what was matched at
-    the work level."""
-    cv2.setNumThreads(1)
-    column, row = block
-    tile = Box.of_tiles(BLOCK_LEVEL, column, row, column, row)
-    box = tile.at(sources.photo.level)
-    joined, matched, depth = (
-        store.get(f"{name}-{quarter}") for name in ("joined", "matched", "depth")
-    )
-    mask = store.get(f"water-{quarter}")
-    colours = enlarged(joined, work, box)
-    wet = enlarged(mask, wide, box).clip(0, 255)
-    inside = enlarged(depth, work, box)
-    if (inside > 0).any():
-        east, south = (int(v) for v in store.get("shift"))
-        there = Box(
-            box.level, box.x0 - east, box.y0 - south, box.x1 - east, box.y1 - south
-        )
-        picture, seen = sources.read_photo(there)
-        light = to_linear(picture)
-        here = tile.at(work.level)
-        wanted = to_linear(np.asarray(matched[here.within(work)], np.float32))
-        gain = (wanted + _FLOOR) / (shrunk(light, here.shape) + _FLOOR)
-        gain = cv2.resize(
-            blur(np.clip(gain, 0.05, 8), 0.7),
-            box.shape[::-1],
-            interpolation=cv2.INTER_LINEAR,
-        )
-        fine = to_srgb((light + _FLOOR) * gain - _FLOOR)
-        share = smooth(np.clip(inside, 0, 1)) * seen
-        colours = colours + (fine - enlarged(matched, work, box)) * share[..., None]
-        edge = tile.at(sources.photo.edge_level).grown(water.SHARP_MARGIN)
-        infrared, has = _infrared(sources, edge, east, south)
-        sharp = water.sharpened(
-            mask, wide, infrared, has, store.get("levels"), work.at(wide.level), edge
-        )
-        sharp = cv2.resize(sharp * 255, box.shape[::-1], interpolation=cv2.INTER_LINEAR)
-        wet = wet + (sharp - wet) * share
-    picture = np.dstack([colours, wet])
-    counts: Counter[tuple[int, str]] = Counter()
-    for level in range(box.level, BLOCK_LEVEL - 1, -1):
-        side = 1 << (level - BLOCK_LEVEL)
-        for j in range(side):
-            for i in range(side):
-                part = picture[j * TILE : (j + 1) * TILE, i * TILE : (i + 1) * TILE]
-                counts += _saved(root, level, column * side + i, row * side + j, part)
-        picture = shrunk(picture, (len(picture) // 2, len(picture) // 2))
-    whole = np.load(store.path(f"fine-water-{quarter}"), mmap_mode="r+")
-    part = tile.at(work.level).within(work)
-    whole[part] = np.rint(picture[..., 3])
-    whole.flush()
-    return counts

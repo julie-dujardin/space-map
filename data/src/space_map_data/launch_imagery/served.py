@@ -17,7 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+import PIL
+from PIL import Image, features
 
 from space_map_data.export.sidecar_io import mirror_path, write_atomic
 from space_map_data.ingest.providers.textures import config
@@ -47,6 +48,14 @@ STRUCTURES = "structures"
 _JOURNAL = ".installing.json"
 # The mask of a map tile has few steps; that of a site is an edge.
 _SITE_ALPHA_QUALITY = 80
+_ENCODING = {**webp_kwargs(lossless=False), "exact": True}
+# What decides the bytes of a tile of a site with the same pixels.
+ENCODER = (
+    _ENCODING,
+    _SITE_ALPHA_QUALITY,
+    PIL.__version__,
+    features.version("webp"),
+)
 # A site has land this near to a pad: the platforms of San Marco are 5 km out.
 _SHORE_KM = 10.0
 
@@ -68,9 +77,7 @@ def save_tile(root: Path, level: int, x: int, y: int, pixels: np.ndarray) -> int
         _SITE_ALPHA_QUALITY if level >= WIDE_LEVELS[0] else config.EARTH_ALPHA_QUALITY
     )
     partial = path.with_suffix(".partial")
-    Image.fromarray(values).save(
-        partial, "webp", **webp_kwargs(lossless=False), exact=True, alpha_quality=alpha
-    )
+    Image.fromarray(values).save(partial, "webp", **_ENCODING, alpha_quality=alpha)
     partial.replace(path)
     return path.stat().st_size
 

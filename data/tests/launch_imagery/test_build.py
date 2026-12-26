@@ -52,6 +52,7 @@ def served(tmp_path, monkeypatch):
             self.installed.append(site.slug)
 
     monkeypatch.setattr(build, "BUILD_DIR", tmp_path / "builds")
+    monkeypatch.setattr(build, "KEPT_DIR", tmp_path / "kept")
     monkeypatch.setattr(build, "SiteBuilder", _Builder)
     monkeypatch.setattr(build, "Served", Served)
     return Served
@@ -105,6 +106,19 @@ class TestRefresh:
         build.refresh()
         assert served.installed == ["new"]
         assert served.kept == [site.slug for site in SITES]
+
+    def test_keeps_only_the_tiles_of_sites_with_a_photo(self, served, monkeypatch):
+        served.descriptor.touch()
+        pictured = ImagerySite("pictured", "", (), _naip(2025, 14, 1.2, ("Q2",)))
+        monkeypatch.setattr(served, "sites", lambda _: [*SITES, pictured])
+        for slug in ("pictured", "same", "gone"):
+            (build.KEPT_DIR / slug / "block").mkdir(parents=True)
+        (build.KEPT_DIR / ".directory").touch()
+        build.refresh()
+        assert {path.name for path in build.KEPT_DIR.iterdir()} == {
+            "pictured",
+            ".directory",
+        }
 
     def test_does_nothing_without_a_map_of_earth(self, served):
         build.refresh()

@@ -153,12 +153,31 @@ class Box:
         )
 
 
+def _under(source: Box, box: Box) -> Box:
+    """The pixels of the level of ``source`` that `enlarged` reads for
+    ``box``."""
+    scale, pad = 2 ** (box.level - source.level), 4
+    return replace(
+        source,
+        x0=box.x0 // scale - pad,
+        y0=box.y0 // scale - pad,
+        x1=-(-box.x1 // scale) + pad,
+        y1=-(-box.y1 // scale) + pad,
+    )
+
+
+def needed(image: np.ndarray, source: Box, box: Box) -> tuple[np.ndarray, Box]:
+    """The part of ``image`` that `enlarged` reads for ``box``, and its own
+    box."""
+    part = _under(source, box).overlap(source)
+    return np.array(image[part.within(source)]), part
+
+
 def enlarged(image: np.ndarray, source: Box, box: Box) -> np.ndarray:
     """``image`` on ``source``, resampled to the finer ``box``. Past the edge
     of ``source`` the last pixels repeat."""
-    scale, pad = 2 ** (box.level - source.level), 4
-    x0, y0 = box.x0 // scale - pad, box.y0 // scale - pad
-    x1, y1 = -(-box.x1 // scale) + pad, -(-box.y1 // scale) + pad
+    scale, under = 2 ** (box.level - source.level), _under(source, box)
+    x0, y0, x1, y1 = under.x0, under.y0, under.x1, under.y1
     height, width = image.shape[:2]
     rows = np.clip(np.arange(y0, y1) - source.y0, 0, height - 1)
     columns = np.clip(np.arange(x0, x1) - source.x0, 0, width - 1)
