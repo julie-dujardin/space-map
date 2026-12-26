@@ -53,7 +53,7 @@
 	import { orbitZoneTarget } from '#lib/travel/orbit-zone-target.ts';
 	import { parentCrumb, type Crumb, type GalaxyPage } from '#lib/state/breadcrumb.ts';
 	import { fetchHomeGalaxy } from '#lib/state/home-galaxy.ts';
-	import { figureKey } from '#lib/fetch/groups/registry.ts';
+	import { figureKey, type GroupType } from '#lib/fetch/groups/registry.ts';
 	import ImageViewer from '../image-viewer/ImageViewer.svelte';
 	import ImagesPanel from './frame/ImagesPanel.svelte';
 	import {
@@ -292,6 +292,7 @@
 		groupDetail: () => groupDetail,
 		appState: () => appState
 	});
+	const OWN_PICTURE: ReadonlySet<GroupType> = new Set(['launch_site', 'country', 'organization']);
 	// Sphere-lineup hero + its imagery/metadata credits (see lineup-hero.svelte.ts).
 	const lineup = new LineupHero({
 		isGroupMode: () => isGroupMode,
@@ -306,6 +307,7 @@
 		// members belong to — none of them has a config entry.
 		sphereLineup: () => cat.sphereLineup || groupDetail?.global?.applies_to === 'small_body',
 		satelliteFleet: () => groupDetail?.global?.applies_to === 'earth_sat',
+		ownPicture: () => !!groupDetail?.global && OWN_PICTURE.has(groupDetail.global.type),
 		launchVehicle: () =>
 			isGroupMode && groupDetail?.global?.type === 'launch_vehicle'
 				? (groupSlug ?? undefined)

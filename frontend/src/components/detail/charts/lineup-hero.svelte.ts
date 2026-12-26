@@ -76,6 +76,9 @@ export interface LineupHeroDeps {
 	sphereLineup: () => boolean;
 	/** Whether this page collects satellites. */
 	satelliteFleet: () => boolean;
+	/** Whether the page is about something other than its members: a launch site,
+	 *  a country or an organisation keeps its own picture. */
+	ownPicture: () => boolean;
 	/** The launch-vehicle group this page is, if it is one: its hero is the
 	 *  family's own rockets, which are bundles rather than members. */
 	launchVehicle: () => string | undefined;
@@ -200,10 +203,12 @@ export class LineupHero {
 		});
 		// A collection of spacecraft: its members resolve to craft models, which
 		// only a spacecraft has. Group mode only — a body's own member list can
-		// hold satellites without the page being about them — and never the Solar
-		// System, whose hero is its minimap and whose credits track the sphere row
-		// down in the members tab.
-		const craftMembers = $derived(d.isGroupMode() && !d.cat().solarSystem ? craftRow : []);
+		// hold satellites without the page being about them, as a launch site's
+		// does — and never the Solar System, whose hero is its minimap and whose
+		// credits track the sphere row down in the members tab.
+		const craftMembers = $derived(
+			d.isGroupMode() && !d.cat().solarSystem && !d.ownPicture() ? craftRow : []
+		);
 
 		// Opt-in: a page must ask for spheres rather than getting them from having
 		// enough renderable members — ring systems has eight renderable bodies, but
