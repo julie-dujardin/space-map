@@ -464,7 +464,7 @@
 								entries={missionEntries}
 								{clock}
 								href={(entry) => panoramaHref(bodyId, entry)}
-								onPick={(entry) => void goto(panoramaHref(bodyId, entry), { reset: false })}
+								onPick={(entry) => goto(panoramaHref(bodyId, entry), { reset: false })}
 								onClose={covering ? undefined : () => (timelineOpen = false)}
 								positionClass="relative"
 								activeId={current.id}

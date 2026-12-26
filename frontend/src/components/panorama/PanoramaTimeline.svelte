@@ -20,8 +20,9 @@
 		clock: SimClock;
 		/** The card of each panorama is a link there. */
 		href: (entry: PanoramaEntry) => string;
-		/** Opens a panorama the reader did not click: a step or playback. */
-		onPick: (entry: PanoramaEntry) => void;
+		/** Opens a panorama the reader did not click: a step or playback. Resolves
+		 *  when it is on screen, or when a later one took its place. */
+		onPick: (entry: PanoramaEntry) => Promise<void>;
 		onClose?: () => void;
 		positionClass: string;
 		/** The panorama on screen. Stops taken at the same moment by two cameras
@@ -79,43 +80,49 @@
 			return clock;
 		},
 		entries: () => items,
-		focus: (item) => onPick(item.entry)
+		focus: request
 	});
 	$effect(() => () => player.dispose());
 
-	/** The card in view: the panorama on screen, or the one a drag is over. */
-	let shownId = $derived(activeId);
+	/** The stop a drag or a held key is on. */
+	let moved = $state<string>();
+	/** The stop whose panorama is on its way. */
+	let asked = $state<string>();
+	const openId = $derived(asked ?? activeId);
+	/** The card in view. */
+	const shownId = $derived(moved ?? openId);
 
-	/** The stop nearest to `jd`: the one on screen where another shares its
+	/** The stop nearest to `jd`: the open one where another shares its
 	 *  timestamp. */
 	function itemNear(jd: number): Item | undefined {
 		const nearest = items[nearestEntryIndex(items, jd)];
-		return (
-			items.find((item) => item.id === activeId && item.startJd === nearest?.startJd) ?? nearest
-		);
+		return items.find((item) => item.id === openId && item.startJd === nearest?.startJd) ?? nearest;
 	}
 
 	function scrub(jd: number): void {
 		player.stop();
 		clock.setJD(jd);
-		shownId = itemNear(jd)?.id;
+		moved = itemNear(jd)?.id;
 	}
 
 	function endScrub(jd: number | null): void {
 		player.stop();
-		open(jd === null ? items.find((item) => item.id === activeId) : itemNear(jd));
+		open(jd === null ? items.find((item) => item.id === openId) : itemNear(jd));
 	}
 
-	function rest(item: Item): void {
-		clock.setJD(item.startJd);
-		shownId = item.id;
+	function request(item: Item): void {
+		asked = item.id;
+		void onPick(item.entry).finally(() => {
+			if (asked === item.id) asked = undefined;
+		});
 	}
 
-	/** Rest on a stop, and open its panorama if another one is on screen. */
+	/** Rest on a stop, and open its panorama unless it is open already. */
 	function open(item: Item | undefined): void {
+		moved = undefined;
 		if (!item) return;
-		rest(item);
-		if (item.id !== activeId) onPick(item.entry);
+		clock.setJD(item.startJd);
+		if (item.id !== openId) request(item);
 	}
 
 	// Stepping walks from the card in view, not from the clock: two cameras
@@ -129,8 +136,9 @@
 				? Math.min(items.length - 1, Math.max(0, at + delta))
 				: stepEntryIndex(items, clock.jd, delta);
 		const item = items[index];
-		if (held && item) rest(item);
-		else open(item);
+		if (!held || !item) return open(item);
+		clock.setJD(item.startJd);
+		moved = item.id;
 	}
 </script>
 

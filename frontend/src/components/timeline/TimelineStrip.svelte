@@ -97,6 +97,25 @@
 		return named >= 0 ? named : entryIndexAt(items, clock.askedJd);
 	});
 	let clockLabel = $derived(formatClock(clock.askedJd));
+	/** What the axis says of itself: the item where its keys move by items, as
+	 *  several can share a date. */
+	const slider = $derived.by(() => {
+		if (!onScrubEnd)
+			return {
+				min: 0,
+				max: Math.round(spanDays),
+				now: Math.round(clockFraction * spanDays),
+				text: clockLabel
+			};
+		const now = activeIndex + 1;
+		const label = items[activeIndex]?.label;
+		return {
+			min: 1,
+			max: items.length,
+			now,
+			text: [`${now}/${items.length}`, label, clockLabel].filter(Boolean).join(', ')
+		};
+	});
 	const calendar = $derived(getSettings().resolvedCalendar);
 	const decimalTime = $derived(getSettings().resolvedDecimalTime);
 	let ticks = $derived(spanDays > 0 ? axisTicks(startJd, endJd, 7, calendar, decimalTime) : []);
@@ -242,14 +261,19 @@
 	// A track taken away mid-drag gets no more events of the pointer.
 	$effect(() => {
 		void trackEl;
-		return () => (drag = null);
+		return () => {
+			if (!drag) return;
+			drag = null;
+			onScrubEnd?.(null);
+		};
 	});
 
 	/** The key that moved the run to an item that is not open yet. */
 	let steppedBy: string | null = null;
 
 	function openStepped(e: KeyboardEvent): void {
-		if (e.key !== steppedBy) return;
+		// macOS sends no release of a key while Cmd is down.
+		if (steppedBy === null || (e.code !== steppedBy && e.key !== 'Meta')) return;
 		steppedBy = null;
 		onStep(0);
 	}
@@ -265,7 +289,7 @@
 		// The browser's own shortcuts: back, for one.
 		if (drag || e.altKey || e.ctrlKey || e.metaKey) return;
 		const hold = (delta: number) => {
-			steppedBy = e.key;
+			steppedBy = e.code;
 			onStep(delta, true);
 		};
 		const nudge = (way: 1 | -1) => {
@@ -501,10 +525,10 @@
 					bind:this={trackEl}
 					role="slider"
 					aria-label={m.timeline_scrub()}
-					aria-valuemin={0}
-					aria-valuemax={Math.round(spanDays)}
-					aria-valuenow={Math.round(clockFraction * spanDays)}
-					aria-valuetext={clockLabel}
+					aria-valuemin={slider.min}
+					aria-valuemax={slider.max}
+					aria-valuenow={slider.now}
+					aria-valuetext={slider.text}
 					onpointerdown={startScrub}
 					onpointermove={moveScrub}
 					onpointerup={endScrub}
