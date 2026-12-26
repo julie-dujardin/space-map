@@ -19,6 +19,7 @@ import {
 	SMALL_BODY_FLAG_SLUG_PREFIX,
 	STAR_FAMILY_SLUG_PREFIX
 } from '#lib/fetch/groups/registry.ts';
+import { tilesBase } from '#lib/fetch/data-base.ts';
 import { CHART_PICTURE, type ShelfPicture } from '#lib/fetch/objects/galleries.ts';
 import { SAT_ORBIT_ZONES } from '#lib/charts/orbit-zones.ts';
 import { isLagrangeClass } from '#lib/math/orbit/lagrange.ts';
@@ -124,13 +125,16 @@ const STAR_CATEGORIES: ReadonlySet<string> = new Set([
  *  PHA designations) frame heliocentrically, stars and galaxies from farther
  *  out; every other category currently centers on Earth. */
 export function groupAnchor(slug: string): { id: string; zoom: number } {
-	if (slug === CAT_GALAXIES || slug.startsWith(GALAXY_FAMILY_SLUG_PREFIX)) {
+	// A host without the star catalogue draws nothing that far out.
+	const starfield = tilesBase() !== '';
+	if (starfield && (slug === CAT_GALAXIES || slug.startsWith(GALAXY_FAMILY_SLUG_PREFIX))) {
 		return { id: SUN_ID, zoom: GALAXIES_VIEW_ZOOM };
 	}
 	if (
-		STAR_CATEGORIES.has(slug) ||
-		slug.startsWith(STAR_FAMILY_SLUG_PREFIX) ||
-		slug.startsWith(NEBULA_FAMILY_SLUG_PREFIX)
+		starfield &&
+		(STAR_CATEGORIES.has(slug) ||
+			slug.startsWith(STAR_FAMILY_SLUG_PREFIX) ||
+			slug.startsWith(NEBULA_FAMILY_SLUG_PREFIX))
 	) {
 		return { id: SUN_ID, zoom: STARS_VIEW_ZOOM };
 	}
