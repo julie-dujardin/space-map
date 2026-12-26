@@ -106,25 +106,31 @@
 		open(jd === null ? items.find((item) => item.id === activeId) : itemNear(jd));
 	}
 
+	function rest(item: Item): void {
+		clock.setJD(item.startJd);
+		shownId = item.id;
+	}
+
 	/** Rest on a stop, and open its panorama if another one is on screen. */
 	function open(item: Item | undefined): void {
 		if (!item) return;
-		clock.setJD(item.startJd);
-		shownId = item.id;
+		rest(item);
 		if (item.id !== activeId) onPick(item.entry);
 	}
 
-	// Stepping walks from the stop on screen, not from the clock: two cameras
+	// Stepping walks from the card in view, not from the clock: two cameras
 	// shooting at once share a timestamp, and a step off the clock would land
 	// back on the first of them.
-	function step(delta: number): void {
+	function step(delta: number, held = false): void {
 		player.stop();
-		const at = activeId === undefined ? -1 : items.findIndex((item) => item.id === activeId);
+		const at = shownId === undefined ? -1 : items.findIndex((item) => item.id === shownId);
 		const index =
 			at >= 0
 				? Math.min(items.length - 1, Math.max(0, at + delta))
 				: stepEntryIndex(items, clock.jd, delta);
-		open(items[index]);
+		const item = items[index];
+		if (held && item) rest(item);
+		else open(item);
 	}
 </script>
 

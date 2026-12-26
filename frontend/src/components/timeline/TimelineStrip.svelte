@@ -43,8 +43,10 @@
 		/** What playing this particular run is called — flying a trip and flying a
 		 *  mission are not the same act. */
 		playLabel: string;
-		/** Move `delta` items along from where the clock stands. */
-		onStep: (delta: number) => void;
+		/** Move `delta` items along from where the clock stands. `held`, with
+		 *  `onScrubEnd` only: a key is down, and an item is to be shown and not
+		 *  opened. Its release steps by 0. */
+		onStep: (delta: number, held?: boolean) => void;
 		/** Which item is the subject, when the host knows it. Several stops can
 		 *  share a timestamp, and the clock alone cannot tell them apart. */
 		activeId?: string;
@@ -213,7 +215,8 @@
 	let drag: { pointerId: number; from: number; jd: number } | null = null;
 
 	function startScrub(e: PointerEvent): void {
-		if (drag || e.button !== 0) return;
+		// macOS opens a menu on Ctrl and a click, and keeps the release.
+		if (drag || e.button !== 0 || e.ctrlKey) return;
 		e.preventDefault();
 		trackEl?.setPointerCapture(e.pointerId);
 		drag = { pointerId: e.pointerId, from: clock.askedJd, jd: clock.askedJd };
@@ -230,20 +233,41 @@
 		if (e.pointerId !== drag?.pointerId) return;
 		const { from, jd } = drag;
 		drag = null;
-		const cancelled = e.type === 'pointercancel';
+		const cancelled = e.type !== 'pointerup';
 		if (onScrubEnd) onScrubEnd(cancelled ? null : jd);
 		else if (cancelled) onScrub(from);
+	}
+
+	/** Keys moved the run to an item that is not open yet. */
+	let stepped = false;
+
+	function hold(delta: number): void {
+		stepped = true;
+		onStep(delta, true);
+	}
+
+	function openStepped(): void {
+		if (!stepped) return;
+		stepped = false;
+		onStep(0);
+	}
+
+	/** The strip lost the keys, so no release comes. */
+	function dropStepped(): void {
+		if (!stepped) return;
+		stepped = false;
+		onScrubEnd?.(null);
 	}
 
 	function onTrackKey(e: KeyboardEvent): void {
 		// The browser's own shortcuts: back, for one.
 		if (e.altKey || e.ctrlKey || e.metaKey) return;
 		const nudge = (way: 1 | -1) => {
-			if (onScrubEnd) onStep(way * (e.shiftKey ? 10 : 1));
+			if (onScrubEnd) hold(way * (e.shiftKey ? 10 : 1));
 			else onScrub(jdAt(clockFraction + way * (e.shiftKey ? 0.1 : 0.02)));
 		};
 		const jump = (way: 1 | -1) => {
-			if (onScrubEnd) onStep(way * Infinity);
+			if (onScrubEnd) hold(way * Infinity);
 			else onScrub(way < 0 ? startJd : endJd);
 		};
 		if (e.key === 'ArrowRight' || e.key === 'ArrowUp') nudge(1);
@@ -478,8 +502,10 @@
 					onpointerdown={startScrub}
 					onpointermove={moveScrub}
 					onpointerup={endScrub}
-					onpointercancel={endScrub}
+					onlostpointercapture={endScrub}
 					onkeydown={onTrackKey}
+					onkeyup={openStepped}
+					onblur={dropStepped}
 					class="focus-visible:ring-ring absolute inset-x-0 top-0 h-4 cursor-pointer touch-none rounded-full focus-visible:ring-2 focus-visible:outline-none"
 				>
 					<span class="bg-border absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full"
