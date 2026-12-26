@@ -137,9 +137,13 @@ def body_id(mission: str | None) -> str | None:
     return MISSION_BODIES.get(mission or "")
 
 
+def probe_id(mission: str | None) -> str | None:
+    """The `probe-<id>` whose traverse this mission is, when one is known."""
+    probe = MISSION_PROBE.get(mission or "")
+    return None if probe is None else f"probe-{probe}"
+
+
 def page_id(mission: str | None) -> str | None:
     """The page that a traverse belongs to and is named after: `mission-<slug>`
     or `probe-<id>`. None where neither is on record."""
-    page = MISSION_PAGE.get(mission or "")
-    probe = MISSION_PROBE.get(mission or "")
-    return page or (None if probe is None else f"probe-{probe}")
+    return MISSION_PAGE.get(mission or "") or probe_id(mission)

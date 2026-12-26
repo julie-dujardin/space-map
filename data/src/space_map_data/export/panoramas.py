@@ -38,7 +38,7 @@ from tqdm import tqdm
 
 from space_map_data.export.in_place import patch_global_bundles, refresh_versions
 from space_map_data.export.sidecar_io import write_atomic
-from space_map_data.panoramas.missions import page_id
+from space_map_data.panoramas.missions import page_id, probe_id
 from space_map_data.utils.content_stamp import content_stamps
 from space_map_data.utils.paths import CACHE_DIR, EXPORT_DIR, PANORAMA_DERIVED_DIR
 
@@ -476,6 +476,8 @@ def write_panorama_index(out_dir: Path) -> None:
         for mission, entries in sorted(missions.items()):
             summary = {
                 "mission": mission,
+                # Released SDK versions read the craft, not the page.
+                "probe": probe_id(mission),
                 "page": page_id(mission),
                 "count": len(entries),
                 "first_time": entries[0]["time"],

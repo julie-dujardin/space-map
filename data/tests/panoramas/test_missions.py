@@ -5,6 +5,7 @@ from space_map_data.panoramas.missions import (
     MISSION_PROBE,
     body_id,
     page_id,
+    probe_id,
 )
 from space_map_data.probes.probe_id import REGISTRY_PATH, load_registry
 
@@ -33,6 +34,7 @@ class TestPageId:
     def test_a_traverse_known_by_its_mission_links_the_mission(self):
         assert page_id("apollo11") == "mission-apollo-11"
         assert page_id("viking1") == "mission-viking-1"
+        assert probe_id("viking1") == "probe-47378432"
         assert page_id("huygens") == "probe-89915392"
 
     @needs_registry

@@ -15,6 +15,8 @@ import { fetchObjectDetail, type PanoramaEntry } from './objects/object-data';
 /** One traverse's coverage on a body, as `export/panoramas.py` writes it. */
 export interface PanoramaMissionSummary {
 	mission: string;
+	/** `probe-<id>` of the craft that took the panoramas, where it is on record. */
+	probe?: string;
 	/** The page this traverse belongs to and is named after: `probe-<id>` or
 	 *  `mission-<slug>`. Absent where neither is on record. */
 	page?: string;
@@ -45,7 +47,7 @@ export function fetchPanoramaIndex(
 		const { bodies = [] } = (await res.json()) as { bodies?: PanoramaBodySummary[] };
 		// An index exported before `page` has the craft in `probe`.
 		for (const summary of bodies.flatMap((body) => body.missions)) {
-			summary.page ??= (summary as { probe?: string }).probe;
+			summary.page ??= summary.probe;
 		}
 		return bodies;
 	})();
