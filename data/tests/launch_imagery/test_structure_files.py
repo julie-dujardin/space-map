@@ -175,6 +175,7 @@ class TestStructureFiles:
         files = StructureFiles(structures, tmp_path)
         paths = [files._outline(kind) for kind in outlines.KINDS]
         paths += [files.model(model) for model in structures.models]
+        paths += map(files.seams, structures.flights)
         paths += [files._node("0-0-0-0"), files._node("1-0-0-0")]
         for path in paths:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -186,7 +187,7 @@ class TestStructureFiles:
 
     def test_is_complete_when_every_file_is_there(self, files):
         assert files.complete
-        assert len(files.all()) == 7
+        assert len(files.all()) == 12
 
     def test_needs_the_heights_of_the_ground(self, files):
         structures_files.HEIGHTS.unlink()
@@ -195,6 +196,21 @@ class TestStructureFiles:
     def test_other_ground_does_not_reuse_the_outlines(self, files):
         other = replace(files.structures, mapped=Box.of_tiles(12, 0, 0, 0, 0))
         assert not replace(files, structures=other).complete
+
+    def test_fetches_only_the_seams_that_are_missing(self, files):
+        first, *_ = files.structures.flights
+        files.seams(first).unlink()
+        assert not files.complete
+        asked = []
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            asked.append(request.url.path)
+            return httpx.Response(200, json={"features": [{}]})
+
+        with _client(answer) as client:
+            files.download(client, force=False)
+        assert files.complete and files.seams(first).stat().st_size
+        assert len(asked) == 1 and first.seams.service in asked[0]
 
     def test_a_missing_node_or_list_is_seen(self, files):
         files._node("1-0-0-0").unlink()

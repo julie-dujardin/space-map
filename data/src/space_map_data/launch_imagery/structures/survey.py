@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 import cv2
 import numpy as np
+import shapely
 from rasterio.features import rasterize
 from scipy import ndimage
 
@@ -22,6 +23,8 @@ from ..grid import Box, blur, enlarged, grey, shrunk
 from ..store import Store
 from . import lidar
 from .config import Flight, Structures
+from .frames import Frames
+from .leans import Edges
 
 if TYPE_CHECKING:
     from ..sources import Sources
@@ -32,6 +35,17 @@ log = logging.getLogger(__name__)
 _LOOSE_DEG = 1.5e-5
 # Metres from which something on an outline is a building.
 _LEAST_M = 2
+# Metres over the ground of a tree or a car, and metres that say how light the
+# ground around a shadow is.
+_GROWN_M, _SUN_M = 1, 40
+# The cells of shadow that say how dark one is, and how dark most are.
+_DARK_CELLS, _USUAL_DARK = 2000, 0.7
+# Light added to all, so that black is not noise.
+_FLOOR = 0.02
+# The cells, and the log of light, that say which way a frame was flown.
+_HEADING_CELLS, _HEADING_LIGHT = 500, 0.1
+# Levels from the cells to those of the frames on them.
+_FRAME_LEVELS = 5
 # Levels from the cells to those of a grade, and the metres that set one.
 _GRADE_LEVELS, _GRADE_M = 3, 70
 # The share of the whole area in a grade, for places that nothing sets.
@@ -45,8 +59,11 @@ class View:
     flight: Flight
     # Its pictures, with every roof where the flight saw it.
     sources: Sources
-    # Metres east and north that each building leans for a metre of height.
+    frames: Frames
+    # Metres east and north that each building leans for a metre of height, and
+    # that its shadow falls.
     lean: np.ndarray
+    shadow: np.ndarray
     # The greatest height that shows at each cell in place of the ground.
     cover: np.ndarray
     # Where it has data, where that is the ground or the roof itself, and where
@@ -54,6 +71,8 @@ class View:
     there: np.ndarray
     seen: np.ndarray
     lit: np.ndarray
+    # How much darker a shadow is at each cell, as a log of light.
+    dark: np.ndarray
 
 
 @dataclass(frozen=True)
@@ -174,10 +193,39 @@ class Survey:
         colours = np.concatenate(seasons).reshape(-1, 3).astype(np.float32)
         return np.median(colours, 0) / 255
 
+    @cached_property
+    def _edges(self) -> Edges:
+        return Edges.of(self.solid, self.owner, len(self.buildings), self.box)
+
     def _view(self, flight: Flight) -> View:
         sources = self.sources.flight(flight.year)
-        lean = self._leans(flight, sources)
-        name = f"view-{flight.year}"
+        frames = Frames.read(self.sources.structures.seams(flight), flight)
+        middles = shapely.centroid([row["geometry"] for row in self.buildings])
+        places = shapely.get_coordinates(middles).T
+
+        def light() -> np.ndarray:
+            return grey(shrunk(sources.read_photo(self.area)[0], self.box.shape))
+
+        def leans() -> np.ndarray:
+            expected = frames.lean(*places).astype(np.float32)
+            return self._edges.refined(light(), expected)
+
+        lean = self.store.made(f"lean-{flight.year}", leans)
+
+        def shadows() -> np.ndarray:
+            north, south = (
+                frames.shadow(*places, np.full(len(frames.days), heading))
+                for heading in (1, -1)
+            )
+            if np.array_equal(north, south):
+                return north.astype(np.float32)
+            free, _ = _clear(self.solid, self.owner, lean, self.box, 5)
+            _, there = sources.read_photo(self.box)
+            ground = there & free & (self.heights < _GROWN_M)
+            heading = self._heading(frames, light(), ground, north, south)
+            return frames.shadow(*places, heading).astype(np.float32)
+
+        shadow = self.store.made(f"shadow-{flight.year}", shadows)
 
         def make() -> np.ndarray:
             free, cover = _clear(self.solid, self.owner, lean, self.box, 5)
@@ -186,33 +234,98 @@ class Survey:
             # A roof past the edge of the area has no data either.
             there = _righted(there.astype(np.float32), lying, cv2.BORDER_CONSTANT)
             there = there > 0.99
-            shadow = np.broadcast_to(flight.shadow, lean.shape)
             lit, _ = _clear(self.solid, self.owner, shadow, self.box, 7)
-            return np.stack([cover, there, there & free, lit]).astype(np.float32)
+            ground = there & free & (self.heights < _GROWN_M)
+            dark = self._dark(frames, light(), ground, lit)
+            return np.stack([cover, there, there & free, lit, dark]).astype(np.float32)
 
-        cover, there, seen, lit = self.store.made(name, make)
-        return View(flight, sources, lean, cover, there > 0, seen > 0, lit > 0)
+        cover, there, seen, lit, dark = self.store.made(f"view-{flight.year}", make)
+        return View(
+            flight,
+            sources,
+            frames,
+            lean,
+            shadow,
+            cover,
+            there > 0,
+            seen > 0,
+            lit > 0,
+            dark,
+        )
 
-    def _leans(self, flight: Flight, sources: Sources) -> np.ndarray:
-        west, _, _, _ = self.box.bounds
-        east_km = np.array([b["geometry"].centroid.x - west for b in self.buildings])
-        east_km *= self.box.metres * self.box.shrink / self.box.degrees / 1000
-        leans = np.array([at + more * east_km for at, more in flight.leans])
-        frame = np.zeros(len(self.buildings), np.int64)
-        if len(leans) > 1:
-            frame = (east_km > flight.meet_km).astype(np.int64)
-            light = grey(shrunk(sources.read_photo(self.area)[0], self.box.shape))
-            fits = _fits(light, self.solid, self.owner, leans, self.box)
-            order = np.sort(fits, 0)
-            sure = order[-1] - order[-2] >= 0.08 * order[-1]
-            frame = np.where(sure & (order[-1] > 0), fits.argmax(0), frame)
-        east = leans[frame, np.arange(len(frame))]
-        lean = np.stack([east, np.zeros_like(east)], 1)
-        own = dict(flight.own)
-        for number, building in enumerate(self.buildings):
-            name = (building["names"] or {}).get("primary")
-            lean[number] = own.get(name, lean[number])
-        return lean.astype(np.float32)
+    def _frame(self, frames: Frames) -> np.ndarray:
+        """The frame that shows each cell."""
+        coarse = self.box.at(self.box.level - _FRAME_LEVELS)
+        west, _, _, north = coarse.bounds
+        down, right = np.indices(coarse.shape) + 0.5
+        frame = frames.number(
+            west + right * coarse.degrees, north - down * coarse.degrees
+        )
+        side = 1 << _FRAME_LEVELS
+        return np.repeat(np.repeat(frame, side, 0), side, 1)
+
+    def _heading(
+        self,
+        frames: Frames,
+        light: np.ndarray,
+        ground: np.ndarray,
+        north: np.ndarray,
+        south: np.ndarray,
+    ) -> np.ndarray:
+        """Which way each frame was flown, as ``Frames.shadow`` takes it: the
+        way whose shadows, ``north`` or ``south`` for each building, are dark
+        where those of the other are not."""
+        light = np.log(light / 255 + _FLOOR)
+        frame = self._frame(frames)
+        fallen = [
+            _cover(self.solid, self.owner, shadow, self.box) > 0
+            for shadow in (north, south)
+        ]
+        heading = np.zeros(len(frames.days))
+        for number in np.unique(frame):
+            here = ground & (frame == number)
+            alone = [
+                light[here & one & ~other] for one, other in (fallen, fallen[::-1])
+            ]
+            if min(map(len, alone)) < _HEADING_CELLS:
+                continue
+            darker = float(np.median(alone[1]) - np.median(alone[0]))
+            if abs(darker) > _HEADING_LIGHT:
+                heading[number] = np.sign(darker)
+        log.info(
+            "%d: frames flown north (1) or south (-1): %s",
+            frames.flight.year,
+            heading[np.unique(frame)],
+        )
+        return heading
+
+    def _dark(
+        self, frames: Frames, light: np.ndarray, ground: np.ndarray, lit: np.ndarray
+    ) -> np.ndarray:
+        """How much darker its shadows make the ``light`` of each cell: that of
+        its frame, or of the whole flight where the frame has too few."""
+        light = np.log(light / 255 + _FLOOR)
+        sigma = _SUN_M / self.box.metres
+        sunny = (ground & lit).astype(np.float32)
+        share = blur(sunny, sigma)
+        sun = blur(light * sunny, sigma) / np.maximum(share, 1e-3)
+        # ``lit`` is some cells short, and the rim of a shadow is not all dark.
+        deep = cv2.erode((~lit).astype(np.uint8), np.ones((11, 11))) > 0
+        deep &= ground & (share > 0.02)
+        found = (sun - light)[deep]
+        if found.size < _DARK_CELLS:
+            return np.full(self.box.shape, _USUAL_DARK, np.float32)
+        frame = self._frame(frames)
+        dark = np.full(len(frames.days), np.median(found))
+        for number, cells in enumerate(np.bincount(frame[deep])):
+            if cells >= _DARK_CELLS:
+                dark[number] = np.median(found[frame[deep] == number])
+        log.info(
+            "%d: shadows are %s darker",
+            frames.flight.year,
+            ", ".join(f"{dark[number]:.2f}" for number in np.unique(frame)),
+        )
+        return np.maximum(dark, 0)[frame]
 
     def grade(self, view: View, kind: str) -> Grade:
         """What gives ``upright`` the colours of the photo."""
@@ -328,40 +441,3 @@ def _clear(
     near = cv2.dilate(cover, np.ones((margin, margin)))
     free = np.where(solid > _LEAST_M, at(cover) <= solid + 2, at(near) < 1.5)
     return free, cover
-
-
-def _fits(
-    light: np.ndarray, solid: np.ndarray, owner: np.ndarray, leans: np.ndarray, box: Box
-) -> np.ndarray:
-    """How well the edges of each building fit the picture at each of its
-    ``leans``; 0 where it has too few to say."""
-    picture = blur(np.log1p(light), 0.7)
-    across, down = ndimage.sobel(picture, 1), ndimage.sobel(picture, 0)
-    smoothed = blur(np.array(solid), 1.2)
-    slope_x, slope_y = ndimage.sobel(smoothed, 1), ndimage.sobel(smoothed, 0)
-    steep = np.hypot(slope_x, slope_y) + 1e-6
-    rim = (solid - ndimage.minimum_filter(solid, 3) > 2.5) & (owner >= 0)
-    rows, columns = np.nonzero(rim)
-    number, height = owner[rim], solid[rim]
-    along_x, along_y = (slope_x / steep)[rim], (slope_y / steep)[rim]
-    width = box.metres * box.shrink
-    count = np.bincount(number, minlength=leans.shape[1])
-
-    def score(lean: np.ndarray, east: float, north: float) -> np.ndarray:
-        place = (
-            rows - north / box.metres,
-            columns + (lean[number] * height + east) / width,
-        )
-        edge = np.abs(
-            ndimage.map_coordinates(across, place, order=1) * along_x
-            + ndimage.map_coordinates(down, place, order=1) * along_y
-        )
-        return np.bincount(number, np.minimum(edge, 1.5), leans.shape[1])
-
-    # An outline can be a metre off, and a lean a little.
-    near = [(east, north) for east in (-1, 0, 1) for north in (-1, 0, 1)]
-    fits = [
-        np.max([score(lean + d, *m) for d in np.arange(-3, 4) * 0.02 for m in near], 0)
-        for lean in leans
-    ]
-    return np.where(count < 40, 0, np.array(fits) / np.maximum(count, 1))

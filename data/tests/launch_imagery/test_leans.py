@@ -1,0 +1,57 @@
+import numpy as np
+import pytest
+
+from space_map_data.launch_imagery.grid import Box, blur
+from space_map_data.launch_imagery.structures.leans import Edges
+
+BOX = Box.of_tiles(15, 18084, 11178, 18084, 11178)
+CELL_M = BOX.metres * BOX.shrink
+
+
+class TestRefined:
+    """Houses in a picture where all of them lean 0.5 to the east."""
+
+    LEAN = 0.5
+    # First row and column, side in cells, and metres of height.
+    HOUSES = ((200, 200, 80, 40), (200, 500, 40, 15), (600, 200, 40, 3))
+
+    @pytest.fixture
+    def edges(self) -> Edges:
+        solid = np.zeros(BOX.shape, np.float32)
+        owner = np.full(BOX.shape, -1, np.int32)
+        for number, (row, column, side, height) in enumerate(self.HOUSES):
+            house = slice(row, row + side), slice(column, column + side)
+            solid[house], owner[house] = height, number
+        # The last building has no height.
+        return Edges.of(solid, owner, len(self.HOUSES) + 1, BOX)
+
+    @pytest.fixture
+    def light(self) -> np.ndarray:
+        light = np.full(BOX.shape, 90, np.float32)
+        for row, column, side, height in self.HOUSES:
+            east = round(self.LEAN * height / CELL_M)
+            light[row : row + side, column + east : column + east + side] = 200
+        return blur(light, 0.7) + np.random.default_rng(1).normal(0, 2, BOX.shape)
+
+    @staticmethod
+    def _expected(east: float) -> np.ndarray:
+        return np.tile(np.array([(east, 0)], np.float32), (4, 1))
+
+    @pytest.mark.parametrize("expected", [0.4, 0.5, 0.58])
+    def test_finds_the_lean_near_the_expected_one(self, edges, light, expected):
+        lean = edges.refined(light, self._expected(expected))
+        # As an outline can be a metre off, so can a roof.
+        for number, (_, _, _, height) in enumerate(self.HOUSES[:2]):
+            assert abs(lean[number, 0] - self.LEAN) * height < 1.3
+        assert np.array_equal(lean[:, 1], self._expected(expected)[:, 1])
+
+    def test_a_building_that_is_low_or_has_no_edges_takes_the_expected(
+        self, edges, light
+    ):
+        expected = self._expected(0.4)
+        assert np.array_equal(edges.refined(light, expected)[2:], expected[2:])
+
+    def test_a_plain_picture_says_nothing(self, edges):
+        expected = self._expected(0.4)
+        plain = np.full(BOX.shape, 90, np.float32)
+        assert np.array_equal(edges.refined(plain, expected), expected)

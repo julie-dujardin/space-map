@@ -7,6 +7,9 @@ On disk, in the folder of the site::
     lidar-<dataset>-<tiles>/<node>.laz, nodes.json
         the point cloud over those tiles of its finest level, and the list of
         its files
+    seams-<level>-<tiles>/<service>-<layer>.geojson
+        the parts of the mosaic of a year that touch those tiles, with their
+        times
     nasa-3d-<commit>/<name>.glb
         models placed by hand
 """
@@ -23,8 +26,8 @@ import httpx
 from space_map_data.export.sidecar_io import write_atomic
 
 from ..grid import Box
-from . import lidar, outlines
-from .config import Model, Structures
+from . import frames, lidar, outlines
+from .config import Flight, Model, Structures
 from .fetch import fetched
 from .terrain import HEIGHTS
 
@@ -50,7 +53,10 @@ class StructureFiles:
     @property
     def complete(self) -> bool:
         return HEIGHTS.exists() and not (
-            self._missing_outlines() or self._missing_nodes() or self._missing_models()
+            self._missing_outlines()
+            or self._missing_seams()
+            or self._missing_nodes()
+            or self._missing_models()
         )
 
     def download(self, client: httpx.Client, *, force: bool) -> None:
@@ -59,6 +65,10 @@ class StructureFiles:
             found = outlines.fetch(client, self.structures.mapped)
             for kind, content in found.items():
                 write_atomic(self._outline(kind), content)
+        flights = self.structures.flights
+        for flight in flights if force else self._missing_seams():
+            found = frames.fetch(client, flight.seams, self.structures.mapped)
+            write_atomic(self.seams(flight), found)
         for model in self.structures.models if force else self._missing_models():
             url = f"{_NASA}/{model.file}"
             write_atomic(self.model(model), fetched(client, quote(url, safe=":/")))
@@ -80,6 +90,7 @@ class StructureFiles:
         return [
             *map(self._outline, outlines.KINDS),
             *sorted(self._list.parent.glob("*.laz")),
+            *map(self.seams, self.structures.flights),
             *map(self.model, self.structures.models),
             HEIGHTS,
         ]
@@ -91,14 +102,22 @@ class StructureFiles:
     def lidar(self) -> list[Path]:
         return [self._node(node) for node in self._nodes()]
 
+    def seams(self, flight: Flight) -> Path:
+        """What ``frames`` reads of a flight."""
+        name = f"{flight.seams.service}-{flight.seams.layer}.geojson"
+        return self.folder / f"seams-{self._mapped}" / name
+
     def model(self, model: Model) -> Path:
         folder = self.folder / f"nasa-3d-{_NASA_COMMIT[:10]}"
         return folder / model.file.rpartition("/")[2]
 
     def _outline(self, kind: str) -> Path:
+        return self.folder / f"overture-{self._mapped}" / f"{kind}.parquet"
+
+    @property
+    def _mapped(self) -> str:
         ground = self.structures.mapped
-        folder = f"overture-{ground.level}-{_tiles(ground)}"
-        return self.folder / folder / f"{kind}.parquet"
+        return f"{ground.level}-{_tiles(ground)}"
 
     @property
     def _list(self) -> Path:
@@ -113,6 +132,13 @@ class StructureFiles:
 
     def _missing_outlines(self) -> bool:
         return not all(self._outline(kind).exists() for kind in outlines.KINDS)
+
+    def _missing_seams(self) -> list[Flight]:
+        return [
+            flight
+            for flight in self.structures.flights
+            if not self.seams(flight).exists()
+        ]
 
     def _missing_models(self) -> list[Model]:
         return [

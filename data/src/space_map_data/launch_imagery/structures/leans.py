@@ -1,0 +1,121 @@
+"""The lean of each building in the picture of a flight.
+
+``frames`` says how far a building at its place leans. The edges of its roof
+then say it better, where they are long and clear enough.
+"""
+
+from dataclasses import dataclass
+from typing import Self
+
+import numpy as np
+from scipy import ndimage
+
+from ..grid import Box, blur
+
+# Metres that a roof falls at its edge.
+_FALL_M = 2.5
+# How far around the expected lean to look, and the leans that say how well the
+# edges of a building fit by chance.
+_NEAR = np.arange(-8, 9) * 0.02
+_ANY = np.linspace(-0.9, 0.9, 19)
+# Metres that an outline can be off, to each side.
+_OFF_M = (-1, 0, 1)
+# What a building needs to be sure of its own lean: cells of edge, metres of
+# height, and how much better than by chance its edges fit.
+_CELLS, _LEAST_M, _CLEAR = 40, 4, 1.35
+# What it costs to be this far from the expected lean, up to so many cells of
+# edge; more of them make it less, up to a limit.
+_COST, _COST_AT, _COST_CELLS, _COST_LEAST = 0.25, 0.05, 400, 0.1
+
+
+@dataclass(frozen=True)
+class Edges:
+    """The edges of the roofs of a survey, cell by cell."""
+
+    box: Box
+    rows: np.ndarray
+    columns: np.ndarray
+    # The building of each, its height, and the way that the roof rises there.
+    owner: np.ndarray
+    height: np.ndarray
+    east: np.ndarray
+    south: np.ndarray
+    # Those of each building.
+    count: np.ndarray
+
+    @classmethod
+    def of(cls, solid: np.ndarray, owner: np.ndarray, buildings: int, box: Box) -> Self:
+        """``solid`` has the heights of the buildings on ``box``, and ``owner``
+        the number of the one on each cell, or -1."""
+        smoothed = blur(np.array(solid), 1.2)
+        east, south = ndimage.sobel(smoothed, 1), ndimage.sobel(smoothed, 0)
+        rim = (solid - ndimage.minimum_filter(solid, 3) > _FALL_M) & (owner >= 0)
+        rows, columns = np.nonzero(rim)
+        east, south = east[rim], south[rim]
+        steep = np.hypot(east, south) + 1e-6
+        return cls(
+            box,
+            rows.astype(np.float32),
+            columns.astype(np.float32),
+            owner[rim],
+            solid[rim],
+            east / steep,
+            south / steep,
+            np.bincount(owner[rim], minlength=buildings),
+        )
+
+    def refined(self, light: np.ndarray, expected: np.ndarray) -> np.ndarray:
+        """The lean, metres east and north for a metre of height, of each
+        building in the picture ``light``: ``expected`` where its edges do not
+        say."""
+        picture = blur(np.log1p(light), 0.7)
+        slopes = ndimage.sobel(picture, 1), ndimage.sobel(picture, 0)
+        count = np.maximum(self.count, 1)
+
+        def fit(east: np.ndarray) -> np.ndarray:
+            """How well the edges fit when the buildings lean so."""
+            lean = np.column_stack([east, expected[:, 1]])[self.owner]
+            fits = [
+                self._fit(slopes, lean * self.height[:, None] + (x, y))
+                for x in _OFF_M
+                for y in _OFF_M
+            ]
+            return np.max(fits, 0) / count
+
+        chance = np.median([fit(np.full(len(count), lean)) for lean in _ANY], 0)
+        fits = np.array([fit(expected[:, 0] + off) for off in _NEAR])
+        fits /= np.maximum(chance, 1e-6)
+        height = np.bincount(self.owner, self.height, len(count)) / count
+        cost = _COST * np.clip(_COST_CELLS / count, _COST_LEAST, 1)
+        worth = fits - cost * (_NEAR[:, None] / _COST_AT) ** 2
+        clear = np.take_along_axis(fits, worth.argmax(0)[None], 0)[0] > _CLEAR
+        sure = (self.count >= _CELLS) & (height > _LEAST_M) & clear
+        out = expected.copy()
+        out[sure, 0] += _peak(worth)[sure]
+        return out
+
+    def _fit(
+        self, slopes: tuple[np.ndarray, np.ndarray], moved: np.ndarray
+    ) -> np.ndarray:
+        """The sum for each building of how steep the picture is across its
+        edges, with each cell ``moved`` metres east and north."""
+        place = (
+            self.rows - moved[:, 1] / self.box.metres,
+            self.columns + moved[:, 0] / (self.box.metres * self.box.shrink),
+        )
+        across, down = (
+            ndimage.map_coordinates(slope, place, order=1) for slope in slopes
+        )
+        steep = np.abs(across * self.east + down * self.south)
+        return np.bincount(self.owner, np.minimum(steep, 1.5), len(self.count))
+
+
+def _peak(fits: np.ndarray) -> np.ndarray:
+    """Where on ``_NEAR`` each column is highest, between its steps too."""
+    best = np.clip(fits.argmax(0), 1, len(fits) - 2)
+    before, there, after = (
+        np.take_along_axis(fits, (best + step)[None], 0)[0] for step in (-1, 0, 1)
+    )
+    bend = np.maximum(2 * there - before - after, 1e-6)
+    step = np.clip((after - before) / (2 * bend), -1, 1)
+    return _NEAR[best] + step * (_NEAR[1] - _NEAR[0])

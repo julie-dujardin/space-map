@@ -25,7 +25,6 @@ from space_map_data.launch_imagery.structures.buildings import (
 )
 from space_map_data.launch_imagery.structures.config import (
     Deck,
-    Flight,
     Model,
     Ramp,
     Structures,
@@ -45,6 +44,7 @@ from space_map_data.launch_imagery.structures.shapes import (
 )
 from space_map_data.launch_imagery.structures.terrain import Terrain
 from space_map_data.launch_imagery.structures.trees import Trees
+from tests.launch_imagery.flights import flight, strip, write_seams
 
 # Two by two tiles of the photo.
 AREA = Box.of_tiles(16, 36168, 22356, 36169, 22357)
@@ -100,8 +100,11 @@ class _Survey(SimpleNamespace):
     def _view(self) -> SimpleNamespace:
         """A flight from the east, that sees the east walls."""
         return SimpleNamespace(
-            flight=Flight(2025, (), (), (0, 0), 0, walls_m=0.3),
+            flight=flight(2025, walls_m=0.3),
             sources=SimpleNamespace(read_photo=self._photo),
+            frames=SimpleNamespace(
+                lean=lambda lon, _lat: np.tile((0.5, 0), (len(lon), 1))
+            ),
             lean=np.tile(np.array([(-0.5, 0)], np.float32), (9, 1)),
             cover=np.zeros(CELLS.shape, np.float32),
         )
@@ -347,11 +350,14 @@ class TestCheck:
         with pytest.raises(ValueError, match=fault):
             self._check(_Survey(buildings, works, **self.SETTINGS))
 
-    def test_names_a_building_whose_lean_was_measured(self):
-        survey = _Survey()
-        flight = Flight(2025, (), (("Hall", (0, 0)),), (0, 0), 0)
-        survey.structures = replace(survey.structures, flights=(flight,))
-        with pytest.raises(ValueError, match="no building Hall"):
+    def test_names_the_seams_that_do_not_fit_the_clock(self, tmp_path):
+        survey = _Survey([self.GANTRY], [self.PAD], **self.SETTINGS)
+        flown = flight(2025, "America/New_York")
+        survey.structures = replace(survey.structures, flights=(flown,))
+        path = tmp_path / "dates.geojson"
+        write_seams(path, strip(-80.65, 28.58, 0, "07/30/2025 23:00"))
+        survey.sources.structures.seams = lambda _flight: path
+        with pytest.raises(ValueError, match="dates.geojson"):
             self._check(survey)
 
 
@@ -390,7 +396,7 @@ class TestWalls:
 class TestTrees:
     @pytest.fixture
     def survey(self) -> _Survey:
-        survey = _Survey([_row(_square(100, 100, 40))], crowns=((0, 0.5),))
+        survey = _Survey([_row(_square(100, 100, 40))])
         survey.heights[100:140, 100:140] = 8
         # A wood across the four tiles.
         survey.heights[400:600, 400:600] = 10
@@ -610,9 +616,7 @@ class TestPack:
 
 
 class TestCredits:
-    FLIGHTS = tuple(
-        Flight(year, leans=(), own=(), shadow=(0, 0), dark=0) for year in (2025, 2017)
-    )
+    FLIGHTS = flight(2025), flight(2017)
 
     @pytest.fixture
     def files_of(self, monkeypatch) -> Callable[..., StructureFiles]:

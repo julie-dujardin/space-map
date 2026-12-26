@@ -4,31 +4,35 @@ from dataclasses import dataclass
 
 from ..grid import Box
 
-VAB = "Vehicle Assembly Building"
+_FLORIDA = "America/New_York"
+
+
+@dataclass(frozen=True)
+class Seams:
+    """The outlines of the parts of a mosaic, a layer of a service of the
+    USDA."""
+
+    service: str
+    # The zone of its times. The years do not agree and do not say.
+    clock: str
+    layer: int = 0
 
 
 @dataclass(frozen=True)
 class Flight:
-    """How the flight of a year sees what stands up. All of it was measured
-    once: the leans on the edges of the lidar's roofs, and the shadows on
-    that of the tallest building."""
+    """The photo of a year."""
 
     year: int
-    # Metres east that a roof lies for each metre of its height, at the west
-    # edge of the area, and what each km to the east adds. A mosaic has a pair
-    # for each of its frames, from west to east.
-    leans: tuple[tuple[float, float], ...]
-    # The lean of buildings measured on their own, by their name: metres east
-    # and north.
-    own: tuple[tuple[str, tuple[float, float]], ...]
-    # Metres east and north of a shadow for each metre of height, and how much
-    # darker it is, as a log of light.
-    shadow: tuple[float, float]
-    dark: float
+    seams: Seams
+    # How high it flew, and how far east of the middle of its strips what
+    # stands up does not lean. The edges of the lidar's roofs gave both, over
+    # 9 km from east to west: a narrow area cannot tell them.
+    height_km: float
+    off_km: float = 0
+    # Whether each part of its mosaic is one exposure, not lines of a scanner.
+    exposures: bool = False
     # What it costs to fill from it where another flight sees the ground too.
     cost: float = 0
-    # Where two frames meet, for the buildings that do not tell their own.
-    meet_km: float = 0
     # Ground size of its pixels, for a flight whose pictures show the walls.
     walls_m: float = 0
 
@@ -93,9 +97,6 @@ class Structures:
     mapped: Box
     # That of the photo first.
     flights: tuple[Flight, ...]
-    # The lean of the trees in the photo: from how many km east of the west edge
-    # of the area, and metres east for each metre of height.
-    crowns: tuple[tuple[float, float], ...] = ()
     towers: tuple[Tower, ...] = ()
     decks: tuple[Deck, ...] = ()
     # Metres to the top of its water towers: the map has the foot of the tank.
@@ -111,49 +112,42 @@ CAPE_CANAVERAL = Structures(
     flights=(
         Flight(
             2025,
-            leans=((0.5, 0), (-0.55, 0)),
-            own=((VAB, (-0.534, -0.013)),),
-            shadow=(-1.28, -0.04),
-            dark=0.39,
-            meet_km=1,
+            Seams("2025_Florida_Image_Dates", _FLORIDA),
+            height_km=9.7,
+            off_km=0.3,
+            exposures=True,
             walls_m=0.3,
         ),
         Flight(
             2022,
-            leans=((0.01, 0.0333),),
-            own=((VAB, (-0.008, 0)),),
-            shadow=(-0.51, 1.23),
-            dark=1.13,
+            Seams("Seamlines_FL12_2021", _FLORIDA),
+            height_km=5.6,
+            off_km=0.3,
             cost=0.3,
         ),
         Flight(
             2023,
-            leans=((-0.54, 0.1667),),
-            own=((VAB, (-0.37, 0)),),
-            shadow=(0.40, 1.25),
-            dark=0.69,
+            Seams("2023_Florida_Image_Dates", _FLORIDA),
+            height_km=4.4,
             cost=0.35,
             walls_m=0.3,
         ),
         Flight(
             2017,
-            leans=((0.57, 0.0833),),
-            own=((VAB, (0.706, 0)),),
-            shadow=(0.99, 1.01),
-            dark=0.54,
+            Seams("FL2017_Seamlines", "UTC"),
+            height_km=7.9,
+            off_km=-0.2,
             cost=0.7,
             walls_m=1.0,
         ),
         Flight(
             2013,
-            leans=((-0.14, 0.15),),
-            own=((VAB, (-0.046, 0)),),
-            shadow=(-1.27, -0.19),
-            dark=0.78,
+            Seams("NAIP_Image_Date_Seamlines_2013", _FLORIDA, layer=6),
+            height_km=5.0,
+            off_km=-0.3,
             cost=0.8,
         ),
     ),
-    crowns=((0, 0.6), (0.891, -0.5)),
     towers=(
         Tower("LC-39A Fixed Service Structure (FSS)"),
         Tower("LC-39A Integration Tower 1"),

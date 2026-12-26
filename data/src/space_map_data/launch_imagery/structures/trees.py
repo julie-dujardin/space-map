@@ -125,7 +125,8 @@ class Trees:
         ground = self.terrain.ground(points)
         placed = self.terrain.placed(points, ground + np.where(tall > 0, tall, _RIM_M))
         # The photo shows a crown to the side of its foot.
-        shown = points + np.stack([self._lean(columns, len(rows)) * tall, 0 * tall], 1)
+        lean = self.survey.views[0].frames.lean(lon.ravel(), lat.ravel())
+        shown = points + lean * tall[:, None]
         triangles = _triangles(squares, heights)
         edges = _edges(squares)
         under = edges + len(points)
@@ -143,14 +144,6 @@ class Trees:
             *(np.tile(at, 2)[used] for at in self.terrain.shown(shown)),
             triangles.reshape(-1, 3),
         )
-
-    def _lean(self, columns: np.ndarray, rows: int) -> np.ndarray:
-        """Metres east that the photo has a crown for each metre of height."""
-        box = self.survey.box
-        starts, leans = np.array(self.survey.structures.crowns or ((0, 0),)).T
-        km = (columns - box.x0) * box.metres * box.shrink / 1000
-        frame = np.searchsorted(starts, km, side="right") - 1
-        return np.tile(leans[frame], rows)
 
 
 def _triangles(squares: np.ndarray, heights: np.ndarray) -> np.ndarray:

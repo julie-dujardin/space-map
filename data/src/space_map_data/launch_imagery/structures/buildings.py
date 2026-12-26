@@ -20,6 +20,7 @@ from shapely import Point, Polygon
 
 from ..grid import TILE, Box, to_linear
 from .config import Deck, Tower
+from .frames import Frames
 from .shapes import Thing, framework, polygons, roof, sides, water_tower
 from .survey import Survey
 from .terrain import Terrain
@@ -65,19 +66,18 @@ class _Pad:
 
 
 def check(survey: Survey) -> None:
-    """Raise where the outlines lack what the configuration of the site names:
-    each download has the newest ones."""
+    """Raise where the outlines lack what the configuration of the site names,
+    or where the seams do not fit it: each download has the newest ones."""
     structures, rows = survey.structures, survey.buildings
+    for flight in structures.flights:
+        Frames.read(survey.sources.structures.seams(flight), flight)
     towers = {
         tower.building: [row for row in rows if _is(row, tower)]
         for tower in structures.towers
     }
-    names = {_name(row) for row in rows}
     works = {_name(row) for row in survey.sources.structures.outlines("infrastructure")}
-    leaning = {name for flight in structures.flights for name, _ in flight.own}
     faults = [
         *(f"no building {name}" for name, found in towers.items() if not found),
-        *(f"no building {name}" for name in sorted(leaning - names)),
         *(
             f"no deck {deck.name}"
             for deck in structures.decks

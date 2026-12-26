@@ -128,7 +128,7 @@ def _layers(survey: Survey, pick: np.ndarray) -> tuple[np.ndarray, list[_Layer]]
         dark = blur((~view.lit).astype(np.float32), 1.5)
         # To the light of the sunlit ground around it, and no further.
         gain = 0.95 * goal / np.maximum(blur(light, 3), 0.02)
-        gain = np.clip(gain, 1, np.exp(1.3 * view.flight.dark))
+        gain = np.clip(gain, 1, np.exp(1.3 * view.dark))
         layers.append(
             _Layer(
                 view,
