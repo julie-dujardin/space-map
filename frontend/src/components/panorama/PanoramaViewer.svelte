@@ -308,7 +308,7 @@
 					latitude: current.lat,
 					longitude: current.lon,
 					zoom: kmToScene(radiusKm) * 1.05,
-					framed: true
+					framed: 'link'
 				})
 			: bodyHref(bodyId, bodyName)
 	);

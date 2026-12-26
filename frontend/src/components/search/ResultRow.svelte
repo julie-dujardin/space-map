@@ -6,13 +6,8 @@
 	import { formatCompactNumber } from '#lib/format/quantities.ts';
 	import { groupHitPage, type SearchHit } from '#lib/search/client.ts';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
-	import {
-		applyFeature,
-		applyFocus,
-		applyGroup,
-		serializeUrl,
-		urlTypeFromId
-	} from '#lib/state/url.ts';
+	import { applyFeature, applyFocus, serializeUrl, urlTypeFromId } from '#lib/state/url.ts';
+	import { groupHref } from '#lib/state/focus-link.ts';
 	import { searchHitHref } from '#lib/state/page-href.ts';
 	import { isModifiedClick } from '#lib/modified-click.ts';
 
@@ -46,10 +41,9 @@
 			return serializeUrl(
 				applyFeature(view, { bodyId: hit.body_id, featureId: hit.feature_id, featureName: name })
 			);
-		// The click flies to the group's anchor, so the href lands there too.
 		if (hit.kind === 'group') {
 			const { slug, figure } = groupHitPage(hit);
-			return serializeUrl(applyGroup(view, slug, name, { frame: true, figure }));
+			return groupHref(appState, slug, name, { figure });
 		}
 		return serializeUrl(applyFocus(view, { type: urlTypeFromId(hit.id), id: hit.id, name }));
 	});

@@ -263,6 +263,8 @@ export interface GoToOptions {
 	/** Called once the object is in the scene, before it takes the focus:
 	 *  where a page records the navigation. */
 	commit?: (body: PositionedBody) => void;
+	/** Ends the navigation as superseded, up to its `commit`. */
+	signal?: AbortSignal;
 }
 
 /** @internal How a navigation ended. */
@@ -1058,7 +1060,7 @@ export class SpaceMap {
 	 */
 	async goTo(id: string, options: GoToOptions = {}): Promise<Arrival> {
 		const token = ++this.navigation;
-		const superseded = (): boolean => token !== this.navigation;
+		const superseded = (): boolean => token !== this.navigation || options.signal?.aborted === true;
 		const gone: Arrival = { outcome: 'superseded', flightMs: 0 };
 		const coverage = (): Promise<CoverageWindow[]> =>
 			coverageOf(id).catch((e) => {

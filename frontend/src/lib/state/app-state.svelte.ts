@@ -90,7 +90,7 @@ export class AppState {
 	constructor(initial: MapViewState, opts?: { ownsUrl?: boolean }) {
 		this.view = initial;
 		this.ownsUrl = opts?.ownsUrl ?? true;
-		this.cameraKnown = initial.framed === true;
+		this.cameraKnown = initial.framed !== undefined;
 	}
 
 	/** Give the address bar up, for good: the page that made this state is
@@ -191,10 +191,8 @@ export class AppState {
 		this.replaceNow();
 	}
 
-	/** Open the /g/<slug> group view over the body in view. `frame` parks
-	 *  `view.id` on the group's anchor for a caller about to fly there, so
-	 *  Scene's onFocusChange guard takes the landing as intended rather than
-	 *  stomping groupSlug via setFocus. `tab` opens on that drawer tab. */
+	/** Open the /g/<slug> group view over the body in view. `tab` opens
+	 *  on that drawer tab. */
 	setGroup(slug: string, name: string, open?: GroupOpen) {
 		this.view = applyGroup(this.view, slug, name, open);
 		this.pushNow();

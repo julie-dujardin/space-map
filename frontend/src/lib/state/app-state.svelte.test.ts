@@ -454,7 +454,7 @@ describe('AppState.replaceFocusName', () => {
 	});
 
 	it('writes at once when the URL gave the camera', () => {
-		const s = new AppState({ ...initialView, name: '', framed: true });
+		const s = new AppState({ ...initialView, name: '', framed: 'link' });
 		s.replaceFocusName('Sun');
 		expect(replaceStateSpy).toHaveBeenCalledTimes(1);
 	});

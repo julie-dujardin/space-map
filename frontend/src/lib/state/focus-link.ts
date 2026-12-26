@@ -22,6 +22,7 @@ import {
 	applyNav,
 	applyQuad,
 	applyTab,
+	isSkyPage,
 	serializeUrl,
 	urlTypeFromId,
 	type GroupOpen,
@@ -49,15 +50,17 @@ export function tabHref(appState: AppState | undefined, tab: DrawerTab): string 
 	return appState ? serializeUrl(applyTab(appState.view, tab)) : undefined;
 }
 
-/** The URL for a `/g/<slug>` collection page. `frame` for a link whose click
- *  flies to the group's anchor, so the href lands there too. */
+/** The URL for a `/g/<slug>` collection page. The page finds its own camera, as
+ *  it does after a click; a sky page is seen from the camera in view. */
 export function groupHref(
 	appState: AppState | undefined,
 	slug: string,
 	name: string,
 	open?: GroupOpen
 ): string | undefined {
-	return appState ? serializeUrl(applyGroup(appState.view, slug, name, open)) : undefined;
+	return appState
+		? serializeUrl(applyGroup(appState.view, slug, name, open), { camera: isSkyPage(slug) })
+		: undefined;
 }
 
 /** The URL for the `/nav` trip planner; either end may be null. `terms` sets

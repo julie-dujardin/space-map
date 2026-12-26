@@ -134,7 +134,7 @@
 	import { watchDataVersion } from '#lib/fetch/version-check.ts';
 	import { fetchGroupDetail, leadMemberId } from '#lib/fetch/groups/details.ts';
 	import { isModelBearing } from '#lib/scene/objects/body/model.ts';
-	import { pageSkyOf, urlTypeFromId } from '#lib/state/url.ts';
+	import { groupAnchor, isSkyPage, pageSkyOf, urlTypeFromId } from '#lib/state/url.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { loadProgress } from '#lib/scene/state/load-progress.svelte.ts';
@@ -342,14 +342,11 @@
 	};
 	setContext('focusFeature', focusFeature);
 
-	// Open a /g/<slug> group view, framing its camera anchor at the default angle.
+	// Open a /g/<slug> group view and take the camera to it.
 	function openGroup(slug: string, name: string, figure?: string) {
-		appState.setGroup(slug, name, { frame: true, figure });
-		// setGroup parked view.id/zoom on the group anchor; the default framing
-		// angle lands the camera there instead of the prior angle. A camera on a
-		// feature has no anchor to go to: it stays.
-		if (appState.view.featureId !== null) return;
-		map.focusOnBody(appState.view.id, appState.view.zoom, DEFAULT_FRAMING_LAT, DEFAULT_FRAMING_LON);
+		flownSlug = slug;
+		appState.setGroup(slug, name, { figure });
+		void flyToGroup(slug, { orAnchor: true });
 	}
 
 	// `.raw`: see SpaceMap's `focusedBody` (avoids deep proxying of
@@ -1251,55 +1248,75 @@
 		});
 	}
 
-	// Opening a group flies the camera to its lead member, where it has one: a
-	// mission's primary probe, the best known of a kind of star or galaxy. A
-	// camera already on a member stays, as does one among the stars when the lead
-	// is there too: a page lists only its best-known members.
+	// A page opened by a link, in the map or to it, moves the camera to the lead
+	// member only. A link that holds a camera opens on that camera.
 	let flownSlug: string | null = null;
+	let groupFlight: AbortController | null = null;
+	let openingFlight = true;
 	$effect(() => {
-		// Read renderer/loading synchronously so a direct /g/mission-… load retries
-		// once the renderer mounts (the effect first runs while ctx.loading).
-		const ready = !ctx.loading && map.renderer !== null;
 		const slug = groupSlug;
-		if (!slug) {
-			flownSlug = null;
-			return;
-		}
-		if (!ready || slug === flownSlug) return;
+		if (slug !== flownSlug) groupFlight?.abort();
+		if (!slug) flownSlug = null;
+		// Read before any return, so that the effect runs again once the map draws.
+		const ready = !ctx.loading && map.renderer !== null;
+		if (!ready) return;
+		const held = openingFlight && untrack(() => appState.view.framed) === 'link';
+		openingFlight = false;
+		if (!slug || slug === flownSlug) return;
 		flownSlug = slug;
-		const fromId = untrack(() => cameraFocus?.data.id);
-		void (async () => {
-			// The panel reports a page that does not load.
-			const detail = await fetchGroupDetail(slug).catch(() => null);
-			if (appState.view.groupSlug !== slug) return;
-			const lead = leadMemberId(detail?.global);
-			if (!lead) return;
-			const memberIds = new Set(
-				(detail?.global?.notable_members ?? []).map((mm) => mm.id).filter(Boolean)
-			);
-			// Already on a member (or deep-linked onto one): keep the camera.
-			const heldId = untrack(() => appState.view.id);
-			if (memberIds.has(heldId) || (fromId && memberIds.has(fromId))) return;
-			if (isExtrasolarObjectId(lead) && isExtrasolarObjectId(heldId)) return;
-			// EVENTS-DB primaries have no ephemeris, and some stars no distance:
-			// nothing to fly to. The page still opens; camera stays put.
-			const covered = await coverageOf(lead).catch((e) => {
-				console.warn(`[map] no place read for ${lead}:`, e);
-				return [];
-			});
-			if (covered.length === 0) return;
-			if (appState.view.groupSlug !== slug) return;
-			const arrival = await map.goTo(lead, {
-				view: (body) =>
-					isExtrasolarObjectId(body.data.id)
-						? starSystemView(body)
-						: { distance: framingZoom(body) },
-				// The page stays: the scene opens the page of a body the URL does not name.
-				commit: (body) => appState.setPageFocus(body.data.id)
-			});
-			void reportArrival(arrival, lead);
-		})();
+		if (!held) void untrack(() => flyToGroup(slug));
 	});
+
+	/** Whether the camera can be on an object: it has a place at some date. */
+	async function hasPlace(id: string): Promise<boolean> {
+		const windows = await coverageOf(id).catch((e) => {
+			console.warn(`[map] no place read for ${id}:`, e);
+			return [];
+		});
+		return windows.length > 0;
+	}
+
+	/** Fly to the lead member of the open group: a mission's primary probe, the
+	 *  best known of a kind of star or galaxy. A camera already on a member
+	 *  stays, as does one among the stars when the lead is there too: a page
+	 *  lists only its best-known members. Without a lead to fly to, `orAnchor`
+	 *  frames the group's anchor. */
+	async function flyToGroup(slug: string, { orAnchor = false } = {}): Promise<void> {
+		groupFlight?.abort();
+		const { signal } = (groupFlight = new AbortController());
+		const heldIds = [appState.view.id, cameraFocus?.data.id].filter((id) => id !== undefined);
+		// The panel reports a page that does not load.
+		const detail = await fetchGroupDetail(slug).catch(() => null);
+		const lead = leadMemberId(detail?.global);
+		if (lead) {
+			const memberIds = new Set((detail?.global?.notable_members ?? []).map((mm) => mm.id));
+			for (const id of heldIds) {
+				const stays = isExtrasolarObjectId(id)
+					? isExtrasolarObjectId(lead) && (await hasPlace(id))
+					: memberIds.has(id);
+				if (stays) return;
+			}
+			if (await hasPlace(lead)) {
+				if (signal.aborted) return;
+				const arrival = await map.goTo(lead, {
+					signal,
+					view: (body) =>
+						isExtrasolarObjectId(body.data.id)
+							? starSystemView(body)
+							: { distance: framingZoom(body) },
+					// The page stays: the scene opens the page of a body the URL does not name.
+					commit: (body) => appState.setPageFocus(body.data.id)
+				});
+				void reportArrival(arrival, lead);
+				return;
+			}
+		}
+		// The sky is in view from anywhere, so the camera stays on its body.
+		if (signal.aborted || !orAnchor || isSkyPage(slug)) return;
+		const anchor = groupAnchor(slug);
+		appState.setPageFocus(anchor.id);
+		map.focusOnBody(anchor.id, anchor.zoom, DEFAULT_FRAMING_LAT, DEFAULT_FRAMING_LON);
+	}
 </script>
 
 <!-- The phone's site menu rides in the search pill: -my-2 -me-2 fills the
