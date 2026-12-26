@@ -95,7 +95,7 @@ export class AppState {
 		this.view = initial;
 		this.ownsUrl = opts?.ownsUrl ?? true;
 		this.cameraKnown = initial.framed !== undefined;
-		this.cameraHeld = initial.framed !== 'anchor';
+		this.cameraHeld = initial.framed !== 'anchor' && initial.framed !== 'click';
 	}
 
 	/** Give the address bar up, for good: the page that made this state is

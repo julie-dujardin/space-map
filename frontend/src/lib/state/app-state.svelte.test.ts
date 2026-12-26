@@ -658,8 +658,9 @@ describe('history.state payload is structured-cloneable', () => {
 });
 
 describe('AppState.cameraHeld', () => {
-	it('is off for a bare group link only', () => {
+	it('is off for a bare group link, and one that opens as its click', () => {
 		expect(new AppState({ ...initialView, framed: 'anchor' }).cameraHeld).toBe(false);
+		expect(new AppState({ ...initialView, framed: 'click' }).cameraHeld).toBe(false);
 		expect(new AppState({ ...initialView, framed: 'link' }).cameraHeld).toBe(true);
 		// A link that names what it is on: framed by size, and still held.
 		expect(new AppState({ ...initialView }).cameraHeld).toBe(true);

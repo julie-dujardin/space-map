@@ -204,7 +204,9 @@
 	/** Say what a navigation did that the reader did not ask for: it changed
 	 *  the date, the object has no place, or its data did not load. */
 	async function reportArrival(arrival: Arrival, id: string, name?: string): Promise<void> {
-		if (arrival.outcome === 'superseded' && !arrival.clockMoved) return;
+		const superseded = arrival.outcome === 'superseded';
+		if (superseded && !arrival.clockMoved) return;
+		const { jumps } = clock;
 		// A bare `/e/<id>` link carries no name; the view has the export's once
 		// the page has read it, and the catalogue and the localized bundle do.
 		// Under a page over the view, the view's name is the page's.
@@ -217,7 +219,7 @@
 		// Persistent: they fire during the load, whose main-thread churn would eat
 		// a timed toast before it paints. The next one replaces it.
 		const sticky = { duration: Number.POSITIVE_INFINITY, closeButton: true };
-		if (arrival.clockMoved) {
+		if (arrival.clockMoved && clock.jumps === jumps) {
 			toast.info(m.clock_moved_title(), {
 				id: 'clock-moved',
 				description: m.clock_moved_body({
@@ -228,6 +230,8 @@
 				...sticky
 			});
 		}
+		// What replaced it says the rest.
+		if (superseded) return;
 		const noPosition =
 			arrival.outcome === 'failed'
 				? m.object_load_failed({ name: label })
@@ -1124,8 +1128,9 @@
 		const arrival = await map.goTo(initialId, { camera: 'none', clock: isNav ? 'keep' : 'snap' });
 		// Error screen already shown: no toast over it. A later navigation (the
 		// trip's own, a mission's) owns the camera from here.
-		if (ctx.error || arrival.outcome === 'superseded') return;
+		if (ctx.error) return;
 		if (!isNav) void reportArrival(arrival, initialId);
+		if (arrival.outcome === 'superseded') return;
 		const placed = arrival.outcome === 'placed' ? arrival.body : undefined;
 		if (placed && appState.view.featureId !== null) {
 			// Feature deep-link: the featureId→activeFeature effect frames the

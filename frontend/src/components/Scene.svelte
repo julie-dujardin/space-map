@@ -145,7 +145,9 @@
 				// of the index while the map holds it.
 				const sceneBody = body && (ctx.getBody(body.id) ?? map.focusedBody);
 				onFocusChange?.(sceneBody);
-				if (feature || initial || isNavigatingBack || !body || !sceneBody) return;
+				// A pick ends the way back, and is the reader's own.
+				const returning = isNavigatingBack && !picked;
+				if (feature || initial || returning || !body || !sceneBody) return;
 				const inActiveGroup =
 					appState.view.type === UrlType.Group &&
 					appState.view.groupSlug !== null &&

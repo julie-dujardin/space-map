@@ -102,6 +102,9 @@ const EARTH_GROUP_ZOOM = 0.005;
 /** Wide Earth framing for Sun–Earth L-point pages (~3 M km out; the points sit
  *  ~1.5 M km away). */
 const LAGRANGE_GROUP_ZOOM = 0.3;
+/** `&camera=free` on a link that opens as its click would. The page drops it. */
+const CAMERA_PARAM = 'camera';
+
 /** Solar-system framing for small-body (orbit-class) groups. */
 const SUN_GROUP_ZOOM = SUN_VIEW_ZOOM;
 
@@ -321,6 +324,7 @@ function applySharedParams(view: MapViewState): MapViewState {
 		...parseAngle(page.url.searchParams.get('angle'))
 	};
 	const at = page.url.searchParams.get('at');
+	const free = page.url.searchParams.get(CAMERA_PARAM) === 'free';
 	if (!at) return defaults;
 
 	const parts = at.split(',');
@@ -336,7 +340,7 @@ function applySharedParams(view: MapViewState): MapViewState {
 	if (!isFinite(latitude) || !isFinite(longitude) || !isFinite(zoom))
 		return { ...defaults, date, isNow };
 
-	return { ...defaults, date, isNow, latitude, longitude, zoom, framed: 'link' };
+	return { ...defaults, date, isNow, latitude, longitude, zoom, framed: free ? 'click' : 'link' };
 }
 
 /** `&angle=<pitch>,<bearing>` in degrees; a level view for anything else. */
@@ -626,19 +630,25 @@ export function applyFeature(
  *  `/x/<host>/b/<n>/<name>` for planets, or
  *  `/<type>/<id>/f/<featureId>/<name>` for features — plus the shared
  *  `?at=<date>,<lat>,<lon>,<zoom>`, `&north=` and `&angle=` query blocks.
- *  Without `camera` the link gives the date only, and the page frames its
- *  subject when it opens. */
-export function serializeUrl(state: MapViewState, { camera = true } = {}): string {
+ *  `camera` says what a page opened by the link does with the one in view:
+ *  keeps it, starts from it and is free to move it, or, with `none`, frames its
+ *  subject. */
+export function serializeUrl(
+	state: MapViewState,
+	{ camera = 'held' }: { camera?: 'held' | 'free' | 'none' } = {}
+): string {
 	const r = (n: number) => n.toFixed(5);
 	const dateStr = state.isNow ? 'now' : state.date.toISOString();
 	// The distance is from the body's centre: near the ground, nine digits keep
 	// a camera tens of metres up where it was.
 	const zoom = String(Number(state.zoom.toPrecision(9))).replace('e+', 'e');
-	const at = camera ? `${dateStr},${r(state.latitude)},${r(state.longitude)},${zoom}` : dateStr;
+	const placed = camera !== 'none';
+	const at = placed ? `${dateStr},${r(state.latitude)},${r(state.longitude)},${zoom}` : dateStr;
 	// The camera's north and its angle go with the camera, on every route.
-	const north = camera
+	const north = placed
 		? (state.north ? `&north=${encodeURIComponent(state.north)}` : '') +
-			serializeAngle(state.pitch, state.bearing)
+			serializeAngle(state.pitch, state.bearing) +
+			(camera === 'free' ? `&${CAMERA_PARAM}=free` : '')
 		: '';
 
 	const img =
@@ -682,7 +692,7 @@ export function serializeUrl(state: MapViewState, { camera = true } = {}): strin
 		// The path names the group; what the camera is on rides the query.
 		// A sky page has no subject of its own to frame, so it always names one.
 		const focused =
-			camera &&
+			placed &&
 			(isSkyPage(state.groupSlug) ||
 				state.featureId !== null ||
 				state.id !== groupAnchor(state.groupSlug).id);
