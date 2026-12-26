@@ -51,6 +51,7 @@
 	import { orbitZoneTarget } from '#lib/travel/orbit-zone-target.ts';
 	import { parentCrumb, type Crumb, type GalaxyPage } from '#lib/state/breadcrumb.ts';
 	import { fetchHomeGalaxy } from '#lib/state/home-galaxy.ts';
+	import { KEEPS_OWN_PANORAMAS } from '#lib/panorama/traverses.ts';
 	import { figureKey } from '#lib/fetch/groups/registry.ts';
 	import ImageViewer from '../image-viewer/ImageViewer.svelte';
 	import ImagesPanel from './frame/ImagesPanel.svelte';
@@ -175,7 +176,9 @@
 	let traverseProbes = $derived.by(() => {
 		if (isGroupMode)
 			return groupDetail?.global?.type === 'mission'
-				? (groupDetail.global.notable_members ?? []).flatMap((member) => member.id ?? [])
+				? (groupDetail.global.notable_members ?? [])
+						.flatMap((member) => member.id ?? [])
+						.filter((id) => !KEEPS_OWN_PANORAMAS.has(id))
 				: [];
 		return body?.data.id.startsWith('probe-') ? [body.data.id] : [];
 	});

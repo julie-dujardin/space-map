@@ -31,6 +31,13 @@ describe('the name of a traverse', () => {
 		expect(await crewName('naif-301', 'apollo11')).toBe('Аполлон-11');
 	});
 
+	it('is that of Huygens, not of Cassini–Huygens', async () => {
+		const missions = [{ mission: 'huygens', probe: 'probe-89915392' }];
+		vi.mocked(fetchPanoramaIndex).mockResolvedValue([{ id: 'naif-606', missions }] as never);
+		page({ name: 'Huygens', part_of_mission: { ...APOLLO, name: 'Cassini–Huygens' } });
+		expect(await crewName('naif-606', 'huygens')).toBe('Huygens');
+	});
+
 	it('is that of the craft where the mission has no page', async () => {
 		page({ name: 'Curiosity' });
 		expect(await crewName('naif-301', 'apollo11')).toBe('Curiosity');

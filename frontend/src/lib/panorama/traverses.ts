@@ -13,7 +13,7 @@ import { capitalize } from '#lib/search/format.ts';
 export interface Traverse {
 	mission: string;
 	/** The name of the mission's page, or of the craft where the mission has
-	 *  none, else the slug the pipeline minted. */
+	 *  none or `KEEPS_OWN_PANORAMAS` holds it, else the slug the pipeline minted. */
 	name: string;
 	/** In the order the bundle publishes them, which is time order. */
 	entries: PanoramaEntry[];
@@ -41,6 +41,10 @@ export function traversesOf(
 		entries: found
 	}));
 }
+
+/** Craft that readers know by their own name, on a mission with another craft.
+ *  Their panoramas are theirs and not the mission's: Huygens. */
+export const KEEPS_OWN_PANORAMAS: ReadonlySet<string> = new Set(['probe-89915392']);
 
 /** What to call each of a body's traverses, by mission. The index points at the
  *  craft, and the craft's page at its mission. */
@@ -70,7 +74,8 @@ export async function crewName(bodyId: string, mission: string): Promise<string 
 async function probeName(probe: string): Promise<string | undefined> {
 	const detail = await fetchObjectDetail(probe).catch(() => null);
 	const mission = detail?.global?.mission ?? detail?.global?.part_of_mission;
-	if (mission) return localizeLink(mission, detail?.localized).name;
+	if (mission && !KEEPS_OWN_PANORAMAS.has(probe))
+		return localizeLink(mission, detail?.localized).name;
 	return detail?.localized?.name ?? detail?.global?.name;
 }
 
