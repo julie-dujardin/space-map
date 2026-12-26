@@ -1293,7 +1293,9 @@
 				view: (body) =>
 					isExtrasolarObjectId(body.data.id)
 						? starSystemView(body)
-						: { distance: framingZoom(body) }
+						: { distance: framingZoom(body) },
+				// The page stays: the scene opens the page of a body the URL does not name.
+				commit: (body) => appState.setPageFocus(body.data.id)
 			});
 			void reportArrival(arrival, lead);
 		})();
