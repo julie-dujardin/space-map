@@ -1115,6 +1115,7 @@ export interface PanoramaMissionSummary {
 	last_time: string;
 	// (undocumented)
 	mission: string;
+	page?: string;
 	probe?: string;
 }
 

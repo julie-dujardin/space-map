@@ -208,9 +208,9 @@ site. All lunar positions are in the LROC frame of the map's own imagery.
 | Huygens, all four views | 10.25°S, 167.68°E | [NASA Huygens probe page](https://science.nasa.gov/mission/cassini/huygens-probe/) |
 | Philae | 8.04°S, 1.60°W in the Cheops frame | Ulamec et al. (2017), as cited by [Hoang et al. (2020)](https://arxiv.org/abs/2008.03180) |
 
-The Surveyor, Venera, Huygens and Philae traverses link to their probes in
-`panoramas/missions.py`, so the probe page lists them and the viewer names the
-craft. 67P has no flat map: the viewer drops the minimap there and the gallery
+The Surveyor, Huygens and Philae traverses link to their probes in
+`panoramas/missions.py`, and the Venera traverses to their missions. The linked
+page lists the panoramas, and the viewer calls them by its name. 67P has no flat map: the viewer drops the minimap there and the gallery
 card shows the panorama instead.
 
 ## North on the Moon

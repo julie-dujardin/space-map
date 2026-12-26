@@ -172,10 +172,13 @@
 		data: () => data,
 		appState: () => appState
 	});
-	// The traverse this probe drove, where it drove one: its panoramas live on
+	// The traverse that belongs to this probe or mission: its panoramas live on
 	// the body's bundle, so the tab resolves the link itself.
 	const traverse = new TraverseState({
-		probeId: () => (body?.data.id.startsWith('probe-') ? body.data.id : undefined)
+		pageId: () => {
+			const id = groupSlug ?? body?.data.id;
+			return id && /^(probe|mission)-/.test(id) ? id : undefined;
+		}
 	});
 
 	const desktop = new MediaQuery(MD_UP);
