@@ -5,6 +5,7 @@ import {
 	loadBodyTextureTier,
 	textureFrameForJd,
 	tierRank,
+	nextTier,
 	highestAvailableTier
 } from '#lib/scene/objects/body/textures.ts';
 import { cloudTilesServe, updateCloudTiles } from '#lib/scene/objects/surface/cloud-tiles.ts';
@@ -96,7 +97,8 @@ export function updateTextureLOD(
 
 	for (const bo of bodyObjects.values()) {
 		if (!bo.mesh || !bo.radiusScene || !bo.group.visible) continue;
-		if (!bo.availableTiers?.length) continue;
+		// A relief layer has height tiles, and no picture.
+		if (!bo.availableTiers?.length && !bo.surfaceMap?.from) continue;
 		if (bo.cachedDist <= 0) continue;
 		const id = bo.body.data.id;
 		if (activeSystem) {
@@ -129,7 +131,7 @@ export function updateTextureLOD(
 		// Debug: with surface texture off, don't let LOD re-load what unload cleared.
 		if (settings.showSurfaceTexture && !bo.textureLoading && (wantsTier || frameChanged)) {
 			const target = wantsTier
-				? highestAvailableTier(desiredRank, bo.availableTiers)
+				? nextTier(bo.textureTier, desiredRank, bo.availableTiers ?? [])
 				: bo.textureTier;
 			if (target) loadBodyTextureTier(bo, target, desiredFrame, textureLoader);
 		}
@@ -142,7 +144,8 @@ export function updateTextureLOD(
 			camera,
 			renderer,
 			devicePx,
-			settings.showSurfaceTexture && !bo.appearance?.surfaceOwned,
+			// With no tier in, the picture under the tiles is still that of the map before.
+			settings.showSurfaceTexture && !bo.appearance?.surfaceOwned && !!bo.textureTier,
 			jd,
 			invalidate
 		);

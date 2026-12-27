@@ -11,6 +11,7 @@ import {
 import type { PickedThumbnail } from '#lib/fetch/objects/images.ts';
 import { markUtSpin, type NutPrecSums, type PointingSpec } from '#lib/math/orientation.ts';
 import type { DisplacementMeta } from '#lib/scene/objects/surface/displacement.ts';
+import type { LayerFields } from '#lib/fetch/surface-maps.ts';
 import type { TilesBlock } from '#lib/scene/types.ts';
 import type { RingMeta } from '#lib/scene/objects/surface/rings.ts';
 import type {
@@ -133,6 +134,9 @@ export interface TextureAttribution {
 	/** An artist's picture of a body no camera has resolved. */
 	artist_impression?: boolean;
 }
+
+/** A map of one quantity, such as an emissivity. A relief has no `tiers`. */
+export type SurfaceLayer = TextureAttribution & LayerFields & { id: string; tiers?: string[] };
 
 /** One denormalized notable object for the detail-page strip + list — a
  *  group member or a moon. Picked at export time; carries everything the UI
@@ -614,6 +618,9 @@ export interface GlobalObjectData extends BodyMassFields {
 	/** Maps ranked below `texture`, best first — mirrors `alternates` there.
 	 *  Each names its own bundle, so its URLs are built from that, not the body. */
 	alternates?: (TextureAttribution & { id: string; tiers: string[] })[];
+	/** Maps that instruments made, which only draw when they are asked for —
+	 *  mirrors `layers` there. */
+	layers?: SurfaceLayer[];
 	/** DEM sibling bundle — mirrors `displacement` in systems/{bary}.json. Carries
 	 *  standalone bodies (Vesta/Ceres) that never load a system file. */
 	displacement?: DisplacementMeta;

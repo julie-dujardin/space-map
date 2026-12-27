@@ -1,0 +1,50 @@
+import type { MeshStandardMaterial } from 'three';
+import type { LayerFields } from '#lib/fetch/surface-maps.ts';
+import { pickTexture, textureAllowed, type TextureDistribution } from '#lib/host.ts';
+import { sceneSettings } from '#lib/scene/settings.svelte.ts';
+import type { BodyObjects } from '#lib/scene/types.ts';
+
+interface Candidate {
+	id: string;
+	distribution?: TextureDistribution;
+}
+
+/** What a picked map has besides its own block. */
+export interface PickFields extends Partial<LayerFields> {
+	/** The settings put it there, in place of the map that draws by itself. */
+	chosen?: boolean;
+}
+
+/**
+ * The map of the body `bodyId` to draw: the one the settings choose where this
+ * embed may serve it, else the best one of `ranked` that it may. `layers` draw
+ * only when they are chosen.
+ */
+export function pickSurface<T extends Candidate>(
+	bodyId: string,
+	ranked: readonly (T | undefined)[],
+	layers: readonly (T & LayerFields)[] = []
+): (T & PickFields) | undefined {
+	const best = pickTexture(ranked);
+	const wanted = sceneSettings().surfaceMaps?.[bodyId];
+	if (!wanted || wanted === best?.id) return best;
+	const map = [...ranked, ...layers].find((candidate) => candidate?.id === wanted);
+	return map && textureAllowed(map.distribution) ? { ...map, chosen: true } : best;
+}
+
+/**
+ * The map that the ground of `bo` looks like now. A choice stands at once, but
+ * the picture before it stays until the new one is in. Undefined under the
+ * picture of a host. Bare ground goes with the map to come.
+ */
+export function shownMap(bo: BodyObjects): BodyObjects['surfaceMap'] {
+	const picture = (bo.mesh?.material as MeshStandardMaterial | undefined)?.map;
+	if (picture && picture === bo.appearance?.surfaceMap) return undefined;
+	return picture && !bo.surfaceMap?.from ? bo.pictureMap : bo.surfaceMap;
+}
+
+/** Whether the terrain stands out under `map`. Under a map of anything but the
+ *  look or the height of the ground, its shadows read as data. */
+export function showsTerrain(map: PickFields | undefined): boolean {
+	return !map?.kind || map.kind === 'visible' || map.kind === 'relief';
+}

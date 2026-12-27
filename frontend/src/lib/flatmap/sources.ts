@@ -7,7 +7,11 @@
 
 import { dataBase, versionedUrl } from '#lib/fetch/data-base.ts';
 import { fetchObjectDetail, type GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
-import { pickTexture, type TextureDistribution } from '#lib/host.ts';
+import type { LayerFields } from '#lib/fetch/surface-maps.ts';
+import type { TextureDistribution } from '#lib/host.ts';
+import { pickSurface } from '#lib/scene/objects/body/surface-choice.ts';
+import { isNumeric } from '#lib/scene/objects/surface/colour-ramp.ts';
+import type { DisplacementMeta } from '#lib/scene/objects/surface/displacement.ts';
 import {
 	type CloudMeta,
 	type CloudStackMeta,
@@ -16,6 +20,7 @@ import {
 } from '#lib/scene/objects/surface/clouds.ts';
 import { textureFrameForJd } from '#lib/scene/objects/body/textures.ts';
 import type { TilesBlock } from '#lib/scene/types.ts';
+import type { ReliefColours } from './relief-picture';
 
 /** What every texture bundle in the export says about itself. */
 export interface BundleMeta {
@@ -52,6 +57,8 @@ export type BodySources = {
 		monthlyFrames?: number;
 		/** The snapshots of the clouds that have heights, in the stacked set. */
 		stack?: CloudStackMeta;
+		/** The colours of a surface that is drawn from its heights. */
+		relief?: ReliefColours;
 	};
 } & {
 	/** Mean radius in kilometres, where the export states the body's figure.
@@ -71,6 +78,9 @@ export function systemIdFor(bodyId: string): string | null {
 	return match ? `naif-${match[1]}` : null;
 }
 
+/** A map as the export states it: its frames are counted. */
+type MapBlock = Omit<BundleMeta, 'tiers' | 'frames'> & { tiers?: string[]; frames?: number };
+
 /** One body as the export's system file writes it, which is not quite how the
  *  flat map wants it: the surface bundle is called `texture` and counts its
  *  frames rather than naming them, so that one is mapped across by hand. */
@@ -78,9 +88,12 @@ interface SystemEntry {
 	tiers?: string[];
 	/** Triaxial radii in kilometres, along the body-fixed axes. */
 	radii?: { a: number; b: number; c: number };
-	texture?: Omit<BundleMeta, 'id' | 'tiers'> & { frames?: number };
+	texture?: Omit<MapBlock, 'id'>;
 	/** Maps ranked below `texture`, best first, each its own bundle. */
-	alternates?: (BundleMeta & { frames?: number })[];
+	alternates?: MapBlock[];
+	/** Maps that instruments made. */
+	layers?: (MapBlock & LayerFields)[];
+	displacement?: DisplacementMeta;
 	clouds?: BundleMeta & CloudMeta;
 	night?: BundleMeta;
 }
@@ -99,7 +112,7 @@ async function fetchJson<T>(url: string): Promise<T | null> {
  *  carries, less the tiers. */
 export type StandaloneRecord = Pick<
 	GlobalObjectData,
-	'map_texture_available' | 'texture' | 'alternates' | 'radii'
+	'map_texture_available' | 'texture' | 'alternates' | 'layers' | 'displacement' | 'radii'
 >;
 
 /** The tiers a bundle was written at, coarsest first. Nothing published says,
@@ -116,6 +129,24 @@ async function tiersOf(bundleId: string): Promise<string[]> {
 }
 
 /**
+ * The surface to draw of the maps a body has: the one the settings choose, or
+ * the best one this viewer may serve. A relief layer is the heights of the
+ * body, with the colours of its scale.
+ */
+function surfaceBundle(
+	bodyId: string,
+	maps: Pick<SystemEntry, 'texture' | 'tiers' | 'alternates' | 'layers' | 'displacement'>
+) {
+	const best = maps.texture && { ...maps.texture, id: bodyId, tiers: maps.tiers };
+	const picked = pickSurface<MapBlock>(bodyId, [best, ...(maps.alternates ?? [])], maps.layers);
+	if (!picked?.from) return picked;
+	const heights = maps.displacement;
+	if (!heights || !isNumeric(picked.scale)) return undefined;
+	const { scale_km, bias_km, tiers, tiles } = heights;
+	return { ...picked, tiers, tiles, relief: { scale: picked.scale, scale_km, bias_km } };
+}
+
+/**
  * The map of a body that appears in no system file — Ceres, Vesta, the small
  * bodies a probe has mapped — read off its own record. `tiers` answers for a
  * bundle the record does not list them for, which is the body's own.
@@ -126,11 +157,7 @@ export async function fromRecord(
 	tiers: (bundleId: string) => Promise<string[]> = tiersOf
 ): Promise<BodySources> {
 	if (!record?.map_texture_available || !record.texture) return {};
-	// The same walk the system file gets: the best map this viewer may serve.
-	const surface = pickTexture([
-		{ ...record.texture, id: bodyId, tiers: undefined as string[] | undefined },
-		...(record.alternates ?? [])
-	]);
+	const surface = surfaceBundle(bodyId, record);
 	if (!surface) return {};
 	const written = surface.tiers ?? (await tiers(surface.id));
 	if (written.length === 0) return {};
@@ -157,18 +184,18 @@ export async function loadBodySources(bodyId: string): Promise<BodySources> {
 	);
 	const entry = system?.[bodyId];
 	if (!entry?.texture || !entry.tiers?.length) return fromBundle(bodyId);
-	// The best map this viewer may serve. The best one there is comes first and
-	// is the body's own bundle; a fallback brings its own id and tiers.
-	const best = { ...entry.texture, id: bodyId, tiers: entry.tiers };
-	const surface = pickTexture([best, ...(entry.alternates ?? [])]);
-	if (!surface) return fromBundle(bodyId);
-	const { frames, ...bundle } = surface;
+	const surface = surfaceBundle(bodyId, entry);
+	if (!surface?.tiers) return fromBundle(bodyId);
+	const { frames, tiers, ...bundle } = surface;
 	const radii = entry.radii;
 	return {
-		surface: { ...bundle, monthlyFrames: frames },
-		// Its tiles are opacity alone, for the globe's shader.
-		clouds: entry.clouds && { ...entry.clouds, tiles: undefined },
-		night: entry.night,
+		surface: { ...bundle, tiers, monthlyFrames: frames },
+		// Clouds and lights go with the default map alone.
+		...(!surface.chosen && {
+			// Its tiles are opacity alone, for the globe's shader.
+			clouds: entry.clouds && { ...entry.clouds, tiles: undefined },
+			night: entry.night
+		}),
 		radiusKm: radii ? (radii.a + radii.b + radii.c) / 3 : undefined
 	};
 }

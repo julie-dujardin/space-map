@@ -14,6 +14,7 @@ import { tileCredit, patchCredits } from '#lib/credits/tile-credit.ts';
 import { tilesBase } from '#lib/fetch/data-base.ts';
 import { host, textureAllowed, type CoreMessages } from '#lib/host.ts';
 import { textureFrameForJd } from '#lib/scene/objects/body/textures.ts';
+import { watchSurfaceMaps } from '#lib/scene/settings.svelte.ts';
 import { dateToJD } from '#lib/time/jd.ts';
 import {
 	creditOf,
@@ -61,8 +62,10 @@ import {
 	acquireRaster,
 	releaseBitmap,
 	releaseRaster,
-	textureKey
+	textureKey,
+	type DecodeOptions
 } from './texture-cache';
+import { tileColours } from './relief-picture';
 import { finestLevelAt, planWindows, stepOfLevel, type FrameSample } from './tile-plan';
 import { LayerTiles } from './tile-windows';
 import {
@@ -264,8 +267,8 @@ export class FlatMap {
 	private readonly tiles = new Map<Layer, LayerTiles>();
 	/** `performance.now()` of the last tile plan. */
 	private plannedAt = 0;
-	/** Bumped whenever the map moves to another body, so work started for the
-	 *  one being left can tell that it is no longer wanted. */
+	/** Bumped whenever the map takes another body or another surface, so work
+	 *  started for the last one can tell that it is no longer wanted. */
 	private generation = 0;
 	/** Teardowns for controls mounted inside the map's box. */
 	private controls: ControlHost<FlatMap> | null = null;
@@ -284,6 +287,9 @@ export class FlatMap {
 	private buffer: ImageData | null = null;
 	private frame = 0;
 	private resizeObserver: ResizeObserver | null = null;
+	private unwatch: (() => void) | null = null;
+	/** The last pick of a map, which the next one waits for. */
+	private following: Promise<void> = Promise.resolve();
 	private readonly listeners = new Map<keyof FlatMapEvents, Set<(...args: never[]) => void>>();
 	private announcedReady = false;
 	private disposed = false;
@@ -354,6 +360,11 @@ export class FlatMap {
 		this.cooperative = new CooperativeGestures(this.root, this.cooperativeGestures.isEnabled());
 		this.resizeObserver = new ResizeObserver(() => this.renderMoving());
 		this.resizeObserver.observe(this.root);
+		this.unwatch = watchSurfaceMaps(() => {
+			this.following = this.following
+				.then(() => this.followChoice())
+				.catch((cause) => this.changeFailed(cause));
+		});
 		this.attachInteraction();
 	}
 
@@ -389,6 +400,8 @@ export class FlatMap {
 		this.cooperative = null;
 		this.resizeObserver?.disconnect();
 		this.resizeObserver = null;
+		this.unwatch?.();
+		this.unwatch = null;
 		cancelAnimationFrame(this.frame);
 		clearTimeout(this.settleTimer);
 		for (const layer of this.layerList) if (!isRaster(layer)) layer.dispose?.();
@@ -414,14 +427,43 @@ export class FlatMap {
 	 * it was and rejects, rather than emptying it first.
 	 */
 	private async adopt(bodyId: string): Promise<void> {
+		const taken = this.following.then(async () => {
+			const sources = await loadBodySources(bodyId);
+			if (this.disposed) return null;
+			if (!sources.surface) {
+				const error = new Error(`spacemap: no map texture for ${bodyId}`);
+				this.emit('error', error);
+				throw error;
+			}
+			if (bodyId !== this.bodyId) this.release();
+			return { shown: this.show(bodyId, sources) };
+		});
+		// The next choice waits for the pick, and not for its pictures.
+		this.following = taken.then(
+			() => {},
+			() => {}
+		);
+		await (
+			await taken
+		)?.shown;
+	}
+
+	private changeFailed(cause: unknown): void {
+		this.emit('error', new Error('spacemap: could not change map', { cause }));
+	}
+
+	/** Start to draw the map that the settings choose now, where it is another
+	 *  one. Does not wait for its pictures: the next choice must not. */
+	private async followChoice(): Promise<void> {
+		const { bodyId } = this;
 		const sources = await loadBodySources(bodyId);
-		if (this.disposed) return;
-		if (!sources.surface) {
-			const error = new Error(`spacemap: no map texture for ${bodyId}`);
-			this.emit('error', error);
-			throw error;
-		}
-		if (bodyId !== this.bodyId) this.release();
+		if (this.disposed || bodyId !== this.bodyId) return;
+		if (!sources.surface || sources.surface.id === this.sources.surface?.id) return;
+		this.release();
+		this.show(bodyId, sources).catch((cause) => this.changeFailed(cause));
+	}
+
+	private async show(bodyId: string, sources: BodySources): Promise<void> {
 		this.bodyId = bodyId;
 		this.sources = sources;
 		this.bodyRadiusKm = sources.radiusKm ?? null;
@@ -432,14 +474,15 @@ export class FlatMap {
 		this.render();
 	}
 
-	/** Let go of the pictures and the layers of the body being left behind. The
-	 *  generation moves with them, so a fetch still in flight for that body
-	 *  drops what it decodes instead of holding it for nothing. */
+	/** Let go of the pictures and the layers on screen, before others come. The
+	 *  generation moves with them, so a fetch still in flight for them drops what
+	 *  it decodes instead of holding it for nothing. */
 	private release(): void {
 		this.generation++;
 		this.dropTextures();
 		this.dropTiles();
 		this.missing.clear();
+		this.pending.clear();
 		for (const layer of this.layerList) {
 			if (!isRaster(layer) && !this.customLayers.includes(layer)) layer.dispose?.();
 		}
@@ -462,7 +505,8 @@ export class FlatMap {
 				credit: creditOf(bundle),
 				tiers: bundle.tiers,
 				url: (jd, tier) => bundleUrl(bundle, tier, jd),
-				cover: (jd) => stackedAt(bundle, jd)
+				cover: (jd) => stackedAt(bundle, jd),
+				relief: bundle.relief
 			};
 			layers.push(layer);
 			if (!bundle.tiles) continue;
@@ -477,7 +521,8 @@ export class FlatMap {
 					}
 					this.render();
 				},
-				() => this.moves()
+				() => this.moves(),
+				bundle.relief && tileColours(bundle.relief, bundle.tiles)
 			);
 			this.tiles.set(layer, tiles);
 		}
@@ -838,12 +883,13 @@ export class FlatMap {
 	}
 
 	/** The pictures the view needs, each with the tier it is taken from. */
-	private picturesInUse(): { url: string; tier: string; cover: boolean }[] {
+	private picturesInUse(): ({ url: string; tier: string } & DecodeOptions)[] {
 		return this.layerList
 			.filter((l): l is RasterLayer => isRaster(l) && l.visible)
 			.map((layer) => {
 				const tier = this.tier(layer);
-				return { url: layer.url(this.jd, tier), tier, cover: !!layer.cover?.(this.jd) };
+				const cover = !!layer.cover?.(this.jd);
+				return { url: layer.url(this.jd, tier), tier, cover, relief: layer.relief };
 			});
 	}
 
@@ -866,11 +912,11 @@ export class FlatMap {
 					this.bitmaps.get(url)?.key !== textureKey(url, this.decodeWidth(tier), cover)
 			)
 			.filter(({ url }) => !this.pending.has(url) && !this.missing.has(url))
-			.map(async ({ url, tier, cover }) => {
+			.map(async ({ url, tier, cover, relief }) => {
 				this.pending.add(url);
 				const generation = this.generation;
 				try {
-					const held = await acquireBitmap(url, this.decodeWidth(tier), { cover });
+					const held = await acquireBitmap(url, this.decodeWidth(tier), { cover, relief });
 					if (!held) return;
 					if (this.disposed || generation !== this.generation) {
 						releaseBitmap(held.key);
@@ -883,7 +929,8 @@ export class FlatMap {
 					this.missing.add(url);
 					this.emit('error', new Error(`spacemap: could not load ${url}`, { cause }));
 				} finally {
-					this.pending.delete(url);
+					// Since then the same URL can be on its way again.
+					if (generation === this.generation) this.pending.delete(url);
 				}
 			});
 		await Promise.all([...prepares, ...fetches]);

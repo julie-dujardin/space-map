@@ -28,6 +28,7 @@ import { jdToDate } from '#lib/time/jd.ts';
 import type { TextureBundleMeta, TilesBlock } from '#lib/scene/types.ts';
 import { filterAnisotropic } from './anisotropy';
 import type { AtmosphereParams } from './atmosphere';
+import type { SunTransmittanceUniforms } from './sun-transmittance';
 import {
 	type CloudModel,
 	type CloudModelMeta,
@@ -136,6 +137,8 @@ export interface CloudNode {
 	modelEpoch?: number;
 	/** The snapshot and width whose model failed to load, asked again after `retryMs`. */
 	modelFailed?: { frame: string; width: number; retryMs: number };
+	/** The light of the body's air on the clouds. */
+	sunTint?: SunTransmittanceUniforms;
 	/** The volume's shadow on the ground, while the volume draws this layer. */
 	volumeShadow?: VolumeShadow;
 	lastSwapMs?: number;

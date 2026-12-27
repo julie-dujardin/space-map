@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { DEFAULT_SKY_CULTURE } from '#lib/constants.ts';
 import type { MapLayerId } from '#lib/scene/layers.ts';
 import type { NebulaColour } from '#lib/scene/nebulae/colour.ts';
@@ -34,6 +35,8 @@ export interface SceneSettings {
 	resolvedReducedMotion: boolean;
 	viewMode: 'map' | 'immersive';
 	showClouds: boolean;
+	/** The map drawn on a body in place of its default: body id to map id. */
+	surfaceMaps?: Readonly<Record<string, string>>;
 	showConstellations?: boolean;
 	/** Key of the sky culture the constellation layer draws. */
 	constellationCulture?: string;
@@ -133,6 +136,7 @@ export function defaultSceneSettings(): SceneSettings {
 			typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
 		viewMode: 'map',
 		showClouds: true,
+		surfaceMaps: {},
 		showConstellations: false,
 		constellationCulture: DEFAULT_SKY_CULTURE,
 		pageSky: null,
@@ -178,4 +182,18 @@ export function sceneSettings(): SceneSettings {
 
 export function setSceneSettings(settings: SceneSettings): void {
 	current = settings;
+}
+
+/** Call `changed` on each change of the maps chosen for the bodies, until the
+ *  returned function is called. */
+export function watchSurfaceMaps(changed: () => void): () => void {
+	let seen = sceneSettings().surfaceMaps;
+	return $effect.root(() => {
+		$effect(() => {
+			const maps = sceneSettings().surfaceMaps;
+			if (maps === seen) return;
+			seen = maps;
+			untrack(changed);
+		});
+	});
 }

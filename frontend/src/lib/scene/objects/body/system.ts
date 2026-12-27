@@ -5,7 +5,8 @@ import { applyOrientation, markUtSpin, type NutPrecSums } from '#lib/math/orient
 import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
 import { dataBase } from '#lib/fetch/data-base.ts';
 import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
-import { pickTexture, type TextureDistribution } from '#lib/host.ts';
+import type { LayerFields } from '#lib/fetch/surface-maps.ts';
+import type { TextureDistribution } from '#lib/host.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import { disposeRingNode, type RingMeta } from '../surface/rings';
 import { attachRingBundles } from '../surface/ring-attach';
@@ -13,16 +14,19 @@ import { disposeNomenclatureLabels } from '../surface/nomenclature';
 import type { BodyObjects, TilesBlock } from '../../types';
 import { applyBodyOrientation } from './orientation-apply';
 import {
+	dropUnfitLayers,
 	loadSiblingLayers,
 	type SiblingBundles,
 	type SiblingLoadEnv,
 	unloadSiblingLayers
 } from './sibling-layers';
 import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import { type PickFields, pickSurface } from './surface-choice';
 import {
-	applyRadiiToMesh,
+	adoptSurface,
 	applySurfaceColour,
 	loadBodyTextureTier,
+	syncShape,
 	textureFrameForJd,
 	unloadBodyTexture
 } from './textures';
@@ -34,6 +38,8 @@ export interface SurfaceMaps extends SiblingBundles {
 	/** Maps ranked below `texture`, best first. A viewer that may not serve
 	 *  the best map falls back to them. Each names its own bundle and tiers. */
 	alternates?: (NonNullable<SurfaceMaps['texture']> & { id: string; tiers: string[] })[];
+	/** Maps that instruments made. One draws only when the settings choose it. */
+	layers?: (NonNullable<SurfaceMaps['texture']> & LayerFields & { id: string; tiers?: string[] })[];
 	/** The credit block, as `export/systems.py::texture_attribution` writes it. */
 	texture?: {
 		source: string;
@@ -142,16 +148,19 @@ export async function readLandingBodySpin(
 }
 
 /** A body's map as {@link loadSystemData} draws it. */
-type PickedSurface = NonNullable<SurfaceMaps['texture']> & { id: string; tiers?: string[] };
+export type PickedSurface = NonNullable<SurfaceMaps['texture']> & {
+	id: string;
+	tiers?: string[];
+} & PickFields;
 
 /**
- * The best map of `maps` this embed may serve, which is not always the best
- * one there is. The body's own bundle is named by the body; a fallback names
- * itself. Undefined where none is reachable: the body keeps its fallback colour.
+ * The map of `maps` to draw, as {@link pickSurface} picks it. The body's own
+ * bundle has the id of the body, and each other map its own. Undefined where
+ * none may be served: the body keeps its fallback colour.
  */
 export function surfaceOf(bodyId: string, maps: SurfaceMaps): PickedSurface | undefined {
 	const best = maps.texture && { ...maps.texture, id: bodyId, tiers: maps.tiers };
-	return pickTexture<PickedSurface>([best, ...(maps.alternates ?? [])]);
+	return pickSurface<PickedSurface>(bodyId, [best, ...(maps.alternates ?? [])], maps.layers);
 }
 
 /** Whether a body draws a surface map: one is servable and it has tiers to
@@ -174,21 +183,31 @@ function loadSurfaceMaps(
 	env: SiblingLoadEnv
 ): Promise<void>[] {
 	const started: Promise<void>[] = [];
-	if (surface?.tiers?.length) {
-		bo.availableTiers = surface.tiers;
-		bo.availableFrames = surface.frames;
-		bo.textureBundleId = surface.id === bodyId ? undefined : surface.id;
-		bo.surfaceTiles = surface.tiles;
-		bo.artistImpression = surface.artist_impression;
-		if (!bo.textureTier) {
-			const frame = textureFrameForJd(env.currentJd, bo.availableFrames);
-			started.push(loadBodyTextureTier(bo, 'low', frame, env.textureLoader));
-		}
+	bo.mapsWanted = true;
+	if (surface?.tiers?.length || surface?.from) adoptSurface(bo, surface);
+	if (surface?.tiers?.length && !bo.textureTier) {
+		const frame = textureFrameForJd(env.currentJd, bo.availableFrames);
+		started.push(loadBodyTextureTier(bo, 'low', frame, env.textureLoader));
 	}
 	// Specular, night lights, glow, DEM relief and the cloud overlay.
-	bo.cloudsShipped = maps.clouds !== undefined;
+	bo.cloudsShipped = maps.clouds !== undefined && !surface?.chosen;
 	started.push(...loadSiblingLayers(bodyId, systemId, maps, bo, env));
 	return started;
+}
+
+/** Draw the map that the settings choose for `bo`, in place of the one it
+ *  draws. A body whose maps are not loaded takes it when they are. */
+export function syncSurfaceMap(bo: BodyObjects, env: SiblingLoadEnv): void {
+	if (!bo.surfaceMaps) return;
+	const { systemId, maps, radii } = bo.surfaceMaps;
+	const bodyId = bo.body.data.id;
+	const surface = surfaceOf(bodyId, maps);
+	if (surface?.id === bo.surfaceMap?.id) return;
+	adoptSurface(bo, surface);
+	dropUnfitLayers(bo, env.ctx);
+	syncShape(bo, radii, maps.displacement, surface);
+	env.ctx?.credits.setSurface(bodyId, systemId, surface);
+	if (bo.mapsWanted) loadSurfaceMaps(bodyId, systemId, maps, surface, bo, env);
 }
 
 /** The planet bodies whose maps were asked for. A body is built again when its
@@ -213,7 +232,8 @@ export function loadPlanetMaps(
 		planetMapsAsked.add(bo);
 		const systemId = extrasolarObjectId(anchor.system);
 		const surface = surfaceOf(body.data.id, anchor.planet);
-		if (surface) env.ctx?.credits.registerImagery('surface', body.data.id, systemId, surface);
+		env.ctx?.credits.setSurface(body.data.id, systemId, surface);
+		bo.surfaceMaps = { systemId, maps: anchor.planet };
 		started.push(...loadSurfaceMaps(body.data.id, systemId, anchor.planet, surface, bo, env));
 	}
 	return started.length ? Promise.allSettled(started) : null;
@@ -238,7 +258,7 @@ export async function loadSystemData(
 	const promises: Promise<void>[] = [];
 	for (const [bodyId, bodyMeta] of Object.entries(meta)) {
 		const surface = surfaceOf(bodyId, bodyMeta);
-		if (surface) ctx?.credits.registerImagery('surface', bodyId, barycenterId, surface);
+		ctx?.credits.setSurface(bodyId, barycenterId, surface);
 		const bo = bodyObjects.get(bodyId);
 		if (!bo?.mesh) continue;
 		ctx?.bodies.orientationRead.add(bodyId);
@@ -258,17 +278,8 @@ export async function loadSystemData(
 			applyOrientation(bo.mesh, bodyMeta.orientation, currentJd, bo.body.nutPrec);
 		}
 
-		// Triaxial flattening: SPICE (X, Y, Z) maps to mesh local (X, Z, Y) per
-		// applyOrientation's basis. Skipped when a DEM already carries the full
-		// shape (Vesta, Ceres) to avoid double-counting it.
-		if (
-			bodyMeta.radii &&
-			bo.radiusScene > 0 &&
-			!bo.radiiApplied &&
-			!bodyMeta.displacement?.absolute_radius
-		) {
-			applyRadiiToMesh(bo, bodyMeta.radii);
-		}
+		syncShape(bo, bodyMeta.radii, bodyMeta.displacement, surface);
+		bo.surfaceMaps = { systemId: barycenterId, maps: bodyMeta, radii: bodyMeta.radii };
 
 		promises.push(
 			...loadSurfaceMaps(bodyId, barycenterId, bodyMeta, surface, bo, {

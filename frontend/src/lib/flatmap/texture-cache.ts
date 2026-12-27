@@ -14,6 +14,7 @@
 import { imageToRaster, type RasterImage } from './raster';
 import { opaqueWebpBlob } from '#lib/fetch/webp-opaque.ts';
 import { coverPixels, decodeHalf } from '#lib/scene/objects/surface/cloud-stack.ts';
+import { reliefPixels, reliefTile, type ReliefColours } from './relief-picture';
 import { MAX_WINDOW_PIXELS } from './tile-plan';
 
 /** The memory a picture uses, in bytes. */
@@ -182,6 +183,11 @@ export interface DecodeOptions {
 	/** A cloud tier with heights, read as one of the older layout: white, with
 	 *  the opacity in the alpha. */
 	cover?: boolean;
+	/** The colours of a picture that holds heights. A height map has one scale,
+	 *  so its URL names the result. */
+	relief?: ReliefColours;
+	/** The same for a tile of a height pyramid, which has 16 bits a pixel. */
+	reliefTile?: ReliefColours;
 }
 
 /**
@@ -196,9 +202,10 @@ export interface DecodeOptions {
 export async function acquireBitmap(
 	url: string,
 	decodeWidth: number | null,
-	{ opaque = false, signal, raw = false, cover = false }: DecodeOptions = {}
+	{ signal, ...options }: DecodeOptions = {}
 ): Promise<{ key: string; bitmap: ImageBitmap } | null> {
 	signal?.throwIfAborted();
+	const { opaque, raw, cover } = options;
 	const key = `${textureKey(url, decodeWidth, cover)}${opaque ? '#opaque' : ''}${raw ? '#raw' : ''}`;
 	const held = bitmaps.claim(key);
 	if (held) return { key, bitmap: held };
@@ -206,7 +213,7 @@ export async function acquireBitmap(
 	if (!decode) {
 		const stop = new AbortController();
 		const started = {
-			work: decodePicture(url, decodeWidth, opaque, raw, cover, stop.signal),
+			work: decodePicture(url, decodeWidth, options, stop.signal),
 			waiting: 0,
 			stop
 		};
@@ -234,37 +241,38 @@ export async function acquireBitmap(
 async function decodePicture(
 	url: string,
 	decodeWidth: number | null,
-	opaque: boolean,
-	raw: boolean,
-	cover: boolean,
+	{ opaque, raw, cover, relief, reliefTile: tile }: DecodeOptions,
 	signal: AbortSignal
 ): Promise<ImageBitmap | null> {
+	if (tile) return reliefTile(url, tile, signal);
 	const response = await fetch(url, { signal });
 	if (!response.ok) throw new Error(`HTTP ${response.status}`);
 	if (cover) return decodeCover(await response.blob(), decodeWidth);
 	const blob = opaque ? await opaqueWebpBlob(response) : await response.blob();
-	const kept: ImageBitmapOptions = raw
-		? { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }
-		: {};
-	if (!decodeWidth) return createImageBitmap(blob, kept);
-	try {
-		return await createImageBitmap(blob, {
-			...kept,
-			resizeWidth: decodeWidth,
-			resizeQuality: 'high'
-		});
-	} catch {
-		return createImageBitmap(blob, kept);
-	}
+	const kept: ImageBitmapOptions =
+		raw || relief ? { colorSpaceConversion: 'none', premultiplyAlpha: 'none' } : {};
+	const whole = () => createImageBitmap(blob, kept);
+	const resized = {
+		...kept,
+		resizeWidth: decodeWidth ?? undefined,
+		resizeQuality: 'high'
+	} as const;
+	const picture = decodeWidth ? await createImageBitmap(blob, resized).catch(whole) : await whole();
+	return relief ? repaint(picture, reliefPixels(relief)) : picture;
 }
 
-/**
- * The opacity half of a stacked cloud tier, north row first, as white with
- * the opacity in the alpha. The decoder crops and resizes it. The grey goes to
- * the alpha in strips, through a canvas of at most {@link MAX_WINDOW_PIXELS}.
- */
+/** The opacity half of a stacked cloud tier, north row first, as white with
+ *  the opacity in the alpha. The decoder crops and resizes it. */
 async function decodeCover(blob: Blob, width: number | null): Promise<ImageBitmap> {
-	const grey = await decodeHalf(blob, false, { width });
+	return repaint(await decodeHalf(blob, false, { width }), coverPixels);
+}
+
+/** A picture of data with its pixels changed by `paint`, in strips through a
+ *  canvas of at most {@link MAX_WINDOW_PIXELS}. Closes `grey`. */
+async function repaint(
+	grey: ImageBitmap,
+	paint: (pixels: Uint8ClampedArray) => void
+): Promise<ImageBitmap> {
 	const { width: w, height: h } = grey;
 	let image: ImageData;
 	try {
@@ -280,7 +288,7 @@ async function decodeCover(blob: Blob, width: number | null): Promise<ImageBitma
 			const strip = Math.min(rows, h - y);
 			ctx.drawImage(grey, 0, y, w, strip, 0, 0, w, strip);
 			const pixels = ctx.getImageData(0, 0, w, strip).data;
-			coverPixels(pixels);
+			paint(pixels);
 			image.data.set(pixels, y * w * 4);
 			// Let the frames between the strips draw.
 			await new Promise((resolve) => setTimeout(resolve));

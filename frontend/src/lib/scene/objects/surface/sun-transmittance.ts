@@ -53,15 +53,17 @@ const FRAGMENT_STEPS = 6;
 const CPU_STEPS = 16;
 const INV_SQRT_PI = 1 / Math.sqrt(Math.PI);
 
-/** Scene-wide flags, shared value refs like the eclipse uniforms, mutated in
- *  place each frame: the light of the air on the ground, and the air itself,
- *  which lights what stands on the ground on every tier. */
-const SCENE = { uAtmoTEnable: { value: 1 }, air: { value: 1 } };
+/** Whether the atmospheres show. It lights what stands on the ground on every
+ *  tier, with or without the reader's option for tinted light. */
+const AIR = { value: 1 };
 
-/** `visible`: the atmospheres show. `tinted`: the reader's option for their light. */
-export function setSunTransmittanceEnabled(visible: boolean, tinted: boolean): void {
-	SCENE.uAtmoTEnable.value = visible && tinted ? 1 : 0;
-	SCENE.air.value = visible ? 1 : 0;
+export function setAirVisible(visible: boolean): void {
+	AIR.value = visible ? 1 : 0;
+}
+
+/** Whether the air of a body tints the light on what `patch` draws. */
+export function setSunTransmittance(patch: SunTransmittanceUniforms, on: boolean): void {
+	patch.uAtmoTEnable.value = on ? 1 : 0;
 }
 
 const PARAM_DECLS = `
@@ -612,7 +614,7 @@ export function sunTransmittanceUniforms(
 	meshRadiusRatio = 1
 ): SunTransmittanceUniforms {
 	const uniforms: SunTransmittanceUniforms = {
-		...makeParamUniforms(SCENE.uAtmoTEnable),
+		...makeParamUniforms({ value: 1 }),
 		uAtmoTSunDir: getEclipseSceneUniforms().uSunDir,
 		uAtmoTCenter: self.uEclipseSelfPos
 	};
@@ -681,7 +683,7 @@ export function attachSunTransmittanceToBody(
 		shell,
 		meshRadiusRatio
 	);
-	if (stands) uniforms.uAtmoTSkyEnable = SCENE.air;
+	if (stands) uniforms.uAtmoTSkyEnable = AIR;
 	const albedo = { value: params.groundAlbedo ?? 0 };
 	chainShaderHook(material, stands ? 'sunTintStands' : 'sunTint', (shader) => {
 		Object.assign(shader.uniforms, uniforms, stands && { uAtmoTGroundAlbedo: albedo });

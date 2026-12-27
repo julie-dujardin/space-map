@@ -8,6 +8,7 @@ import {
 	tileCredit,
 	type TiledMap
 } from '#lib/credits/tile-credit.ts';
+import type { LayerFields } from '#lib/fetch/surface-maps.ts';
 import type { PositionedBody } from '#lib/types/objects.ts';
 import type { ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
 
@@ -20,7 +21,12 @@ export interface ImageryCredit extends CreditFields {
 	layer: ImageryLayer;
 	bodyId: string;
 	systemId: string;
+	/** The map it is, where an instrument made it for the reader to choose. */
+	map?: MapName;
 }
+
+type MapName = Pick<LayerFields, 'kind' | 'name'>;
+type NamedMap = TiledMap & Partial<MapName>;
 
 /** Rotational-elements attribution, recorded when the scene adopts a body's
  *  orientation — credits whoever published the pole (PCK, DAMIT, a paper's fit). */
@@ -66,6 +72,8 @@ export interface ChartCredits {
 export class CreditsStore {
 	imagery = new Map<string, ImageryCredit>();
 	imageryVersion = $state(0);
+	/** Body id to the bundle id of the map that its surface credits are for. */
+	private readonly surfaceMaps = new Map<string, string>();
 	model = new Map<string, ModelCredit>();
 	modelVersion = $state(0);
 	orientation = new Map<string, OrientationCredit>();
@@ -91,13 +99,40 @@ export class CreditsStore {
 	 *  recompute. */
 	orbitFeeds = $state.raw(new Map<OrbitArchive, Set<string>>());
 
-	/** A layer keeps one credit per body, so whichever path attaches it first —
-	 *  per-system or standalone — wins. A surface or height map whose tile
-	 *  pyramid holds another work is credited for both, and for each mosaic of
-	 *  its patches and of what stands on them. */
-	registerImagery(layer: ImageryLayer, bodyId: string, systemId: string, meta: TiledMap): void {
-		this.addImagery(layer, bodyId, systemId, meta, layer === 'rings');
-		if (layer !== 'surface' && layer !== 'topography') return;
+	/** Credit the map that a body draws, in place of the one before it.
+	 *  Undefined for bare ground. */
+	setSurface(bodyId: string, systemId: string, map: (NamedMap & { id: string }) | undefined): void {
+		if (this.surfaceMaps.get(bodyId) === map?.id) return;
+		this.dropImagery('surface', bodyId);
+		if (!map) {
+			this.surfaceMaps.delete(bodyId);
+			return;
+		}
+		this.surfaceMaps.set(bodyId, map.id);
+		this.addTiledImagery('surface', bodyId, systemId, map);
+	}
+
+	/** A layer keeps one credit per body, so whichever path attaches it first,
+	 *  per-system or standalone, wins. */
+	registerImagery(
+		layer: Exclude<ImageryLayer, 'surface'>,
+		bodyId: string,
+		systemId: string,
+		meta: TiledMap
+	): void {
+		if (layer === 'topography') this.addTiledImagery(layer, bodyId, systemId, meta);
+		else this.addImagery(layer, bodyId, systemId, meta, layer === 'rings');
+	}
+
+	/** Credit a map, the other work that its tile pyramid holds, and each mosaic
+	 *  of its patches and of what stands on them. */
+	private addTiledImagery(
+		layer: ImageryLayer,
+		bodyId: string,
+		systemId: string,
+		meta: NamedMap
+	): void {
+		this.addImagery(layer, bodyId, systemId, meta, false);
 		const tiles = tileCredit(meta);
 		for (const work of [
 			...(tiles ? [tiles] : []),
@@ -108,18 +143,28 @@ export class CreditsStore {
 		}
 	}
 
+	/** The layer of a body is no longer drawn. */
+	dropImagery(layer: ImageryLayer, bodyId: string): void {
+		for (const [key, credit] of this.imagery) {
+			if (credit.layer !== layer || credit.bodyId !== bodyId) continue;
+			this.imagery.delete(key);
+			this.imageryVersion++;
+		}
+	}
+
 	/** `bySource` keys the credit on its source too, for a layer of several
 	 *  works: one ring bundle cites more than one (Saturn). */
 	private addImagery(
 		layer: ImageryLayer,
 		bodyId: string,
 		systemId: string,
-		meta: CreditFields,
+		meta: CreditFields & Partial<MapName>,
 		bySource: boolean
 	): void {
 		const key = [layer, bodyId, ...(bySource ? [meta.source] : [])].join('\u0000');
 		if (this.imagery.has(key)) return;
 		const { source, organisation, license, attribution, description, artist_impression } = meta;
+		const { kind, name } = meta;
 		this.imagery.set(key, {
 			layer,
 			bodyId,
@@ -129,7 +174,8 @@ export class CreditsStore {
 			license,
 			attribution,
 			description,
-			artist_impression
+			artist_impression,
+			map: kind && name ? { kind, name } : undefined
 		});
 		this.imageryVersion++;
 	}

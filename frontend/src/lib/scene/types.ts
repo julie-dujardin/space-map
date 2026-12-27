@@ -27,6 +27,7 @@ import type { SelfShadowUniforms } from './objects/surface/self-shadow';
 import type { TileLayer, TileOverlay } from './objects/surface/tile-overlay';
 import type { ReliefTiles } from './objects/surface/relief-tiles';
 import type { DisplacementMeta } from './objects/surface/displacement';
+import type { PickedSurface, SurfaceMaps } from './objects/body/system';
 import type { TerrainWindowState } from './lod/terrain-window';
 import type { NoticeSink } from './notice';
 import type { LookAngles } from './camera/look-controls';
@@ -186,6 +187,21 @@ export interface BodyObjects {
 	/** Width/height segment count of the mesh's current SphereGeometry; undefined for virtual bodies. */
 	currentSegments?: number;
 	availableTiers?: string[];
+	/** The map the body draws: the reader's, else the best this embed may
+	 *  serve. Undefined where it has none. */
+	surfaceMap?: PickedSurface;
+	/** The map whose picture came in last. Read it through `shownMap`: until a
+	 *  new picture is in, the one before stays on the ground. */
+	pictureMap?: PickedSurface;
+	/** The maps the body can draw, the system its credits count for, and the
+	 *  radii of its ellipsoid. */
+	surfaceMaps?: {
+		systemId: string;
+		maps: SurfaceMaps;
+		radii?: { a: number; b: number; c: number };
+	};
+	/** The maps were asked for, and nothing has released them since. */
+	mapsWanted?: boolean;
 	/** Bundle the surface map is read from when it is not the body's own —
 	 *  a fallback map this viewer may serve, where the best one it cannot. */
 	textureBundleId?: string;

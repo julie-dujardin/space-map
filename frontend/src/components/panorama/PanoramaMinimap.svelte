@@ -127,7 +127,11 @@
 			map = flat;
 			onCredits?.(flat.credits);
 		});
-		flat.on('layerschange', () => onCredits?.(flat.credits));
+		flat.on('layerschange', () => {
+			onCredits?.(flat.credits);
+			// Another map can have finer tiles, or none.
+			if (stationary) frame();
+		});
 		flat.on('error', (error) => console.warn('Minimap:', error));
 		void flat.load();
 		// The box changes shape as the timeline opens and closes; the frame
