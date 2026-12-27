@@ -17,6 +17,8 @@ export const MAP_KINDS: readonly (readonly [string, () => string])[] = [
 	['historical', m.surface_map_kind_historical]
 ];
 
+/** Two worlds can have maps of one name. Each has its own slug where the hint
+ *  differs: it says when the map was made, or how to read it there. */
 const NAMES = new Map([
 	['elevation', m.surface_map_name_elevation],
 	['emissivity', m.surface_map_name_emissivity],
@@ -29,9 +31,26 @@ const NAMES = new Map([
 	['night-infrared', m.surface_map_name_night_infrared],
 	['day-infrared', m.surface_map_name_day_infrared],
 	['thermal-inertia', m.surface_map_name_thermal_inertia],
+	['thermal-inertia-bennu', m.surface_map_name_thermal_inertia],
 	['viking-colour', m.surface_map_name_viking_colour],
 	['methane-ice', m.surface_map_name_methane_ice],
+	['nitrogen-ice', m.surface_map_name_nitrogen_ice],
+	['carbon-monoxide-ice', m.surface_map_name_carbon_monoxide_ice],
+	['water-ice', m.surface_map_name_water_ice],
 	['methane-band', m.surface_map_name_methane_band],
+	['methane-band-saturn', m.surface_map_name_methane_band],
+	['ultraviolet', m.surface_map_name_ultraviolet],
+	['near-infrared-uranus', m.surface_map_name_near_infrared],
+	['near-infrared-neptune', m.surface_map_name_near_infrared],
+	['bouguer-gravity', m.surface_map_name_bouguer_gravity],
+	['magnetic-field', m.surface_map_name_magnetic_field],
+	['hydrogen', m.surface_map_name_hydrogen],
+	['hydrogen-ceres', m.surface_map_name_hydrogen],
+	['hydrogen-vesta', m.surface_map_name_hydrogen],
+	['crustal-thickness', m.surface_map_name_crustal_thickness],
+	['iron', m.surface_map_name_iron],
+	['titanium', m.surface_map_name_titanium],
+	['magnetic-field-strength', m.surface_map_name_magnetic_field_strength],
 	['geologic-map', m.surface_map_name_geologic_map],
 	['cassini-1679', m.surface_map_name_cassini_1679],
 	['mayer-mondscharte', m.surface_map_name_mayer_mondscharte],
@@ -41,12 +60,24 @@ const NAMES = new Map([
 	['hubble-2003', m.surface_map_name_hubble_2003]
 ]);
 
-/** What a layer measures, where its name says less. */
+/** What a layer measures, where its name says less or is too long for a legend. */
 const MEASURES = new Map([
 	['gravity', m.surface_map_measure_gravity],
 	['thorium', m.surface_map_measure_thorium],
 	['radar', m.surface_map_measure_radar],
-	['methane-band', m.surface_map_measure_methane_band]
+	['ultraviolet', m.surface_map_measure_ultraviolet],
+	['near-infrared-uranus', m.surface_map_measure_near_infrared],
+	['near-infrared-neptune', m.surface_map_measure_near_infrared],
+	['bouguer-gravity', m.surface_map_measure_bouguer_gravity],
+	['hydrogen', m.surface_map_measure_hydrogen],
+	['hydrogen-ceres', m.surface_map_measure_hydrogen_ceres],
+	['hydrogen-vesta', m.surface_map_measure_hydrogen],
+	['carbon-monoxide-ice', m.surface_map_measure_carbon_monoxide_ice],
+	['crustal-thickness', m.surface_map_measure_crustal_thickness],
+	['magnetic-field', m.surface_map_measure_magnetic_field],
+	['magnetic-field-strength', m.surface_map_measure_magnetic_field_strength],
+	['iron', m.surface_map_measure_iron],
+	['titanium', m.surface_map_measure_titanium]
 ]);
 
 const HINTS = new Map([
@@ -55,10 +86,27 @@ const HINTS = new Map([
 	['thorium', m.surface_map_hint_thorium],
 	['rock-abundance', m.surface_map_hint_rock_abundance],
 	['thermal-inertia', m.surface_map_hint_thermal_inertia],
+	['thermal-inertia-bennu', m.surface_map_hint_thermal_inertia_bennu],
 	['emissivity', m.surface_map_hint_emissivity],
 	['radar', m.surface_map_hint_radar],
 	['methane-band', m.surface_map_hint_methane_band],
+	['methane-band-saturn', m.surface_map_hint_methane_band_saturn],
+	['ultraviolet', m.surface_map_hint_ultraviolet],
+	['near-infrared-uranus', m.surface_map_hint_near_infrared_uranus],
+	['near-infrared-neptune', m.surface_map_hint_near_infrared_neptune],
 	['methane-ice', m.surface_map_hint_methane_ice],
+	['nitrogen-ice', m.surface_map_hint_nitrogen_ice],
+	['carbon-monoxide-ice', m.surface_map_hint_carbon_monoxide_ice],
+	['water-ice', m.surface_map_hint_water_ice],
+	['bouguer-gravity', m.surface_map_hint_bouguer_gravity],
+	['magnetic-field', m.surface_map_hint_magnetic_field],
+	['hydrogen', m.surface_map_hint_hydrogen],
+	['hydrogen-ceres', m.surface_map_hint_hydrogen_ceres],
+	['hydrogen-vesta', m.surface_map_hint_hydrogen_vesta],
+	['crustal-thickness', m.surface_map_hint_crustal_thickness],
+	['iron', m.surface_map_hint_iron],
+	['titanium', m.surface_map_hint_titanium],
+	['magnetic-field-strength', m.surface_map_hint_magnetic_field_strength],
 	['colour-ratio', m.surface_map_hint_colour_ratio],
 	['enhanced-colour', m.surface_map_hint_enhanced_colour],
 	['geologic-map', m.surface_map_hint_geologic_map]
@@ -66,7 +114,9 @@ const HINTS = new Map([
 
 const ENDS = new Map([
 	['dark', m.surface_map_end_dark],
-	['bright', m.surface_map_end_bright]
+	['bright', m.surface_map_end_bright],
+	['less', m.surface_map_end_less],
+	['more', m.surface_map_end_more]
 ]);
 
 /** An export can be newer than this build: a slug with no label shows as its
