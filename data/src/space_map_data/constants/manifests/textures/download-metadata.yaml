@@ -28,6 +28,18 @@
 # the ramp, or where the ramp is ours. A `relief` layer is on the height map's
 # own entry (displacement/), which the frontend recolours: it has no file here.
 #
+# `colour_from_scale: true` is for a raster of measured values: the ingest
+# colours it with its `scale`, whose `ends` are 0 and 255 of an 8-bit raster
+# that is stretched and has no unit. It needs `tiles: false`. For a
+# file that is not a GeoTIFF, `values` says how it is stored
+# (`_check_values`).
+#
+# `lat_range` is the band of latitude that a map covers. The ground outside it
+# is grey. `dead_columns` lists runs of columns with no picture, as [first,
+# last]. They take the colours on both sides, and it needs `tiles: false`.
+#
+# `tiles: false` builds no pyramid, for a map that the tiers hold whole.
+#
 # `observers` names the spacecraft whose images or measurements the map is
 # made from (`check_observers`).
 bodies:
@@ -48,6 +60,24 @@ bodies:
     instrument: MDIS
   license: Public domain
   file: Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_166m.tif
+  type: cylindrical
+
+- body: naif-199
+  body_name: mercury
+  source: https://astrogeology.usgs.gov/search/map/mercury_messenger_mdis_basemap_enhanced_color_global_mosaic_665m
+  download_url: https://planetarymaps.usgs.gov/mosaic/Mercury_MESSENGER_MDIS_Basemap_EnhancedColor_Mosaic_Global_665m.tif
+  organisation: USGS
+  observers:
+  - id: probe-89325568  # MESSENGER
+    instrument: MDIS
+  license: Public domain
+  attribution: "NASA/Johns Hopkins University Applied Physics Laboratory/Arizona State University/Carnegie Institution of Washington, via USGS Astrogeology Science Center. MESSENGER MDIS enhanced colour mosaic, 665 m/px."
+  description: "Enhanced colour of Mercury. Red and green are the second and first principal components of the MDIS colour images, blue is the ratio of 430 nm to 1000 nm: they show differences in the rocks that the eye would not see."
+  variant: enhanced-colour
+  layer:
+    kind: composition
+    name: enhanced-colour
+  file: Mercury_MESSENGER_MDIS_Basemap_EnhancedColor_Mosaic_Global_665m.tif
   type: cylindrical
 
 - body: naif-299
@@ -80,6 +110,34 @@ bodies:
   # lower coverage:
   # https://www.jpl.nasa.gov/images/pia00256-venus-simple-cylindrical-map-of-surface-eastern-half/
   # https://www.jpl.nasa.gov/images/pia00255-venus-simple-cylindrical-map-of-surface-western-half/
+- body: naif-299
+  body_name: venus
+  source: https://astrogeology.usgs.gov/search/map/venus_magellan_global_microwave_emissivity_4641m
+  download_url: https://planetarymaps.usgs.gov/mosaic/Venus_Magellan_MicrowaveEmissivity_Global_4641m.tif
+  organisation: USGS
+  observers:
+  - id: probe-66510848  # Magellan
+  license: Public domain
+  attribution: "Magellan Team (P. Ford, G. Pettengill, F. Liu, J. Quigley), MIT. Global Emissivity Data Record, NASA PDS, via USGS Astrogeology Science Center."
+  description: "Microwave emissivity of the surface of Venus, from the radiometer of Magellan."
+  variant: emissivity
+  layer:
+    kind: fields
+    name: emissivity
+    # A pure number. Most of the plains are between 0.8 and 0.9.
+    scale:
+      stops:
+      - [0.35, '#440154']
+      - [0.6, '#443a83']
+      - [0.75, '#31688e']
+      - [0.84, '#21908c']
+      - [0.87, '#35b779']
+      - [0.9, '#8fd744']
+      - [0.94, '#fde725']
+  colour_from_scale: true
+  file: Venus_Magellan_MicrowaveEmissivity_Global_4641m.tif
+  type: cylindrical
+  tiles: false
 # Each colour map, with detail from the Magellan radar mosaic at 75 m. Radar
 # brightness is roughness and slope, not sunlight: no camera sees this surface.
 - body: naif-299
@@ -378,6 +436,155 @@ bodies:
     - file: NAC_ROI_COPERNICLOA_E098N3401.IMG
       dir: moon-sites
       download_url: https://pds.mcp.nasa.gov/data/store/img/lunar_reconnaissance_orbiter/pds4/lroc/lro-l-lroc-5-rdr/LROLRC_2001/DATA/BDR/NAC_ROI/COPERNICLOA/NAC_ROI_COPERNICLOA_E098N3401.IMG
+- body: naif-301
+  body_name: moon
+  source: https://pds-geosciences.wustl.edu/missions/grail/default.htm
+  download_url: https://pds-geosciences.wustl.edu/grail/grail-l-lgrs-5-rdr-v1/grail_1001/rsdmap/gggrx_1200a_anom_l660.img
+  organisation: NASA
+  observers:
+  - id: probe-99950593  # GRAIL-A (Ebb)
+    instrument: LGRS
+  - id: probe-99950592  # GRAIL-B (Flow)
+    instrument: LGRS
+  license: Public domain
+  attribution: "NASA/JPL/GSFC. Free-air gravity anomaly of the GRAIL model GRGM1200A to degree and order 660 (Lemoine et al. 2014, doi:10.1002/2014GL060027), NASA PDS Geosciences Node."
+  description: "Free-air gravity anomaly of the Moon: how much stronger or weaker its pull is than that of an even sphere, at a radius of 1738 km."
+  variant: gravity
+  layer:
+    kind: fields
+    name: gravity
+    # 99 % of the map is between -0.35 and 0.53 Gal.
+    scale:
+      unit: gal
+      stops:
+      - [-0.5, '#1b2f4d']
+      - [-0.3, '#3c6180']
+      - [-0.15, '#6190ad']
+      - [-0.05, '#abc4d3']
+      - [0, '#f6f5f4']
+      - [0.05, '#d8baac']
+      - [0.15, '#b78166']
+      - [0.3, '#875441']
+      - [0.5, '#4d231f']
+  colour_from_scale: true
+  # The file is in milligals.
+  values: {shape: [2880, 5760], sample: <f4, scale: 0.001}
+  file: gggrx_1200a_anom_l660.img
+  type: cylindrical
+  lon_at_left_deg: 0
+  tiles: false
+- body: naif-301
+  body_name: moon
+  source: https://pds-geosciences.wustl.edu/missions/lunarp/reduced_special.html
+  download_url: https://pds-geosciences.wustl.edu/missions/lunarp/reduced/thoriumhd.txt
+  organisation: NASA
+  observers:
+  - id: probe-80404480  # Lunar Prospector
+    instrument: Gamma-Ray Spectrometer
+  license: Public domain
+  attribution: "NASA/Los Alamos National Laboratory. Lunar Prospector Gamma-Ray Spectrometer, half-degree thorium map (Lawrence et al. 2002, 33rd LPSC, abstract 1970), NASA PDS Geosciences Node."
+  description: "Thorium in the top half metre of the Moon's ground, in parts per million."
+  variant: thorium
+  layer:
+    kind: composition
+    name: thorium
+    # The map is from 0.3 to 12.9.
+    scale:
+      unit: parts_per_million
+      stops:
+      - [0, '#440154']
+      - [1, '#443a83']
+      - [2.5, '#31688e']
+      - [5, '#21908c']
+      - [7.5, '#35b779']
+      - [10, '#8fd744']
+      - [12.5, '#fde725']
+  colour_from_scale: true
+  # A line for each cell: its limits, then its value. From the south pole.
+  values: {shape: [360, 720], column: 4, south_first: true}
+  file: thoriumhd.txt
+  type: cylindrical
+  tiles: false
+- body: naif-301
+  body_name: moon
+  source: https://pds-geosciences.wustl.edu/missions/lro/diviner.htm
+  download_url: https://pds-geosciences.wustl.edu/lro/urn-nasa-pds-lro_diviner_derived1/data_derived_gdr_l3/cylindrical/img/dgdr_ra_avg_cyl_128_img.img
+  organisation: NASA
+  observers:
+  - id: probe-96616448  # Lunar Reconnaissance Orbiter
+    instrument: Diviner
+  license: Public domain
+  attribution: "NASA/GSFC/UCLA. LRO Diviner Lunar Radiometer rock abundance, 128 px/deg (Bandfield et al. 2011 and 2016), NASA PDS Geosciences Node."
+  description: "Share of the ground that rocks cover, from how slowly it cools at night. The map stops at 80° of latitude."
+  variant: rock-abundance
+  layer:
+    kind: infrared
+    name: rock-abundance
+    scale:
+      unit: percent
+      stops:
+      - [0, '#000004']
+      - [0.4, '#2d1160']
+      - [1, '#721f81']
+      - [2, '#b63779']
+      - [3.5, '#f1605d']
+      - [6, '#feaf78']
+      - [10, '#fcfdbf']
+  colour_from_scale: true
+  # The file is in thousandths of the area.
+  values: {shape: [20480, 46080], sample: <i2, scale: 0.1, nodata: -32768}
+  lat_range: [-80, 80]
+  file: dgdr_ra_avg_cyl_128_img.img
+  type: cylindrical
+  lon_at_left_deg: 0
+  tiles: false
+- body: naif-301
+  body_name: moon
+  source: https://pds-geosciences.wustl.edu/missions/lro/mrf.htm
+  download_url: https://pds-geosciences.wustl.edu/lro/lro-l-mrflro-5-global-mosaic-v1/lromrf_1001/data/128ppd/global_s1_128ppd_simp_0c.img
+  organisation: NASA
+  observers:
+  - id: probe-96616448  # Lunar Reconnaissance Orbiter
+    instrument: Mini-RF
+  license: Public domain
+  attribution: "NASA/Johns Hopkins University Applied Physics Laboratory. LRO Mini-RF S-band global mosaic of total backscatter (Stokes S1), 128 px/deg, NASA PDS Geosciences Node."
+  description: "Radar echo of the Moon at a wavelength of 12.6 cm. Bright ground is rough or faces the radar. The strips between the passes have no data."
+  variant: radar
+  layer:
+    kind: radar
+    name: radar
+    # Total power of the echo, a pure number. Not grey, as the gaps are.
+    scale:
+      stops:
+      - [0, '#000000']
+      - [0.03, '#4a2206']
+      - [0.08, '#96500f']
+      - [0.17, '#dd8e2f']
+      - [0.35, '#f8cf7c']
+      - [0.8, '#fffbe8']
+  colour_from_scale: true
+  values: {shape: [23040, 46080], sample: <f4}
+  file: global_s1_128ppd_simp_0c.img
+  type: cylindrical
+  tiles: false
+- body: naif-301
+  body_name: moon
+  source: https://astrogeology.usgs.gov/search/map/moon_clementine_uvvis_warped_color_ratio_mosaic_200m
+  download_url: https://planetarymaps.usgs.gov/mosaic/Lunar_Clementine_UVVIS_Warp_ClrRatio_Global_200m.tif
+  organisation: USGS
+  observers:
+  - id: probe-73691136  # Clementine
+    instrument: UVVIS
+  license: Public domain
+  attribution: "NASA/USGS Astrogeology Science Center. Clementine UVVIS colour ratio mosaic, warped to the ULCN2005 control network, 200 m/px."
+  description: "Ratios of the Moon's brightness in three colours. Red is 750 over 415 nm, green 750 over 1000 nm, blue 415 over 750 nm. Blue lavas hold more titanium, yellow and green ones more iron, and red ground is old or glassy."
+  variant: colour-ratio
+  layer:
+    kind: composition
+    name: colour-ratio
+  file: Lunar_Clementine_UVVIS_Warp_ClrRatio_Global_200m.tif
+  type: cylindrical
+
 # Moon LRO LOLA height map lives in its own asset dir (displacement/moon/),
 # like night/ and bathymetry/.
 
@@ -396,13 +603,96 @@ bodies:
   source: https://astrogeology.usgs.gov/search/map/mars_viking_colorized_global_mosaic_232m#open
   download_url: https://planetarymaps.usgs.gov/mosaic/Mars_Viking_MDIM21_ClrMosaic_global_232m.tif
   organisation: USGS
+  observers:
+  - id: probe-48336896  # Viking 1 Orbiter
+  - id: probe-47452160  # Viking 2 Orbiter
   license: Public domain
+  attribution: "NASA/JPL/USGS Astrogeology Science Center. Viking Orbiter mosaic MDIM 2.1, colourised, 232 m/px."
+  description: "Mars as the Viking orbiters saw it, with the colour of a softer mosaic over sharper grey images. Four times the detail of the 925 m Viking map, but its colours are pinker, and it has frost over Hellas."
+  variant: viking-colour
+  layer:
+    kind: visible
+    name: viking-colour
   file: Mars_Viking_MDIM21_ClrMosaic_global_232m.tif
   type: cylindrical
-  # Four times the detail of the 925 m map but washed pink, with frost over
-  # Hellas. The CTX entry below gives the pyramid far more detail in the
-  # 925 m map's own colours.
-  skip: true
+  skip: true  # waits for its first ingest
+- body: naif-499
+  body_name: mars
+  source: https://astrogeology.usgs.gov/search/map/mars_odyssey_themis_ir_night_60n60s_mosaic_100m_v14
+  download_url: https://planetarymaps.usgs.gov/mosaic/Mars_MO_THEMIS-IR-Night_mosaic_60N60S_100m_v14.tif
+  organisation: USGS
+  observers:
+  - id: probe-84353024  # 2001 Mars Odyssey
+    instrument: THEMIS
+  license: Public domain
+  attribution: "NASA/JPL-Caltech/Arizona State University, via USGS Astrogeology Science Center. THEMIS night infrared mosaic v14, 100 m/px."
+  description: "Heat of the ground of Mars at night. Rock keeps its warmth and is bright, dust cools fast and is dark. The brightness is stretched to show detail, and is not a temperature. The map stops at 60° of latitude."
+  variant: night-infrared
+  layer:
+    kind: infrared
+    name: night-infrared
+  file: Mars_MO_THEMIS-IR-Night_mosaic_60N60S_100m_v14.tif
+  type: cylindrical
+  skip: true  # waits for its first ingest
+  lat_range: [-60, 60]
+  lon_at_left_deg: 0
+- body: naif-499
+  body_name: mars
+  source: https://astrogeology.usgs.gov/search/map/mars_odyssey_themis_ir_day_global_mosaic_100m_v12
+  download_url: https://planetarymaps.usgs.gov/mosaic/Mars_MO_THEMIS-IR-Day_mosaic_global_100m_v12.tif
+  organisation: USGS
+  observers:
+  - id: probe-84353024  # 2001 Mars Odyssey
+    instrument: THEMIS
+  license: Public domain
+  attribution: "NASA/JPL-Caltech/Arizona State University, via USGS Astrogeology Science Center. THEMIS day infrared mosaic v12, 100 m/px."
+  description: "Heat of the ground of Mars by day. Slopes that face the Sun are bright, so it shows the shape of the ground. The brightness is stretched to show detail, and is not a temperature."
+  variant: day-infrared
+  layer:
+    kind: infrared
+    name: day-infrared
+  file: Mars_MO_THEMIS-IR-Day_mosaic_global_100m_v12.tif
+  type: cylindrical
+  skip: true  # waits for its first ingest
+  lon_at_left_deg: 0
+- body: naif-499
+  body_name: mars
+  source: https://se.psi.edu/inertia/2007/
+  download_url: https://se.psi.edu/inertia/2007/NBmap2007.bin
+  organisation: Planetary Science Institute
+  observers:
+  - id: probe-80715776  # Mars Global Surveyor
+    instrument: TES
+  # The host states no terms. It asks for the citation.
+  license: None stated
+  attribution: "Putzig, N. E. and Mellon, M. T. (2007), Apparent thermal inertia and the surface heterogeneity of Mars, Icarus 191, 68-94. Map from the night data of MGS TES, 20 px/deg, via the Planetary Science Institute."
+  description: "How slowly the ground of Mars warms and cools, in J m⁻² K⁻¹ s⁻½. Dust is low, sand is higher, and rock and ice are the highest. The map stops at 87° of latitude, and its gaps are filled from the ground around them."
+  variant: thermal-inertia
+  layer:
+    kind: infrared
+    name: thermal-inertia
+    # Half of the map is between 130 and 260, and 2 % is above 1000, most of
+    # it near the poles.
+    scale:
+      unit: joule_per_kelvin_square_metre_square_root_second
+      stops:
+      - [5, '#000004']
+      - [50, '#1d1146']
+      - [100, '#50127c']
+      - [150, '#822681']
+      - [200, '#b63779']
+      - [250, '#e65163']
+      - [300, '#fb8761']
+      - [400, '#fec387']
+      - [1000, '#fcfdbf']
+  colour_from_scale: true
+  # From the south pole, with longitudes to the west.
+  values: {shape: [3600, 7200], sample: '>i2', nodata: 0, header_bytes: 14400, south_first: true}
+  west_positive: true
+  lon_at_left_deg: 0
+  file: NBmap2007.bin
+  type: cylindrical
+  tiles: false
 - body: naif-499
   body_name: mars
   source: https://astrogeology.usgs.gov/search/map/mars_viking_global_color_mosaic_925m#open
@@ -883,6 +1173,42 @@ bodies:
   file: jupiter_PIA07782.tif
   type: cylindrical
   skip: true
+- body: naif-599
+  body_name: jupiter
+  source: https://archive.stsci.edu/hlsp/opal
+  download_url: https://archive.stsci.edu/hlsps/opal/cycle32/jupiter/hlsp_opal_hst_wfc3-uvis_jupiter-2025b_fq889n_v1_globalmap.fits
+  organisation: STScI
+  observers:
+  - id: norad_satcat-20580  # Hubble
+    instrument: WFC3
+  license: CC BY 4.0
+  attribution: "NASA, ESA, A. A. Simon, M. H. Wong. Outer Planet Atmospheres Legacy (OPAL) programme, Jupiter in WFC3 FQ889N, 11 and 12 December 2025, doi:10.17909/T9G593, via MAST at STScI. Coloured by spacemap.co."
+  description: "Jupiter in sunlight that methane absorbs, at 889 nm, on 11 and 12 December 2025. High clouds and hazes are bright. Dark areas are where the light goes deep into the gas. The map stops at 84° north and 80° south."
+  variant: methane-band
+  layer:
+    kind: infrared
+    name: methane-band
+    # Share of the sunlight that comes back, a pure number. Half of the map is
+    # below 0.07, and only the hazes of the poles are above 0.2.
+    scale:
+      stops:
+      - [0.04, '#000004']
+      - [0.05, '#2d1160']
+      - [0.065, '#721f81']
+      - [0.085, '#b63779']
+      - [0.13, '#f1605d']
+      - [0.25, '#feaf78']
+      - [0.5, '#fcfdbf']
+  colour_from_scale: true
+  # A FITS file. Row 0 is the north, and the factor is from its readme. Like
+  # the default map, it has planetographic latitudes. The map fades to 0 near
+  # the poles, so the first 60 of its 1800 rows and the last 100 are left out.
+  values: {shape: [1640, 3600], sample: '>f4', scale: 0.00088, nodata: 0, header_bytes: 869760}
+  lat_range: [-80, 84]
+  file: hlsp_opal_hst_wfc3-uvis_jupiter-2025b_fq889n_v1_globalmap.fits
+  type: cylindrical
+  lon_at_left_deg: 0  # west longitudes that decrease to the right
+  tiles: false
 - body: naif-501
   body_name: io
   source: https://stevealbers.net/albers/sos/sos.html#IO
@@ -1074,6 +1400,31 @@ bodies:
   attribution: "Seignovert, Le Mouélic, Brown, Karkoschka, Pasek, Sotin, Turtle — Titan's global map combining VIMS and ISS mosaics (Caltech, 2019). doi:10.22002/D1.1173."
   file: Titan_VIMS-ISS.tif
   type: cylindrical
+# The default map merges this data with ISS images and shows ratios of bands.
+- body: naif-606
+  body_name: titan
+  source: https://astrogeology.usgs.gov/search/map/titan_cassini_sar_hisar_global_mosaic_351m
+  download_url: https://planetarymaps.usgs.gov/mosaic/Titan_SAR_HiSAR_MosaicThru_T104_Jan2015_clon180_128ppd.tif
+  organisation: USGS
+  observers:
+  - id: probe-88592384  # Cassini
+    instrument: RADAR
+  license: Public domain
+  attribution: "NASA/JPL-Caltech/Cassini RADAR team, via USGS Astrogeology Science Center. SAR and HiSAR mosaic of the flybys up to T104, 351 m/px."
+  description: "Radar echo of Titan, through its haze. Rough ground is bright. Dunes and the calm seas near the north pole are dark. The ground between the strips of the flybys has no data."
+  variant: radar
+  layer:
+    kind: radar
+    name: radar
+    # Stretched, with no unit. Not grey, as the gaps are.
+    scale:
+      ends: [dark, bright]
+      colours: ['#000000', '#4a2206', '#96500f', '#dd8e2f', '#f8cf7c', '#fffbe8']
+  colour_from_scale: true
+  file: Titan_SAR_HiSAR_MosaicThru_T104_Jan2015_clon180_128ppd.tif
+  type: cylindrical
+  lon_at_left_deg: 0
+  tiles: false
 - body: naif-608
   body_name: iapetus
   source: https://www.lpi.usra.edu/icy_moons/saturn/iapetus/
@@ -1416,6 +1767,38 @@ bodies:
     source: https://astrogeology.usgs.gov/search/map/pluto_new_horizons_lorri_mvic_global_mosaic_300m
     download_url: https://planetarymaps.usgs.gov/mosaic/Pluto_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif
     lon_at_left_deg: 0
+- body: naif-999
+  body_name: pluto
+  source: https://pds-smallbodies.astro.umd.edu/holdings/pds4-nh_derived:plutosystem_composition-v1.0/SUPPORT/dataset.shtml
+  download_url: https://pds-smallbodies.astro.umd.edu/holdings/pds4-nh_derived:plutosystem_composition-v1.0/absorp/leisa_809-889-014_band-ch4_i89.img
+  organisation: NASA
+  observers:
+  - id: probe-104804352  # New Horizons
+    instrument: LEISA
+  license: Public domain
+  attribution: "NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute. New Horizons LEISA methane absorption map, urn:nasa:pds:nh_derived:plutosystem_composition, NASA PDS Small Bodies Node."
+  description: "Methane ice on Pluto, from how much infrared light the ground absorbs near 1.7 µm. The far south was in darkness, and has no data."
+  variant: methane-ice
+  layer:
+    kind: composition
+    name: methane-ice
+    # Depth of the absorption, a pure number. Below 0 is noise, and half of the
+    # map is above 0.35.
+    scale:
+      stops:
+      - [0, '#440154']
+      - [0.1, '#443a83']
+      - [0.2, '#31688e']
+      - [0.28, '#21908c']
+      - [0.34, '#35b779']
+      - [0.39, '#8fd744']
+      - [0.44, '#fde725']
+  colour_from_scale: true
+  values: {shape: [3734, 7467], sample: <f4}
+  file: leisa_809-889-014_band-ch4_i89.img
+  type: cylindrical
+  lon_at_left_deg: 0
+  tiles: false
 - body: naif-999
   body_name: pluto
   source: https://stevealbers.net/albers/sos/sos.html#PLUTO

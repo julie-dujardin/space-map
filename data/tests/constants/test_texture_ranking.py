@@ -70,6 +70,16 @@ class TestCheckLayer:
         good = entry | {"layer": relief | {"scale": scale}}
         with pytest.raises(ValueError, match="entry of the tiers"):
             check_layer(good | {"tiles": "only"}, "x")
+        with pytest.raises(ValueError, match="not for a relief"):
+            check_layer(good | {"colour_from_scale": True}, "x")
+
+    def test_coloured_values_have_no_pyramid(self):
+        entry = _entry("naif-499", "gedr.tif", **LAYER) | _scaled({"stops": STOPS})
+        entry["colour_from_scale"] = True
+        check_layer(entry | {"tiles": False}, "x")
+        for tiles in ({}, {"tiles": True}, {"tiles": "external"}):
+            with pytest.raises(ValueError, match="needs `tiles: false`"):
+                check_layer(entry | tiles, "x")
 
     @pytest.mark.parametrize("variant", ["themis_night", "x_clouds", "", 7])
     def test_a_variant_is_a_slug(self, variant):
@@ -95,11 +105,23 @@ class TestCheckLayer:
             (_scaled({"ends": ["low"], "colours": ["#000000"] * 2}), "two slugs"),
             (_scaled({"classes": CLASSES[:1]}), "two or more"),
             (_scaled({"classes": [*CLASSES, {"colour": "#000000"}]}), "a scale class"),
+            (_scaled({"classes": CLASSES}) | {"colour_from_scale": True}, "of values"),
             ({"layer": {"kind": "fields", "name": "Radio heat"}}, "not a slug"),
             ({"variant": None}, "needs a `variant`"),
+            ({"colour_from_scale": True}, "needs a `scale`"),
+            ({"layer": None, "colour_from_scale": True}, "is for a layer"),
+            ({"values": {"shape": [2, 4]}}, "a `sample` or a `column`"),
+            ({"values": {"shape": [2, 4], "sample": "<f4"}}, "`values` needs"),
             ({"layer": {"kind": "relief", "name": "elevation"}}, "on a height map"),
             ({"tiles": "only"}, "with tiers"),
             ({"type": "cylindrical_monthly"}, "with tiers"),
+            ({"dead_columns": [[0, 1]]}, "needs `tiles: false`"),
+            ({"layer": None, "dead_columns": [[0, 1]]}, "needs `tiles: false`"),
+            (
+                _scaled({"stops": STOPS})
+                | {"colour_from_scale": True, "dead_column": 0},
+                "are their `nodata`",
+            ),
         ],
     )
     def test_refuses_a_bad_layer(self, change, message):

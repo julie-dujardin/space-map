@@ -1,16 +1,18 @@
 """Adapters for raw input images (PIL, tifffile, bathymetry → ocean mask)."""
 
 import logging
+import math
 import os
 import re
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
 import tifffile
-from PIL import Image
+from PIL import Image, ImageColor
 
 from . import config
 from .encoding import linear_to_srgb
@@ -25,9 +27,16 @@ NODATA_THRESHOLD = -1e31  # GDAL nodata for float TIFFs is -1e+32
 # LOLA float map is already km; the SVS uint variant is half-metres.
 _HEIGHT_UNIT_KM = {"m": 1e-3, "km": 1.0, "half_m": 5e-4}
 
-# Output rows per streaming band in open_displacement_source — caps the
+# Output rows per streaming band in _box_average — caps the
 # per-band working set (~650 MiB float32 at ds=6 on a 100k-wide DEM).
-_DISPLACEMENT_BAND_OUT_ROWS = 256
+_AVERAGE_BAND_OUT_ROWS = 256
+
+# Bump when a map of values or of a band of latitude is drawn in another way, so
+# that every such map is drawn again.
+RECIPE = 1
+
+# Rows of a raster of values that are coloured at a time.
+_VALUE_BAND_ROWS = 1024
 
 # Neighbour-interpolation passes over nodata before falling back to the flat
 # fill; each pass closes one pixel from either side, so 4 repairs slivers up to
@@ -42,12 +51,49 @@ def _has_alpha(img: Image.Image) -> bool:
     return "A" in img.getbands() or "transparency" in img.info
 
 
+def _open_large_tiff(path: Path) -> Image.Image | None:
+    """A plain 8-bit TIFF, of colour or one grey band, at least twice as wide
+    as the widest tier, box-averaged to just above it. None for any other
+    file. PIL would hold the whole image, at up to 4 bytes a pixel."""
+    with tifffile.TiffFile(path) as tif:
+        page = tif.pages[0]
+        assert isinstance(page, tifffile.TiffPage)  # page 0 is always full
+        factor = page.imagewidth // config.WEBP_MAX
+        planar = page.axes == "SYX" and page.shape[0] == 3
+        chunky = page.axes == "YXS" and page.shape[2] == 3
+        # Not a palette, and not a scan where white is zero.
+        grey = page.axes == "YX" and page.photometric == tifffile.PHOTOMETRIC.MINISBLACK
+        if factor < 2 or page.dtype != np.uint8 or not (planar or chunky or grey):
+            return None
+        samples = memmap_page(path, page)
+    if samples is None:
+        return None
+    if planar:
+        samples = np.moveaxis(samples, 0, -1)
+    if grey:
+        samples = samples[..., None]
+    bands = samples.shape[2]
+    rows, columns = samples.shape[0] // factor, samples.shape[1] // factor
+    log.info("%s: averaging %d px blocks to %d px", path.name, factor, columns)
+    out = np.empty((rows, columns, bands), np.uint8)
+    for top in range(0, rows, _AVERAGE_BAND_OUT_ROWS):
+        band = out[top : top + _AVERAGE_BAND_OUT_ROWS]
+        raw = samples[top * factor : (top + len(band)) * factor, : columns * factor]
+        blocks = raw.reshape(len(band), factor, columns, factor, bands)
+        band[:] = np.rint(blocks.mean(axis=(1, 3), dtype=np.float32))
+    if grey:
+        return Image.fromarray(out[..., 0]).convert("RGB")
+    return Image.fromarray(out)
+
+
 def open_image(path: Path, keep_alpha: bool = False) -> Image.Image:
     """Open an image as RGB, or as RGBA when ``keep_alpha`` and the source has one.
 
     Cloud overlays carry their coverage mask in alpha, so flattening them to
     RGB renders the whole planet under an opaque sheet.
     """
+    if path.suffix.lower() in (".tif", ".tiff") and (large := _open_large_tiff(path)):
+        return large
     try:
         img = Image.open(path)
     except Exception:
@@ -94,6 +140,21 @@ def open_image(path: Path, keep_alpha: bool = False) -> Image.Image:
     return Image.fromarray(arr, mode="RGB")
 
 
+def raster_size(path: Path, layout: dict | None = None) -> list[int]:
+    """Width and height of a raster as it is stored. ``layout`` is the `values`
+    of its manifest entry."""
+    if layout is not None:
+        rows, columns = layout["shape"]
+        return [columns, rows]
+    if path.suffix.lower() in (".tif", ".tiff"):
+        with tifffile.TiffFile(path) as tif:
+            page = tif.pages[0]
+            assert isinstance(page, tifffile.TiffPage)  # page 0 is always full
+            return [page.imagewidth, page.imagelength]
+    with Image.open(path) as img:
+        return list(img.size)
+
+
 def mean_column(west: np.ndarray, east: np.ndarray) -> np.ndarray:
     """Rounded mean of two 8-bit columns, for a column with no data between
     them."""
@@ -108,6 +169,23 @@ def mend_column(img: Image.Image, column: int) -> Image.Image:
     pixels[:, column] = mean_column(
         pixels[:, (column - 1) % width], pixels[:, (column + 1) % width]
     )
+    return Image.fromarray(pixels)
+
+
+def mend_columns(img: Image.Image, runs: list[list[int]]) -> Image.Image:
+    """``img`` with each run of columns, ``[first, last]``, faded from the
+    column on one side of it to the one on the other. A run whose ``first`` is
+    past its ``last`` goes over the seam."""
+    pixels = np.array(img)
+    width = pixels.shape[1]
+    for first, last in runs:
+        count = (last - first) % width + 1
+        west = pixels[:, (first - 1) % width].astype(np.float32)
+        east = pixels[:, (last + 1) % width].astype(np.float32)
+        for step in range(count):
+            share = (step + 1) / (count + 1)
+            mixed = west + (east - west) * share
+            pixels[:, (first + step) % width] = np.rint(mixed)
     return Image.fromarray(pixels)
 
 
@@ -131,6 +209,127 @@ def _gdal_nodata(page: tifffile.TiffPage) -> float | None:
         except TypeError, ValueError:
             return None
     return None
+
+
+def _open_values(
+    path: Path, layout: dict | None
+) -> tuple[np.ndarray, float, float, float | None]:
+    """The samples of a raster of values, with their scale, offset and value
+    for no data. ``layout`` is the `values` of its manifest entry, for a file
+    that does not say how it is stored."""
+    if layout is not None:
+        rows, columns = layout["shape"]
+        scale, nodata = layout.get("scale", 1.0), layout.get("nodata")
+        if "column" in layout:
+            cells = np.loadtxt(
+                path, np.float32, delimiter=",", usecols=layout["column"]
+            )
+            samples = cells.reshape(rows, columns)
+        else:
+            samples = np.memmap(
+                path,
+                dtype=layout["sample"],
+                mode="r",
+                offset=layout.get("header_bytes", 0),
+                shape=(rows, columns),
+            )
+        if layout.get("south_first"):
+            samples = samples[::-1]
+        return samples, scale, 0.0, nodata
+    with tifffile.TiffFile(path) as tif:
+        page = tif.pages[0]
+        assert isinstance(page, tifffile.TiffPage)  # page 0 is always full
+        samples = memmap_page(path, page)
+        if samples is None:
+            samples = page.asarray()
+        return samples, *_gdal_scale_offset(page), _gdal_nodata(page)
+
+
+def place_on_globe(img: Image.Image, lat_range: list[float]) -> Image.Image:
+    """An RGB equirectangular map of a band of latitude as a map of the whole
+    globe, grey outside ``lat_range``."""
+    south, north = lat_range
+    source = np.asarray(img)
+    height = img.width // 2
+    first, last = (round((90 - lat) / 180 * height) for lat in (north, south))
+    lats = np.clip(90 - np.arange(first, last + 1) * 180 / height, south, north)
+    edges = (north - lats) / (north - south) * len(source)
+    out = np.full((height, img.width, 3), config.NO_DATA_RGB, np.uint8)
+    for row, (top, bottom) in enumerate(pairwise(edges), first):
+        rows = np.arange(int(top), min(math.ceil(bottom), len(source)))
+        share = np.minimum(rows + 1, bottom) - np.maximum(rows, top)
+        out[row] = np.rint(np.average(source[rows], axis=0, weights=share))
+    return Image.fromarray(out)
+
+
+def _enlarge(values: np.ndarray, width: int) -> np.ndarray:
+    """``values`` resampled smoothly to ``width``, with gaps as NaN that keep
+    their size. The columns wrap around the globe."""
+    rows, columns = values.shape
+    pad = 4
+
+    def resized(cells: np.ndarray) -> np.ndarray:
+        wrapped = Image.fromarray(np.pad(cells, ((0, 0), (pad, pad)), "wrap"))
+        return np.asarray(
+            wrapped.resize(
+                (width, round(rows * width / columns)),
+                Image.Resampling.BICUBIC,
+                box=(pad, 0, pad + columns, rows),
+            )
+        )
+
+    known = np.isfinite(values)
+    if known.all():
+        return resized(values)
+    share = resized(known.astype(np.float32))
+    filled = resized(np.where(known, values, 0).astype(np.float32))
+    return filled / np.where(share < 0.5, np.nan, share)
+
+
+def scale_stops(scale: dict) -> list[list]:
+    """The `stops` of a layer's scale. The colours of a scale with `ends` are
+    spread evenly over the 256 levels of an 8-bit raster."""
+    if "stops" in scale:
+        return scale["stops"]
+    colours = scale["colours"]
+    return [[255 * i / (len(colours) - 1), c] for i, c in enumerate(colours)]
+
+
+def colour_values(
+    path: Path,
+    scale: dict,
+    layout: dict | None = None,
+    lat_range: list[float] | None = None,
+) -> Image.Image:
+    """A single-band raster of values as RGB over the whole globe, coloured
+    with a layer's ``scale``. Thin gaps take the values around them. The other
+    ones are grey, and so is the ground outside ``lat_range``. A raster larger
+    or smaller than the tiers is resampled before it is coloured, so that values
+    are averaged and not colours."""
+    samples, factor, offset, nodata = _open_values(path, layout)
+    values = _box_average(
+        samples, path.name, scale=factor, offset=offset, nodata=nodata
+    )
+    repair_thin_gaps(values, np.isfinite(values))
+    if values.shape[1] < config.EXPORT_SIZES[0]:
+        values = _enlarge(values, config.EXPORT_SIZES[0])
+    rows, columns = values.shape
+    south, north = lat_range or (-90, 90)
+    height = round(rows * 180 / (north - south))
+    first = round((90 - north) / 180 * height)
+    stops = scale_stops(scale)
+    at = [value for value, _ in stops]
+    ramp = np.array([ImageColor.getrgb(colour) for _, colour in stops])
+    out = np.full((height, columns, 3), config.NO_DATA_RGB, np.uint8)
+    for top in range(0, rows, _VALUE_BAND_ROWS):
+        band = values[top : top + _VALUE_BAND_ROWS]
+        known = np.isfinite(band)
+        drawn = out[first + top : first + top + len(band)]
+        for channel in range(3):
+            drawn[..., channel][known] = np.rint(
+                np.interp(band[known], at, ramp[:, channel])
+            )
+    return Image.fromarray(out)
 
 
 # PDS3/ISIS2 CORE_ITEM_TYPE → numpy dtype (big/little-endian IEEE reals). ISIS
@@ -526,31 +725,26 @@ def repair_thin_gaps(elev: np.ndarray, finite: np.ndarray) -> int:
     return repaired
 
 
-def _bake_displacement(
+def _box_average(
     mm: np.ndarray,
     src_name: str,
     *,
     scale: float,
     offset: float,
     nodata: float | None,
-    unit_km: float,
-    nodata_fill_km: float | None,
-) -> tuple[Image.Image, float, float]:
-    """Box-average a memmapped height array to an 8-bit tile + its km range.
+    unit: float = 1.0,
+) -> np.ndarray:
+    """The values ``(raw·scale + offset)·unit`` of a raster, box-averaged to
+    just above the widest tier. A block with no data at all is NaN.
 
-    Memory-mapped and box-averaged in row-bands so peak RAM stays near one
-    band: the Mars blend is 10.6 GiB int16 and a whole-image float64 expansion
-    would need ~43 GiB. Integer pre-downsampling is free since exports cap at
-    ``WEBP_MAX`` anyway; LANCZOS does the final resize.
+    Read in row-bands so peak RAM stays near one band: the Mars blend is
+    10.6 GiB int16 and a whole-image float64 expansion would need ~43 GiB.
     """
     if mm.ndim != 2:
-        raise ValueError(
-            f"{src_name}: expected single-channel height map, got {mm.shape}"
-        )
+        raise ValueError(f"{src_name}: expected one band but got shape {mm.shape}")
     src_h, src_w = mm.shape
 
-    # Box-average factor landing the longest side just above the export
-    # ceiling; ds=1 keeps full res but still streams band-wise.
+    # ds=1 keeps full res but still streams band-wise.
     ds = max(1, max(src_w, src_h) // config.WEBP_MAX)
     out_w, out_h = src_w // ds, src_h // ds
     if ds > 1:
@@ -564,22 +758,37 @@ def _bake_displacement(
             ds,
         )
 
-    # Fully-nodata blocks land as NaN, filled after the range is known.
-    out_elev = np.empty((out_h, out_w), dtype=np.float32)
+    out = np.empty((out_h, out_w), dtype=np.float32)
     crop_w = out_w * ds  # drop the ≤ds-1 ragged edge cols
-    for oy0 in range(0, out_h, _DISPLACEMENT_BAND_OUT_ROWS):
-        oy1 = min(oy0 + _DISPLACEMENT_BAND_OUT_ROWS, out_h)
-        bh = oy1 - oy0
+    for oy0 in range(0, out_h, _AVERAGE_BAND_OUT_ROWS):
+        oy1 = min(oy0 + _AVERAGE_BAND_OUT_ROWS, out_h)
         raw = np.asarray(mm[oy0 * ds : oy1 * ds, :crop_w]).astype(np.float32)
         valid = np.isfinite(raw) & (raw > NODATA_THRESHOLD)
         if nodata is not None:
             valid &= raw != nodata
-        elev = (raw * scale + offset) * unit_km
-        elev[~valid] = 0.0
-        blocks = (bh, ds, out_w, ds)
-        sums = elev.reshape(blocks).sum(axis=(1, 3))
+        value = (raw * scale + offset) * unit
+        value[~valid] = 0.0
+        blocks = (oy1 - oy0, ds, out_w, ds)
+        sums = value.reshape(blocks).sum(axis=(1, 3))
         counts = valid.reshape(blocks).sum(axis=(1, 3))
-        out_elev[oy0:oy1] = np.where(counts > 0, sums / np.maximum(counts, 1), np.nan)
+        out[oy0:oy1] = np.where(counts > 0, sums / np.maximum(counts, 1), np.nan)
+    return out
+
+
+def _bake_displacement(
+    mm: np.ndarray,
+    src_name: str,
+    *,
+    scale: float,
+    offset: float,
+    nodata: float | None,
+    unit_km: float,
+    nodata_fill_km: float | None,
+) -> tuple[Image.Image, float, float]:
+    """A height array as an 8-bit tile + its km range."""
+    out_elev = _box_average(
+        mm, src_name, scale=scale, offset=offset, nodata=nodata, unit=unit_km
+    )
     del mm
 
     finite = np.isfinite(out_elev)

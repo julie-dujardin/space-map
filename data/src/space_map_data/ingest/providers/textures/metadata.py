@@ -1,5 +1,6 @@
 """Yaml / json plumbing: attribution lookup, skip semantics, frame ids."""
 
+import hashlib
 import json
 import logging
 import re
@@ -9,7 +10,7 @@ from typing import Any, TypedDict, cast
 from space_map_data.constants.manifests.textures import frame_layers, layer_files
 from space_map_data.export.sidecar_io import mirror_path
 
-from . import config
+from . import config, image_io
 from .alignment import DEFAULT_ALIGNMENT, entry_alignment
 
 log = logging.getLogger(__name__)
@@ -18,6 +19,20 @@ log = logging.getLogger(__name__)
 # Used to identify outputs whose source snapshot has vanished from disk so
 # the bundle doesn't accumulate ghost frames on subsequent runs.
 CLOUD_OUTPUT_RE = re.compile(r"^([a-z]+)_(\d{10})\.webp$")
+
+# Manifest values that the tiers are drawn with, besides the file, the alignment
+# and those of a scale.
+_DRAWING_KEYS = (
+    "lat_range",
+    "dead_column",
+    "dead_columns",
+    "values",
+    "height_unit",
+    "height_scale",
+    "height_offset",
+    "height_nodata",
+    "nodata_fill_km",
+)
 
 
 def scraped_attribution(src_file_name: str) -> str | None:
@@ -95,6 +110,23 @@ def expand_entry_files(entry: dict) -> list[str]:
     return [name for layer in frame_layers(entry) for name, _ in layer_files(layer)]
 
 
+def drawing_digest(entry: dict) -> str | None:
+    """Digest of what the tiers of an entry are drawn with, and of the version
+    of the code that draws them, to tell when they are out of date. None for a
+    picture that is taken as it is."""
+    drawing = {key: entry[key] for key in _DRAWING_KEYS if key in entry}
+    coloured = entry.get("colour_from_scale")
+    if coloured:
+        drawing["stops"] = image_io.scale_stops(entry["layer"]["scale"])
+    if coloured or "lat_range" in entry:
+        drawing["recipe"] = image_io.RECIPE
+        drawing["blank"] = config.NO_DATA_RGB
+    if not drawing:
+        return None
+    blob = json.dumps(drawing, sort_keys=True)
+    return hashlib.sha256(blob.encode()).hexdigest()[:10]
+
+
 def stale_metadata_reason(existing: dict, entry: dict) -> str | None:
     """Return a reason string if on-disk metadata is structurally stale.
 
@@ -124,6 +156,8 @@ def stale_metadata_reason(existing: dict, entry: dict) -> str | None:
             and existing.get("source_file") != entry["file"]
         ):
             return "source file changed"
+        if existing.get("drawing") != drawing_digest(entry):
+            return "drawing values changed"
     if type_ == "cylindrical_monthly" and (
         existing.get("type") != type_
         or existing.get("frames") != entry.get("frames", 12)

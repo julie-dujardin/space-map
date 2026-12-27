@@ -34,7 +34,7 @@ The `type` field in the metadata (and mirrored to `systems/{bary}.json` / `credi
 
 A layer is a map that the reader chooses in place of the default one, such as a map of the elevation or of the heat at night. It is never the default map and never in `alternates`. `layers`, beside `texture` and `alternates` in `systems/{bary}.json` and the object bundle, lists the layers of a body. There are two sorts:
 
-- **A map of its own.** A `cylindrical` manifest entry with a `layer` block and a `variant` makes one. It has a bundle at `textures/<body>_layer-<variant>/` and a tile pyramid. Its entry in `layers` has the shape of an entry of `alternates`. The ingest deletes the bundle of a layer or of an alternate when no manifest entry makes it.
+- **A map of its own.** A `cylindrical` manifest entry with a `layer` block and a `variant` makes one. It has a bundle at `textures/<body>_layer-<variant>/` and a tile pyramid unless its entry has `tiles: false` (the tiers then hold its full detail). Its entry in `layers` has the shape of an entry of `alternates`. The ingest deletes the bundle of a layer or of an alternate when no manifest entry makes it.
 - **A relief.** It is the height map of the body, which the renderer colours with `scale`. A `cylindrical_displacement` manifest entry with a `layer` block makes one. It adds no file: its entry in `layers` has `from: "displacement"` and no `tiers` or `tiles`, and the heights are those of the body's `displacement` block. Its `id` is that of the height map. Its credit is that of the height map's tiers, and its `observers` are those of the pyramid where it names some. A renderer that draws the pyramid must credit `displacement.tiles` too.
 
 The entries of `alternates` and `layers`:
@@ -81,9 +81,13 @@ type LayerScale =
                        label: string }> };   // name of a unit in the source, English text to show as it is
 ```
 
-The `stops` are colour-blind safe ramps with even steps of lightness, and no rainbow. They are from Fabio Crameri's scientific colour maps: batlow for the elevation of every world but Earth, and the land half of oleron with one dark blue for the sea for Earth. The values of the stops follow the spread of each map, so they are not even.
+The `stops` are colour-blind safe ramps with even steps of lightness, and no rainbow: viridis (thorium, methane ice, emissivity) and magma (rock abundance, thermal inertia, Jupiter's methane band) from matplotlib, a dark-to-amber ramp of our own for the Moon's radar map, and from Fabio Crameri's scientific colour maps vik for gravity, which goes both ways from 0, batlow for the elevation of every world but Earth, and the land half of oleron with one dark blue for the sea for Earth. The values of the stops follow the spread of each map, so they are not even.
 
-The heights of some bodies have gaps, which a height map fills with its lowest height. The `stops` of their relief start with grey (`#484848`) at that height (Venus, Pluto, Charon). On Earth the sea is at 0 m, but an 8-bit tier puts it up to 30 m lower, so the blue of the sea reaches down to -30 m and covers low land too.
+A source of measured values has `colour_from_scale: true` in its manifest entry. The ingest brings a very large or small raster near the size of the tiers, colours its pixels with the `scale`, then makes the tiers. A picture that is stretched and has no unit takes the `ends` and `colours`, spread over its 256 levels. The legend is exact on the widest tier; a smaller one averages colours, not values. Such an entry has `tiles: false`. A gap of a few pixels takes the values around it, and other ground with no value is grey (`#484848`).
+
+A map that stops short of the poles has a `lat_range` in its manifest entry. The ground outside it is the same grey (`#484848`), in the tiers and in the tiles.
+
+The heights of some bodies have gaps, which a height map fills with its lowest height. The `stops` of their relief start with the same grey at that height (Venus, Pluto, Charon). On Earth the sea is at 0 m, but an 8-bit tier puts it up to 30 m lower, so the blue of the sea reaches down to -30 m and covers low land too.
 
 ```json
 "layers": [{
@@ -186,6 +190,7 @@ Monthly (`type: cylindrical_monthly`):
 - `alternates` — in `systems/{bary}.json` and the object bundle, beside `texture`: the maps ranked below the best one, best first. Each carries its own `id` and `tiers` because it is a separate bundle at `textures/<body>_alt-<variant>/`, plus the same credit fields. A viewer that may not serve the best map walks this list instead of drawing an untextured sphere, and credits whichever one it drew. Absent for the bodies with only one map, which is most of them.
 - `layer` — on an instrument layer only: its `kind`, `name` and optional `scale`. See [Instrument layers](#instrument-layers).
 - `observers` — the spacecraft whose observations the map is made from, as the manifest names them (`role: partial` is `partial: true` in the served blocks). See [Observers](#observers).
+- `drawing` — digest of the manifest values that the tiers are drawn with, besides the file and the alignment: the scale of a map of values, `lat_range` and the like. It also covers the version of the code that draws them. The ingest makes the tiers again when it no longer matches the manifest. `null` for a picture that is taken as it is. Not in the served blocks.
 - `frames` — only on `cylindrical_monthly`; the number of frames, a divisor of 12 (4 for Earth). Mirrored into the `systems/{bary}.json` texture block.
 
 Cloud overlay (`type: clouds_overlay`): one bundle per host body covering every snapshot the downloader has on disk. The `id` carries the `_clouds` suffix and the frontend composes URLs as `/v1/textures/{clouds.id}/{tier}_{frame}.webp`. Per-frame `size_bytes` / `source_file` / `exports` records are intentionally omitted — the snapshot count grows over time (one per ~3 h) and the tier set is identical across frames, so a flat `tiers` + `frames` pair is the useful summary. No tier is wider than 8192 px. The [tiles](tiles.md) hold the rest of the detail, and their block is in `tiles`.

@@ -115,6 +115,23 @@ def _check_scale(scale: object, where: str) -> None:
         raise ValueError(f"{where}: a scale needs two or more `#rrggbb` colours")
 
 
+def _check_values(layout: object, where: str) -> None:
+    """Check how a file that is not a GeoTIFF stores its values: `shape` as
+    rows and columns, with the numpy type of a `sample`, or the `column` of a
+    comma-separated text that has a line for each cell. Optional are `scale`,
+    `nodata`, the `header_bytes` before the samples, and `south_first` for rows
+    that start at the south pole."""
+    if (
+        not isinstance(layout, dict)
+        or set(layout) - {"scale", "nodata", "header_bytes", "south_first"}
+        not in ({"shape", "sample"}, {"shape", "column"})
+        or len(layout["shape"]) != 2
+    ):
+        raise ValueError(
+            f"{where}: `values` has a `shape`, and a `sample` or a `column`"
+        )
+
+
 def check_layer(entry: dict, where: str) -> None:
     """Check the `variant` of an entry, and its `layer` if it is an instrument
     layer: a map that the reader chooses, and that is never the default or a
@@ -124,11 +141,23 @@ def check_layer(entry: dict, where: str) -> None:
     is on the entry of the height map and has no files of its own. Its `scale`
     is the ramp to draw, in km from the zero of the height map."""
     layer = entry.get("layer")
+    coloured = entry.get("colour_from_scale")
+    if "values" in entry:
+        _check_values(entry["values"], where)
+        if not coloured:
+            raise ValueError(f"{where}: `values` needs `colour_from_scale`")
+    # The pyramid build mends one `dead_column` only.
+    if "dead_columns" in entry and entry.get("tiles") is not False:
+        raise ValueError(f"{where}: `dead_columns` needs `tiles: false`")
+    if coloured and entry.keys() & {"dead_column", "dead_columns"}:
+        raise ValueError(f"{where}: gaps in values are their `nodata`")
     variant = entry.get("variant")
     # A slug has no underscore, so it cannot end in the suffix of a sibling.
     if variant is not None and not _is_text(variant, _SLUG):
         raise ValueError(f"{where}: variant {variant!r} is not a slug")
     if layer is None:
+        if coloured:
+            raise ValueError(f"{where}: `colour_from_scale` is for a layer")
         return
     if not isinstance(layer, dict) or set(layer) - {"scale"} != {"kind", "name"}:
         raise ValueError(f"{where}: a layer has a `kind`, a `name` and maybe a `scale`")
@@ -149,7 +178,14 @@ def check_layer(entry: dict, where: str) -> None:
         if entry.get("tiles") == TILES_ONLY:
             # The metadata of the bundle comes from the entry of the tiers.
             raise ValueError(f"{where}: a relief layer is on the entry of the tiers")
+        if coloured:
+            raise ValueError(f"{where}: `colour_from_scale` is not for a relief")
         return
+    if coloured and (scale is None or "classes" in scale):
+        raise ValueError(f"{where}: `colour_from_scale` needs a `scale` of values")
+    # The pyramid build reads the raw values.
+    if coloured and entry.get("tiles") is not False:
+        raise ValueError(f"{where}: `colour_from_scale` needs `tiles: false`")
     if variant is None:
         raise ValueError(f"{where}: a layer needs a `variant`")
     if entry.get("type") != "cylindrical" or entry.get("tiles") == TILES_ONLY:

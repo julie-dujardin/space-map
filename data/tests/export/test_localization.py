@@ -3,9 +3,11 @@
 import orjson
 import pytest
 
+from space_map_data.constants.manifests.textures import load_entries
 from space_map_data.export import localization
 from space_map_data.export.localization import _extract_symbol, _merge_into_file
 from space_map_data.export.wikidata import WikidataEntity
+from space_map_data.utils.paths import SOURCES_TEXTURES_DIR
 
 
 def _entity_with_symbols(
@@ -198,3 +200,17 @@ class TestMergeIntoFile:
         fr = self._read(msg_dir, "fr")
         assert "property_name_old" not in fr  # no longer live → pruned
         assert fr["property_name_mass"] == "Masse"
+
+
+def test_every_scale_of_a_map_has_a_labelled_unit():
+    labelled = localization._ALWAYS_INCLUDE_UNITS | set(
+        localization._UNIT_FALLBACK_LABELS
+    )
+    units = {
+        entry["layer"]["scale"]["unit"]
+        for entry in load_entries(SOURCES_TEXTURES_DIR)
+        if "unit" in entry.get("layer", {}).get("scale", {})
+    }
+    assert "percent" in units
+    # Claims of objects use these two.
+    assert units - labelled <= {"kilometre", "gal"}

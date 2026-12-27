@@ -138,6 +138,8 @@ TILES_SUBPATH = "v1/tiles"
 TILES_PROCESSED_DIR = TILES_DIR / TILES_SUBPATH
 TILES_METADATA_DIR = EXPORT_DIR / TILES_SUBPATH
 TILE_SIZE = 1024
+# Ground that a map has nothing for.
+NO_DATA_RGB = (72, 72, 72)
 # A source this little wider than a level is resampled down to it: one more
 # level is four times the tiles for a few percent of detail.
 TILE_LEVEL_SLACK = 0.1

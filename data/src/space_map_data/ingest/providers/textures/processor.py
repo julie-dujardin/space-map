@@ -6,6 +6,7 @@ import json
 import logging
 import shutil
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
 from pathlib import Path
@@ -42,17 +43,22 @@ from .alignment import align_cylindrical, entry_alignment
 from .encoding import resize, save_webp, size_target, tier_for_size
 from .image_io import (
     ChunkedTiff,
+    colour_values,
     mend_column,
+    mend_columns,
     open_displacement_source,
     open_height_raster,
     open_image,
     open_specular_source,
+    place_on_globe,
+    raster_size,
 )
 from .metadata import (
     CLOUD_OUTPUT_RE,
     any_export_over_cap,
     cloud_frame_id,
     cube_exposure,
+    drawing_digest,
     expand_entry_files,
     refresh_metadata_from_yaml,
     scraped_attribution,
@@ -559,6 +565,7 @@ class TextureProcessor:
             **(extra_fields or {}),
             "source_file": source_file,
             "source_dimensions": source_dims,
+            "drawing": drawing_digest(entry),
             "processed_at": datetime.now(UTC).isoformat(),
             "exports": exports,
         }
@@ -647,10 +654,28 @@ class TextureProcessor:
             return out_dir
 
         out_dir.mkdir(parents=True, exist_ok=True)
-        img = open_image(src)
+        if entry.get("colour_from_scale"):
+            img = colour_values(
+                src,
+                entry["layer"]["scale"],
+                entry.get("values"),
+                entry.get("lat_range"),
+            )
+        else:
+            img = open_image(src)
+        source_dims = raster_size(src, entry.get("values"))
+        # The manifest counts the columns of the file. A wide file is averaged.
+        block, last = max(1, source_dims[0] // img.width), img.width - 1
         if "dead_column" in entry:
-            img = mend_column(img, entry["dead_column"])
-        source_dims = [img.width, img.height]
+            img = mend_column(img, min(entry["dead_column"] // block, last))
+        if "dead_columns" in entry:
+            runs = [
+                [min(column // block, last) for column in run]
+                for run in entry["dead_columns"]
+            ]
+            img = mend_columns(img, runs)
+        if "lat_range" in entry and not entry.get("colour_from_scale"):
+            img = place_on_globe(img, entry["lat_range"])
         img = align_cylindrical(img, **entry_alignment(entry))
         exports = self._export(img, object_id, out_dir)
         self._prune_stale_tiers(out_dir, exports, object_id)
@@ -676,6 +701,8 @@ class TextureProcessor:
         alphas: dict[str, dict] = {}
         for entry in self._raw_meta:
             if entry.get("skip"):
+                continue
+            if entry.get("tiles") is False:
                 continue
             if entry.get("tiles_alpha"):
                 alphas[entry["body"]] = entry
@@ -905,6 +932,16 @@ class TextureProcessor:
                 ]
             }
 
+        def blank_of(spec: dict) -> tuple[int, int, int] | None:
+            """The colour of the ground outside a map's band of latitude."""
+            banded = spec is entry and spec.get("lat_range")
+            taken = (
+                is_height
+                or light is not None
+                or entry["type"] == "cylindrical_specular"
+            )
+            return config.NO_DATA_RGB if banded and not taken else None
+
         signature: dict = {
             "recipe": tiles.RECIPE,
             "tile_size": config.TILE_SIZE,
@@ -921,6 +958,7 @@ class TextureProcessor:
                         if "dead_column" in spec
                         else {}
                     ),
+                    **({"blank": blank} if (blank := blank_of(spec)) else {}),
                 }
                 for spec in base_specs
             ],
@@ -1087,6 +1125,8 @@ class TextureProcessor:
                     )
                     if brightness_specs and entry.get("soften_colour"):
                         layer = tiles.softened(layer, sharpen_sigma)
+                    if blank := blank_of(spec):
+                        layer = replace(layer, blank=blank)
                     layers.append(layer)
             if max_level is None:
                 max_level = tiles.finest_level(

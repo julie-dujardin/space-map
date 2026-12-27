@@ -916,6 +916,9 @@ class Layer:
     to_values: Callable[[np.ndarray], np.ndarray] | None = None
     # A stored colour column with no data, read as the mean of its neighbours.
     dead_column: int | None = None
+    # The colour of the ground outside a band of latitude. Without it the edge
+    # rows of the band repeat there.
+    blank: tuple[int, int, int] | None = None
 
     @property
     def height(self) -> int:
@@ -1014,6 +1017,18 @@ class Layer:
         return self.window(out_w, lat_edges, 0, out_w)
 
     def window(self, out_w: int, lat_edges: np.ndarray, x0: int, x1: int) -> np.ndarray:
+        if self.blank is not None:
+            # A filter reads rows past a pole.
+            centres = (lat_edges[:-1] + lat_edges[1:]) / 2
+            seen = self.placement.covers(np.clip(centres, -90, 90))
+            if not seen.all():
+                out = np.full((seen.size, x1 - x0, 3), self.blank, np.uint8)
+                (rows,) = np.nonzero(seen)
+                if rows.size:
+                    first, last = int(rows[0]), int(rows[-1]) + 1
+                    edges = lat_edges[first : last + 1]
+                    out[first:last] = self.window(out_w, edges, x0, x1)
+                return out
         rows = self.source_row(float(lat_edges[-1])) - self.source_row(
             float(lat_edges[0])
         )
@@ -1127,7 +1142,10 @@ class Layer:
                     patch[..., channel], at, out.dtype, order=1, mode="nearest"
                 )
         assert out is not None
-        return out.reshape(y1 - y0, x1 - x0, *out.shape[1:])
+        out = out.reshape(y1 - y0, x1 - x0, *out.shape[1:])
+        if self.blank is not None:
+            out[~place.covers(cap.latitudes(y0, y1, x0, x1))] = self.blank
+        return out
 
     def _doubled(
         self, width: int, rows: int, r0: int, r1: int, c0: int, c1: int
