@@ -775,7 +775,6 @@ bodies:
     name: viking-colour
   file: Mars_Viking_MDIM21_ClrMosaic_global_232m.tif
   type: cylindrical
-  skip: true  # waits for its first ingest
 - body: naif-499
   body_name: mars
   source: https://astrogeology.usgs.gov/search/map/mars_odyssey_themis_ir_night_60n60s_mosaic_100m_v14
@@ -786,14 +785,14 @@ bodies:
     instrument: THEMIS
   license: Public domain
   attribution: "NASA/JPL-Caltech/Arizona State University, via USGS Astrogeology Science Center. THEMIS night infrared mosaic v14, 100 m/px."
-  description: "Heat of the ground of Mars at night. Rock keeps its warmth and is bright, dust cools fast and is dark. The brightness is stretched to show detail, and is not a temperature. The map stops at 60° of latitude."
+  description: "Heat of the ground of Mars at night. Rock keeps its warmth and is bright, dust cools fast and is dark. The brightness is evened out from region to region to show detail: it is not a temperature, and only ground close together compares. The map stops at 60° of latitude."
   variant: night-infrared
   layer:
     kind: infrared
     name: night-infrared
   file: Mars_MO_THEMIS-IR-Night_mosaic_60N60S_100m_v14.tif
   type: cylindrical
-  skip: true  # waits for its first ingest
+  nodata: 0
   lat_range: [-60, 60]
   lon_at_left_deg: 0
 - body: naif-499
@@ -806,14 +805,14 @@ bodies:
     instrument: THEMIS
   license: Public domain
   attribution: "NASA/JPL-Caltech/Arizona State University, via USGS Astrogeology Science Center. THEMIS day infrared mosaic v12, 100 m/px."
-  description: "Heat of the ground of Mars by day. Slopes that face the Sun are bright, so it shows the shape of the ground. The brightness is stretched to show detail, and is not a temperature."
+  description: "Heat of the ground of Mars by day. Slopes that face the Sun are bright, so it shows the shape of the ground. The brightness is evened out from region to region to show detail: it is not a temperature, and only ground close together compares. The map stops at about 87° of latitude."
   variant: day-infrared
   layer:
     kind: infrared
     name: day-infrared
   file: Mars_MO_THEMIS-IR-Day_mosaic_global_100m_v12.tif
   type: cylindrical
-  skip: true  # waits for its first ingest
+  nodata: 0
   lon_at_left_deg: 0
 - body: naif-499
   body_name: mars
