@@ -91,7 +91,7 @@ from space_map_data.export.images import (
     localized_image_titles,
     object_image_count,
 )
-from space_map_data.export.names import Names
+from space_map_data.export.names import Names, feature_type_titles
 from space_map_data.export.notable import (
     CraftModel,
     NotableObject,
@@ -362,10 +362,12 @@ def _build_global(
             data["variants"] = lv_stats.variants
         if lv_stats.reusable_vehicles:
             data["reusable_vehicles"] = lv_stats.reusable_vehicles
-    # Feature types: the IAU gazetteer roll-up behind an ft- page. member_count
+    # Feature types: the roll-up behind an ft- page. member_count
     # already carries the feature tally, so only the extras land here. The
     # Surface Features meta node fills only the two counts.
     if ft_stats is not None:
+        if group.type is GroupType.FEATURE_TYPE:
+            data["source"] = ft_stats.source
         data["body_count"] = ft_stats.body_count
         if ft_stats.type_count:
             data["feature_type_count"] = ft_stats.type_count
@@ -552,6 +554,10 @@ def _group_name(
     # probes give them (`export.names`).
     elif page_names is not None:
         return page_names.get(lang)
+    elif group.type is GroupType.FEATURE_TYPE and (
+        titles := feature_type_titles(FEATURE_TYPE_CODE_BY_SLUG[group.slug])
+    ):
+        return titles[lang]
     # Orbit classes take their names from the frontend's i18n, not the
     # Wikidata label (IMB/MBA/OMB → "asteroid belt"; EL1/EL2 → bare "L1"/"L2").
     elif (
@@ -1269,9 +1275,9 @@ def write_group_bundles(
             "type": data["type"],
             "applies_to": data["applies_to"],
             "n": data["member_count"],
-            # Feature types only: the IAU code, so the frontend maps slug ↔ code
+            # Feature types only: the type code, so the frontend maps slug ↔ code
             # (member search filter, feature → type link) off the index it
-            # already loads instead of duplicating the 57-entry table.
+            # already loads.
             **({"code": code} if (code := FEATURE_TYPE_CODE_BY_SLUG.get(slug)) else {}),
         }
         for slug, data in global_by_slug.items()

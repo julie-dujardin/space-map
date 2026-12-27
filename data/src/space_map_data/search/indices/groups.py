@@ -19,7 +19,7 @@ document files it there, and it has the `planet_count` of a planetary system.
 import gzip
 import json
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -74,7 +74,11 @@ def _types(group: dict[str, Any]) -> list[str]:
     return [group["type"], BREAKUP_CLOUD if breakup else FLEET]
 
 
-def build_group_documents(export_dir: Path) -> Iterator[dict[str, Any]]:
+def build_group_documents(
+    export_dir: Path, features: Mapping[str, dict[str, Any]]
+) -> Iterator[dict[str, Any]]:
+    """``features`` has the surface feature that a group is the page of, by slug,
+    so that a list of features finds the group."""
     groups_dir = export_dir / "v1" / "groups"
     if not groups_dir.exists():
         logger.warning("No group bundles at %s — nothing to index", groups_dir)
@@ -119,6 +123,8 @@ def build_group_documents(export_dir: Path) -> Iterator[dict[str, Any]]:
                 "member_count": g.get("member_count", 0),
             },
         }
+        if feature := features.get(slug):
+            doc["feature"] = feature
         # Constellations list among their orbit zone's members (zone member query
         # ORs this against object.groups).
         if g.get("orbit_classes"):

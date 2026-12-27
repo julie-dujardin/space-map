@@ -1,4 +1,4 @@
-"""Ingest Wikidata QID mappings from P2824.csv into features.
+"""Ingest Wikidata QID mappings from P2824.csv into the IAU features.
 
 Reads the P2824 CSV (IAU feature ID → QID) produced by the downloader
 and sets ``wikidata_qid`` where the mapping is unambiguous (1 feature ↔ 1 QID).
@@ -14,7 +14,7 @@ from sqlalchemy import update
 from tqdm import tqdm
 
 from space_map_data.ingest.providers.wikidata.csv_io import read_ids_csv
-from space_map_data.models.feature import Feature
+from space_map_data.models.feature import Feature, FeatureSource
 from space_map_data.utils.db import get_session
 
 logger = logging.getLogger(__name__)
@@ -22,14 +22,14 @@ logger = logging.getLogger(__name__)
 BATCH = 1000
 
 
-def _read_conflict_resolution(csv_path: Path) -> dict[int, str]:
+def _read_conflict_resolution(csv_path: Path) -> dict[str, str]:
     """Read the manual conflict-resolution CSV into a {feature_id: qid} mapping."""
-    resolutions: dict[int, str] = {}
+    resolutions: dict[str, str] = {}
     for row in csv.reader(io.StringIO(csv_path.read_text())):
         if not row or len(row) < 2:
             continue
         try:
-            resolutions[int(row[0])] = row[1].strip()
+            resolutions[str(int(row[0]))] = row[1].strip()
         except ValueError, TypeError:
             continue
     return resolutions
@@ -56,19 +56,23 @@ def ingest(download_dir: Path) -> None:
         )
 
     session = get_session()
-    session.execute(update(Feature).values(wikidata_qid=None))
+    session.execute(
+        update(Feature)
+        .where(Feature.source == FeatureSource.iau)
+        .values(wikidata_qid=None)
+    )
     session.commit()
 
     id_to_qids = read_ids_csv(csv_path)
 
-    feat_to_qids: dict[int, set[str]] = defaultdict(set)
-    qid_to_feats: dict[str, set[int]] = defaultdict(set)
+    feat_to_qids: dict[str, set[str]] = defaultdict(set)
+    qid_to_feats: dict[str, set[str]] = defaultdict(set)
 
     for search_term, qids in id_to_qids.items():
         if not qids:
             continue
         try:
-            feature_id = int(search_term)
+            feature_id = str(int(search_term))
         except ValueError, TypeError:
             continue
         for qid in qids:
@@ -102,7 +106,7 @@ def ingest(download_dir: Path) -> None:
                 )
         else:
             logger.debug(
-                "  feature %d matched multiple QIDs (skipped): %s", feature_id, qids
+                "  feature %s matched multiple QIDs (skipped): %s", feature_id, qids
             )
 
         if qid is None:

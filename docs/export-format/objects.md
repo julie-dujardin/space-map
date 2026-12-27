@@ -455,10 +455,10 @@ interface GlobalObjectData {
   named_moon_count?: number;          // moons with an IAU name; present when > 0 (asteroid moonlets and provisional
                                       // outer-planet moons are unnamed, so this is < moon_count for those hosts)
 
-  // IAU surface features of this body (see nomenclature.md). `has_nomenclature`
+  // Named surface features of this body (see nomenclature.md). `has_nomenclature`
   // gates the map's label layer; the two below drive the Features tab —
   // notable_features is the same NotableEntry shape as a ft- page's members
-  // (host `id` + `feature_id`), ranked by (sitelinks, diameter) and capped at
+  // (host `id` + `feature_id`, a number or a slug), ranked by (sitelinks, diameter) and capped at
   // 20, with per-language overrides in LocalizedObjectData.notable_feature_names.
   has_nomenclature?: true;
   notable_features?: NotableEntry[];
@@ -633,7 +633,8 @@ and map that names the object take its names from that rule. The global
   the IAU's spelling with diacritics. In ja, zh, ru, ar and he it takes its
   Wikidata label where it is in the script of that language, Latin letters
   included ("メスティングA"), else the IAU name. In the languages of the Latin
-  alphabet, a label that the IAU name replaces is an alias
+  alphabet, a label that the IAU name replaces is an alias. A feature
+  of another source takes its Wikidata label, else the name in its source
   ([nomenclature.md](nomenclature.md)).
 
 A label and a name compare without case and without a trailing

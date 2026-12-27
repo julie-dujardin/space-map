@@ -151,7 +151,7 @@ def ingest() -> None:
     features = [
         (str(fid), qid)
         for fid, qid in session.query(Feature.feature_id, Feature.wikidata_qid)
-        .filter(Feature.wikidata_qid.is_not(None))
+        .filter(Feature.wikidata_qid.is_not(None), Feature.group_slug.is_(None))
         .all()
     ]
     feature_selections = _select_for_qids(

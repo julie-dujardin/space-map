@@ -32,13 +32,14 @@ from sqlalchemy.orm import Session
 from space_map_data.constants.earth_sats.launch_sites import (
     LAUNCH_SITE_SLUG_PREFIX,
     LAUNCH_SITES,
+    pad_feature_id,
 )
 from space_map_data.models.object import Launchlog, LaunchPad, LaunchSite
 
 logger = logging.getLogger(__name__)
 
 
-def _pad_labels(names: list[str]) -> list[str]:
+def pad_labels(names: list[str]) -> list[str]:
     """Pad names with the place they sit in trimmed off the tail.
 
     GCAT trails every pad's name with where it is, which the page holding it
@@ -119,6 +120,9 @@ class GcatPlaces:
         """The distinct places of ``codes``: two codes can be phases of one."""
         return list(dict.fromkeys(self.ucode_by_code.get(c, c) for c in codes))
 
+    def launch_count(self, ucodes: Iterable[str]) -> int:
+        return len({t for u in ucodes for t in self.site_launches.get(u, ())})
+
 
 def load_gcat_places(session: Session) -> GcatPlaces:
     """Join GCAT's sites, pads and launchlog through the sites' ucodes."""
@@ -164,15 +168,19 @@ def build_launch_site_stats(places: GcatPlaces) -> dict[str, LaunchSiteStats]:
     if not places.ucode_by_code:
         return {}
 
+    # Two sites can be one GCAT place: its pads are features of the one on the map.
+    on_map = {
+        ucode: spec
+        for spec in LAUNCH_SITES
+        if spec.on_map
+        for ucode in places.ucodes(spec.gcat_sites)
+    }
     stats: dict[str, LaunchSiteStats] = {}
     for spec in LAUNCH_SITES:
         if not spec.gcat_sites:
             continue
         ucodes = places.ucodes(spec.gcat_sites)
-        entry = LaunchSiteStats()
-        entry.launch_count = len(
-            {t for u in ucodes for t in places.site_launches.get(u, ())}
-        )
+        entry = LaunchSiteStats(launch_count=places.launch_count(ucodes))
 
         sites: list[dict] = []
         for ucode in ucodes:
@@ -188,6 +196,7 @@ def build_launch_site_stats(places: GcatPlaces) -> dict[str, LaunchSiteStats]:
                     "lat": pad.latitude,
                     "lon": pad.longitude,
                     "launches": len(places.pad_launches.get((ucode, pad.code), ())),
+                    "feature_id": pad_feature_id(on_map[ucode], ucode, pad.code),
                 }
                 if pad.wikidata_qid:
                     pad_entry["qid"] = pad.wikidata_qid
@@ -200,7 +209,7 @@ def build_launch_site_stats(places: GcatPlaces) -> dict[str, LaunchSiteStats]:
             # The label a reader sees: trimmed per site, before the sites are
             # pooled, since each trails its own location and a range spanning
             # several has no tail in common.
-            for pad_entry, label in zip(pads, _pad_labels([p["name"] for p in pads])):
+            for pad_entry, label in zip(pads, pad_labels([p["name"] for p in pads])):
                 if label and label != pad_entry["name"]:
                     pad_entry["label"] = label
             pads.sort(key=lambda p: (-p["launches"], p["code"]))

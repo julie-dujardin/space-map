@@ -57,7 +57,7 @@ def test_a_constellation_needs_a_blurb_and_another_group_does_not(tmp_path: Path
             "star-giant": {"name": "Giant star"},
         },
     )
-    docs = list(build_group_documents(tmp_path))
+    docs = list(build_group_documents(tmp_path, {}))
     assert [doc["group"]["slug"] for doc in docs] == ["sky-orion", "star-giant"]
     assert docs[0]["group"]["culture"] == "culture-modern_iau"
     assert docs[0]["group"]["figure"] == "Ori"
@@ -80,7 +80,7 @@ def test_a_culture_needs_no_blurb(tmp_path: Path):
             "culture-aztec": {"name": "Aztec"},
         },
     )
-    slugs = [doc["group"]["slug"] for doc in build_group_documents(tmp_path)]
+    slugs = [doc["group"]["slug"] for doc in build_group_documents(tmp_path, {})]
     assert slugs == ["culture-maya", "culture-aztec"]
 
 
@@ -100,7 +100,8 @@ def test_a_constellation_is_a_fleet_or_a_breakup_cloud(tmp_path: Path):
         },
     )
     docs = {
-        doc["group"]["slug"]: doc["group"] for doc in build_group_documents(tmp_path)
+        doc["group"]["slug"]: doc["group"]
+        for doc in build_group_documents(tmp_path, {})
     }
     assert docs["const-starlink"]["types"] == ["constellation", "fleet"]
     assert docs["const-fengyun-1c"]["types"] == ["constellation", "breakup_cloud"]
@@ -119,7 +120,16 @@ def test_the_solar_system_is_a_planetary_system(tmp_path: Path):
             PLANETS_SLUG: base | {"solar_member_count": 8},
         },
     )
-    docs = {doc["group"]["slug"]: doc for doc in build_group_documents(tmp_path)}
+    docs = {doc["group"]["slug"]: doc for doc in build_group_documents(tmp_path, {})}
     assert docs[SOLAR_SYSTEM_SLUG]["classes"] == [PLANETARY_SYSTEMS_SLUG]
     assert docs[SOLAR_SYSTEM_SLUG]["planet_count"] == 8
     assert "classes" not in docs[MOONS_SLUG]
+
+
+def test_a_launch_site_is_among_the_features(tmp_path: Path):
+    site = {"slug": "site-cape", "type": "launch_site", "applies_to": "earth_satellite"}
+    path = tmp_path / "v1" / "groups" / "__global__" / "0.json.gz"
+    _write(path, {"site-cape": site, "site-air": site | {"slug": "site-air"}})
+    cape = {"feature_id": "cape", "type": "L1"}
+    docs = list(build_group_documents(tmp_path, {"site-cape": cape}))
+    assert [doc.get("feature") for doc in docs] == [cape, None]

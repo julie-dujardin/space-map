@@ -1,4 +1,7 @@
-"""IAU 2-letter feature type codes → display names, descriptions + Wikidata QIDs.
+"""Feature type codes → display names, descriptions + Wikidata QIDs.
+
+The IAU types have the 2-letter codes of its gazetteer. The types of places on
+Earth are ours, and their codes have a digit, which no IAU code has.
 
 ``plural`` mirrors ``singular`` for codes with no plural form in the IAU KML
 (Albedo Feature, Satellite Feature, Statio, ...).
@@ -10,7 +13,8 @@ instead.
 
 ``qid`` is the Wikidata QID for the nomenclature popover, sourced via SPARQL
 ``?item wdt:P361 wd:Q1463003``. CL, LF, LO, ST have no match and keep
-English-only constants in the frontend.
+English-only constants in the frontend. That of L1 is "spaceport": the item
+"launch site" (Q1933026) has no label in a third of our languages.
 """
 
 import re
@@ -22,6 +26,10 @@ class FeatureType(NamedTuple):
     plural: str  # == singular when the IAU listing has no plural form
     description: str
     qid: str | None  # Wikidata QID, or None when no encyclopedic entry exists
+    # The app message that names the type, where its Wikidata label does not.
+    name_message: str | None = None
+    # Whether the type has a collection page, and so a place in lists and filters.
+    has_page: bool = True
 
 
 FEATURE_TYPES: dict[str, FeatureType] = {
@@ -206,7 +214,24 @@ FEATURE_TYPES: dict[str, FeatureType] = {
     "VA": FeatureType("Vallis", "valles", "Valley", "Q2249285"),
     "VI": FeatureType("Virga", "virgae", "A streak or stripe of color", "Q20743945"),
     "VS": FeatureType("Vastitas", "vastitates", "Extensive plain", "Q3555010"),
+    "L1": FeatureType(
+        "Launch Site",
+        "launch sites",
+        "Place that rockets take off from",
+        "Q194188",
+        name_message="launch_site",
+    ),
+    "L2": FeatureType(
+        "Launch Pad",
+        "launch pads",
+        "Platform that a rocket takes off from",
+        None,
+        has_page=False,
+    ),
 }
+
+LAUNCH_SITE = "L1"
+LAUNCH_PAD = "L2"
 
 
 FEATURE_TYPE_SLUG_PREFIX = "ft-"
@@ -217,10 +242,12 @@ def _slugify(singular: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", singular.lower()).strip("-")
 
 
-# Readable over code-based ("ft-crater", not "ft-AA") — these slugs are URLs.
+# The types that have a page. Readable over code-based ("ft-crater", not
+# "ft-AA") — these slugs are URLs.
 FEATURE_TYPE_SLUGS: dict[str, str] = {
     code: f"{FEATURE_TYPE_SLUG_PREFIX}{_slugify(ft.singular)}"
     for code, ft in FEATURE_TYPES.items()
+    if ft.has_page
 }
 FEATURE_TYPE_CODE_BY_SLUG: dict[str, str] = {
     slug: code for code, slug in FEATURE_TYPE_SLUGS.items()

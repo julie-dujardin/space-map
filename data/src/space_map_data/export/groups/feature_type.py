@@ -1,9 +1,10 @@
-"""IAU nomenclature stats for feature-type (``ft-``) group pages.
+"""Stats for feature-type (``ft-``) group pages.
 
-One page per 2-letter IAU descriptor code: how many features of that kind
-exist, which bodies carry them, the largest example, and when the IAU approved
-the names. Members are surface features, so they route to
-``/b/<body>/f/<feature_id>`` rather than focusing an object.
+One page per feature type that has one: how many features of that kind exist, which
+bodies carry them, the largest example, and when the IAU approved the names. A
+type that is not of the IAU has no approvals. Members are surface features, so
+they route to ``/b/<body>/f/<feature_id>``, or to the group page that stands in
+for that one, rather than focusing an object.
 """
 
 import logging
@@ -27,7 +28,7 @@ from space_map_data.export.nomenclature.notable import (
 from space_map_data.export.nomenclature.writer import renderable_feature_filter
 from space_map_data.export.notable import NotableObject
 from space_map_data.export.objects.wikidata_claims import make_feature_entityref
-from space_map_data.models.feature import Feature
+from space_map_data.models.feature import FEATURE_ORDER, Feature, FeatureSource
 from space_map_data.models.object.main import Object
 
 logger = logging.getLogger(__name__)
@@ -80,6 +81,7 @@ class FeatureTypeStats:
 
     feature_count: int = 0
     body_count: int = 0
+    source: FeatureSource = FeatureSource.iau
     # Meta node only: how many types have at least one feature (= its chips).
     type_count: int = 0
     # Meta node only: landform families, in the constants' narrative order —
@@ -119,10 +121,16 @@ def build_feature_type_groups(
     by_code: dict[str, list[tuple[int, Feature]]] = defaultdict(list)
     unknown_codes: dict[str, int] = defaultdict(int)
     origins: dict[str, int] = defaultdict(int)
-    for f in session.query(Feature).filter(*renderable_feature_filter()).all():
+    for f in (
+        session.query(Feature)
+        .filter(*renderable_feature_filter())
+        .order_by(*FEATURE_ORDER)
+    ):
         assert f.feature_type_code is not None  # SQL filter guarantees this
         if f.feature_type_code not in FEATURE_TYPES:
             unknown_codes[f.feature_type_code] += 1
+            continue
+        if f.feature_type_code not in FEATURE_TYPE_SLUGS:
             continue
         by_code[f.feature_type_code].append(
             (feature_sitelinks(f, wikidata_entities), f)
@@ -135,6 +143,7 @@ def build_feature_type_groups(
             ", ".join(f"{c}={n}" for c, n in sorted(unknown_codes.items())),
         )
 
+    by_id = {f.feature_id: f for entries in by_code.values() for _, f in entries}
     body_ids = {f.object_id for entries in by_code.values() for _, f in entries}
     bodies = {
         object_id: names.object(object_id)
@@ -145,12 +154,11 @@ def build_feature_type_groups(
     empty: list[str] = []
     unsized: list[str] = []
     all_approvals: dict[int, int] = defaultdict(int)
-    for code in FEATURE_TYPES:
-        slug = FEATURE_TYPE_SLUGS[code]
+    for code, slug in FEATURE_TYPE_SLUGS.items():
         entries = by_code.get(code, [])
         if not entries:
-            # Defined by the IAU but unused in the current gazetteer; the page
-            # still exists (Wikidata description + IAU definition), just empty.
+            # A type with no feature still has its page (Wikidata description +
+            # IAU definition), just empty.
             empty.append(code)
             out.stats[slug] = FeatureTypeStats()
             out.member_counts[slug] = 0
@@ -196,6 +204,7 @@ def build_feature_type_groups(
         out.stats[slug] = FeatureTypeStats(
             feature_count=len(entries),
             body_count=len(per_body),
+            source=entries[0][1].source,
             bodies=[
                 {
                     "name": bodies[object_id].name,
@@ -214,10 +223,12 @@ def build_feature_type_groups(
             body_names={object_id: bodies[object_id] for object_id, _ in top_bodies},
         )
         out.member_counts[slug] = len(entries)
-        out.notable_members[slug] = rank_notable_features(entries, wikidata_entities)
+        out.notable_members[slug] = rank_notable_features(
+            entries, wikidata_entities, by_id
+        )
 
-    # The meta category's own page: stat cards, family grouping for its 57
-    # chips, whole-gazetteer naming timeline + etymology chart. Deliberately
+    # The meta category's own page: stat cards, family grouping for its
+    # type chips, whole-gazetteer naming timeline + etymology chart. Deliberately
     # absent from ``member_counts``: the category tier sums that map for its
     # member total. No first/last approval — three stat cards is the row.
     ranked_origins = sorted(origins.items(), key=lambda kv: (-kv[1], kv[0]))
@@ -231,7 +242,7 @@ def build_feature_type_groups(
     out.stats[SURFACE_FEATURES_SLUG] = FeatureTypeStats(
         feature_count=sum(out.member_counts.values()),
         body_count=len(body_ids),
-        type_count=len(FEATURE_TYPES) - len(empty),
+        type_count=len(FEATURE_TYPE_SLUGS) - len(empty),
         families=_families(out.member_counts),
         naming_origins=[
             {"name": name, "n": n} for name, n in ranked_origins[:TOP_ORIGINS]
@@ -260,7 +271,7 @@ def build_feature_type_groups(
     logger.info(
         "Feature-type group pages: %d types (%d with no features: %s), %d features "
         "on %d bodies",
-        len(FEATURE_TYPES),
+        len(FEATURE_TYPE_SLUGS),
         len(empty),
         ", ".join(empty) if empty else "[]",
         sum(out.member_counts.values()),

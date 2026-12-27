@@ -1,4 +1,4 @@
-"""Build and write IAU planetary nomenclature export files.
+"""Build and write the export files of the named surface features.
 
 Marker tier (loaded eagerly when a body's surface comes into view):
 
@@ -7,6 +7,11 @@ Marker tier (loaded eagerly when a body's surface comes into view):
                                                     feature in ``lang``, ordered
                                                     to match the positions
                                                     binary (`names.feature_names`).
+    nomenclature/slugs/{body_id}.txt.gz           — \\n-separated feature id per
+                                                    feature, in the same order.
+                                                    Only for a body with ids
+                                                    that are slugs, which the
+                                                    binary has as 0.
 
 Details tier (lazy, fetched on drawer open, hash-bucketed):
 
@@ -52,12 +57,15 @@ from space_map_data.export.names import (
     feature_aliases,
     feature_names,
     overrides_in,
+    page_aliases,
 )
 from space_map_data.export.nomenclature.format import (
+    FLAG_NO_LABEL,
     pack_header,
     pack_record,
     quantize_lon_e7,
 )
+from space_map_data.export.nomenclature.notable import feature_sitelinks
 from space_map_data.export.nomenclature.wikidata_claims import (
     FEATURE_ENTITY_REF_CLAIMS,
     FEATURE_GLOBAL_CLAIMS,
@@ -77,7 +85,11 @@ from space_map_data.export.objects.wikipedia import (
 from space_map_data.export.position.format import quantize_deg
 from space_map_data.export.quantities import UnitConverter
 from space_map_data.export.wikidata import WikidataEntity, WikidataEntityCache
-from space_map_data.models.feature import Feature
+from space_map_data.models.feature import (
+    FEATURE_ORDER,
+    Feature,
+    feature_id_order,
+)
 from space_map_data.models.object import Object
 
 # Wikidata claim keys folded into the unified ``inside_of`` list:
@@ -159,7 +171,7 @@ def hash_bucket(key: str, n_buckets: int) -> int:
     return int.from_bytes(hashlib.sha256(key.encode()).digest()[:4], "big") % n_buckets
 
 
-def feature_bucket_key(object_id: str, feature_id: int) -> str:
+def feature_bucket_key(object_id: str, feature_id: str) -> str:
     """``object_id:feature_id`` — frontend reproduces this from the body URL."""
     return f"{object_id}:{feature_id}"
 
@@ -189,7 +201,7 @@ def build_nomenclature(session: Session) -> dict[str, list[Feature]]:
     rows = (
         session.query(Feature)
         .filter(Feature.object_id.isnot(None))
-        .order_by(Feature.object_id, Feature.feature_id)
+        .order_by(Feature.object_id, *FEATURE_ORDER)
         .all()
     )
 
@@ -231,14 +243,16 @@ def _build_positions(features: list[Feature]) -> bytes:
         assert f.center_lat is not None
         assert f.center_lon is not None
         assert f.feature_type_code is not None
-        diameter_km = f.diameter or 0.0
+        public_id = f.public_id
+        diameter_m = f.label_extent_m or round((f.diameter or 0.0) * 1000.0)
         parts.append(
             pack_record(
-                feature_id=f.feature_id,
+                feature_id=public_id if isinstance(public_id, int) else 0,
                 center_lat_e7=quantize_deg(f.center_lat),
                 center_lon_e7=quantize_lon_e7(f.center_lon),
-                diameter_m=max(0, round(diameter_km * 1000.0)),
+                diameter_m=max(0, diameter_m),
                 type_code=f.feature_type_code,
+                flags=0 if f.has_label else FLAG_NO_LABEL,
             )
         )
     return b"".join(parts)
@@ -262,23 +276,36 @@ def _build_labels(
 def write_nomenclature_positions(
     out_dir: Path, by_body: dict[str, list[Feature]]
 ) -> None:
-    """Dump the SMNF positions binary for every body in *by_body*."""
+    """Dump the SMNF positions binary for every body in *by_body*, and the slugs
+    file of each body with an id the binary cannot hold."""
     if not by_body:
         logger.info("No nomenclature features to export")
         return
 
     positions_dir = out_dir / "nomenclature" / "positions"
+    slugs_dir = out_dir / "nomenclature" / "slugs"
     positions_dir.mkdir(parents=True, exist_ok=True)
+    slugs_dir.mkdir(parents=True, exist_ok=True)
     total_features = 0
+    with_slugs = 0
     for body_id, feats in by_body.items():
         (positions_dir / f"{body_id}.bin.gz").write_bytes(
             gzip.compress(_build_positions(feats))
         )
         total_features += len(feats)
+        slugs_path = slugs_dir / f"{body_id}.txt.gz"
+        if any(isinstance(f.public_id, str) for f in feats):
+            lines = "\n".join(f.feature_id for f in feats)
+            slugs_path.write_bytes(gzip.compress(lines.encode()))
+            with_slugs += 1
+        else:
+            slugs_path.unlink(missing_ok=True)
     logger.info(
-        "Wrote nomenclature positions for %d bodies (%d features total)",
+        "Wrote nomenclature positions for %d bodies (%d features total), %d of them"
+        " with slugs",
         len(by_body),
         total_features,
+        with_slugs,
     )
 
 
@@ -332,15 +359,9 @@ def build_feature_details(
     *,
     body_filter: str | None = None,
     body_radii_km: dict[str, float] | None = None,
-    trace_sources: dict[int, dict[str, set[int]]] | None = None,
+    trace_sources: dict[str, dict[str, set[str]]] | None = None,
 ) -> FeatureDetailData:
-    """Build the details tier for every IAU feature with extractable enrichment.
-
-    Source set: features with ``object_id`` set plus at least one of: a
-    Wikidata QID (claim extraction), images in the feature-image cache,
-    IAU quadrangle assignment, an IAU satellite-feature link, or any
-    derived spatial relationship. Features with none of those still get
-    their lean marker entry, just no details bundle entry.
+    """Build the details tier for every feature with ``object_id`` set.
 
     ``body_radii_km`` enables circle (center+diameter) containment in
     addition to the bbox check; missing bodies fall back to bbox-only.
@@ -354,7 +375,7 @@ def build_feature_details(
     rows_q = session.query(Feature).filter(Feature.object_id.isnot(None))
     if body_filter is not None:
         rows_q = rows_q.filter(Feature.object_id == body_filter)
-    rows = rows_q.order_by(Feature.object_id, Feature.feature_id).all()
+    rows = rows_q.order_by(Feature.object_id, *FEATURE_ORDER).all()
 
     focus_resolver, feature_qid_to_id_per_body, name_lookup_per_body = (
         _build_focus_indices(session, rows, names)
@@ -362,35 +383,38 @@ def build_feature_details(
     container_candidates_per_body = _container_candidates_per_body(rows)
 
     # Cache Wikidata extraction (used twice: inside_of pre-pass + per-feature build)
-    extracted_by_feature: dict[int, dict] = {}
-    wd_by_feature: dict[int, WikidataEntity | None] = {}
+    extracted_by_feature: dict[str, dict] = {}
+    wd_by_feature: dict[str, WikidataEntity | None] = {}
     for f in rows:
-        wd = wikidata_entities.get_feature_entity(f.wikidata_qid)
+        wd = wikidata_entities.get_feature_entity(f.page_qid)
         wd_by_feature[f.feature_id] = wd
-        if f.wikidata_qid and wd:
+        if f.page_qid and wd:
             try:
                 extracted_by_feature[f.feature_id] = extract_feature_claims(
                     wd["claims"],
-                    qid=f.wikidata_qid,
+                    qid=f.page_qid,
                     wikidata_entities=wikidata_entities,
                 )
             except Exception as exc:
                 logger.error(
-                    "Error extracting claims for feature %d (%s): %s",
+                    "Error extracting claims for feature %s (%s): %s",
                     f.feature_id,
-                    f.wikidata_qid,
+                    f.page_qid,
                     exc,
                 )
 
     # Same-body feature ids each feature is inside (Wikidata-resolved +
     # bbox-derived, dedup'd against parent_feature_id). Powers both the
     # per-feature inside_of list and the inverse `contains` index.
-    inside_feature_ids: dict[int, set[int]] = {}
-    sat_index: dict[tuple[str, int], set[int]] = {}
-    contains_index: dict[tuple[str, int], set[int]] = {}
+    inside_feature_ids: dict[str, set[str]] = {}
+    sat_index: dict[tuple[str, str], set[str]] = {}
+    contains_index: dict[tuple[str, str], set[str]] = {}
 
     for f in rows:
         assert f.object_id is not None
+        # The lists are links, and this one has no page to open.
+        if f.group_slug:
+            continue
 
         if f.parent_feature_id is not None:
             sat_index.setdefault((f.object_id, f.parent_feature_id), set()).add(
@@ -399,12 +423,12 @@ def build_feature_details(
 
         extracted = extracted_by_feature.get(f.feature_id, {})
         per_body_qid_map = feature_qid_to_id_per_body.get(f.object_id, {})
-        traces: dict[str, set[int]] | None = None
+        traces: dict[str, set[str]] | None = None
         if trace_sources is not None:
             traces = {}
             trace_sources[f.feature_id] = traces
 
-        same_body_inside: set[int] = set()
+        same_body_inside: set[str] = set()
         for key in INSIDE_OF_CLAIM_KEYS:
             for qid in extracted.get(key, []):
                 tgt = per_body_qid_map.get(qid)
@@ -446,38 +470,21 @@ def build_feature_details(
         if parent_key in contains_index:
             contains_index[parent_key] -= sf_set
 
-    skipped_no_enrichment = 0
     for f in rows:
         assert f.object_id is not None  # SQL filter
         extracted = extracted_by_feature.get(f.feature_id, {})
         wd = wd_by_feature[f.feature_id]
         images = collect_feature_images(f.feature_id)
-        has_quadrangle = bool(f.quad_code and f.quad_name)
-
-        has_iau_meta = bool(f.approval_date or f.origin)
-        if (
-            not images
-            and not extracted
-            and not f.wikidata_qid
-            and not has_quadrangle
-            and f.parent_feature_id is None
-            and not has_iau_meta
-        ):
-            skipped_no_enrichment += 1
-            continue
-
-        global_entry = _build_detail_global(
+        bucket_key = feature_bucket_key(f.object_id, f.feature_id)
+        out.global_data[bucket_key] = _build_detail_global(
             f, extracted, images, units, wikidata_entities, name_lookup_per_body
         )
-        bucket_key = feature_bucket_key(f.object_id, f.feature_id)
-        if global_entry:
-            out.global_data[bucket_key] = global_entry
 
         # Localized may have content (quadrangle, inside_of) even without a
         # feature-level Wikidata entry — quadrangle just needs the seeded
         # referenced/ payload; inside_of also has bbox/radius contributions.
         wiki_summaries = (
-            load_wikipedia_summaries_for_qid(f.wikidata_qid) if f.wikidata_qid else {}
+            load_wikipedia_summaries_for_qid(f.page_qid) if f.page_qid else {}
         )
         body_names = name_lookup_per_body.get(f.object_id, {})
         inside_ids = inside_feature_ids.get(f.feature_id, set())
@@ -505,13 +512,6 @@ def build_feature_details(
                     lang_entry["image_titles"] = titles
                 out.localized_data[lang][bucket_key] = lang_entry
 
-    if skipped_no_enrichment:
-        logger.info(
-            "Skipped %d features with no detail-tier enrichment (no QID, no images, "
-            "no quadrangle, no SF parent)",
-            skipped_no_enrichment,
-        )
-
     _attach_inverse_lists(out, "satellite_features", sat_index, name_lookup_per_body)
     _attach_inverse_lists(out, "contains", contains_index, name_lookup_per_body)
     _attach_feature_names(out, name_lookup_per_body)
@@ -522,7 +522,7 @@ def _build_focus_indices(
     session: Session,
     rows: list[Feature],
     names: ObjectNames,
-) -> tuple[FocusResolver, dict[str, dict[str, int]], dict[str, dict[int, Names]]]:
+) -> tuple[FocusResolver, dict[str, dict[str, str]], dict[str, dict[str, Names]]]:
     """Build QID→body and per-body QID→feature maps used by focus resolution.
 
     Also returns a per-body ``feature_id → names`` lookup, used downstream
@@ -535,18 +535,18 @@ def _build_focus_indices(
     for object_id, qid in body_q:
         body_by_qid.setdefault(qid, object_id)
 
-    feature_qid_to_id_per_body: dict[str, dict[str, int]] = {}
-    feature_by_qid_per_body: dict[str, dict[str, tuple[int, Names]]] = {}
-    name_lookup_per_body: dict[str, dict[int, Names]] = {}
+    feature_qid_to_id_per_body: dict[str, dict[str, str]] = {}
+    feature_by_qid_per_body: dict[str, dict[str, tuple[str, Names]]] = {}
+    name_lookup_per_body: dict[str, dict[str, Names]] = {}
     for f in rows:
         assert f.object_id is not None
         canonical = feature_names(f, names.entities)
         name_lookup_per_body.setdefault(f.object_id, {})[f.feature_id] = canonical
-        if f.wikidata_qid:
-            feature_qid_to_id_per_body.setdefault(f.object_id, {})[f.wikidata_qid] = (
+        if f.page_qid:
+            feature_qid_to_id_per_body.setdefault(f.object_id, {})[f.page_qid] = (
                 f.feature_id
             )
-            feature_by_qid_per_body.setdefault(f.object_id, {})[f.wikidata_qid] = (
+            feature_by_qid_per_body.setdefault(f.object_id, {})[f.page_qid] = (
                 f.feature_id,
                 canonical,
             )
@@ -561,25 +561,20 @@ def _build_focus_indices(
 def _attach_inverse_lists(
     out: FeatureDetailData,
     field: str,
-    index: dict[tuple[str, int], set[int]],
-    name_lookup_per_body: dict[str, dict[int, Names]],
+    index: dict[tuple[str, str], set[str]],
+    name_lookup_per_body: dict[str, dict[str, Names]],
 ) -> None:
-    """Attach a sorted EntityRef[] list under ``field`` to each parent's global entry.
-
-    Parents without other enrichment but with children get a minimal
-    global entry created here so the list still ships.
-    """
+    """Attach a sorted EntityRef[] list under ``field`` to each parent's global entry."""
     for (body_id, parent_fid), child_set in index.items():
         names = name_lookup_per_body.get(body_id, {})
         sorted_children = sorted(
             (cid for cid in child_set if cid in names),
-            key=lambda cid: names[cid].name,
+            key=lambda cid: (names[cid].name, feature_id_order(cid)),
         )
         if not sorted_children:
             continue
         parent_key = feature_bucket_key(body_id, parent_fid)
-        entry = out.global_data.setdefault(parent_key, {})
-        entry[field] = [
+        out.global_data[parent_key][field] = [
             make_feature_entityref(body_id, cid, names[cid].name).to_dict()
             for cid in sorted_children
         ]
@@ -590,7 +585,7 @@ _FEATURE_REF_FIELDS = ("satellite_features", "contains")
 
 
 def _attach_feature_names(
-    out: FeatureDetailData, name_lookup_per_body: dict[str, dict[int, Names]]
+    out: FeatureDetailData, name_lookup_per_body: dict[str, dict[str, Names]]
 ) -> None:
     """Name the features that ``parent_feature``, ``satellite_features`` and
     ``contains`` name, in each language: ``feature_names`` maps a feature_id
@@ -604,7 +599,7 @@ def _attach_feature_names(
         if not refs:
             continue
         lookup = name_lookup_per_body[body_id]
-        linked = {ref["secondary_id"]: lookup[int(ref["secondary_id"])] for ref in refs}
+        linked = {ref["secondary_id"]: lookup[ref["secondary_id"]] for ref in refs}
         for lang in LANGUAGES:
             if found := overrides_in(linked, lang):
                 out.localized_data[lang].setdefault(key, {})["feature_names"] = found
@@ -721,7 +716,7 @@ def _spatial_inside_of(
     feature: Feature,
     candidates: list[Feature],
     body_radius_km: float | None,
-) -> list[tuple[int, str]]:
+) -> list[tuple[str, str]]:
     """Containers whose bbox/circle contains ``feature.center``, with source tag.
 
     Same-type candidates collapse to the smallest (most precise). When
@@ -750,7 +745,7 @@ def _spatial_inside_of(
     ):
         feature_area = _circle_area_deg2(feature.diameter, body_radius_km)
 
-    best_by_type: dict[str, tuple[int, float, str]] = {}
+    best_by_type: dict[str, tuple[str, float, str]] = {}
     for c in candidates:
         if c.feature_id == feature.feature_id:
             continue
@@ -806,21 +801,24 @@ def _build_detail_global(
     images: list[dict] | None,
     units: UnitConverter,
     wikidata_entities: WikidataEntityCache,
-    name_lookup_per_body: dict[str, dict[int, Names]],
+    name_lookup_per_body: dict[str, dict[str, Names]],
 ) -> dict:
     """Build the per-language-independent payload for one feature."""
-    data: dict = {}
+    data: dict = {"source": feature.source}
+    if feature.group_slug:
+        data["group"] = feature.group_slug
     if feature.approval_date:
         data["approval_date"] = feature.approval_date.isoformat()
     if feature.origin:
         data["origin"] = _TRAILING_ORIGIN_DOT_RE.sub("", feature.origin)
-    if feature.wikidata_qid:
-        data["wikidata_qid"] = feature.wikidata_qid
-        # Prominence key: ranks features notable-first in search member lists
-        # (a feature-type page lists Tycho before a bigger anonymous crater).
-        wd = wikidata_entities.get_feature_entity(feature.wikidata_qid)
-        if wd and wd["sitelinks"]:
-            data["sitelinks_count"] = len(wd["sitelinks"])
+    if feature.page_qid:
+        data["wikidata_qid"] = feature.page_qid
+    # Rank features notable-first in search member lists (a feature-type page
+    # lists Tycho before a bigger anonymous crater).
+    if sitelinks := feature_sitelinks(feature, wikidata_entities):
+        data["sitelinks_count"] = sitelinks
+    if feature.launches:
+        data["launches"] = feature.launches
     if feature.parent_feature_id is not None:
         assert feature.object_id is not None
         parent = name_lookup_per_body.get(feature.object_id, {}).get(
@@ -862,14 +860,18 @@ def _build_detail_localized(
     wikidata_entities: WikidataEntityCache,
     wiki_summary: WikipediaSummary | None,
     focus_resolver: FocusResolver,
-    inside_feature_ids: set[int],
-    body_name_lookup: dict[int, Names],
+    inside_feature_ids: set[str],
+    body_name_lookup: dict[str, Names],
 ) -> dict:
     """Build the per-language payload for one feature. Its aliases are the
-    label that its name replaces, then the Wikidata aliases
-    (`names.feature_aliases`)."""
+    label that its name replaces, then the Wikidata aliases."""
     data: dict = {}
-    aliases = feature_aliases(names, lang, wd["aliases"].get(lang, ()) if wd else ())
+    # The words around the code of a pad ("Silo 395-A1") are for the search.
+    aliases = (
+        page_aliases(names, lang)
+        if feature.group_slug
+        else feature_aliases(names, lang, wd["aliases"].get(lang, ()) if wd else ())
+    )
     if aliases:
         data["aliases"] = aliases
     if wd is not None:
@@ -933,8 +935,8 @@ def _build_inside_of(
     extracted: dict,
     wikidata_entities: WikidataEntityCache,
     focus_resolver: FocusResolver,
-    inside_feature_ids: set[int],
-    body_name_lookup: dict[int, Names],
+    inside_feature_ids: set[str],
+    body_name_lookup: dict[str, Names],
 ) -> list[dict]:
     """Merge Wikidata (P706/P361) + bbox-derived containers into one EntityRef[].
 
@@ -946,17 +948,11 @@ def _build_inside_of(
     assert feature.object_id is not None
     refs: list[dict] = []
     seen: set[tuple[str | None, str | None, str | None, str | None, str]] = set()
-    parent_fid_str = (
-        str(feature.parent_feature_id)
-        if feature.parent_feature_id is not None
-        else None
-    )
 
     def _add(ref: EntityRef) -> None:
         if (
             ref.secondary_type == "feature"
-            and parent_fid_str is not None
-            and ref.secondary_id == parent_fid_str
+            and ref.secondary_id == feature.parent_feature_id
         ):
             return
         key = (
@@ -988,7 +984,7 @@ def _build_inside_of(
         for fid in inside_feature_ids
         if fid in body_name_lookup
     }
-    for fid in sorted(inside, key=lambda i: inside[i].get(lang)):
+    for fid in sorted(inside, key=lambda i: (inside[i].get(lang), feature_id_order(i))):
         _add(make_feature_entityref(feature.object_id, fid, inside[fid].get(lang)))
 
     return refs

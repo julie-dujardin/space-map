@@ -12,9 +12,11 @@ from space_map_data.constants.nomenclature.feature_types import (
     FEATURE_TYPE_SLUG_PREFIX,
     FEATURE_TYPE_SLUGS,
     FEATURE_TYPES,
+    LAUNCH_PAD,
 )
 from space_map_data.export import notable
 from space_map_data.export.groups.feature_type import (
+    FeatureTypeGroups,
     build_feature_type_groups,
 )
 from space_map_data.export.groups.registry import (
@@ -23,9 +25,13 @@ from space_map_data.export.groups.registry import (
     GroupType,
 )
 from space_map_data.export.names import ObjectNames
-from space_map_data.export.notable import feature_member_key, notable_entries
+from space_map_data.export.notable import (
+    feature_member_key,
+    notable_descriptions,
+    notable_entries,
+)
 from space_map_data.export.wikidata import WikidataEntity
-from space_map_data.models.feature import Feature
+from space_map_data.models.feature import Feature, FeatureSource
 from space_map_data.models.object import Object, ObjectType
 from tests.conftest import EntityStub
 
@@ -56,9 +62,10 @@ def _body(session: Session, object_id: str, name: str, qid: str | None = None) -
     )
 
 
-def _feature(session: Session, feature_id: int, **kwargs) -> None:
+def _feature(session: Session, feature_id: int | str, **kwargs) -> None:
     defaults = {
-        "feature_id": feature_id,
+        "feature_id": str(feature_id),
+        "source": FeatureSource.iau,
         "object_id": "naif-301",
         "name": f"Feature {feature_id}",
         "target": "moon",
@@ -75,9 +82,9 @@ def _feature(session: Session, feature_id: int, **kwargs) -> None:
 class TestSlugs:
     """The ft- slug table backing the group registry."""
 
-    def test_every_type_has_a_unique_prefixed_slug(self):
-        assert len(FEATURE_TYPE_SLUGS) == len(FEATURE_TYPES)
-        assert len(set(FEATURE_TYPE_SLUGS.values())) == len(FEATURE_TYPES)
+    def test_every_type_but_the_pads_has_a_unique_prefixed_slug(self):
+        assert set(FEATURE_TYPES) - set(FEATURE_TYPE_SLUGS) == {LAUNCH_PAD}
+        assert len(set(FEATURE_TYPE_SLUGS.values())) == len(FEATURE_TYPE_SLUGS)
         assert all(
             slug.startswith(FEATURE_TYPE_SLUG_PREFIX)
             for slug in FEATURE_TYPE_SLUGS.values()
@@ -212,6 +219,72 @@ class TestBuildFeatureTypeGroups:
         assert members[0].sitelinks_count == 42
 
 
+class TestPlacesOnEarth:
+    """Their label extent is no measurement."""
+
+    @pytest.fixture
+    def out(self, session: Session) -> FeatureTypeGroups:
+        _body(session, "naif-399", "Earth")
+
+        def place(feature_id: str, code: str, **kwargs) -> None:
+            _feature(
+                session,
+                feature_id,
+                object_id="naif-399",
+                source=FeatureSource.gcat,
+                name=feature_id.upper(),
+                feature_type_code=code,
+                diameter=None,
+                label_extent_m=40_000,
+                approval_date=None,
+                **kwargs,
+            )
+
+        cape = {"group_slug": "site-cape"}
+        place("dome", "L1")
+        place("cape", "L1", **cape, launches=9)
+        place("ksc", "L1", **cape, parent_feature_id="cape", wikidata_qid="Q1")
+        place("lc1", "L2", **cape, parent_feature_id="ksc", launches=2)
+        place("lc2", "L2", **cape, parent_feature_id="cape", launches=7)
+        session.flush()
+        return build_feature_type_groups(session, _names(session, {"Q1": 3}))
+
+    def test_every_one_counts_and_none_has_a_size(self, out: FeatureTypeGroups):
+        stats = out.stats["ft-launch-site"]
+        assert stats.feature_count == out.member_counts["ft-launch-site"] == 3
+        assert stats.largest is stats.median_diameter_km is None
+        assert stats.approval_histogram == {}
+        assert stats.source == FeatureSource.gcat
+
+    def test_pads_are_on_no_list(self, out: FeatureTypeGroups):
+        assert "ft-launch-pad" not in GROUP_BY_SLUG
+        assert not any(slug.endswith("pad") for slug in out.stats)
+        everything = out.stats[SURFACE_FEATURES_SLUG]
+        assert (everything.feature_count, everything.type_count) == (3, 1)
+        assert everything.families == [
+            {"key": "built", "n": 3, "types": ["ft-launch-site"]}
+        ]
+
+    def test_ranked_by_launches_then_prominence(self, out: FeatureTypeGroups):
+        sites = out.notable_members["ft-launch-site"]
+        assert [m.feature_id for m in sites] == ["cape", "ksc", "dome"]
+
+    def test_a_row_opens_the_group_and_says_what_holds_the_site(
+        self, out: FeatureTypeGroups, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setattr(notable, "collect_feature_images", lambda _fid: None)
+        sites = out.notable_members["ft-launch-site"]
+        assert notable_entries(sites)[1] == {
+            "name": "KSC",
+            "id": "naif-399",
+            "feature_id": "ksc",
+            "group": "site-cape",
+        }
+        assert notable_descriptions(sites, "fr", EntityStub()) == {
+            "naif-399:ksc": "CAPE"
+        }
+
+
 class TestMetaCategoryStats:
     """The Surface Features browse node's own stat cards."""
 
@@ -242,9 +315,9 @@ class TestMetaCategoryStats:
         assert sum(out.member_counts.values()) == 1
 
     def test_families_cover_every_type_exactly_once(self, session: Session):
-        """The curated grouping is a partition of the 57 descriptor codes."""
+        """The curated grouping is a partition of the type codes."""
         _body(session, "naif-301", "Moon")
-        for i, code in enumerate(FEATURE_TYPES):
+        for i, code in enumerate(FEATURE_TYPE_SLUGS):
             _feature(session, i, feature_type_code=code)
         session.flush()
 

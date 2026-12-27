@@ -38,7 +38,7 @@ from space_map_data.export.sitemap import (
 )
 from space_map_data.export.swap import ExportRefused
 from space_map_data.extrasolar.registry import ALIAS
-from space_map_data.models.feature import Feature
+from space_map_data.models.feature import Feature, FeatureSource
 from space_map_data.models.object import Object, ObjectType, OrbitalSource
 from space_map_data.utils.paths import MESSAGES_DIR
 from tests.conftest import EntityStub, labelled, make_object
@@ -59,9 +59,10 @@ def _entities(sitelinks: dict[str, int]) -> MagicMock:
     return cache
 
 
-def _feature(session: Session, feature_id: int, **kwargs) -> None:
+def _feature(session: Session, feature_id: int | str, **kwargs) -> None:
     defaults = {
-        "feature_id": feature_id,
+        "feature_id": str(feature_id),
+        "source": FeatureSource.iau,
         "object_id": "naif-301",
         "name": f"Feature {feature_id}",
         "target": "moon",
@@ -317,6 +318,22 @@ class TestFeaturePaths:
 
         paths = _feature_paths(session, _entities({"Q3": SITELINKS_THRESHOLD}))
         assert [path for _, path in paths] == ["/b/301/f/3/Plant%C3%A9"]
+
+    def test_a_feature_with_a_group_page_is_not_listed(self, session: Session):
+        for feature_id, group in (("cape", "site-cape"), ("dome", None)):
+            _feature(
+                session,
+                feature_id,
+                object_id="naif-399",
+                source=FeatureSource.gcat,
+                wikidata_qid="Q1",
+                name="Dome",
+                group_slug=group,
+            )
+        session.flush()
+
+        paths = _feature_paths(session, _entities({"Q1": SITELINKS_THRESHOLD}))
+        assert [path for _, path in paths] == ["/b/399/f/dome/Dome"]
 
     def test_skips_features_with_no_host_body(self, session: Session):
         _feature(session, 4, object_id=None)

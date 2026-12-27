@@ -1,14 +1,13 @@
 """Search-index base + shared primary-key helpers.
 
 The catalog is a single Meili index of heterogeneous documents discriminated
-by ``kind`` ("object" | "feature" | "group" | "pad" | "planet"). Primary keys
+by ``kind`` ("object" | "feature" | "group" | "planet"). Primary keys
 mirror the frontend URL scheme (lib/state/url.ts) so they're globally unique
 across kinds by construction:
 
     object   <letter>-<id>          b-399 / s-123 / e-7 / p-x / x-27424668
-    feature  <letter>-<id>-f-<fid>  b-499-f-1234
+    feature  <letter>-<id>-f-<fid>  b-499-f-1234 / b-399-f-cape-canaveral
     group    g-<slug>               g-starlink
-    pad      g-<slug>-p-<code>      g-site-cape-canaveral-p-LC39A
     planet   x-<host>-b-<n>         x-27424668-b-1
 
 The natural per-kind identifier (object id, feature body_id+feature_id, group
@@ -41,7 +40,7 @@ def object_pk(obj_id: str) -> str:
     return f"o-{obj_id}"  # unknown prefix: stay unique rather than crash
 
 
-def feature_pk(body_id: str, feature_id: int) -> str:
+def feature_pk(body_id: str, feature_id: int | str) -> str:
     """URL-form primary key for a feature (``naif-499`` + 1234 → ``b-499-f-1234``)."""
     return f"{object_pk(body_id)}-f-{feature_id}"
 
@@ -59,16 +58,6 @@ def planet_pk(host: int, number: int) -> str:
 def group_pk(slug: str) -> str:
     """Primary key for a group (``starlink`` → ``g-starlink``)."""
     return f"g-{slug}"
-
-
-def pad_pk(site_slug: str, code: str) -> str:
-    """Primary key for a launch pad, under the collection that holds it.
-
-    A pad has no page and no id of its own; the code is unique within its site
-    and Meili keys accept nothing but word characters and dashes.
-    """
-    safe = "".join(c if c.isalnum() or c in "-_" else "-" for c in code)
-    return f"{group_pk(site_slug)}-p-{safe}"
 
 
 @dataclass(frozen=True)

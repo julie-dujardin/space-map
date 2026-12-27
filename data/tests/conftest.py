@@ -238,6 +238,7 @@ class EntityStub(WikidataEntityCache):
         return self.entities.get(qid) if qid else None
 
     get_referenced = get_feature_entity = get_listed_star = get_entity
+    get_feature_type = get_entity
 
 
 def labelled(labels: dict[str, str]) -> WikidataEntity:

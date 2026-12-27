@@ -57,8 +57,8 @@ interface NotableEntry {
   name: string;                     // global name from `export/names.py`, as on the member's own page; on `cat-satellite-systems` the planet's name, kept for deployed clients, which add " system" themselves
   system_name?: string;             // `cat-satellite-systems` only: the global name of the system's page ("Jupiter system"); per-language names in LocalizedGroupData.member_system_names
   id?: string;                      // full Object.id; route /<type>/<id> (e.g. spkid-2000004, naif-502). Absent on group entries
-  group?: string;                   // group slug; route /g/<slug> instead of an object (featured constellations in notable_satellites)
-  feature_id?: number;              // IAU feature id (feature_type groups); `id` holds the host body — route /<type>/<id>/f/<feature_id>. Label/description overrides key on "<id>:<feature_id>"
+  group?: string;                   // group slug; route /g/<slug> instead of an object (featured constellations in notable_satellites). With `feature_id`: the group whose page stands in for the feature's own; route /g/<slug>, framed on the feature
+  feature_id?: number | string;     // feature id, an IAU number or a slug (feature_type groups); `id` holds the host body — route /<type>/<id>/f/<feature_id>. Label/description overrides key on "<id>:<feature_id>"
   diameter_km?: number;             // equivalent-sphere diameter (members) / mean diameter of `radii` (moons, dwarf planets) / equatorial diameter of a measured radius (exoplanets, 4 significant digits)
   mass_kg?: number;                 // body mass, the object bundle's `mass_kg` (category body members)
   mass_source?: string;             // with `mass_kg`, the object bundle's `mass_source`, `mass_reference`, `mass_nominal` and `mass_system`
@@ -282,6 +282,8 @@ interface GlobalGroupData {
       lon: number;                            // Degrees, east-positive
       launches: number;                       // Distinct launches from this pad. Zero is common and real: GCAT
                                               // names a pad for the site but not per launch for some countries.
+      feature_id: string;                     // The pad as a surface feature of Earth (nomenclature.md), e.g.
+                                              // "cape-canaveral-lc39a". Svobodny's pads are those of Vostochny.
       qid?: string;                           // Wikidata entity, curated. Several GCAT pads can share one where
                                               // GCAT is the finer catalogue (Wallops' LA2 launchers are one item).
     }[];
@@ -384,7 +386,9 @@ interface GlobalGroupData {
   // `cat-structure-activity` counts the union of its children rather than the sum.
   // On a `feature_type` group (slug `ft-<slug>`) these are surface features
   // (carrying `feature_id` beside their host body `id`), ranked by the
-  // feature's own Wikidata sitelink count then diameter.
+  // launches (launch sites only), then its own Wikidata sitelink count, then
+  // diameter. One with no page of its own has `group` too: launch sites. A range
+  // has the thumbnail of its group; a place in one has none.
   notable_members?: NotableEntry[];
 
   // Probes sent to anything in this collection, latest arrival first, each
@@ -399,11 +403,13 @@ interface GlobalGroupData {
   probes?: NotableEntry[];
   probe_count?: number;             // present iff `probes` is
 
-  // Feature-type groups (ft-<slug>, one per IAU 2-letter descriptor code) only.
-  // Computed from the IAU gazetteer over the same features the map and search
-  // index carry (matched to a body, with a position and a type code), so
-  // member_count is the feature tally. A type the IAU defines but the current
-  // gazetteer doesn't use still gets a page, with these fields absent.
+  // Feature-type groups (ft-<slug>, one per type with a page) only. Computed
+  // over the same features the map and search index carry (matched to a body,
+  // with a position and a type code), so member_count is the feature tally. A
+  // type the IAU defines but the current gazetteer doesn't use still gets a
+  // page, with these fields absent. ft-launch-site has no size and no approval
+  // dates.
+  source?: 'iau' | 'gcat';                    // Who lists the features of the type (nomenclature.md)
   body_count?: number;                        // Distinct bodies carrying this feature type
   feature_bodies?: {                          // Bar-chart rows, most features first — every body the type appears on (paginated)
     name: string;                             // the body's global name (`export/names.py`); per-language overrides in LocalizedGroupData.body_names
@@ -411,13 +417,13 @@ interface GlobalGroupData {
     primary_type: "object";
     primary_id: string;                       // Object.id; route /<type>/<id>
   }[];
-  largest_feature?: {                         // Biggest example by IAU diameter; absent when none is measured
+  largest_feature?: {                         // Biggest example by measured diameter; absent when none is measured
     name: string;                             // IAU feature name in the IAU spelling (`export/names.py`); other languages in LocalizedGroupData.largest_feature_name
     diameter_km: number;
     primary_type: string;                     // host body id type ("naif")
     primary_id: string;                       // host body id value; route /<type>/<id>/f/<secondary_id>
     secondary_type: "feature";
-    secondary_id: string;                     // IAU feature id
+    secondary_id: string;                     // feature id
   };
   first_approval_date?: string;               // Earliest IAU name-approval date among the features (ISO date)
   last_approval_date?: string;                // Latest IAU name-approval date (ISO date)
@@ -426,10 +432,10 @@ interface GlobalGroupData {
                                               // — or under half of them — carry a measured diameter
 
   // `cat-surface-features` (the browse node above the ft- pages) only. Its
-  // member_count is the whole gazetteer's feature tally, `body_count` above
+  // member_count is the tally of the features of all types with a page, `body_count` above
   // spans every type, and `approval_histogram` sums every type's approvals.
   feature_type_count?: number;                // Types with at least one feature (= its child chips)
-  feature_families?: {                        // Curated landform families (constants/nomenclature/families.py), narrative order
+  feature_families?: {                        // Curated families of types (constants/nomenclature/families.py), narrative order
     key: string;                              // family key; the frontend localizes it (`feature_family_<key>`)
     n: number;                                // features across the family's types
     types: string[];                          // ft- slugs, most-populated first; unused types are omitted
@@ -1237,33 +1243,6 @@ interface EarthOrbitSamplesFile {
 }
 ```
 
-## `groups/__launch_labels__.json.gz`
-
-The launch sites as labels on Earth's ground: each range with a position, the
-places in it that are not the range itself under another name
-(`labelled_places` in `constants/earth_sats/launch_sites.py`), and its pads.
-One flat list, a range before what it holds. Each label has the midpoint and
-the extent of its ground, and the map shows those that fit the zoom, as it does
-for IAU features. Source: `data/src/space_map_data/export/groups/launch_labels.py`.
-
-- A range or a place spans its pads that launched, or all its placed pads where
-  GCAT names none per launch. Its extent has a floor, so that it shows before
-  its pads do. With no pads it is on GCAT's own point for the place.
-- Pads on one point are one label, named by the most launched of them.
-- A pad with no launch and a stated error above 0.01° is left out.
-- Svobodny is left out: it is the same GCAT place as Vostochny.
-
-```typescript
-type LaunchLabels = {
-  slug: string;                   // page of the range, "site-…", the same for its places and pads
-  name: string;                   // English name of the range or place, or the pad's GCAT code
-  names?: Record<string, string>; // name by language where it differs; never on a pad
-  lat: number;                    // midpoint, degrees
-  lon: number;                    // degrees, -180 to 180
-  diameter_m: number;             // extent; 2000 for a pad
-}[];
-```
-
 ## Earth-sat orbit-class groups (`class-LEO`, `class-SSO`, …)
 
 The 17 Earth orbit zones from
@@ -1309,6 +1288,7 @@ interface LocalizedGroupData {
   pad_refs?: Record<string, EntityRef>;       // site-<slug> only: GCAT pad code (from `gcat_sites[].pads[].code`) → its Wikipedia ref, for the merged pad chart. Keyed across the whole range, so it survives the chart merging the GCAT sites away. The chart keeps the GCAT code as its label and uses this only for the link: a pad's Wikipedia title is often the parent complex's (Wallops' eight LA2 launcher rows are one article), and coverage outside en/de/ru is thin — `he` has none at all.
   value_chart_refs?: Record<string, Record<string, EntityRef>>;  // kind pages: value chart key → the Wikipedia ref of each chart label with an article in this locale (`constants/planets/wikidata.py`), and of the chart's title under the key "". No English fallback
   notable_member_names?: Record<string, string>; // notable-member Object.id → localized label, only where it differs from the global name (feature members key on "<body id>:<feature_id>"); also covers `solar_members` on cat-planets. On `cat-satellite-systems` the planets' names, kept for deployed clients
+  notable_member_descriptions?: Record<string, string>; // same keys → the member's Wikidata description; for a launch place the name of the range that holds it ("Cape Canaveral")
   member_system_names?: Record<string, string>;  // `cat-satellite-systems` only: member Object.id → the name of the system's page in this language, only where it differs from `system_name`
   exoplanets?: { name?: string; description?: string; wikipedia?: { extract?: string; description?: string; url?: string } }; // cat-planets only: the label, description and Wikipedia text of `exoplanets_qid` in this language, for the Exoplanets tab
   probe_names?: Record<string, string>;       // `probes` entry Object.id → localized label, only where it differs from the global name

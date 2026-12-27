@@ -13,13 +13,14 @@ from space_map_data.export.nomenclature.quadrangles import (
     load_quadrangles,
     write_quadrangles,
 )
-from space_map_data.models.feature import Feature
+from space_map_data.models.feature import Feature, FeatureSource
 from space_map_data.models.object import Object, ObjectType
 
 
 def _feature(fid: int, body: str, lat: float, lon: float, **kwargs) -> Feature:
     return Feature(
-        feature_id=fid,
+        feature_id=str(fid),
+        source=FeatureSource.iau,
         object_id=body,
         name=kwargs.pop("name", f"F{fid}"),
         target=kwargs.pop("target", "MARS"),

@@ -27,7 +27,7 @@ from space_map_data.export.objects.stars import (
     StarObject,
     planet_object,
 )
-from space_map_data.models.feature import Feature
+from space_map_data.models.feature import Feature, FeatureSource
 from space_map_data.models.object import Object, ObjectType, OrbitalSource, Satcat
 from tests.conftest import EntityStub, labelled, make_object
 
@@ -235,7 +235,8 @@ class TestSystemNames:
 
 def _feature(**overrides) -> Feature:
     defaults = {
-        "feature_id": 1,
+        "feature_id": "1",
+        "source": FeatureSource.iau,
         "name": "Asvaghosa",
         "unicode_name": "Aśvaghoṣa",
         "target": "Mercury",
@@ -288,6 +289,34 @@ class TestFeatureNames:
     def test_the_ascii_name_stands_in_for_a_missing_spelling(self):
         names = feature_names(_feature(unicode_name=None), EntityStub())
         assert names.name == "Asvaghosa"
+
+
+class TestPlaceNames:
+    """The names of the places on Earth."""
+
+    @staticmethod
+    def _place(qid: str | None) -> Feature:
+        return _feature(
+            feature_id="cape-lc39a",
+            source=FeatureSource.gcat,
+            name="LC39A",
+            unicode_name=None,
+            full_name="Launch Complex 39A",
+            wikidata_qid=qid,
+        )
+
+    def test_a_place_has_its_labels_with_a_capital(self):
+        entity = labelled({"en": "Guiana Space Centre", "fr": "centre guyanais"})
+        names = feature_names(self._place("Q1"), EntityStub({"Q1": entity}))
+        assert (names.name, names.get("fr")) == (
+            "Guiana Space Centre",
+            "Centre guyanais",
+        )
+
+    def test_a_place_without_an_item_has_the_names_of_its_source(self):
+        names = feature_names(self._place(None), EntityStub())
+        assert {names.get(lang) for lang in ("en", "fr", "ja")} == {"LC39A"}
+        assert names.aliases["fr"] == ("Launch Complex 39A",)
 
 
 class TestFeatureAliases:

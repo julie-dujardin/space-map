@@ -371,11 +371,20 @@ def _export(out) -> None:
         _satcat_elements([ObjectType.spacecraft]),
     )
     nomenclature = out / "nomenclature"
-    _gzip(nomenclature / "labels" / "en" / "naif-499.txt.gz", b"Olympus Mons\nGale")
+    _gzip(nomenclature / "labels" / "en" / "naif-499.txt.gz", b"Olympus Mons\nLC39A")
     _gzip(nomenclature / "positions" / "naif-499.bin.gz", bytes(40))
     _gzip(
         nomenclature / "details" / "__global__" / "0.json.gz",
-        orjson.dumps({"naif-499:1": {"wikidata_qid": "Q2", "images": [{}]}}),
+        orjson.dumps(
+            {
+                "naif-499:1": {
+                    "source": "iau",
+                    "wikidata_qid": "Q2",
+                    "images": [{}],
+                },
+                "naif-499:pad": {"source": "gcat"},
+            }
+        ),
     )
     _gzip(
         nomenclature / "details" / "de" / "0.json.gz",
@@ -466,7 +475,12 @@ class TestObjectRows:
         assert rings == {"wikidata": 1, "wikipedia": 1}
         assert rows["ring_system"]["works"] == 1
         features = _sources(rows["surface_feature"])
-        assert features == {"iau-naming": 2, "wikidata": 1, "commons": 1}
+        assert features == {
+            "iau-naming": 1,
+            "jonathan": 1,
+            "wikidata": 1,
+            "commons": 1,
+        }
 
 
 class TestNoCensus:

@@ -3,6 +3,7 @@
 See: https://celestrak.org/satcat/launchsites.php
 """
 
+import re
 from dataclasses import dataclass
 
 # Prefix so launch-site group slugs don't collide with constellation/operator
@@ -320,3 +321,21 @@ LAUNCH_SITE_BY_CODE: dict[str, LaunchSiteSpec] = {s.code: s for s in LAUNCH_SITE
 LAUNCH_SITE_BY_SLUG: dict[str, LaunchSiteSpec] = {s.slug: s for s in LAUNCH_SITES}
 
 assert len(LAUNCH_SITE_BY_SLUG) == len(LAUNCH_SITES), "Duplicate launch-site slug"
+
+# Codes for the ids of pads (GCAT ucode, pad code) whose own code is taken in
+# their range. GCAT files the pads of Plesetsk under two owners, with the same
+# codes for different pads.
+PAD_ID_CODES: dict[tuple[str, str], str] = {
+    ("GNIIP", code): f"GNIIP {code}"
+    for code in ("LC158", "LC163/18", "LC167", "LC169", "Yu-1", "Yu-2")
+}
+
+
+def place_feature_id(spec: LaunchSiteSpec, code: str) -> str:
+    """The feature id of a GCAT place in a range."""
+    return f"{spec.slug}-{re.sub(r'[^a-z0-9]+', '-', code.lower()).strip('-')}"
+
+
+def pad_feature_id(spec: LaunchSiteSpec, ucode: str, code: str) -> str:
+    """The feature id of the pad ``code`` of the place ``ucode`` in a range."""
+    return place_feature_id(spec, PAD_ID_CODES.get((ucode, code), code))

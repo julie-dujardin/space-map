@@ -30,7 +30,7 @@ from space_map_data.constants.nomenclature.quadrangle_grid import (
 from space_map_data.constants.nomenclature.quadrangles import QUADRANGLE_QIDS
 from space_map_data.export.nomenclature.writer import renderable_feature_filter
 from space_map_data.export.objects.wikipedia import load_wikipedia_summaries_for_qid
-from space_map_data.models.feature import Feature
+from space_map_data.models.feature import FEATURE_ORDER, Feature
 from space_map_data.utils.paths import EXPORT_DIR
 
 logger = logging.getLogger(__name__)
@@ -52,6 +52,7 @@ def build_quadrangles(session: Session) -> dict[str, dict]:
         )
         .filter(*renderable_feature_filter())
         .filter(Feature.object_id.in_(list(QUADRANGLES)))
+        .order_by(Feature.object_id, *FEATURE_ORDER)
         .all()
     )
 
@@ -73,7 +74,7 @@ def build_quadrangles(session: Session) -> dict[str, dict]:
         if name:
             names[body_id][code] = name
         if derived != code:
-            overrides[body_id][str(feature_id)] = code
+            overrides[body_id][feature_id] = code
 
     if unmapped:
         logger.warning(

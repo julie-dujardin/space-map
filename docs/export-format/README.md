@@ -38,10 +38,10 @@ v1/
   groups/{lang}/{bucket}.json.gz                  localized group details, hash-bucketed
   groups/__orbit_samples__.json.gz                small-body orbit-class scatter samples
   groups/__sat_orbit_samples__.json.gz            earth-sat orbit-class scatter samples
-  groups/__launch_labels__.json.gz                launch ranges, their places and pads as map labels
   groups/__planet_plot__.json.gz                  every planet's mass, radius and semi-major axis (cat-planets charts)
   membership/earth.json.gz                        earth-sat group inverted index (slug → [object_id])
-  nomenclature/positions/{body_id}.bin.gz         IAU surface-feature marker positions (SMNF format)
+  nomenclature/positions/{body_id}.bin.gz         surface-feature marker positions (SMNF format)
+  nomenclature/slugs/{body_id}.txt.gz             feature ids, one line per position record, for a body with ids that are slugs
   nomenclature/labels/{lang}/{body_id}.txt.gz     per-body marker labels, one line per position record
   nomenclature/details/__global__/{bucket}.json.gz   feature detail bundles, hash-bucketed by `{body_id}:{feature_id}`
   nomenclature/details/{lang}/{bucket}.json.gz       localized feature details, hash-bucketed
@@ -95,7 +95,7 @@ v1/
 | [labels.md](labels.md) | `labels/{lang}.gz` pre-interaction promoted-set labels; `labels/x/{lang}.gz` names of the extrasolar objects by language. |
 | [objects.md](objects.md) | Object detail bundles: global + localized hash-bucketed JSON schemas. |
 | [groups.md](groups.md) | Group (`/g/<slug>`) detail bundles, the index, orbit-sample scatter sets, and the membership index. |
-| [nomenclature.md](nomenclature.md) | IAU surface-feature markers (eager) + feature detail bundles (lazy). |
+| [nomenclature.md](nomenclature.md) | Surface features (IAU names, launch sites and pads): markers (eager) + feature detail bundles (lazy). |
 | [images.md](images.md) | Per-image thumbnail bundles, size variants, and image metadata. |
 | [textures.md](textures.md) | Surface/cloud/specular/skybox textures, tiers, and metadata. |
 | [tiles.md](tiles.md) | Surface tile pyramids of all layers: grid, colour and height tiles, sources, descriptor. |

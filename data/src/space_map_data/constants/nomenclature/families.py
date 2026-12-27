@@ -1,13 +1,15 @@
-"""Landform families: the eight buckets the 57 IAU descriptor codes group into.
+"""Feature families: the buckets that the feature types with a page group into.
 
 Curated, not an IAU grouping — assigned from each term's definition in
 :mod:`space_map_data.constants.nomenclature.feature_types`. A family is a
-*naming* bucket for browsing 57 chips, not a geological claim; the axes mix
+*naming* bucket for browsing the types, not a geological claim; the axes mix
 (process for impact/volcanic/tectonic/erosional, referent for
-liquid/relief/albedo, origin for human).
+liquid/relief/albedo, origin for human and built).
 
 Judgement calls worth knowing:
 
+- ``human`` is a place that people named for a landing on the Moon; ``built`` is
+  a thing that people made.
 - ``erosional`` vs ``liquid``: the boundary is the term's referent, not
   whether liquid is present — ``erosional`` is what carved or piled up the
   land, ``liquid`` names a standing body. Flumen (a channel) vs Lacuna (a dry
@@ -24,7 +26,7 @@ Judgement calls worth knowing:
   hydrocarbon seas.
 """
 
-from space_map_data.constants.nomenclature.feature_types import FEATURE_TYPES
+from space_map_data.constants.nomenclature.feature_types import FEATURE_TYPE_SLUGS
 
 # Ordered by formation narrative, not size — display keeps this order across
 # every body's gazetteer.
@@ -65,13 +67,14 @@ FEATURE_FAMILY_CODES: dict[str, tuple[str, ...]] = {
     ),
     "albedo": ("AL", "FA", "MA", "VI"),
     "human": ("LF", "ST"),
+    "built": ("L1",),
 }
 
 FAMILY_BY_CODE: dict[str, str] = {
     code: family for family, codes in FEATURE_FAMILY_CODES.items() for code in codes
 }
 
-assert len(FAMILY_BY_CODE) == len(FEATURE_TYPES), "A code is in two families"
-assert set(FAMILY_BY_CODE) == set(FEATURE_TYPES), (
-    f"Family coverage mismatch: {set(FEATURE_TYPES) ^ set(FAMILY_BY_CODE)}"
+assert len(FAMILY_BY_CODE) == len(FEATURE_TYPE_SLUGS), "A code is in two families"
+assert set(FAMILY_BY_CODE) == set(FEATURE_TYPE_SLUGS), (
+    f"Family coverage mismatch: {set(FEATURE_TYPE_SLUGS) ^ set(FAMILY_BY_CODE)}"
 )

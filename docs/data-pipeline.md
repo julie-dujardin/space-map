@@ -81,7 +81,7 @@ flowchart LR
         I_TEX["textures ingest<br/><i>linear→sRGB convert, generate low/medium/high<br/>WebP tiers (300KB/2MB/6MB targets),<br/>adaptive shrink, 24MB Cloudflare cap</i>"]
     end
 
-    DB[("SQLite DB · DB_FILE<br/><i>Objects, physical data, orbital elements,<br/>SATCAT, IAU features, Wikidata claims, …</i>")]
+    DB[("SQLite DB · DB_FILE<br/><i>Objects, physical data, orbital elements,<br/>SATCAT, surface features, Wikidata claims, …</i>")]
 
     %% ─────────────────────────────────────────────────────────────
     %% EXPORT STAGE — partition, bucket, pack, gzip → static files

@@ -1,30 +1,42 @@
-"""SQLAlchemy ORM model for IAU planetary nomenclature features."""
+"""SQLAlchemy ORM model for the named places on a body's surface."""
 
 import datetime
+from enum import StrEnum
 
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import ForeignKey, Integer, String, cast
 from sqlalchemy.orm import Mapped, mapped_column
 
 from space_map_data.constants.nomenclature.continents import Continent
 from space_map_data.models.object import Base
 
 
-class Feature(Base):
-    """Mirror of IAU planetary nomenclature KML data.
+class FeatureSource(StrEnum):
+    """Who lists a feature. An ingest step writes the rows of its own source only."""
 
-    ``feature_type_code`` is a 2-letter IAU code (e.g. ``"AA"``); the human-
-    readable singular/plural names live in ``constants.nomenclature.feature_types``.
+    iau = "iau"  # Gazetteer of Planetary Nomenclature
+    gcat = "gcat"  # launch sites and pads of the General Catalog
+
+
+class Feature(Base):
+    """A named place on the surface of a body.
+
+    ``feature_type_code`` is a key of ``constants.nomenclature.feature_types``,
+    which has the names of the type.
     """
 
     __tablename__ = "features"
 
-    feature_id: Mapped[int] = mapped_column(primary_key=True)  # IAU feature ID
+    # The number that the IAU gives the feature, else a slug.
+    feature_id: Mapped[str] = mapped_column(primary_key=True)
+    source: Mapped[FeatureSource] = mapped_column(String, index=True)
     object_id: Mapped[str | None] = mapped_column(
         ForeignKey("objects.id"), default=None, index=True
     )  # parent body in objects table
-    parent_feature_id: Mapped[int | None] = mapped_column(
+    parent_feature_id: Mapped[str | None] = mapped_column(
         ForeignKey("features.feature_id"), default=None, index=True
     )  # parent feature (e.g. crater for a Satellite Feature)
+    # Group page that stands in for the page of the feature, where it has none.
+    group_slug: Mapped[str | None] = mapped_column(default=None)
     wikidata_qid: Mapped[str | None] = mapped_column(
         default=None, index=True
     )  # Wikidata entity QID
@@ -32,10 +44,18 @@ class Feature(Base):
     unicode_name: Mapped[str | None] = mapped_column(
         default=None
     )  # feature name (Unicode)
+    # Longer name in the source, where the map shows a code.
+    full_name: Mapped[str | None] = mapped_column(default=None)
     target: Mapped[str] = mapped_column(index=True)  # celestial body name
     approval_date: Mapped[datetime.date | None] = mapped_column(default=None)
     origin: Mapped[str | None] = mapped_column(default=None)  # name origin/etymology
     diameter: Mapped[float | None] = mapped_column(default=None)  # diameter [km]
+    # Size of the map label [m], where no diameter is measured.
+    label_extent_m: Mapped[int | None] = mapped_column(default=None)
+    # False where the map shows the feature only while it is selected.
+    has_label: Mapped[bool] = mapped_column(default=True)
+    # Distinct launches from a launch site or pad.
+    launches: Mapped[int | None] = mapped_column(default=None)
     center_lon: Mapped[float | None] = mapped_column(
         default=None
     )  # center longitude [deg]
@@ -53,3 +73,29 @@ class Feature(Base):
     )  # name origin continent
     quad_name: Mapped[str | None] = mapped_column(default=None)  # quadrangle name
     quad_code: Mapped[str | None] = mapped_column(default=None)  # quadrangle code
+
+    @property
+    def page_qid(self) -> str | None:
+        """The Wikidata item that the feature's own page is about. A feature
+        without a page has its item for its names only."""
+        return None if self.group_slug else self.wikidata_qid
+
+    @property
+    def public_id(self) -> int | str:
+        """The id as the exported files and the URLs have it."""
+        return int(self.feature_id) if self.feature_id.isdigit() else self.feature_id
+
+
+# The order of the features of a body: those of the IAU by number, the others by
+# launches. Of two labels of one size that collide on the map, the later one
+# shows, so the most launched pad does.
+FEATURE_ORDER = (
+    cast(Feature.feature_id, Integer),
+    Feature.launches,
+    Feature.feature_id,
+)
+
+
+def feature_id_order(feature_id: str) -> tuple[int, str]:
+    """Sorts ids as numbers where they are numbers."""
+    return (int(feature_id) if feature_id.isdigit() else 0, feature_id)

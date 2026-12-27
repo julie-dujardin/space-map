@@ -1,9 +1,8 @@
 """Unified catalog search index.
 
 A single Meili index over every searchable entity — objects, surface features,
-group/collection pages, launch pads and exoplanets — discriminated by the root
-``kind`` field. Shared
-fields (name, descriptions, thumbnail, diameter_km, sitelinks_count, classes,
+group/collection pages and exoplanets — discriminated by the root ``kind``
+field. Shared fields (name, descriptions, thumbnail, diameter_km, sitelinks_count, classes,
 constellation, distance_ly) live at the document root; per-kind fields nest under ``object`` / ``feature`` /
 ``group`` (see base.py for the primary-key scheme).
 
@@ -31,7 +30,6 @@ from .base import Index
 from .extrasolar import build_extrasolar_documents
 from .features import build_feature_documents
 from .groups import build_group_documents
-from .pads import build_pad_documents
 
 
 def _catalog_settings() -> dict[str, Any]:
@@ -44,13 +42,12 @@ def _catalog_settings() -> dict[str, Any]:
     description_fields = [f"description_{lang}" for lang in LANGUAGES]
     return {
         # Order matters — earlier attributes outrank later ones via the
-        # "attribute" rule: name > aliases/designations/pad codes > description,
+        # "attribute" rule: name > aliases/designations > description,
         # with the group slug last as a URL-form fallback ("starlink").
         "searchableAttributes": (
             name_fields
             + alias_fields
             + ["object.designations", "planet.designation", "planet.aliases"]
-            + ["pad.code"]
             + description_fields
             + ["group.slug"]
         ),
@@ -88,7 +85,6 @@ def _catalog_settings() -> dict[str, Any]:
             "feature.type",
             "feature.named",
             "feature.quad",
-            "pad.site_slug",
             "diameter_km",
             "star_count",
             "planet_count",
@@ -103,7 +99,7 @@ def _catalog_settings() -> dict[str, Any]:
             "object.magnitude",
             "object.inception",
             "group.member_count",
-            "pad.launches",
+            "feature.launches",
             "planet.number",
             "planet.discovery_year",
         ],
@@ -141,11 +137,12 @@ class CatalogIndex(Index):
     def build_documents(
         self, export_dir: Path, extrasolar_dir: Path
     ) -> Iterator[dict[str, Any]]:
+        # The features come before the groups, which read what they leave here.
+        of_groups: dict[str, dict[str, Any]] = {}
         return chain(
             build_extrasolar_documents(extrasolar_dir, export_dir),
-            build_feature_documents(export_dir),
-            build_group_documents(export_dir),
-            build_pad_documents(export_dir),
+            build_feature_documents(export_dir, of_groups),
+            build_group_documents(export_dir, of_groups),
         )
 
 

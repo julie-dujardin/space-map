@@ -6,15 +6,21 @@ from unittest.mock import MagicMock
 
 import orjson
 import pytest
+from sqlalchemy.orm import Session
 
 from space_map_data.export.names import Names, ObjectNames, feature_names
-from space_map_data.export.nomenclature.format import HEADER_SIZE, RECORD_SIZE
+from space_map_data.export.nomenclature.format import (
+    FLAG_NO_LABEL,
+    HEADER_SIZE,
+    RECORD_SIZE,
+)
 from space_map_data.export.nomenclature.writer import (
     FeatureDetailData,
     _attach_feature_names,
     _build_detail_localized,
     _build_labels,
     _build_positions,
+    build_feature_details,
     build_nomenclature,
     feature_bucket_key,
     hash_bucket,
@@ -22,13 +28,17 @@ from space_map_data.export.nomenclature.writer import (
     write_nomenclature_labels,
     write_nomenclature_positions,
 )
+from space_map_data.export.objects.wikidata_claims import FocusResolver
 from space_map_data.export.wikidata import WikidataEntity, WikidataEntityCache
-from space_map_data.models.feature import Feature
+from space_map_data.models.feature import Feature, FeatureSource
+from space_map_data.models.object import Object, ObjectType
+from tests.conftest import EntityStub, labelled
 
 
 def _feat(**kwargs) -> Feature:
     defaults = {
-        "feature_id": 1,
+        "feature_id": "1",
+        "source": FeatureSource.iau,
         "object_id": "naif-301",
         "name": "Tycho",
         "target": "moon",
@@ -36,6 +46,7 @@ def _feat(**kwargs) -> Feature:
         "center_lon": -11.36,
         "diameter": 85.29,
         "feature_type_code": "AA",
+        "has_label": True,
     }
     defaults.update(kwargs)
     return Feature(**defaults)
@@ -44,8 +55,8 @@ def _feat(**kwargs) -> Feature:
 class TestBuildPositions:
     def test_header_and_records(self):
         feats = [
-            _feat(feature_id=10, center_lat=0.0, center_lon=0.0, diameter=1.0),
-            _feat(feature_id=11, center_lat=45.0, center_lon=-90.0, diameter=2.5),
+            _feat(feature_id="10", center_lat=0.0, center_lon=0.0, diameter=1.0),
+            _feat(feature_id="11", center_lat=45.0, center_lon=-90.0, diameter=2.5),
         ]
         buf = _build_positions(feats)
         assert len(buf) == HEADER_SIZE + 2 * RECORD_SIZE
@@ -65,15 +76,29 @@ class TestBuildPositions:
         diam = struct.unpack("<I", buf[HEADER_SIZE + 12 : HEADER_SIZE + 16])[0]
         assert diam == 0
 
+    def test_a_slug_id_is_zero_and_a_label_extent_fills_the_size(self):
+        feat = _feat(feature_id="cape", diameter=None, label_extent_m=40_000)
+        fid, _, _, size = struct.unpack_from(
+            "<IiII", _build_positions([feat]), HEADER_SIZE
+        )
+        assert (fid, size) == (0, 40_000)
+
+    def test_a_feature_without_a_label_has_the_flag_and_keeps_its_size(self):
+        for has_label, flags in ((True, 0), (False, FLAG_NO_LABEL)):
+            feat = _feat(label_extent_m=2_000, has_label=has_label)
+            buf = _build_positions([feat])
+            size, _, found = struct.unpack_from("<I2sB", buf, HEADER_SIZE + 12)
+            assert (size, found) == (2_000, flags)
+
     def test_iau_360_longitudes_round_trip(self):
         # IAU KML ships most bodies east-positive 0..360; uint32×1e7 fits.
-        feats = [_feat(feature_id=42, center_lon=358.1489)]
+        feats = [_feat(feature_id="42", center_lon=358.1489)]
         buf = _build_positions(feats)
         lon_e7 = struct.unpack("<I", buf[HEADER_SIZE + 8 : HEADER_SIZE + 12])[0]
         assert lon_e7 / 1e7 == pytest.approx(358.1489, abs=1e-4)
 
     def test_negative_longitudes_wrap_to_east_positive(self):
-        feats = [_feat(feature_id=43, center_lon=-11.36)]
+        feats = [_feat(feature_id="43", center_lon=-11.36)]
         buf = _build_positions(feats)
         lon_e7 = struct.unpack("<I", buf[HEADER_SIZE + 8 : HEADER_SIZE + 12])[0]
         assert lon_e7 / 1e7 == pytest.approx(348.64, abs=1e-4)
@@ -93,15 +118,15 @@ class _StubWikidata(WikidataEntityCache):
 
 class TestBuildLabels:
     def test_falls_back_to_iau_name_when_no_wikidata(self):
-        feats = [_feat(feature_id=1, name="Tycho", wikidata_qid=None)]
+        feats = [_feat(feature_id="1", name="Tycho", wikidata_qid=None)]
         buf = _build_labels(feats, "en", _StubWikidata())
         assert buf.decode("utf-8").split("\n") == ["Tycho"]
 
     def test_iau_name_in_latin_languages_own_script_label_elsewhere(self):
         feats = [
-            _feat(feature_id=1, name="Abu Nuwas", wikidata_qid="Q1"),
-            _feat(feature_id=2, name="Mare Tranquillitatis", wikidata_qid="Q2"),
-            _feat(feature_id=3, name="Mons Hadley", wikidata_qid="Q3"),
+            _feat(feature_id="1", name="Abu Nuwas", wikidata_qid="Q1"),
+            _feat(feature_id="2", name="Mare Tranquillitatis", wikidata_qid="Q2"),
+            _feat(feature_id="3", name="Mons Hadley", wikidata_qid="Q3"),
         ]
         wd = _StubWikidata(
             {
@@ -197,11 +222,11 @@ class TestDetailAliases:
 class TestBuildNomenclature:
     def test_groups_by_body_and_skips_invalid(self):
         rows = [
-            _feat(feature_id=1, object_id="naif-301"),
-            _feat(feature_id=2, object_id="naif-301"),
-            _feat(feature_id=3, object_id="naif-499"),
-            _feat(feature_id=4, object_id="naif-499", center_lat=None),
-            _feat(feature_id=5, object_id="naif-499", feature_type_code=None),
+            _feat(feature_id="1", object_id="naif-301"),
+            _feat(feature_id="2", object_id="naif-301"),
+            _feat(feature_id="3", object_id="naif-499"),
+            _feat(feature_id="4", object_id="naif-499", center_lat=None),
+            _feat(feature_id="5", object_id="naif-499", feature_type_code=None),
         ]
 
         session = MagicMock()
@@ -215,15 +240,33 @@ class TestBuildNomenclature:
         by_body = build_nomenclature(session)
 
         assert set(by_body.keys()) == {"naif-301", "naif-499"}
-        assert [f.feature_id for f in by_body["naif-301"]] == [1, 2]
-        assert [f.feature_id for f in by_body["naif-499"]] == [3]
+        assert [f.feature_id for f in by_body["naif-301"]] == ["1", "2"]
+        assert [f.feature_id for f in by_body["naif-499"]] == ["3"]
+
+    def test_iau_features_are_by_number_and_the_others_by_launches(
+        self, session: Session
+    ):
+        """The later of two labels of one size covers the other on the map."""
+        session.add(Object(id="naif-399", object_type=ObjectType.planet))
+        launches = {"busy": 9, "idle": 0, "also-idle": 0, "site": 4}
+        for feature_id in ("10", "9", *launches):
+            session.add(
+                _feat(
+                    feature_id=feature_id,
+                    object_id="naif-399",
+                    launches=launches.get(feature_id),
+                )
+            )
+        session.flush()
+        order = [f.feature_id for f in build_nomenclature(session)["naif-399"]]
+        assert order == ["also-idle", "idle", "site", "busy", "9", "10"]
 
 
 class TestWriteFiles:
     def test_writes_positions_per_body(self, tmp_path):
         by_body = {
-            "naif-301": [_feat(feature_id=1, name="Tycho")],
-            "naif-499": [_feat(feature_id=2, name="Olympus Mons")],
+            "naif-301": [_feat(feature_id="1", name="Tycho")],
+            "naif-499": [_feat(feature_id="2", name="Olympus Mons")],
         }
         write_nomenclature_positions(tmp_path, by_body)
         for body_id, feats in by_body.items():
@@ -234,8 +277,8 @@ class TestWriteFiles:
 
     def test_writes_one_labels_file_per_lang_and_body(self, tmp_path):
         by_body = {
-            "naif-301": [_feat(feature_id=1, name="Tycho")],
-            "naif-499": [_feat(feature_id=2, name="Olympus Mons")],
+            "naif-301": [_feat(feature_id="1", name="Tycho")],
+            "naif-499": [_feat(feature_id="2", name="Olympus Mons")],
         }
         write_nomenclature_labels(tmp_path, by_body, _StubWikidata())
         labels_root = tmp_path / "nomenclature" / "labels"
@@ -249,9 +292,9 @@ class TestWriteFiles:
     def test_labels_order_matches_positions_order(self, tmp_path):
         # The whole design hinges on this invariant: lines[i] ↔ position record[i].
         feats = [
-            _feat(feature_id=42, name="Tycho"),
-            _feat(feature_id=7, name="Copernicus"),
-            _feat(feature_id=300, name="Mare Tranquillitatis"),
+            _feat(feature_id="42", name="Tycho"),
+            _feat(feature_id="7", name="Copernicus"),
+            _feat(feature_id="300", name="Mare Tranquillitatis"),
         ]
         by_body = {"naif-301": feats}
         write_nomenclature_positions(tmp_path, by_body)
@@ -272,8 +315,40 @@ class TestWriteFiles:
             assert len(lines) == len(positions_ids)
             # Same iteration order across both writers → join by index is sound.
             for fid, line, f in zip(positions_ids, lines, feats):
-                assert fid == f.feature_id
+                assert fid == f.public_id
                 assert line == f.name
+
+    def test_slugs_line_up_with_positions_and_labels(self, tmp_path):
+        feats = [
+            _feat(feature_id="cape", name="Cape", center_lat=1.0),
+            _feat(feature_id="7", name="Seven", center_lat=2.0),
+            _feat(feature_id="cape-lc1", name="LC1", center_lat=3.0),
+        ]
+        by_body = {"naif-399": feats, "naif-301": [_feat()]}
+        write_nomenclature_positions(tmp_path, by_body)
+        write_nomenclature_labels(tmp_path, by_body, _StubWikidata())
+        root = tmp_path / "nomenclature"
+
+        def lines(path: str) -> list[str]:
+            return gzip.decompress((root / path).read_bytes()).decode().split("\n")
+
+        buf = gzip.decompress((root / "positions/naif-399.bin.gz").read_bytes())
+        lats = [
+            struct.unpack_from("<i", buf, HEADER_SIZE + i * RECORD_SIZE + 4)[0] / 1e7
+            for i in range(len(feats))
+        ]
+        rows = zip(lines("slugs/naif-399.txt.gz"), lines("labels/en/naif-399.txt.gz"))
+        assert list(zip(rows, lats)) == [
+            (("cape", "Cape"), 1.0),
+            (("7", "Seven"), 2.0),
+            (("cape-lc1", "LC1"), 3.0),
+        ]
+        assert [p.name for p in (root / "slugs").iterdir()] == ["naif-399.txt.gz"]
+
+    def test_a_body_that_loses_its_slugs_loses_the_file(self, tmp_path):
+        write_nomenclature_positions(tmp_path, {"naif-399": [_feat(feature_id="a")]})
+        write_nomenclature_positions(tmp_path, {"naif-399": [_feat()]})
+        assert not list((tmp_path / "nomenclature" / "slugs").iterdir())
 
     def test_no_output_when_empty(self, tmp_path):
         write_nomenclature_positions(tmp_path, {})
@@ -285,7 +360,7 @@ class TestBucketKey:
     """feature_bucket_key + hash_bucket"""
 
     def test_key_format(self):
-        assert feature_bucket_key("naif-301", 42) == "naif-301:42"
+        assert feature_bucket_key("naif-301", "42") == "naif-301:42"
 
     def test_hash_bucket_deterministic(self):
         # Frontend reproduces this from the URL, so it must be stable across runs.
@@ -295,14 +370,14 @@ class TestBucketKey:
     def test_hash_bucket_range(self):
         for n in (1, 8, 50, 200):
             for fid in (1, 50, 1000, 999999):
-                bucket = hash_bucket(feature_bucket_key("naif-499", fid), n)
+                bucket = hash_bucket(feature_bucket_key("naif-499", str(fid)), n)
                 assert 0 <= bucket < n
 
     def test_features_distribute(self):
         # Dispersion should be near-uniform: not chi-squared exact, but many buckets used.
         n = 50
         used = {
-            hash_bucket(feature_bucket_key(f"naif-{body}", fid), n)
+            hash_bucket(feature_bucket_key(f"naif-{body}", str(fid)), n)
             for body in (199, 299, 301, 499, 599)
             for fid in range(200)
         }
@@ -357,8 +432,8 @@ class TestFeatureNames:
         }
         lookup = {
             "naif-499": {
-                2: Names("Olympus Mons", {"ja": "オリンポス山"}),
-                3: Names("Karzok"),
+                "2": Names("Olympus Mons", {"ja": "オリンポス山"}),
+                "3": Names("Karzok"),
             }
         }
         _attach_feature_names(out, lookup)
@@ -368,14 +443,80 @@ class TestFeatureNames:
         assert "naif-499:1" not in out.localized_data["fr"]
 
 
+class TestFeaturesWithSlugs:
+    """The details of a site and a pad that a group page stands in for, and of
+    a dome and its telescope, which have their own pages."""
+
+    @pytest.fixture
+    def details(self, session, monkeypatch) -> FeatureDetailData:
+        writer = "space_map_data.export.nomenclature.writer"
+        monkeypatch.setattr(f"{writer}.collect_feature_images", lambda _: None)
+        monkeypatch.setattr(f"{writer}.load_wikipedia_summaries_for_qid", lambda _: {})
+        session.add(Object(id="naif-399", name="Earth", object_type=ObjectType.planet))
+        for feature_id, parent, group, qid in (
+            ("cape", None, "site-cape", "Q1"),
+            ("cape-lc1", "cape", "site-cape", None),
+            ("dome", None, None, "Q2"),
+            ("dome-one", "dome", None, None),
+        ):
+            session.add(
+                _feat(
+                    feature_id=feature_id,
+                    object_id="naif-399",
+                    source=FeatureSource.gcat,
+                    name=feature_id,
+                    full_name=f"{feature_id}, long",
+                    diameter=None,
+                    label_extent_m=2_000,
+                    parent_feature_id=parent,
+                    group_slug=group,
+                    wikidata_qid=qid,
+                )
+            )
+        session.commit()
+        items = {
+            qid: labelled({"en": name}) | {"descriptions": {"en": "A place"}}
+            for qid, name in (("Q1", "The Cape"), ("Q2", "The Dome"))
+        }
+        entities = EntityStub(items)
+        return build_feature_details(
+            session, ObjectNames(entities, session), MagicMock()
+        )
+
+    def test_a_group_page_stands_in_for_a_feature_without_a_page(self, details):
+        assert details.global_data["naif-399:cape"] == {
+            "source": "gcat",
+            "group": "site-cape",
+        }
+        assert details.global_data["naif-399:cape-lc1"] == {
+            "source": "gcat",
+            "group": "site-cape",
+            "parent_feature": {
+                "name": "The Cape",
+                "primary_id": "399",
+                "primary_type": "naif",
+                "secondary_id": "cape",
+                "secondary_type": "feature",
+            },
+        }
+
+    def test_a_feature_without_a_page_has_only_aliases(self, details):
+        localized = details.localized_data["en"]
+        assert "naif-399:cape" not in localized
+        assert localized["naif-399:cape-lc1"] == {"aliases": ["cape-lc1, long"]}
+
+    def test_a_feature_with_a_page_has_its_item_and_its_children(self, details):
+        dome = details.global_data["naif-399:dome"]
+        assert "group" not in dome
+        assert dome["wikidata_qid"] == "Q2"
+        assert [r["secondary_id"] for r in dome["satellite_features"]] == ["dome-one"]
+        assert details.localized_data["en"]["naif-399:dome"]["description"] == "A place"
+
+
 class TestFocusResolver:
     """A focus target has the name of its page in the language of the ref."""
 
     def test_a_body_and_a_feature_are_named_in_the_language(self, session):
-        from space_map_data.export.objects.wikidata_claims import FocusResolver
-        from space_map_data.models.object import Object, ObjectType
-        from tests.conftest import EntityStub, labelled
-
         session.add(
             Object(
                 id="naif-499",
@@ -390,7 +531,7 @@ class TestFocusResolver:
         )
         resolver = FocusResolver(
             {"Q111": "naif-499"},
-            {"naif-499": {"Q2": (2, Names("Olympus Mons", {"ja": "オリンポス山"}))}},
+            {"naif-499": {"Q2": ("2", Names("Olympus Mons", {"ja": "オリンポス山"}))}},
             names,
         )
         found = [

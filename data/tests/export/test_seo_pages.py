@@ -17,7 +17,7 @@ from space_map_data.export.seo_pages import (
     write_seo_pages,
 )
 from space_map_data.export.sitemap import SitemapPages
-from space_map_data.models.feature import Feature
+from space_map_data.models.feature import Feature, FeatureSource
 from tests.conftest import EntityStub
 
 
@@ -157,7 +157,12 @@ class TestWriteSeoPages:
 
     def _write(self, out: Path) -> dict:
         self._export(out)
-        tycho = Feature(feature_id=7, object_id="naif-301", name="Tycho")
+        tycho = Feature(
+            feature_id="7",
+            source=FeatureSource.iau,
+            object_id="naif-301",
+            name="Tycho",
+        )
         write_seo_pages(
             out,
             SitemapPages(

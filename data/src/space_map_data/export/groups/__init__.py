@@ -38,10 +38,6 @@ from space_map_data.export.groups.feature_type import build_feature_type_groups
 from space_map_data.export.groups.galaxy_family import build_galaxy_family_groups
 from space_map_data.export.groups.kind_pages import build_kind_pages
 from space_map_data.export.groups.kind_plots import PLANET_FILE, write_kind_plots
-from space_map_data.export.groups.launch_labels import (
-    build_launch_labels,
-    write_launch_labels,
-)
 from space_map_data.export.groups.launch_site import (
     build_launch_site_stats,
     load_gcat_places,
@@ -459,9 +455,7 @@ def run_groups_tier(
         )
         split_comets = _split_comet_groups(session, names)
         launch_vehicle_stats = build_launch_vehicle_stats(session)
-        gcat_places = load_gcat_places(session)
-        launch_site_stats = build_launch_site_stats(gcat_places)
-        launch_labels = build_launch_labels(gcat_places, wikidata_entities)
+        launch_site_stats = build_launch_site_stats(load_gcat_places(session))
         # A planet of another star has no Object row: its map is in the bundles.
         textured_ids = textured_object_ids(session) | {
             body_id
@@ -657,7 +651,6 @@ def run_groups_tier(
     write_solar_system_map(out_dir, solar_system_map)
     write_planetary_systems_map(out_dir, planetary_systems_map)
     write_moon_discovery(out_dir, moon_discovery)
-    write_launch_labels(out_dir, launch_labels)
     write_kind_plots(out_dir, kind_plots.files)
 
     return write_group_bundles(

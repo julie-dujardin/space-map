@@ -25,6 +25,7 @@ import orjson
 from sqlalchemy.orm import Session, joinedload
 
 from space_map_data.constants.earth_sats.featured import EARTH_ID
+from space_map_data.constants.nomenclature.feature_types import FEATURE_TYPES
 from space_map_data.constants.object_names import NAME_ENTITIES
 from space_map_data.constants.providers import BASE_LOCALE, LANGUAGES
 from space_map_data.export.wikidata import (
@@ -38,7 +39,7 @@ from space_map_data.extrasolar.exoplanets.join import designation_key
 from space_map_data.extrasolar.exoplanets.table import IAU_NAMES
 from space_map_data.extrasolar.sources.names import IAU_WGSN
 from space_map_data.extrasolar.sources.wikidata import usable_name
-from space_map_data.models.feature import Feature
+from space_map_data.models.feature import Feature, FeatureSource
 from space_map_data.models.object import Object, ObjectType
 from space_map_data.utils.designations import (
     format_provisional_designation,
@@ -217,6 +218,13 @@ def _titles(key: str) -> dict[str, str]:
     return {lang: text or found[BASE_LOCALE] for lang, text in found.items()}
 
 
+def feature_type_titles(code: str) -> dict[str, str]:
+    """The app's own names for a type of surface feature, by language. Empty for
+    a type that its Wikidata item names."""
+    key = FEATURE_TYPES[code].name_message
+    return _titles(key) if key else {}
+
+
 def _titled(key: str, field: str, inner: Names) -> Names:
     """The names of message `key` with `inner` in its `{field}`."""
     titles = _titles(key)
@@ -347,8 +355,19 @@ def mission_names(item: WikidataEntity | None, primary: Names) -> Names:
     return entity_names(item, primary.name) if item else primary
 
 
+def feature_item(
+    feature: Feature, entities: WikidataEntityCache
+) -> WikidataEntity | None:
+    """The Wikidata item of a surface feature."""
+    # That of a feature without a page is only a referenced one.
+    if feature.group_slug:
+        return entities.get_referenced(feature.wikidata_qid)
+    return entities.get_feature_entity(feature.wikidata_qid)
+
+
 def feature_names(feature: Feature, entities: WikidataEntityCache) -> Names:
-    """The names of a surface feature.
+    """The names of a surface feature. A place on Earth has those of
+    `_place_names`.
 
     The IAU names planetary surface features, so its name comes first in every
     language written in the Latin alphabet, in the IAU's own spelling. The IAU
@@ -358,7 +377,9 @@ def feature_names(feature: Feature, entities: WikidataEntityCache) -> Names:
     ("エイトケン (クレーター)"), because the page already tells what the
     feature is.
     """
-    item = entities.get_feature_entity(feature.wikidata_qid)
+    item = feature_item(feature, entities)
+    if feature.source != FeatureSource.iau:
+        return _place_names(feature, item)
     labels = item["labels"] if item else {}
     name = feature.unicode_name or feature.name
     return Names(
@@ -370,6 +391,20 @@ def feature_names(feature: Feature, entities: WikidataEntityCache) -> Names:
             and in_own_script(label, lang)
         },
         replaced_labels(name, labels),
+    )
+
+
+def _place_names(feature: Feature, item: WikidataEntity | None) -> Names:
+    """The names of a place on Earth: the labels of its Wikidata item, else the
+    name in its source, with the longer name there as an alias."""
+    if item is None:
+        longer = (feature.full_name,) if feature.full_name else ()
+        return Names(feature.name, aliases=dict.fromkeys(LANGUAGES, longer))
+    # French labels are common nouns: "centre spatial guyanais".
+    labels = entity_names(item, feature.name)
+    return Names(
+        labels.name[:1].upper() + labels.name[1:],
+        {lang: name[:1].upper() + name[1:] for lang, name in labels.langs.items()},
     )
 
 

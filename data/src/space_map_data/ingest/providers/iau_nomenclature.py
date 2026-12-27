@@ -10,12 +10,12 @@ from collections import defaultdict
 from pathlib import Path
 from typing import cast
 
-from sqlalchemy import CursorResult, case, delete, func, insert, update
+from sqlalchemy import CursorResult, case, delete, func, insert, select, update
 from tqdm import tqdm
 
 from space_map_data.constants.nomenclature.continents import Continent
 from space_map_data.ingest.convert import float_or_none, string_or_none
-from space_map_data.models.feature import Feature
+from space_map_data.models.feature import FEATURE_ORDER, Feature, FeatureSource
 from space_map_data.models.object import SBDB, Object, ObjectType
 from space_map_data.utils.db import get_session
 
@@ -114,11 +114,12 @@ def _parse_kml(kml_bytes: bytes, target: str) -> list[dict]:
                 "No feature ID in link %r for %s, skipping", link, name_el.text
             )
             continue
-        feature_id = int(link.rsplit("/", 1)[-1])
+        feature_id = str(int(link.rsplit("/", 1)[-1]))
 
         rows.append(
             {
                 "feature_id": feature_id,
+                "source": FeatureSource.iau,
                 "name": fields.get("clean_name", name_el.text),
                 "unicode_name": name_el.text,
                 "target": target,
@@ -149,7 +150,7 @@ class IAUNomenclatureIngestor:
         self.session = get_session()
         self.provider_dir = download_dir / "sources" / "maps" / "iau-nomenclature"
         self.total_rows = 0
-        self.seen_ids: set[int] = set()
+        self.seen_ids: set[str] = set()
 
     def _insert(self, batch: list[dict]) -> None:
         if not batch:
@@ -194,21 +195,27 @@ class IAUNomenclatureIngestor:
         Raises if any SF ends up > _SF_MAX_DISTANCE_KM from the matched
         parent — that signals a name collision, not a real sub-feature.
         """
-        rows = self.session.query(
-            Feature.feature_id,
-            Feature.name,
-            Feature.unicode_name,
-            Feature.target,
-            Feature.feature_type_code,
-            Feature.origin,
-            Feature.center_lon,
-            Feature.center_lat,
-            Feature.diameter,
-        ).all()
+        rows = (
+            self.session.query(
+                Feature.feature_id,
+                Feature.name,
+                Feature.unicode_name,
+                Feature.target,
+                Feature.feature_type_code,
+                Feature.origin,
+                Feature.center_lon,
+                Feature.center_lat,
+                Feature.diameter,
+            )
+            .where(Feature.source == FeatureSource.iau)
+            # Of two features with the same name, the lower number is the parent.
+            .order_by(*FEATURE_ORDER)
+            .all()
+        )
 
         by_id = {r.feature_id: r for r in rows}
-        by_name: dict[tuple[str, str], list[int]] = defaultdict(list)
-        by_norm_unicode: dict[tuple[str, str], list[int]] = defaultdict(list)
+        by_name: dict[tuple[str, str], list[str]] = defaultdict(list)
+        by_norm_unicode: dict[tuple[str, str], list[str]] = defaultdict(list)
         for r in rows:
             by_name[(r.target, r.name)].append(r.feature_id)
             if r.unicode_name:
@@ -224,7 +231,7 @@ class IAUNomenclatureIngestor:
             parent_id = self._resolve_sf_parent(r, by_name, by_norm_unicode)
             if parent_id is None:
                 logger.warning(
-                    "SF %d %r has no parent on %s, skipping",
+                    "SF %s %r has no parent on %s, skipping",
                     r.feature_id,
                     r.name,
                     r.target,
@@ -250,7 +257,7 @@ class IAUNomenclatureIngestor:
                     continue
                 if parent_r > 0 and (dist / parent_r) > _SF_WARN_RATIO:
                     logger.warning(
-                        "SF %d %r is %.0fkm from parent %r (%.1fx parent radius); "
+                        "SF %s %r is %.0fkm from parent %r (%.1fx parent radius); "
                         "keeping the link",
                         r.feature_id,
                         r.name,
@@ -278,9 +285,9 @@ class IAUNomenclatureIngestor:
     @staticmethod
     def _resolve_sf_parent(
         row,
-        by_name: dict[tuple[str, str], list[int]],
-        by_norm_unicode: dict[tuple[str, str], list[int]],
-    ) -> int | None:
+        by_name: dict[tuple[str, str], list[str]],
+        by_norm_unicode: dict[tuple[str, str], list[str]],
+    ) -> str | None:
         """Find the parent feature for one SF row.
 
         Priority: explicit ``origin`` text > exact stem match > normalized
@@ -339,7 +346,9 @@ class IAUNomenclatureIngestor:
             (Object.object_type == ObjectType.dwarf_planet, 2),
             else_=3,
         )
-        targets = [t for (t,) in self.session.query(Feature.target).distinct().all()]
+        targets = self.session.scalars(
+            select(Feature.target).where(Feature.source == FeatureSource.iau).distinct()
+        ).all()
         matched = 0
         for target in targets:
             obj = (
@@ -363,6 +372,7 @@ class IAUNomenclatureIngestor:
                 CursorResult,
                 self.session.execute(
                     update(Feature)
+                    .where(Feature.source == FeatureSource.iau)
                     .where(Feature.target == target)
                     .where(Feature.object_id.is_(None))
                     .values(object_id=obj.id)
@@ -378,7 +388,7 @@ class IAUNomenclatureIngestor:
             )
             return
 
-        self.session.execute(delete(Feature))
+        self.session.execute(delete(Feature).where(Feature.source == FeatureSource.iau))
         self.session.commit()
         self._insert_features()
         matched = self._match_to_objects()

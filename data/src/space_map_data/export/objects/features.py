@@ -38,7 +38,12 @@ def attach_notable_features(
             missing.append(body_id)
             continue
         members = rank_notable_features(
-            [(feature_sitelinks(f, wikidata_entities), f) for f in features],
+            [
+                (feature_sitelinks(f, wikidata_entities), f)
+                for f in features
+                # A body lists only what has a page of its own.
+                if not f.group_slug
+            ],
             wikidata_entities,
         )
         entries = notable_entries(members)

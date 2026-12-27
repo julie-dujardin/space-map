@@ -90,7 +90,7 @@ class FocusResolver:
     def __init__(
         self,
         body_by_qid: dict[str, str],
-        feature_by_qid_per_body: dict[str, dict[str, tuple[int, Names]]],
+        feature_by_qid_per_body: dict[str, dict[str, tuple[str, Names]]],
         names: ObjectNames,
     ) -> None:
         self._body_by_qid = body_by_qid
@@ -106,7 +106,7 @@ class FocusResolver:
                 primary_type=primary_type,
                 primary_id=primary_id,
                 secondary_type="feature",
-                secondary_id=str(feature_id),
+                secondary_id=feature_id,
                 name=feature_names.get(lang),
             )
         object_id = self._body_by_qid.get(qid)
@@ -134,7 +134,7 @@ def _split_object_id(object_id: str) -> tuple[str, str]:
     return prefix, value
 
 
-def make_feature_entityref(body_id: str, feature_id: int, name: str) -> EntityRef:
+def make_feature_entityref(body_id: str, feature_id: str, name: str) -> EntityRef:
     """EntityRef pointing at a feature on ``body_id``."""
     prefix, value = _split_object_id(body_id)
     return EntityRef(
@@ -142,7 +142,7 @@ def make_feature_entityref(body_id: str, feature_id: int, name: str) -> EntityRe
         primary_type=prefix,
         primary_id=value,
         secondary_type="feature",
-        secondary_id=str(feature_id),
+        secondary_id=feature_id,
     )
 
 

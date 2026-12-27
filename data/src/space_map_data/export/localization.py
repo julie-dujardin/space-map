@@ -22,6 +22,7 @@ from space_map_data.constants.earth_sats.satellite_models import (
     BUS_SLUG_PREFIX,
 )
 from space_map_data.constants.nomenclature.feature_types import (
+    FEATURE_TYPE_SLUGS,
     FEATURE_TYPES,
     feature_type_key,
 )
@@ -34,6 +35,7 @@ from space_map_data.export.groups.registry import (
     LAUNCH_VEHICLE_SLUG_PREFIX,
     GroupType,
 )
+from space_map_data.export.names import feature_type_titles
 from space_map_data.export.objects.wikidata_claims import PID_TO_KEY, resolve_unit
 from space_map_data.export.wikidata import (
     WikidataEntity,
@@ -186,7 +188,7 @@ def _collect_property_labels(
 def _collect_feature_type_labels(
     wikidata_entities: WikidataEntityCache,
 ) -> dict[str, dict[str, str]]:
-    """Return {lang: {key: value}} for IAU feature type labels and descriptions.
+    """Return {lang: {key: value}} for feature type labels and descriptions.
 
     Keyed by the type's slug stem, shared with its ``ft-`` collection page
     name — no separate ``group_name_ft-*`` twin. Locales missing a Wikidata
@@ -196,7 +198,8 @@ def _collect_feature_type_labels(
     result: dict[str, dict[str, str]] = {lang: {} for lang in LANGUAGES}
     base = result[BASE_LOCALE]
 
-    for code, feature_type in FEATURE_TYPES.items():
+    for code in FEATURE_TYPE_SLUGS:
+        feature_type = FEATURE_TYPES[code]
         key = feature_type_key(code)
         label_key = f"feature_type_label_{key}"
         desc_key = f"feature_type_description_{key}"
@@ -209,8 +212,10 @@ def _collect_feature_type_labels(
                     result[lang][label_key] = label[:1].upper() + label[1:]
                 if desc := entity["descriptions"].get(lang):
                     result[lang][desc_key] = desc[:1].upper() + desc[1:]
+        for lang, title in feature_type_titles(code).items():
+            result[lang][label_key] = title
 
-        # Fall back to the in-repo IAU constants for the baseLocale where
+        # Fall back to the in-repo constants for the baseLocale where
         # Wikidata didn't provide a value (or had no entity at all).
         base.setdefault(label_key, feature_type.singular)
         base.setdefault(desc_key, feature_type.description)

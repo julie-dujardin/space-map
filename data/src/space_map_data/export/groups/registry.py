@@ -269,12 +269,12 @@ def _build_groups() -> tuple[Group, ...]:
     )
     feature_types = tuple(
         Group(
-            slug=FEATURE_TYPE_SLUGS[code],
+            slug=slug,
             type=GroupType.FEATURE_TYPE,
             applies_to=GroupCategory.SURFACE_FEATURE,
-            wikidata_qid=ft.qid,
+            wikidata_qid=FEATURE_TYPES[code].qid,
         )
-        for code, ft in FEATURE_TYPES.items()
+        for code, slug in FEATURE_TYPE_SLUGS.items()
     )
     star_families = tuple(
         Group(

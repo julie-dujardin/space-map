@@ -4,10 +4,19 @@ import orjson
 import pytest
 
 from space_map_data.constants.manifests.textures import load_entries
+from space_map_data.constants.nomenclature.feature_types import FEATURE_TYPES
+from space_map_data.constants.providers import LANGUAGES
 from space_map_data.export import localization
-from space_map_data.export.localization import _extract_symbol, _merge_into_file
+from space_map_data.export.groups.bundles import _group_name
+from space_map_data.export.groups.registry import GROUP_BY_SLUG
+from space_map_data.export.localization import (
+    _collect_feature_type_labels,
+    _extract_symbol,
+    _merge_into_file,
+)
 from space_map_data.export.wikidata import WikidataEntity
-from space_map_data.utils.paths import SOURCES_TEXTURES_DIR
+from space_map_data.utils.paths import MESSAGES_DIR, SOURCES_TEXTURES_DIR
+from tests.conftest import EntityStub, labelled
 
 
 def _entity_with_symbols(
@@ -200,6 +209,31 @@ class TestMergeIntoFile:
         fr = self._read(msg_dir, "fr")
         assert "property_name_old" not in fr  # no longer live → pruned
         assert fr["property_name_mass"] == "Masse"
+
+
+class TestFeatureTypeLabels:
+    def test_a_launch_site_has_one_name_everywhere(self):
+        spaceport = labelled(dict.fromkeys(LANGUAGES, "spaceport"))
+        entities = EntityStub({FEATURE_TYPES["L1"].qid or "": spaceport})
+        labels = _collect_feature_type_labels(entities)
+        page = GROUP_BY_SLUG["ft-launch-site"]
+        for lang in LANGUAGES:
+            messages = orjson.loads((MESSAGES_DIR / f"{lang}.json").read_bytes())
+            chip = messages["launch_site"]
+            assert labels[lang]["feature_type_label_launch-site"] == chip
+            # The merge keeps the value in the file.
+            assert messages["feature_type_label_launch-site"] == chip
+            assert _group_name(page, lang, entities) == chip
+
+    def test_other_types_have_the_label_of_their_item(self):
+        crater = labelled({"en": "impact crater", "fr": "cratère"})
+        labels = _collect_feature_type_labels(EntityStub({"Q55818": crater}))
+        assert labels["en"]["feature_type_label_crater"] == "Impact crater"
+        assert labels["fr"]["feature_type_label_crater"] == "Cratère"
+
+    def test_a_type_without_a_page_has_no_label(self):
+        labels = _collect_feature_type_labels(EntityStub())
+        assert not any("launch-pad" in key for key in labels["en"])
 
 
 def test_every_scale_of_a_map_has_a_labelled_unit():

@@ -72,6 +72,7 @@ from space_map_data.extrasolar.tables import (
     WATCHDOG,
     WHITE_DWARF_FIT,
 )
+from space_map_data.models.feature import FeatureSource
 from space_map_data.models.object import ObjectType
 
 logger = logging.getLogger(__name__)
@@ -515,6 +516,10 @@ def _scan_positions(position_dir: Path, tally: _Tally) -> None:
                 tally.position_bytes[kind] += size
 
 
+# The provider keys of the credits, by the source of a feature.
+_FEATURE_PROVIDERS = {FeatureSource.iau: "iau-naming", FeatureSource.gcat: "jonathan"}
+
+
 def _scan_features(nomenclature_dir: Path, tally: _Tally) -> None:
     """The surface features. A body's label file has one line per feature."""
     if not nomenclature_dir.is_dir():
@@ -532,9 +537,9 @@ def _scan_features(nomenclature_dir: Path, tally: _Tally) -> None:
         text = gzip.decompress(path.read_bytes())
         tally.count[kind] += len(text.splitlines())
     sources = tally.sources[kind]
-    sources["iau-naming"] = tally.count[kind]
     for path in _buckets(nomenclature_dir / "details" / _GLOBAL):
         for entry in _bundle(path)[1].values():
+            sources[_FEATURE_PROVIDERS[entry["source"]]] += 1
             if entry.get("wikidata_qid"):
                 sources["wikidata"] += 1
             if entry.get("images"):

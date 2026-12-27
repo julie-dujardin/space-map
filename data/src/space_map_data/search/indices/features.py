@@ -5,11 +5,14 @@ Source files (per body):
     v1/nomenclature/positions/{body_id}.bin.gz   — SMNF binary
     v1/nomenclature/labels/{lang}/{body_id}.txt.gz — one label per record,
                                                      ordered to match positions
+    v1/nomenclature/slugs/{body_id}.txt.gz         — one id per record, for a
+                                                     body with ids that are slugs
     v1/nomenclature/details/{lang}/{bucket}.json.gz — per-language details
                                                       (description, aliases, …)
 
 One document per feature, all language variants on the same document. The
 names are those of the feature's page (`export.names`), from the labels files.
+A feature that a group is the page of shares the group's document.
 """
 
 import gzip
@@ -29,6 +32,7 @@ from space_map_data.export.nomenclature.format import (
     RECORD_SIZE,
 )
 from space_map_data.export.nomenclature.quadrangles import load_quadrangles
+from space_map_data.models.feature import FeatureSource
 
 from .base import feature_pk
 
@@ -55,12 +59,13 @@ def _read_positions(path: Path) -> list[tuple[int, float, float, int, str]]:
     return out
 
 
-def _read_labels(path: Path, expected: int) -> list[str]:
-    """Decode a labels file; pads/trims to ``expected`` lines so a mismatch is loud."""
+def _read_lines(path: Path, expected: int) -> list[str]:
+    """Decode a file with a line per record; pads/trims to ``expected`` lines so a
+    mismatch is loud."""
     lines = gzip.decompress(path.read_bytes()).decode("utf-8").split("\n")
     if len(lines) != expected:
         logger.warning(
-            "Label count mismatch in %s: got %d, expected %d (will align by index)",
+            "Line count mismatch in %s: got %d, expected %d (will align by index)",
             path,
             len(lines),
             expected,
@@ -112,9 +117,25 @@ def _load_global_details(export_dir: Path) -> dict[str, dict[str, Any]]:
     return merged
 
 
-def build_feature_documents(export_dir: Path) -> Iterator[dict[str, Any]]:
+def _ancestors(
+    body_id: str, detail: dict[str, Any], details: dict[str, dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The refs of a feature's parent, of that one's parent, and so on."""
+    out = []
+    while parent := detail.get("parent_feature"):
+        out.append(parent)
+        detail = details.get(f"{body_id}:{parent['secondary_id']}") or {}
+    return out
+
+
+def build_feature_documents(
+    export_dir: Path, of_groups: dict[str, dict[str, Any]]
+) -> Iterator[dict[str, Any]]:
+    """Fills ``of_groups`` with the fields and names of the feature that each
+    group is the page of, by group slug, for `build_group_documents`."""
     positions_dir = export_dir / "v1" / "nomenclature" / "positions"
     labels_root = export_dir / "v1" / "nomenclature" / "labels"
+    slugs_dir = export_dir / "v1" / "nomenclature" / "slugs"
     if not positions_dir.exists():
         logger.warning(
             "No nomenclature positions at %s — nothing to index", positions_dir
@@ -151,10 +172,24 @@ def build_feature_documents(export_dir: Path) -> Iterator[dict[str, Any]]:
                 )
                 labels_by_lang[lang] = [""] * len(records)
                 continue
-            labels_by_lang[lang] = _read_labels(label_path, len(records))
+            labels_by_lang[lang] = _read_lines(label_path, len(records))
 
-        for i, (fid, lat, lon, dia_m, type_code) in enumerate(records):
-            # The English label is the IAU name (`export/names.py`).
+        ids: list[int | str] = [record[0] for record in records]
+        slugs_path = slugs_dir / f"{body_id}.txt.gz"
+        if slugs_path.exists():
+            ids = [
+                int(line) if line.isdigit() else line
+                for line in _read_lines(slugs_path, len(records))
+            ]
+        index_of = {str(fid): i for i, fid in enumerate(ids)}
+
+        for i, (_, lat, lon, dia_m, type_code) in enumerate(records):
+            fid = ids[i]
+            # Detail-tier bundles use ``{body}:{fid}`` as the key — mirrors
+            # ``feature_bucket_key`` in the nomenclature writer.
+            detail_key = f"{body_id}:{fid}"
+            detail_global = global_details.get(detail_key) or {}
+            group = detail_global.get("group")
             canonical = labels_by_lang["en"][i]
             doc: dict[str, Any] = {
                 "id": feature_pk(body_id, fid),
@@ -170,20 +205,22 @@ def build_feature_documents(export_dir: Path) -> Iterator[dict[str, Any]]:
                     "center_lon": round(lon, 4),
                 },
             }
-            if dia_m:
-                doc["diameter_km"] = round(dia_m / 1000.0, 3)
             quad = quad_overrides.get(body_id, {}).get(str(fid)) or quadrangle_for(
                 body_id, lat, lon
             )
             if quad:
                 doc["feature"]["quad"] = quad
-            # Detail-tier bundles use ``{body}:{fid}`` as the key — mirrors
-            # ``feature_bucket_key`` in the nomenclature writer.
-            detail_key = f"{body_id}:{fid}"
-            detail_global = global_details.get(detail_key) or {}
+            if dia_m and detail_global.get("source") == FeatureSource.iau:
+                doc["diameter_km"] = round(dia_m / 1000.0, 3)
+            parents: list[dict[str, Any]] = []
+            if group:
+                doc["feature"]["group"] = group
+                parents = _ancestors(body_id, detail_global, global_details)
             thumb = pick_thumbnail(detail_global.get("images"))
             if thumb:
                 doc["thumbnail"] = thumb
+            if launches := detail_global.get("launches"):
+                doc["feature"]["launches"] = launches
             # Prominence ranking key, shared with objects/groups — ranks a
             # feature-type page's member list notable-first.
             if sitelinks := detail_global.get("sitelinks_count"):
@@ -204,10 +241,20 @@ def build_feature_documents(export_dir: Path) -> Iterator[dict[str, Any]]:
                 detail = details_by_lang[lang].get(detail_key) or {}
                 if desc := detail.get("description"):
                     doc[f"description_{lang}"] = desc
+                elif parents:
+                    # Many sites have a pad of the same code.
+                    doc[f"description_{lang}"] = ", ".join(
+                        labels_by_lang[lang][index_of[parent["secondary_id"]]]
+                        for parent in parents
+                    )
                 # The label that the IAU name replaces is among them, so a
                 # reader still finds a feature by its name in their language.
                 if aliases := detail.get("aliases"):
                     doc["feature"][f"aliases_{lang}"] = aliases
+            if group and not parents:
+                names = {k: v for k, v in doc.items() if k.startswith("name")}
+                of_groups[group] = doc["feature"] | names
+                continue
             yield doc
             total += 1
 
@@ -216,4 +263,6 @@ def build_feature_documents(export_dir: Path) -> Iterator[dict[str, Any]]:
             "%d feature(s) had an unparseable approval_date — no naming year indexed",
             unparsed_dates,
         )
-    logger.info("Built %d feature documents", total)
+    logger.info(
+        "Built %d feature documents; %d more in that of a group", total, len(of_groups)
+    )

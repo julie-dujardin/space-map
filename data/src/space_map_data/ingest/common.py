@@ -10,6 +10,7 @@ from space_map_data.ingest.checks import assert_no_namespace_collision
 from space_map_data.ingest.providers import (
     iau_nomenclature,
     image_selection,
+    launch_places,
     planet_discovery,
     sitelinks,
     small_body_discovery,
@@ -80,8 +81,10 @@ def ingest_objects(download_dir: Path) -> None:
 
 
 def ingest_features(download_dir: Path) -> None:
-    """Ingest surface features (IAU nomenclature)."""
+    """Ingest surface features. The launch sites come from the site, pad and
+    launchlog tables, so the objects come first."""
     iau_nomenclature.ingest(download_dir)
+    launch_places.ingest()
 
 
 def ingest_wikidata(download_dir: Path) -> None:

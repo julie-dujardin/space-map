@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from space_map_data.constants.nomenclature.continents import Continent
@@ -18,7 +19,8 @@ from space_map_data.ingest.providers.iau_nomenclature import (
     _parse_continent,
     _parse_kml,
 )
-from space_map_data.models.feature import Feature
+from space_map_data.ingest.providers.wikidata import nomenclature
+from space_map_data.models.feature import Feature, FeatureSource
 from space_map_data.models.object import SBDB, Object, ObjectType
 from space_map_data.models.object.sbdb import OrbitClass
 
@@ -74,7 +76,7 @@ class TestParseKml:
         kml = _make_kml(_make_placemark("Occator", 15600))
         rows = _parse_kml(kml, "ceres")
         assert len(rows) == 1
-        assert rows[0]["feature_id"] == 15600
+        assert rows[0]["feature_id"] == "15600"
         assert rows[0]["target"] == "ceres"
         assert rows[0]["diameter"] == pytest.approx(100.0)
 
@@ -97,7 +99,7 @@ class TestParseKml:
         rows = _parse_kml(kml, "ceres")
         assert len(rows) == 2
         ids = {r["feature_id"] for r in rows}
-        assert ids == {15600, 15601}
+        assert ids == {"15600", "15601"}
 
     def test_skips_placemark_without_feature_link(self):
         """Placemarks without a /Feature/ link are skipped."""
@@ -216,7 +218,7 @@ class TestHaversine:
 
 
 def _fake_row(
-    feature_id: int,
+    feature_id: str,
     name: str,
     target: str = "moon",
     code: str | None = None,
@@ -237,8 +239,8 @@ def _fake_row(
 
 
 def _build_indexes(rows):
-    by_name: dict[tuple[str, str], list[int]] = defaultdict(list)
-    by_norm: dict[tuple[str, str], list[int]] = defaultdict(list)
+    by_name: dict[tuple[str, str], list[str]] = defaultdict(list)
+    by_norm: dict[tuple[str, str], list[str]] = defaultdict(list)
     for r in rows:
         by_name[(r.target, r.name)].append(r.feature_id)
         if r.unicode_name:
@@ -248,39 +250,49 @@ def _build_indexes(rows):
 
 class TestResolveSfParent:
     def test_exact_stem_match(self):
-        parent = _fake_row(1, "Abulfeda", code="AA")
-        child = _fake_row(2, "Abulfeda A", code="SF")
+        parent = _fake_row("1", "Abulfeda", code="AA")
+        child = _fake_row("2", "Abulfeda A", code="SF")
         by_name, by_norm = _build_indexes([parent, child])
-        assert IAUNomenclatureIngestor._resolve_sf_parent(child, by_name, by_norm) == 1
+        assert (
+            IAUNomenclatureIngestor._resolve_sf_parent(child, by_name, by_norm) == "1"
+        )
 
     def test_origin_overrides_stem(self):
-        mons = _fake_row(10, "Mons Bradley", code="MO")
-        rima = _fake_row(11, "Rima Bradley", code="RI")
-        child = _fake_row(12, "Bradley H", code="SF", origin="Named for Rima Bradley.")
+        mons = _fake_row("10", "Mons Bradley", code="MO")
+        rima = _fake_row("11", "Rima Bradley", code="RI")
+        child = _fake_row(
+            "12", "Bradley H", code="SF", origin="Named for Rima Bradley."
+        )
         by_name, by_norm = _build_indexes([mons, rima, child])
-        assert IAUNomenclatureIngestor._resolve_sf_parent(child, by_name, by_norm) == 11
+        assert (
+            IAUNomenclatureIngestor._resolve_sf_parent(child, by_name, by_norm) == "11"
+        )
 
     def test_latin_prefix_fallback(self):
-        parent = _fake_row(20, "Mons Pico", code="MO")
-        child = _fake_row(21, "Pico B", code="SF")
+        parent = _fake_row("20", "Mons Pico", code="MO")
+        child = _fake_row("21", "Pico B", code="SF")
         by_name, by_norm = _build_indexes([parent, child])
-        assert IAUNomenclatureIngestor._resolve_sf_parent(child, by_name, by_norm) == 20
+        assert (
+            IAUNomenclatureIngestor._resolve_sf_parent(child, by_name, by_norm) == "20"
+        )
 
     def test_apostrophe_via_unicode_norm(self):
-        parent = _fake_row(30, "Belkovich", code="AA", unicode_name="Bel'kovich")
-        child = _fake_row(31, "Bel kovich A", code="SF", unicode_name="Bel'kovich A")
+        parent = _fake_row("30", "Belkovich", code="AA", unicode_name="Bel'kovich")
+        child = _fake_row("31", "Bel kovich A", code="SF", unicode_name="Bel'kovich A")
         by_name, by_norm = _build_indexes([parent, child])
-        assert IAUNomenclatureIngestor._resolve_sf_parent(child, by_name, by_norm) == 30
+        assert (
+            IAUNomenclatureIngestor._resolve_sf_parent(child, by_name, by_norm) == "30"
+        )
 
     def test_no_match_returns_none(self):
-        child = _fake_row(40, "Mystery A", code="SF")
+        child = _fake_row("40", "Mystery A", code="SF")
         by_name, by_norm = _build_indexes([child])
         assert (
             IAUNomenclatureIngestor._resolve_sf_parent(child, by_name, by_norm) is None
         )
 
     def test_no_stem_returns_none(self):
-        child = _fake_row(50, "JustACrater", code="SF")
+        child = _fake_row("50", "JustACrater", code="SF")
         by_name, by_norm = _build_indexes([child])
         assert (
             IAUNomenclatureIngestor._resolve_sf_parent(child, by_name, by_norm) is None
@@ -294,6 +306,40 @@ def session(monkeypatch, engine, tmp_path) -> Iterator[Session]:
     monkeypatch.setattr("space_map_data.utils.db._session", sess)
     yield sess
     sess.close()
+
+
+def _feature(
+    feature_id: str, name: str, target: str, source: FeatureSource = FeatureSource.iau
+) -> Feature:
+    return Feature(feature_id=feature_id, name=name, target=target, source=source)
+
+
+class TestOtherSources:
+    """The IAU steps leave the rows of another source as they are."""
+
+    def test_a_run_replaces_only_the_iau_rows(self, session: Session, tmp_path):
+        session.add(_feature("1", "Belmont", "titania"))
+        session.add(_feature("cape", "Cape", "earth", FeatureSource.gcat))
+        session.commit()
+        ingestor = IAUNomenclatureIngestor(tmp_path)
+        ingestor.provider_dir.mkdir(parents=True)
+        ingestor.run()
+        assert session.scalars(select(Feature.feature_id)).all() == ["cape"]
+
+    def test_the_qid_step_changes_only_the_iau_rows(self, session: Session, tmp_path):
+        session.add(_feature("1", "Belmont", "titania"))
+        session.add(_feature("2", "Ursula", "titania"))
+        session.add(_feature("cape", "Cape", "earth", FeatureSource.gcat))
+        for feature in session.scalars(select(Feature)):
+            feature.wikidata_qid = "Q9"
+        session.commit()
+        matches = tmp_path / "sources/metadata/wikidata/ids/matches"
+        matches.mkdir(parents=True)
+        (matches / "P2824.csv").write_text("1,Q5\n")
+        nomenclature.ingest(tmp_path)
+        session.expire_all()
+        qids = {f.feature_id: f.wikidata_qid for f in session.scalars(select(Feature))}
+        assert qids == {"1": "Q5", "2": None, "cape": "Q9"}
 
 
 class TestMatchToObjects:
@@ -316,13 +362,13 @@ class TestMatchToObjects:
             )
         )
         session.add(Object(id="naif-703", name="Titania", object_type=ObjectType.moon))
-        session.add(Feature(feature_id=1, name="Belmont", target="titania"))
+        session.add(_feature("1", "Belmont", "titania"))
         session.commit()
 
         ingestor = IAUNomenclatureIngestor(tmp_path)
         matched = ingestor._match_to_objects()
 
-        feature = session.get(Feature, 1)
+        feature = session.get(Feature, "1")
         assert feature is not None
         assert feature.object_id == "naif-703"
         assert matched == 1
@@ -330,13 +376,13 @@ class TestMatchToObjects:
     def test_planet_match(self, session: Session, tmp_path) -> None:
         """Planet target still matches when no name collision exists."""
         session.add(Object(id="naif-499", name="Mars", object_type=ObjectType.planet))
-        session.add(Feature(feature_id=2, name="Olympus Mons", target="mars"))
+        session.add(_feature("2", "Olympus Mons", "mars"))
         session.commit()
 
         ingestor = IAUNomenclatureIngestor(tmp_path)
         matched = ingestor._match_to_objects()
 
-        feature = session.get(Feature, 2)
+        feature = session.get(Feature, "2")
         assert feature is not None
         assert feature.object_id == "naif-499"
         assert matched == 1
@@ -358,13 +404,13 @@ class TestMatchToObjects:
                 class_=OrbitClass.APO,
             )
         )
-        session.add(Feature(feature_id=3, name="Nightingale", target="bennu"))
+        session.add(_feature("3", "Nightingale", "bennu"))
         session.commit()
 
         ingestor = IAUNomenclatureIngestor(tmp_path)
         matched = ingestor._match_to_objects()
 
-        feature = session.get(Feature, 3)
+        feature = session.get(Feature, "3")
         assert feature is not None
         assert feature.object_id == "spkid-2101955"
         assert matched == 1

@@ -56,7 +56,7 @@ from space_map_data.export.objects.stars import (
 )
 from space_map_data.export.objects.writer import hash_bucket
 from space_map_data.export.wikidata import WikidataEntityCache
-from space_map_data.models.feature import Feature
+from space_map_data.models.feature import FEATURE_ORDER, Feature
 from space_map_data.models.object import Object, ObjectType
 from space_map_data.utils.paths import MESSAGES_DIR, TILES_DIR
 
@@ -235,17 +235,21 @@ def _notable_paths(
 def _feature_paths(
     session: Session, wikidata_entities: WikidataEntityCache
 ) -> list[tuple[Feature, str]]:
-    """Surface features at or above the sitelink floor, with their canonical
-    paths.
+    """Surface features at or above the sitelink floor that have a page of their
+    own, with their canonical paths.
 
     Most of the 16k gazetteer entries are anonymous craters with no description
     worth indexing; the Wikidata-backed ones clear the bar. Only a feature the
     gazetteer exports is listed: the page of another one answers 404.
     """
     features = session.scalars(
-        select(Feature).where(
-            Feature.wikidata_qid.isnot(None), *renderable_feature_filter()
+        select(Feature)
+        .where(
+            Feature.wikidata_qid.isnot(None),
+            Feature.group_slug.is_(None),
+            *renderable_feature_filter(),
         )
+        .order_by(*FEATURE_ORDER)
     ).all()
     paths: list[tuple[Feature, str]] = []
     skipped = 0

@@ -39,7 +39,8 @@ class NotableObject:
 
     A group member sets ``group_slug`` and routes to ``/g/<slug>`` (``object_id``
     empty). A feature member sets ``feature_id``, keeps its host body in
-    ``object_id``, and routes to ``/b/<body>/f/<feature_id>``.
+    ``object_id``, and routes to ``/b/<body>/f/<feature_id>``. With both, the
+    feature has no page of its own and opens on that of the group.
     """
 
     object_id: str  # full Object.id — both the routing/focus id and image-cache key
@@ -55,7 +56,9 @@ class NotableObject:
     # deployed clients add " system" to it themselves.
     system_names: Names | None = None
     group_slug: str | None = None  # set → a group member, routes to /g/<slug>
-    feature_id: int | None = None  # set → a surface feature on `object_id`
+    feature_id: int | str | None = None  # set → a surface feature on `object_id`
+    # What holds a feature with `group_slug`, nearest first: its row says it.
+    holders: tuple[Names, ...] = ()
     # Set → a star or a planet of the extrasolar export. Its entity and its
     # pictures are found by QID.
     extrasolar: bool = False
@@ -161,10 +164,10 @@ def _member_entity(member: NotableObject, wikidata_entities: WikidataEntityCache
     """The member's Wikidata entity. Group members (constellations) are only
     referenced from claims, not downloaded as own entities; feature entities
     live in their own nomenclature store."""
-    if member.group_slug is not None:
-        return wikidata_entities.get_referenced(member.wikidata_qid)
     if member.feature_id is not None:
         return wikidata_entities.get_feature_entity(member.wikidata_qid)
+    if member.group_slug is not None:
+        return wikidata_entities.get_referenced(member.wikidata_qid)
     if member.extrasolar:
         return wikidata_entities.get_listed_star(member.wikidata_qid)
     return wikidata_entities.get_entity(member.wikidata_qid)
@@ -172,15 +175,15 @@ def _member_entity(member: NotableObject, wikidata_entities: WikidataEntityCache
 
 def _member_key(member: NotableObject) -> str:
     """The routing id the frontend keys label/description overrides by
-    (``member.group ?? feature key ?? member.id``)."""
-    if member.group_slug is not None:
-        return member.group_slug
+    (``feature key ?? member.group ?? member.id``)."""
     if member.feature_id is not None:
         return feature_member_key(member.object_id, member.feature_id)
+    if member.group_slug is not None:
+        return member.group_slug
     return member.object_id
 
 
-def feature_member_key(object_id: str, feature_id: int) -> str:
+def feature_member_key(object_id: str, feature_id: int | str) -> str:
     """Routing key for a feature member; mirrored by the frontend member list."""
     return f"{object_id}:{feature_id}"
 
@@ -269,16 +272,6 @@ def notable_entries(
     entry: dict
     for member in members:
         name = member.names.name
-        # Group members route to /g/<slug>; object members focus their mesh.
-        if member.group_slug is not None:
-            entry = {"name": name, "group": member.group_slug}
-            thumbnail = pick_thumbnail(
-                collect_group_images(member.image_of or member.group_slug)
-            )
-            if thumbnail:
-                entry["thumbnail"] = thumbnail
-            out.append(entry)
-            continue
         # Feature members carry their host body in `id` and route to its
         # feature URL; none of the render fields below apply to them.
         if member.feature_id is not None:
@@ -287,11 +280,28 @@ def notable_entries(
                 "id": member.object_id,
                 "feature_id": member.feature_id,
             }
+            if member.group_slug is not None:
+                entry["group"] = member.group_slug
             if member.diameter_km is not None:
                 entry["diameter_km"] = member.diameter_km
             if member.first_obs:
                 entry["first_obs"] = member.first_obs
-            thumbnail = pick_thumbnail(collect_feature_images(member.feature_id))
+            # A range is what its group page shows; a place or a pad is a part of it.
+            thumbnail = pick_thumbnail(
+                collect_group_images(member.group_slug)
+                if member.group_slug and not member.holders
+                else collect_feature_images(member.feature_id)
+            )
+            if thumbnail:
+                entry["thumbnail"] = thumbnail
+            out.append(entry)
+            continue
+        # Group members route to /g/<slug>; object members focus their mesh.
+        if member.group_slug is not None:
+            entry = {"name": name, "group": member.group_slug}
+            thumbnail = pick_thumbnail(
+                collect_group_images(member.image_of or member.group_slug)
+            )
             if thumbnail:
                 entry["thumbnail"] = thumbnail
             out.append(entry)
@@ -395,10 +405,14 @@ def notable_descriptions(
     lang: str,
     wikidata_entities: WikidataEntityCache,
 ) -> dict[str, str]:
-    """Per-language Wikidata short descriptions keyed by object id, for the
-    lineup hero's hover tooltip (e.g. "moon of Jupiter")."""
+    """Per-language short descriptions keyed by routing id: what holds the
+    member, for a feature that a group page stands in for, else Wikidata's
+    ("moon of Jupiter"), for the lineup hero's hover tooltip."""
     out: dict[str, str] = {}
     for member in members:
+        if member.holders:
+            out[_member_key(member)] = ", ".join(n.get(lang) for n in member.holders)
+            continue
         wd = _member_entity(member, wikidata_entities)
         if not wd:
             continue

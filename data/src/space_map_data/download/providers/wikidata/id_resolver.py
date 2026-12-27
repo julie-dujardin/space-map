@@ -21,7 +21,7 @@ from space_map_data.constants.minor_planet_moons import (
 )
 from space_map_data.constants.providers import ID_TYPE_TO_WIKIDATA_PID, ID_TYPES
 from space_map_data.ingest.providers.wikidata.csv_io import read_ids_csv
-from space_map_data.models.feature import Feature
+from space_map_data.models.feature import Feature, FeatureSource
 from space_map_data.models.object import Object
 from space_map_data.models.object.satcat import Satcat
 
@@ -364,8 +364,8 @@ class WikidataIdResolver:
         return {v for v, name in rows if v is not None and not _is_constellation(name)}
 
     def _iau_feature_ids(self) -> set[str]:
-        stmt = select(Feature.feature_id).where(Feature.feature_id.is_not(None))
-        return {str(f) for f in self.session.scalars(stmt) if f is not None}
+        stmt = select(Feature.feature_id).where(Feature.source == FeatureSource.iau)
+        return set(self.session.scalars(stmt))
 
     # -- SPARQL --
 

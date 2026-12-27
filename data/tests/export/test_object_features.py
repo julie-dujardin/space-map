@@ -9,7 +9,7 @@ from space_map_data.export import notable
 from space_map_data.export.nomenclature.notable import NOTABLE_FEATURES
 from space_map_data.export.objects.features import attach_notable_features
 from space_map_data.export.objects.writer import ChunkObjectData
-from space_map_data.models.feature import Feature
+from space_map_data.models.feature import Feature, FeatureSource
 
 
 @pytest.fixture(autouse=True)
@@ -37,7 +37,8 @@ def _entities(labels: dict[str, dict[str, str]] | None = None) -> MagicMock:
 
 def _feature(feature_id: int, **kwargs) -> Feature:
     defaults = {
-        "feature_id": feature_id,
+        "feature_id": str(feature_id),
+        "source": FeatureSource.iau,
         "object_id": "naif-301",
         "name": f"Feature {feature_id}",
         "target": "moon",

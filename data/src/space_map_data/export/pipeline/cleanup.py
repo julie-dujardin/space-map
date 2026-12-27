@@ -126,8 +126,8 @@ def remove_old_outputs(out_dir: Path, keep_object_outputs: bool = False) -> None
 
 
 def prune_nomenclature(out_dir: Path, keep_body_ids: Iterable[str]) -> None:
-    """Delete orphan per-body marker files under `nomenclature/positions` and
-    `nomenclature/labels/<lang>`.
+    """Delete orphan per-body marker files under `nomenclature/positions`,
+    `nomenclature/slugs` and `nomenclature/labels/<lang>`.
 
     The marker writers overwrite stable `{body_id}` filenames in place but
     never delete, so a body that no longer yields renderable features (e.g.
@@ -146,15 +146,10 @@ def prune_nomenclature(out_dir: Path, keep_body_ids: Iterable[str]) -> None:
                 f.unlink()
                 deleted += 1
 
-    labels = nomen / "labels"
-    if labels.exists():
-        for lang_dir in labels.iterdir():
-            if not lang_dir.is_dir():
-                continue
-            for f in lang_dir.glob("*.txt.gz"):
-                if f.name.removesuffix(".txt.gz") not in keep:
-                    f.unlink()
-                    deleted += 1
+    for f in (*nomen.glob("slugs/*.txt.gz"), *nomen.glob("labels/*/*.txt.gz")):
+        if f.name.removesuffix(".txt.gz") not in keep:
+            f.unlink()
+            deleted += 1
 
     if deleted:
         logger.info("Pruned %d orphan nomenclature marker files", deleted)

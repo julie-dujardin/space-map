@@ -146,8 +146,8 @@ class WikidataDownloader(Downloader):
             fetch_desc="stars, planets and galaxies",
         )
 
-        # Fetch IAU feature-type entities (one per 2-letter IAU code that has a
-        # Wikidata counterpart). Used at export time to emit localized
+        # Fetch feature-type entities (one per type code that has a Wikidata
+        # counterpart). Used at export time to emit localized
         # label/description messages for the frontend nomenclature popover.
         feature_type_qids = {
             ft.qid for ft in FEATURE_TYPES.values() if ft.qid is not None
