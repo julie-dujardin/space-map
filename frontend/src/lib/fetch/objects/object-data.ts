@@ -627,7 +627,7 @@ export interface GlobalObjectData extends BodyMassFields {
 	texture?: TextureAttribution;
 	/** Maps ranked below `texture`, best first — mirrors `alternates` there.
 	 *  Each names its own bundle, so its URLs are built from that, not the body. */
-	alternates?: (TextureAttribution & { id: string; tiers: string[] })[];
+	alternates?: (TextureAttribution & { id: string; tiers: string[]; fallback_only?: boolean })[];
 	/** Maps that instruments made, which only draw when they are asked for —
 	 *  mirrors `layers` there. */
 	layers?: SurfaceLayer[];

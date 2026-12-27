@@ -90,7 +90,7 @@ interface SystemEntry {
 	radii?: { a: number; b: number; c: number };
 	texture?: Omit<MapBlock, 'id'>;
 	/** Maps ranked below `texture`, best first, each its own bundle. */
-	alternates?: MapBlock[];
+	alternates?: (MapBlock & { fallback_only?: boolean })[];
 	/** Maps that instruments made. */
 	layers?: (MapBlock & LayerFields)[];
 	displacement?: DisplacementMeta;

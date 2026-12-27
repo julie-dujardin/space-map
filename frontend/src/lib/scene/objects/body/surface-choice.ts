@@ -8,6 +8,8 @@ import type { BodyObjects } from '#lib/scene/types.ts';
 interface Candidate {
 	id: string;
 	distribution?: TextureDistribution;
+	/** It stands in for a better map that may not be served, and is no choice. */
+	fallback_only?: boolean;
 }
 
 /** What a picked map has besides its own block. */
@@ -30,7 +32,8 @@ export function pickSurface<T extends Candidate>(
 	const wanted = sceneSettings().surfaceMaps?.[bodyId];
 	if (!wanted || wanted === best?.id) return best;
 	const map = [...ranked, ...layers].find((candidate) => candidate?.id === wanted);
-	return map && textureAllowed(map.distribution) ? { ...map, chosen: true } : best;
+	if (!map || map.fallback_only || !textureAllowed(map.distribution)) return best;
+	return { ...map, chosen: true };
 }
 
 /**

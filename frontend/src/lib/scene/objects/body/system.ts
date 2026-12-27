@@ -37,7 +37,11 @@ export interface SurfaceMaps extends SiblingBundles {
 	tiers?: string[];
 	/** Maps ranked below `texture`, best first. A viewer that may not serve
 	 *  the best map falls back to them. Each names its own bundle and tiers. */
-	alternates?: (NonNullable<SurfaceMaps['texture']> & { id: string; tiers: string[] })[];
+	alternates?: (NonNullable<SurfaceMaps['texture']> & {
+		id: string;
+		tiers: string[];
+		fallback_only?: boolean;
+	})[];
 	/** Maps that instruments made. One draws only when the settings choose it. */
 	layers?: (NonNullable<SurfaceMaps['texture']> & LayerFields & { id: string; tiers?: string[] })[];
 	/** The credit block, as `export/systems.py::texture_attribution` writes it. */
