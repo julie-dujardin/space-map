@@ -89,6 +89,20 @@ class TestCheckLayer:
             with pytest.raises(ValueError, match="is not a slug"):
                 check_layer(entry | {"variant": variant}, "x")
 
+    def test_the_legend_of_a_map_of_units_names_each_of_them(self):
+        layer = {"kind": "geology", "name": "geologic-map"}
+        units = {"member": "a.shp", "column": "Unit", "colours": {"mNh": "#ca9475"}}
+        entry = _entry("naif-499", "gis.zip", variant="geology") | {"tiles": False}
+        entry |= {"units": units, "layer": layer | {"scale": {"classes": CLASSES}}}
+        with pytest.raises(ValueError, match="are not the units"):
+            check_layer(entry, "x")
+        units["colours"] |= {"lHl": "#80cc28", "NoData": "#484848"}
+        check_layer(entry, "x")
+        # Two units of one colour have a class each.
+        units["colours"]["eHl"] = "#80cc28"
+        with pytest.raises(ValueError, match="are not the units"):
+            check_layer(entry, "x")
+
     def test_a_historical_map_needs_no_observers(self):
         layer = {"kind": "historical", "name": "chart"}
         check_layer(_entry("naif-499", "a.tif", variant="usaf", layer=layer), "x")
@@ -108,6 +122,8 @@ class TestCheckLayer:
             (_scaled({"classes": CLASSES[:1]}), "two or more"),
             (_scaled({"classes": [*CLASSES, {"colour": "#000000"}]}), "a scale class"),
             (_scaled({"classes": CLASSES}) | {"colour_from_scale": True}, "of values"),
+            ({"units": {"member": "a.tif"}}, "`units` needs `tiles: false`"),
+            ({"units": {"member": "a.shp", "column": "Unit"}}, "`units` has"),
             ({"layer": {"kind": "fields", "name": "Radio heat"}}, "not a slug"),
             ({"variant": None}, "needs a `variant`"),
             ({"colour_from_scale": True}, "needs a `scale`"),
@@ -134,6 +150,7 @@ class TestCheckLayer:
                 "are their `nodata`",
             ),
             ({"layer": None, "crop": [0, 1], "lat_range": [0, 9]}, "`crop` box"),
+            ({"layer": None, "units": {"member": "a.tif"}}, "`units` needs"),
         ],
     )
     def test_refuses_a_bad_layer(self, change, message):

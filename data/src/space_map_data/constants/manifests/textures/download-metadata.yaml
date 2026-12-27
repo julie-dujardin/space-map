@@ -595,6 +595,74 @@ bodies:
 
 - body: naif-301
   body_name: moon
+  source: https://astrogeology.usgs.gov/search/map/unified_geologic_map_of_the_moon_1_5m_2020
+  download_url: https://asc-astropedia.s3.us-west-2.amazonaws.com/Moon/Geology/Ancillary/unified_geologic_map_of_the_moon_raster.zip
+  organisation: USGS
+  license: CC0 1.0
+  attribution: "Fortezzo, C. M., Spudis, P. D., and Harrel, S. L. (2020), Release of the Digital Unified Global Geologic Map of the Moon at 1:5,000,000-Scale, 51st Lunar and Planetary Science Conference, abstract 2760. USGS Astrogeology Science Center."
+  description: "The rock units of the Moon by age and origin: lava plains, craters, and the ejecta of the great basins. Six maps of 1971 to 1979 made into one, at 1:5,000,000."
+  variant: geologic-map
+  layer:
+    kind: geology
+    name: geologic-map
+    scale:
+      classes:
+      - {colour: "#fbd5d3", label: "Nectarian Terra"}
+      - {colour: "#ff3361", label: "Imbrian Mare, Upper"}
+      - {colour: "#c96936", label: "Nectarian Crater"}
+      - {colour: "#7a3e29", label: "pre-Nectarian Crater"}
+      - {colour: "#cba4cd", label: "Imbrian Plains"}
+      - {colour: "#a6d6ff", label: "Imbrian Orientale Hevelius Formation, Inner Facies"}
+      - {colour: "#1c7bf6", label: "Imbrian Crater, Upper"}
+      - {colour: "#dc9f91", label: "pre-Nectarian Terra"}
+      - {colour: "#c4e8ff", label: "Imbrian Orientale Hevelius Formation, Outer Facies"}
+      - {colour: "#ffcdb9", label: "Nectarian Basin, Lineated"}
+      - {colour: "#2016f8", label: "Imbrian Crater, Lower"}
+      - {colour: "#a5cf30", label: "Eratosthenian Crater"}
+      - {colour: "#f20d0d", label: "Eratosthenian Mare"}
+      - {colour: "#65442f", label: "pre-Nectarian Basin"}
+      - {colour: "#fcdc0a", label: "Copernican Crater"}
+      - {colour: "#ccabab", label: "Imbrian Nectarian Terra"}
+      - {colour: "#cea7f1", label: "Imbrian Terra"}
+      - {colour: "#446589", label: "Imbrian Basin, Undivided"}
+      - {colour: "#aa58e0", label: "Imbrian Imbrium Fra Mauro Formation"}
+      - {colour: "#f4a164", label: "Nectarian Basin, Secondary Crater"}
+      - {colour: "#efbecf", label: "Nectarian Terra-Mantling and Plains"}
+      - {colour: "#004da8", label: "Imbrian Crater, Secondary"}
+      - {colour: "#4e3a37", label: "pre-Nectarian Basin Massif"}
+      - {colour: "#00abb3", label: "Imbrian Orientale Hevelius Formation, Secondary Crater Facies"}
+      - {colour: "#f4c884", label: "Nectarian Basin, Undivided"}
+      - {colour: "#73b2c2", label: "Imbrian Nectarian Plains"}
+      - {colour: "#e500c5", label: "Imbrian Mare, Lower"}
+      - {colour: "#73b2c2", label: "Imbrian Grooved"}
+      - {colour: "#52bafc", label: "Imbrian Orientale Montes Rook Formation, Knobby Facies"}
+      - {colour: "#ffccbd", label: "Nectarian Basin, Massif"}
+      - {colour: "#97dbf2", label: "Imbrian Crater, Catena"}
+      - {colour: "#ffffbe", label: "Nectarian Nectaris Janssen Formation"}
+      - {colour: "#2a5ed4", label: "Imbrian Imbrium Alpes Formation"}
+      - {colour: "#465fb8", label: "Imbrian Orientale Montes Rook Formation, Massif Facies"}
+      - {colour: "#6fc400", label: "Eratosthenian Secondary Crater"}
+      - {colour: "#f0bcad", label: "Nectarian Plains"}
+      - {colour: "#6b20df", label: "Imbrian Crater, Undivided"}
+      - {colour: "#7695db", label: "Imbrian Orientale Maunder Formation"}
+      - {colour: "#e64d75", label: "Eratosthenian Imbrian Plateau"}
+      - {colour: "#ff3600", label: "Imbrian Dark Mantle"}
+      - {colour: "#704489", label: "Imbrian Imbrium Apenninus Formation"}
+      - {colour: "#ffffbe", label: "Copernican Crater, Secondary"}
+      - {colour: "#f38bb8", label: "Imbrian Crater, Fracture Floor"}
+      - {colour: "#1091ca", label: "Imbrian Imbrium Crater"}
+      - {colour: "#bc424d", label: "Imbrian Basin, Massif"}
+      - {colour: "#00a9e6", label: "Imbrian Terra, Dome"}
+      - {colour: "#fd029b", label: "Imbrian Mare, Dome"}
+      - {colour: "#1aa946", label: "Eratosthenian Crater, Catena"}
+      - {colour: "#fdc602", label: "Copernican Crater, Catena"}
+  file: unified_geologic_map_of_the_moon_raster.zip
+  type: cylindrical
+  units:
+    member: Unified_Geologic_Map_of_the_Moon_RASTER/numerical_versions/Unified_Geologic_Map_of_the_Moon_64ppd_colormap.tif
+  tiles: false
+- body: naif-301
+  body_name: moon
   source: https://commons.wikimedia.org/wiki/File:Carte_de_la_Lune,_par_Jean-Dominique_Cassini.jpg
   download_url: https://upload.wikimedia.org/wikipedia/commons/3/3d/Carte_de_la_Lune,_par_Jean-Dominique_Cassini.jpg
   organisation: Archives nationales
@@ -781,6 +849,123 @@ bodies:
   lon_at_left_deg: 0
   file: NBmap2007.bin
   type: cylindrical
+  tiles: false
+# The legend of a geologic map names all its units, the ones with the most
+# ground first.
+- body: naif-499
+  body_name: mars
+  source: https://pubs.usgs.gov/sim/3292/
+  download_url: https://pubs.usgs.gov/sim/3292/downloads/sim3292_database.zip
+  organisation: USGS
+  observers:
+  - id: probe-80715776  # Mars Global Surveyor
+    instrument: MOLA
+  - id: probe-84353024  # 2001 Mars Odyssey
+    instrument: THEMIS
+  license: Public domain
+  attribution: "Tanaka, K. L., Skinner, J. A., Jr., Dohm, J. M., Irwin, R. P., III, Kolb, E. J., Fortezzo, C. M., Platz, T., Michael, G. G., and Hare, T. M. (2014), Geologic map of Mars, scale 1:20,000,000, U.S. Geological Survey Scientific Investigations Map 3292, doi:10.3133/sim3292."
+  description: "The rock units of Mars by age and origin: old cratered highlands, younger northern plains, lava, ice and the ejecta of impacts. Mapped at 1:20,000,000."
+  variant: geologic-map
+  layer:
+    kind: geology
+    name: geologic-map
+    scale:
+      classes:
+      - {colour: "#ca9475", label: "Middle Noachian highland unit"}
+      - {colour: "#80cc28", label: "Late Hesperian lowland unit"}
+      - {colour: "#b47e52", label: "Early Noachian highland unit"}
+      - {colour: "#f6845a", label: "Amazonian and Hesperian volcanic unit"}
+      - {colour: "#cba979", label: "Late Noachian highland unit"}
+      - {colour: "#fff200", label: "Amazonian and Hesperian impact unit"}
+      - {colour: "#b365b9", label: "Early Hesperian volcanic unit"}
+      - {colour: "#dbac13", label: "Early Hesperian transition unit"}
+      - {colour: "#f9b2b3", label: "Late Amazonian volcanic unit"}
+      - {colour: "#b3c31a", label: "Middle Amazonian lowland unit"}
+      - {colour: "#f89c0e", label: "Hesperian and Noachian transition unit"}
+      - {colour: "#c9679a", label: "Late Hesperian volcanic unit"}
+      - {colour: "#fbc707", label: "Late Hesperian transition unit"}
+      - {colour: "#8677c3", label: "Late Noachian volcanic unit"}
+      - {colour: "#eae4d6", label: "Amazonian and Hesperian transition undivided unit"}
+      - {colour: "#f89a97", label: "Amazonian volcanic unit"}
+      - {colour: "#9bb5bd", label: "Amazonian polar undivided unit"}
+      - {colour: "#868b7c", label: "Early Noachian highland massif unit"}
+      - {colour: "#9ca190", label: "Middle Noachian highland massif unit"}
+      - {colour: "#e8c6a6", label: "Early Hesperian highland unit"}
+      - {colour: "#b3a5a1", label: "Noachian highland undivided unit"}
+      - {colour: "#b3e6fa", label: "Hesperian transition outflow unit"}
+      - {colour: "#069bb6", label: "Hesperian polar unit"}
+      - {colour: "#cbc0bc", label: "Hesperian and Noachian highland undivided unit"}
+      - {colour: "#e9d10a", label: "Amazonian apron unit"}
+      - {colour: "#9bb496", label: "Late Hesperian basin unit"}
+      - {colour: "#fddb92", label: "Hesperian transition unit"}
+      - {colour: "#c96c4d", label: "Amazonian volcanic edifice unit"}
+      - {colour: "#ddd4d1", label: "Hesperian transition undivided unit"}
+      - {colour: "#def4fd", label: "Late Amazonian polar cap unit"}
+      - {colour: "#6aa99a", label: "Hesperian and Noachian basin unit"}
+      - {colour: "#99dbb8", label: "Early Amazonian basin unit"}
+      - {colour: "#ca9487", label: "Late Hesperian volcanic field unit"}
+      - {colour: "#52a4ad", label: "Early Hesperian basin unit"}
+      - {colour: "#f25c19", label: "Hesperian volcanic edifice unit"}
+      - {colour: "#b4a41d", label: "Amazonian and Noachian apron unit"}
+      - {colour: "#caaaa0", label: "Late Amazonian volcanic field unit"}
+      - {colour: "#fee8ad", label: "Late Amazonian polar dunes unit"}
+      - {colour: "#fdd605", label: "Late Amazonian apron unit"}
+      - {colour: "#0e88d3", label: "Hesperian polar edifice unit"}
+      - {colour: "#069ccf", label: "Amazonian polar unit"}
+      - {colour: "#a3214a", label: "Noachian highland edifice unit"}
+      - {colour: "#c82128", label: "Noachian volcanic edifice unit"}
+      - {colour: "#82afbd", label: "Hesperian polar undivided unit"}
+  file: sim3292_database.zip
+  type: cylindrical
+  units:
+    member: SIM3292_MarsGlobalGeologicGIS_20M/SIM3292_Shapefiles/SIM3292_Global_Geology.shp
+    column: Unit
+    # As printed on the sheet. The layer file has other ones.
+    colours:
+      mAl: "#b3c31a"
+      AHi: "#fff200"
+      lHl: "#80cc28"
+      lApc: "#def4fd"
+      lApd: "#fee8ad"
+      Apu: "#9bb5bd"
+      Ap: "#069ccf"
+      Hp: "#069bb6"
+      Hpu: "#82afbd"
+      Hpe: "#0e88d3"
+      eAb: "#99dbb8"
+      lHb: "#9bb496"
+      eHb: "#52a4ad"
+      HNb: "#6aa99a"
+      lAv: "#f9b2b3"
+      lAvf: "#caaaa0"
+      Av: "#f89a97"
+      AHv: "#f6845a"
+      lHv: "#c9679a"
+      lHvf: "#ca9487"
+      eHv: "#b365b9"
+      lNv: "#8677c3"
+      Hve: "#f25c19"
+      Ave: "#c96c4d"
+      Nve: "#c82128"
+      lAa: "#fdd605"
+      Aa: "#e9d10a"
+      ANa: "#b4a41d"
+      AHtu: "#eae4d6"
+      Htu: "#ddd4d1"
+      lHt: "#fbc707"
+      eHt: "#dbac13"
+      Ht: "#fddb92"
+      Hto: "#b3e6fa"
+      HNt: "#f89c0e"
+      HNhu: "#cbc0bc"
+      Nhu: "#b3a5a1"
+      eHh: "#e8c6a6"
+      lNh: "#cba979"
+      mNh: "#ca9475"
+      eNh: "#b47e52"
+      Nhe: "#a3214a"
+      mNhm: "#9ca190"
+      eNhm: "#868b7c"
   tiles: false
 # Before any spacecraft: the canals that its observers saw were never there.
 - body: naif-499
@@ -1110,6 +1295,124 @@ bodies:
     download_url: https://sbnarchive.psi.edu/pds3/dawn/fc/DWNCLCFC2_2/EXTRAS/CE_LAMO_G_00N_180E_EQU_CLR.TIF
     lon_at_left_deg: 0
 
+# The record is a zip of 10 GB. The file here has the members of it that are named
+# Ceres_GeoUnits_global, Ceres_SurfaceFeature_global and GeoUnits_global.lyr: fetch
+# them by range requests. They are packed with Deflate64, which Python cannot read.
+- body: naif-2000001
+  body_name: ceres
+  source: https://zenodo.org/records/7989803
+  organisation: DLR
+  observers:
+  - id: probe-101912576  # Dawn
+    instrument: Framing Camera
+  license: CC BY 4.0
+  attribution: "Nass, A. (2023), Geologic Map of Ceres (Dawn Mission): global dataset based on the 15 individual quadrangle maps, Zenodo, doi:10.5281/zenodo.7989803. The quadrangle maps are in Icarus, volume 316 (Williams et al. 2018)."
+  description: "The cratered ground of Ceres, its young craters and the ejecta of the Yalode and Urvara basins. Fifteen quadrangle maps made into one: neighbours do not always agree where they meet."
+  variant: geologic-map
+  layer:
+    kind: geology
+    name: geologic-map
+    scale:
+      classes:
+      - {colour: "#7d3f00", label: "cratered terrain"}
+      - {colour: "#ffff33", label: "crater material"}
+      - {colour: "#ff7f7f", label: "Yalode ejecta"}
+      - {colour: "#0033cc", label: "smooth material"}
+      - {colour: "#446589", label: "Urvara/Yalode smooth material"}
+      - {colour: "#bed2ff", label: "Urvara ejecta"}
+      - {colour: "#f0f000", label: "crater material dark"}
+      - {colour: "#ffffb3", label: "crater material bright"}
+      - {colour: "#ffdebd", label: "crater ray material bright"}
+      - {colour: "#d99594", label: "crater floor material hummocky"}
+      - {colour: "#a83800", label: "crater rim material degraded"}
+      - {colour: "#ffce33", label: "crater terrace material"}
+      - {colour: "#004c00", label: "talus material"}
+      - {colour: "#ff6500", label: "crater floor material smooth"}
+      - {colour: "#009a00", label: "lobate material"}
+      - {colour: "#e60000", label: "Yalode floor material hummocky"}
+      - {colour: "#73b2ff", label: "Urvara terrace material"}
+      - {colour: "#75264e", label: "crater floor material"}
+      - {colour: "#ffb66d", label: "crater ray material"}
+      - {colour: "#c40505", label: "tholus material"}
+      - {colour: "#7a983e", label: "lobate material hummocky"}
+      - {colour: "#7a8ef5", label: "Urvara floor material smooth"}
+      - {colour: "#a5a5c8", label: "Urvara floor material hummocky"}
+      - {colour: "#cc448e", label: "crater central peak material"}
+      - {colour: "#dd94c6", label: "crater floor material bright"}
+      - {colour: "#ce4a00", label: "crater floor material smooth dark"}
+      - {colour: "#33cc33", label: "lobate material bright"}
+      - {colour: "#ffe38b", label: "crater terrace material bright"}
+      - {colour: "#b75151", label: "crater floor material hummocky dark"}
+      - {colour: "#a4de00", label: "lobate material smooth"}
+      - {colour: "#eac5c4", label: "crater floor material hummocky bright"}
+      - {colour: "#2b0114", label: "crater floor material dark"}
+      - {colour: "#704489", label: "Urvara crater peak material"}
+      - {colour: "#49c386", label: "lobate material knobby"}
+      - {colour: "#d9ff6d", label: "lobate material smooth bright"}
+      - {colour: "#607731", label: "lobate material hummocky dark"}
+      - {colour: "#b57fff", label: "pitted material"}
+      - {colour: "#f2b800", label: "crater terrace material dark"}
+      - {colour: "#e9ffbe", label: "Occator pit/fracture material bright"}
+      - {colour: "#ff8759", label: "crater floor material smooth bright"}
+      - {colour: "#b5cd85", label: "lobate material hummocky bright"}
+      - {colour: "#2d875a", label: "lobate material knobby dark"}
+      - {colour: "#007600", label: "lobate material dark"}
+      - {colour: "#8bbc00", label: "lobate material smooth dark"}
+  file: DAWN_Ceres_GeoUnits_global_2023.zip
+  type: cylindrical
+  units:
+    member: DAWN_Ceres_shapeFiles/Ceres_GeoUnits_global.shp
+    column: OBJECTtype
+    # Metres on the sphere of 470 km that the map is drawn on.
+    bounds: [-1476548.0472, -738274.0236, 1476548.0472, 738274.0236]
+    # Those of the layer file.
+    colours:
+      Opfb: "#e9ffbe"
+      Yfh: "#e60000"
+      Ue: "#bed2ff"
+      Ut: "#73b2ff"
+      Ufs: "#7a8ef5"
+      Ufh: "#a5a5c8"
+      UYs: "#446589"
+      Ye: "#ff7f7f"
+      Uccp: "#704489"
+      crdeg: "#a83800"
+      cb: "#ffffb3"
+      c: "#ffff33"
+      cd: "#f0f000"
+      cfb: "#dd94c6"
+      cf: "#75264e"
+      cfd: "#2b0114"
+      cfhb: "#eac5c4"
+      cfh: "#d99594"
+      cfhd: "#b75151"
+      cfsb: "#ff8759"
+      cfs: "#ff6500"
+      cfsd: "#ce4a00"
+      ctb: "#ffe38b"
+      ct: "#ffce33"
+      ctd: "#f2b800"
+      crb: "#ffdebd"
+      cr: "#ffb66d"
+      ccp: "#cc448e"
+      lb: "#33cc33"
+      l: "#009a00"
+      ld: "#007600"
+      lhb: "#b5cd85"
+      lh: "#7a983e"
+      lhd: "#607731"
+      lsb: "#d9ff6d"
+      ls: "#a4de00"
+      lsd: "#8bbc00"
+      lk: "#49c386"
+      lkd: "#2d875a"
+      ta: "#004c00"
+      s: "#0033cc"
+      th: "#c40505"
+      p: "#b57fff"
+      crt: "#7d3f00"
+  lon_at_left_deg: 0
+  tiles: false
 - body: spkid-20000004
   body_name: vesta
   source: https://astrogeology.usgs.gov/search/map/vesta_dawn_fc_hamo_global_mosaic_60m#open
@@ -1392,6 +1695,62 @@ bodies:
   type: cylindrical
   # 0° at centre (GeoTIFF centre longitude 0); verified against Pele and Loki Patera.
 
+- body: naif-501
+  body_name: io
+  source: https://pubs.usgs.gov/sim/3168/
+  download_url: https://pubs.usgs.gov/sim/3168/Io_SIM3168_Database.zip
+  organisation: USGS
+  observers:
+  - id: probe-76308480  # Galileo
+    instrument: SSI
+  - id: probe-49065984  # Voyager 1
+  - id: probe-49000448  # Voyager 2
+  license: Public domain
+  attribution: "Williams, D. A., Keszthelyi, L. P., Crown, D. A., Yff, J. A., Jaeger, W. L., Schenk, P. M., Geissler, P. E., and Becker, T. L. (2011), Geologic map of Io, U.S. Geological Survey Scientific Investigations Map 3168, scale 1:15,000,000, doi:10.3133/sim3168."
+  description: "The volcanic plains, lava flows, patera floors and mountains of Io. Mapped at 1:15,000,000. The grey ground in the north was not mapped."
+  variant: geologic-map
+  layer:
+    kind: geology
+    name: geologic-map
+    scale:
+      classes:
+      - {colour: "#cd8c5e", label: "Red-brown plains material"}
+      - {colour: "#d7b7d7", label: "Undivided flow material"}
+      - {colour: "#fffcd5", label: "Yellow bright plains material"}
+      - {colour: "#cacfd2", label: "White bright plains material"}
+      - {colour: "#f49ac1", label: "Bright flow material"}
+      - {colour: "#71ae74", label: "Layered plains material"}
+      - {colour: "#8c63aa", label: "Dark flow material"}
+      - {colour: "#44c8f5", label: "Lineated mountain material"}
+      - {colour: "#dcb4a6", label: "Undivided patera floor material"}
+      - {colour: "#7aafde", label: "Undivided mountain material"}
+      - {colour: "#d52229", label: "Dark patera floor material"}
+      - {colour: "#d20f8c", label: "Bright patera floor material"}
+      - {colour: "#4f94b3", label: "Mottled mountain material"}
+      - {colour: "#e7a360", label: "Bright tholus material"}
+  file: Io_SIM3168_Database.zip
+  type: cylindrical
+  units:
+    member: Io_SIM3168_Database/Io_Geology_SIM3168_shapefiles/Io_GeoUnits.shp
+    column: Unit
+    # As printed on the sheet.
+    colours:
+      Fd: "#8c63aa"
+      Fb: "#f49ac1"
+      Fu: "#d7b7d7"
+      PFd: "#d52229"
+      PFb: "#d20f8c"
+      PFu: "#dcb4a6"
+      Tb: "#e7a360"
+      Pby: "#fffcd5"
+      Pbw: "#cacfd2"
+      Prb: "#cd8c5e"
+      Pl: "#71ae74"
+      Ml: "#44c8f5"
+      Mm: "#4f94b3"
+      Mu: "#7aafde"
+      NoData: "#484848"
+  tiles: false
 - body: naif-502
   body_name: europa
   source: https://www.planetary.org/articles/0218-mapping-europa
@@ -1483,6 +1842,83 @@ bodies:
     source: https://astrogeology.usgs.gov/search/map/ganymede_voyager_galileo_ssi_global_mosaic_1km
     download_url: https://planetarymaps.usgs.gov/mosaic/Ganymede_Voyager_GalileoSSI_global_mosaic_1km.tif
     lon_at_left_deg: 0
+- body: naif-503
+  body_name: ganymede
+  source: https://pubs.usgs.gov/sim/3237/
+  download_url: https://pubs.usgs.gov/sim/3237/downloads/Ganymede_SIM3237_Database.zip
+  organisation: USGS
+  observers:
+  - id: probe-49065984  # Voyager 1
+  - id: probe-49000448  # Voyager 2
+  - id: probe-76308480  # Galileo
+    instrument: SSI
+  license: Public domain
+  attribution: "Collins, G. C., Patterson, G. W., Head, J. W., Pappalardo, R. T., Prockter, L. M., Lucchitta, B. K., and Kay, J. P. (2013), Global geologic map of Ganymede, U.S. Geological Survey Scientific Investigations Map 3237, scale 1:15,000,000, doi:10.3133/sim3237."
+  description: "The old dark ground of Ganymede and the younger light ground that cuts it, with the craters on both. Mapped at 1:15,000,000. The grey ground near the poles was not mapped."
+  variant: geologic-map
+  layer:
+    kind: geology
+    name: geologic-map
+    scale:
+      classes:
+      - {colour: "#66ccce", label: "Light undivided material"}
+      - {colour: "#b4696e", label: "Dark cratered material"}
+      - {colour: "#66c993", label: "Old light subdued material"}
+      - {colour: "#dbad8b", label: "Dark undivided material"}
+      - {colour: "#ccd1ee", label: "Young light grooved material"}
+      - {colour: "#82b0e3", label: "Intermediate light grooved material"}
+      - {colour: "#99dcce", label: "Intermediate light subdued material"}
+      - {colour: "#ccedde", label: "Young light subdued material"}
+      - {colour: "#ca805f", label: "Dark lineated material"}
+      - {colour: "#5a74c2", label: "Old light grooved material"}
+      - {colour: "#8952a4", label: "Old light irregular material"}
+      - {colour: "#fcc961", label: "Partially degraded crater material"}
+      - {colour: "#e69a12", label: "Degraded crater material"}
+      - {colour: "#b37bc4", label: "Intermediate light irregular material"}
+      - {colour: "#fffcb3", label: "Fresh crater material"}
+      - {colour: "#859b2a", label: "Ancient palimpsest material"}
+      - {colour: "#569236", label: "Undivided palimpsest material"}
+      - {colour: "#f35c19", label: "Rugged basin material"}
+      - {colour: "#f24caf", label: "Reticulate material"}
+      - {colour: "#f46b78", label: "Smooth basin material"}
+      - {colour: "#b4a41d", label: "Undivided crater material"}
+      - {colour: "#ccd882", label: "Young palimpsest material"}
+      - {colour: "#e8c8e7", label: "Young light irregular material"}
+      - {colour: "#ffffff", label: "Palimpsest interior plains material"}
+      - {colour: "#fcccd6", label: "Basin interior plains material"}
+  file: Ganymede_SIM3237_Database.zip
+  type: cylindrical
+  units:
+    member: Ganymede_SIM3237_Database/Ganymede_Geology_SIM3237_Shapefiles/Ganymede_GlobalGeology_15M/GeologyUnits.shp
+    column: UNITNAME
+    # As printed on the sheet, which says "light" for "bright".
+    colours:
+      Bright 1: "#5a74c2"
+      Bright 2: "#82b0e3"
+      Bright 3: "#ccd1ee"
+      Bright Subdued 1: "#66c993"
+      Bright Subdued 2: "#99dcce"
+      Bright Subdued 3: "#ccedde"
+      Bright Irregular 1: "#8952a4"
+      Bright Irregular 2: "#b37bc4"
+      Bright Irregular 3: "#e8c8e7"
+      Bright Undivided: "#66ccce"
+      Reticulate: "#f24caf"
+      Dark Lineated: "#ca805f"
+      Dark Cratered: "#b4696e"
+      Dark Undivided: "#dbad8b"
+      Crater materials C1: "#e69a12"
+      Crater materials C2: "#fcc961"
+      Crater materials C3: "#fffcb3"
+      Crater materials UC: "#b4a41d"
+      Basin Rugged: "#f35c19"
+      Basin Smooth: "#f46b78"
+      Basin interior: "#fcccd6"
+      Palimpsests P1: "#859b2a"
+      Palimpsests P2: "#ccd882"
+      Palimpsests PU: "#569236"
+      Palimpsets interior: "#ffffff"
+  tiles: false
 - body: naif-504
   body_name: callisto
   source: https://bjj.mmedia.is/data/callisto/index.html

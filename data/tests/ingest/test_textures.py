@@ -1351,6 +1351,9 @@ class TestColourFromScale:
             "crop": [0, 0, 9, 9],
             "lat_range": [-60, 60],
         }
+        units = {"member": "a.shp", "column": "u", "colours": {"a": "#ca9475"}}
+        geology = {"type": "cylindrical", "file": "a.tif", "units": units}
+        recoloured = {**units, "colours": {"a": "#80cc28"}}
         for made, new in (
             (entry, entry | {"layer": layer | {"scale": {"stops": self.STOPS[:1]}}}),
             (entry, entry | {"colour_from_scale": False}),
@@ -1358,6 +1361,8 @@ class TestColourFromScale:
             (chart, chart | {"crop": [0, 0, 9, 8]}),
             (chart, chart | {"turn": 180}),
             (chart, chart | {"sheets": [chart]}),
+            (geology, geology | {"units": recoloured}),
+            (geology, geology | {"dead_columns": [[0, 1]]}),
         ):
             existing = {"source_file": "a.tif", "drawing": drawing_digest(made)}
             assert stale_metadata_reason(existing, made) is None

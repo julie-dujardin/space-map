@@ -14,6 +14,7 @@ metadata files, not hand-curated ones.
 import logging
 import math
 import re
+from collections import Counter
 from collections.abc import Iterator
 from itertools import pairwise
 from pathlib import Path
@@ -188,6 +189,40 @@ def _check_chart(entry: dict, where: str) -> None:
         _check_sheet(sheet, where)
 
 
+def _check_units(entry: dict, where: str) -> None:
+    """Check a map of units from the zip of its publication: the `member` that
+    is the map, as a picture or as a shapefile. A shapefile has the `column`
+    with the unit of a shape, the `colours` by unit, and maybe the `bounds` of
+    the globe (west, south, east, north) in its own coordinates. The legend has
+    a class for each unit with a colour, but not for ground marked as not
+    mapped, which is grey."""
+    if "units" not in entry:
+        return
+    units = entry["units"]
+    if not isinstance(units, dict) or set(units) - {"bounds"} not in (
+        {"member"},
+        {"member", "column", "colours"},
+    ):
+        raise ValueError(
+            f"{where}: `units` has a `member`, and maybe a `column` and `colours`"
+        )
+    if entry.get("tiles") is not False:
+        raise ValueError(f"{where}: `units` needs `tiles: false`")
+    if "colours" not in units:
+        return
+    colours = list(units["colours"].values())
+    if not all(_is_text(colour, _COLOUR) for colour in colours):
+        raise ValueError(f"{where}: the colour of a unit is `#rrggbb`")
+    classes = ((entry.get("layer") or {}).get("scale") or {}).get("classes", [])
+    named = Counter(unit["colour"] for unit in classes)
+    drawn = Counter(colour for colour in colours if colour != _UNMAPPED)
+    if named != drawn:
+        raise ValueError(
+            f"{where}: the scale classes are not the units, by colour: "
+            f"{sorted((named - drawn) + (drawn - named))}"
+        )
+
+
 def check_layer(entry: dict, where: str) -> None:
     """Check the `variant` of an entry, and its `layer` if it is an instrument
     layer: a map that the reader chooses, and that is never the default or a
@@ -203,6 +238,7 @@ def check_layer(entry: dict, where: str) -> None:
         if not coloured:
             raise ValueError(f"{where}: `values` needs `colour_from_scale`")
     _check_chart(entry, where)
+    _check_units(entry, where)
     # The pyramid build mends one `dead_column` only.
     if "dead_columns" in entry and entry.get("tiles") is not False:
         raise ValueError(f"{where}: `dead_columns` needs `tiles: false`")

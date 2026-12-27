@@ -64,6 +64,7 @@ from .metadata import (
     scraped_attribution,
     stale_metadata_reason,
 )
+from .unit_maps import open_units
 
 log = logging.getLogger(__name__)
 
@@ -666,9 +667,15 @@ class TextureProcessor:
                 entry.get("values"),
                 entry.get("lat_range"),
             )
+        elif "units" in entry:
+            img = open_units(path, entry["units"])
         else:
             img = open_image(path)
-        source_dims = raster_size(path, entry.get("values"))
+        source_dims = (
+            [img.width, img.height]
+            if "units" in entry
+            else raster_size(path, entry.get("values"))
+        )
         # The manifest counts the columns of the file. A wide file is averaged.
         block, last = max(1, source_dims[0] // img.width), img.width - 1
         if "dead_column" in entry:

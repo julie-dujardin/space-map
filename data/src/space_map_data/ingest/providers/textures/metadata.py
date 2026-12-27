@@ -10,7 +10,7 @@ from typing import Any, TypedDict, cast
 from space_map_data.constants.manifests.textures import frame_layers, layer_files
 from space_map_data.export.sidecar_io import mirror_path
 
-from . import charts, config, image_io
+from . import charts, config, image_io, unit_maps
 from .alignment import DEFAULT_ALIGNMENT, entry_alignment
 
 log = logging.getLogger(__name__)
@@ -119,6 +119,9 @@ def drawing_digest(entry: dict) -> str | None:
     drawing = {key: entry[key] for key in _DRAWING_KEYS if key in entry}
     if charts.is_chart(entry):
         drawing["chart"] = charts.drawing(entry)
+    if "units" in entry:
+        drawing["units"] = [unit_maps.RECIPE, entry["units"]]
+        drawing["blank"] = config.NO_DATA_RGB
     coloured = entry.get("colour_from_scale")
     if coloured:
         drawing["stops"] = image_io.scale_stops(entry["layer"]["scale"])
