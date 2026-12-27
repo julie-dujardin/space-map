@@ -84,6 +84,28 @@ class TestLean:
         lean = found.lean(LON, south_of_middle)
         assert lean == pytest.approx(np.array([[0.4, north]]), abs=1e-3)
 
+    @pytest.mark.parametrize("east_west", [True, False])
+    def test_an_aslant_exposure_has_one_middle(self, read, east_west):
+        """Its strip goes to the south east: at each latitude its middle is
+        elsewhere."""
+        row = strip(LON[0], LAT[0], 0)
+        west = LON[0] - 0.05
+        row["geometry"]["coordinates"] = [
+            [
+                (west, LAT[0] - 0.1),
+                (west + 0.02, LAT[0] - 0.1),
+                (west + 0.1, LAT[0] + 0.1),
+                (west + 0.08, LAT[0] + 0.1),
+                (west, LAT[0] - 0.1),
+            ]
+        ]
+        found = read(row, exposures=True, east_west=east_west)
+        lon, lat = LON + 0.01, LAT + 0.025
+        km = 0.01 * 111.32 * np.cos(np.radians(LAT[0]))
+        lean = found.lean(lon, lat)
+        assert lean[0, 0] == pytest.approx(km / 5 if east_west else 0, abs=0.01)
+        assert lean[0, 1] == pytest.approx(0.025 * 111.32 / 5, abs=0.01)
+
 
 class TestShadow:
     def test_is_that_of_the_almanac(self, read):

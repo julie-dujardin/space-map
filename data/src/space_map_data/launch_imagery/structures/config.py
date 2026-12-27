@@ -35,6 +35,9 @@ class Flight:
     off_km: float = 0
     # Whether each part of its mosaic is one exposure, not lines of a scanner.
     exposures: bool = False
+    # Whether its strips go east and west. An exposure then is as long as its strip
+    # is wide, and what stands leans from its middle to the east too.
+    east_west: bool = False
     # What it costs to fill from it where another flight sees the ground too.
     cost: float = 0
     # Ground size of its pixels, for a flight whose pictures show the walls.
@@ -76,6 +79,30 @@ class Tower:
     def has(self, row: dict) -> bool:
         """Whether it is a building of the outlines."""
         return self.building in (row["id"], (row["names"] or {}).get("primary"))
+
+
+@dataclass(frozen=True)
+class SolarTelescope:
+    """A square tower, turned to the way of a square tube that comes down from it on
+    one of its edges, into the ground."""
+
+    # Its id in Overture.
+    building: str
+    # The longitude and the latitude of the middle of the tower.
+    place: tuple[float, float]
+    # Metres across the tower, to its top, and to that of the mirror on its far
+    # corner.
+    width: float
+    height: float
+    mirror: float
+    # Where the tube goes, in degrees from north to east, and how steep it is.
+    heading: float
+    slope: float
+    # Metres across the tube, from the middle of the tower to the upper end of
+    # its highest edge, and up to there.
+    tube: float
+    start: float
+    top: float
 
 
 @dataclass(frozen=True)
@@ -136,6 +163,9 @@ class Model:
     heading: float
     # Metres for one of its units.
     scale: float
+    # The longitude, the latitude and the metres across of the ground on which the
+    # photo shows the real thing.
+    pictured: tuple[float, float, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -153,6 +183,7 @@ class Structures:
     towers: tuple[Tower, ...] = ()
     decks: tuple[Deck, ...] = ()
     water_towers: tuple[WaterTower, ...] = ()
+    solar_telescopes: tuple[SolarTelescope, ...] = ()
     # The ids of what is mapped as a building and is none, though the photo shows
     # its edges: launch tables, ledges, slabs, yards.
     bare: tuple[str, ...] = ()
@@ -180,6 +211,15 @@ class Structures:
     # Metres east and north that the trees of `canopy` lie from those of the
     # photo.
     canopy_off: tuple[float, float] | None = None
+    # The least NDVI of a living tree in the photo, where there was a fire after the
+    # lidar.
+    alive: float = 0
+    # Whether the outlines go to where the lidar has their buildings.
+    fitted: bool = False
+    # Whether the ground falls enough under the buildings to move their shadows.
+    hilly: bool = False
+    # Whether a round roof is a dome. Without it, one is as flat as the others.
+    domes: bool = False
 
     @property
     def given(self) -> dict[str, float]:

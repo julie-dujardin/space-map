@@ -22,7 +22,7 @@ from space_map_data.launch_imagery.sites import (
     _naip,
 )
 from space_map_data.launch_imagery.store import Store
-from space_map_data.launch_imagery.structures import pack, terrain, tiles
+from space_map_data.launch_imagery.structures import lidar, pack, terrain, tiles
 from space_map_data.launch_imagery.structures.buildings import (
     Buildings,
     _tops,
@@ -33,6 +33,7 @@ from space_map_data.launch_imagery.structures.config import (
     Flight,
     Model,
     Ramp,
+    SolarTelescope,
     Structures,
     Tower,
     WaterTower,
@@ -41,6 +42,7 @@ from space_map_data.launch_imagery.structures.credits import (
     photo_attribution,
     structure_credits,
 )
+from space_map_data.launch_imagery.structures.domes import Dome
 from space_map_data.launch_imagery.structures.files import StructureFiles
 from space_map_data.launch_imagery.structures.frames import Frames
 from space_map_data.launch_imagery.structures.shapes import (
@@ -52,6 +54,7 @@ from space_map_data.launch_imagery.structures.shapes import (
     sides,
     water_tower,
 )
+from space_map_data.launch_imagery.structures.survey import Survey
 from space_map_data.launch_imagery.structures.terrain import Terrain
 from space_map_data.launch_imagery.structures.trees import Trees
 from tests.launch_imagery.flights import flight, strip, write_seams
@@ -474,6 +477,137 @@ class TestBuildings:
         assert len(_tops(noise, 0.25, 50)) == 1
 
 
+class TestTelescopes:
+    """An observatory has shapes that no outline tells."""
+
+    def _things(self, survey, land):
+        return Buildings(survey, land).things()
+
+    @pytest.fixture
+    def observatory(self, land, monkeypatch):
+        """A hall of 71 m with a dome of 16 m on it, 12 m over the ground."""
+        hall = _square(200, 200, 60)
+        flat = land.flat(hall)
+        points = np.random.default_rng(6).random((20_000, 2)) * np.ptp(
+            np.reshape(flat.bounds, (2, 2)), axis=0
+        )
+        points += flat.bounds[:2]
+        far = np.hypot(*(points - flat.centroid.coords[0]).T)
+        up = 112 + np.sqrt(np.maximum(64 - far**2, 0))
+        cloud = [(*land.degrees(points), up, np.zeros(len(up), bool))]
+        monkeypatch.setattr(lidar, "points", lambda _files, _box: iter(cloud))
+
+        def made(*, domes: bool, outline: shapely.Polygon = hall) -> _Survey:
+            survey = _Survey([_row(outline)], domes=domes)
+            survey.site.sources.structures.lidar = lambda _box: [[]]
+            survey.owner = np.full(CELLS.shape, -1)
+            survey.owner[200:260, 200:260] = 0
+            survey.ground = np.full(CELLS.shape, 100.0)
+            survey.heights[200:260, 200:260] = 12
+            return survey
+
+        return made
+
+    def test_a_dome_stands_on_its_drum_beside_flat_roofs(self, land, observatory):
+        things = self._things(observatory(domes=True), land)
+        dome, *roofs = sorted(things, key=lambda thing: -thing.height)
+        assert dome.height == pytest.approx(20, abs=0.3)
+        assert [roof.height for roof in roofs] == [pytest.approx(12, abs=0.3)]
+        *_, cap = dome.painted
+        assert np.allclose(
+            _facing(cap.points, cap.triangles[-32:]),
+            cap.normals[cap.triangles[-32:]].mean(1),
+            atol=0.2,
+        )
+        assert np.ptp(cap.points[:, 0]) == pytest.approx(16, abs=1)
+        # The photo of the grass, without most of its own colour.
+        red, green, blue = cap.colour
+        assert blue < red < green
+
+    @pytest.mark.parametrize("radius", [3, 8])
+    def test_a_dome_ends_on_the_walls_of_its_drum(
+        self, land, observatory, monkeypatch, radius
+    ):
+        middle = land.flat(_square(200, 200, 60)).centroid
+        dome = Dome((middle.x, middle.y), radius, 12, 12 + radius)
+        monkeypatch.setattr(Buildings, "_dome", lambda *_: dome)
+        things = self._things(observatory(domes=True), land)
+        whole = max(things, key=lambda thing: thing.height)
+        *walls, cap = whole.painted
+        rim = cap.points[cap.points[:, 1] < cap.points[:, 1].min() + 0.01]
+        tops = np.concatenate([wall.points for wall in walls])
+        off = np.linalg.norm(rim[:, None] - tops, axis=2).min(1)
+        assert off.max() < 0.02
+
+    def test_a_building_past_the_lidar_has_no_dome(
+        self, land, observatory, monkeypatch
+    ):
+        survey = observatory(domes=True)
+        monkeypatch.setattr(lidar, "points", lambda *_: iter(()))
+        (thing,) = self._things(survey, land)
+        assert thing.height == pytest.approx(12, abs=0.3)
+
+    @pytest.mark.parametrize("radius", [8, 9.5])
+    def test_nothing_is_beside_a_dome_that_is_the_whole_building(
+        self, land, observatory, radius
+    ):
+        middle = land.flat(_square(200, 200, 60)).centroid
+        round_one = shapely.transform(
+            middle.buffer(radius), lambda points: np.stack(land.degrees(points), -1)
+        )
+        (dome,) = self._things(observatory(domes=True, outline=round_one), land)
+        assert dome.height == pytest.approx(20, abs=0.3)
+
+    def test_a_site_without_domes_has_flat_roofs(self, land, observatory):
+        (thing,) = self._things(observatory(domes=False), land)
+        assert thing.height == pytest.approx(12, abs=0.3)
+
+    def test_the_tube_of_a_solar_telescope_comes_down_from_its_tower(self, land):
+        house = _square(200, 200, 60)
+        telescope = SolarTelescope(
+            "id", house.centroid.coords[0], 11, 31, 38, 180, 32, 11, 9, 33
+        )
+        survey = _Survey([_row(house)], solar_telescopes=(telescope,))
+        tower, tube = self._things(survey, land)
+        assert (tower.height, tube.height) == (31, 38)
+        for part in tube.painted:
+            assert np.allclose(
+                _facing(part.points, part.triangles), part.normals[::2], atol=0.02
+            )
+        *faces, _ = tube.painted
+        shaft = np.concatenate([face.points for face in faces])
+        for face in faces:
+            out = face.points.mean(0) - shaft.mean(0)
+            assert (out * face.normals[0]).sum() > 0
+        foot = land.ground(land.plane(house.centroid.x, house.centroid.y)[None])
+        middle = land.placed(land.plane(*house.centroid.coords[0])[None], foot)[0]
+        east, up, south = (shaft - middle).T
+        # An edge is up, 9 m south of the middle of the tower.
+        assert up.max() == pytest.approx(33, abs=0.3)
+        assert south[up.argmax()] == pytest.approx(9, abs=0.3)
+        assert np.abs(east).max() == pytest.approx(11 / np.sqrt(2), abs=0.3)
+        # The end is upright, with its top at the foot of the tower.
+        end = south > south.max() - 0.1
+        assert south.max() == pytest.approx(9 + 33 / np.tan(np.radians(32)), abs=0.3)
+        assert up[end].max() == pytest.approx(0, abs=0.3) and up[end].min() < -15
+        # The tower keeps its roof in the photo.
+        under = Survey.repainted.func(survey)
+        assert under[210, 230] and not under[230, 230] and not under[100, 230]
+        share = 1 - 11**2 / land.flat(house).area
+        assert under[200:260, 200:260].mean() == pytest.approx(share, abs=0.01)
+
+    def test_the_ground_where_the_photo_shows_a_model_is_repainted(self, land):
+        west, south = _square(200, 200, 0).bounds[:2]
+        model = Model("a.glb", 0, 0, 0, 0, 1)
+        ground = [
+            Survey.repainted.func(_Survey([], models=(each,)))
+            for each in (model, replace(model, pictured=(west, south, 20)))
+        ]
+        assert not ground[0].any()
+        round_one = ground[1].sum() * CELLS.metres**2 * CELLS.shrink
+        assert round_one == pytest.approx(np.pi * 10**2, rel=0.02)
+
+
 class TestCheck:
     """What a new release of the outlines can change."""
 
@@ -519,6 +653,11 @@ class TestCheck:
         self._check(_Site([self.GANTRY], moved=(("id", 3, -4),)))
         with pytest.raises(ValueError, match="no outline gone"):
             self._check(_Site([self.GANTRY], moved=(("gone", 3, -4),)))
+
+    def test_names_a_solar_telescope_that_is_gone(self):
+        telescope = SolarTelescope("gone", (0, 0), 11, 31, 38, 180, 32, 11, 9, 33)
+        with pytest.raises(ValueError, match="no outline gone"):
+            self._check(_Site([self.GANTRY], solar_telescopes=(telescope,)))
 
     def test_names_the_seams_that_do_not_fit_the_clock(self, tmp_path, monkeypatch):
         site = _Site([self.GANTRY], [self.PAD], **self.SETTINGS)

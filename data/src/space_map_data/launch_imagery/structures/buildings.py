@@ -20,8 +20,21 @@ from scipy import ndimage
 from shapely import Point, Polygon
 
 from ..grid import TILE, Box, to_linear
-from .config import Deck, Tower, WaterTower
-from .shapes import Painted, Thing, framework, polygons, roof, sides, water_tower
+from . import lidar
+from .config import Deck, SolarTelescope, Tower, WaterTower
+from .domes import Dome
+from .shapes import (
+    Painted,
+    Thing,
+    cupola,
+    framework,
+    polygons,
+    roof,
+    sides,
+    solar_tower,
+    solar_tube,
+    water_tower,
+)
 from .site import Site
 from .survey import Survey
 from .terrain import Terrain
@@ -37,6 +50,9 @@ _WATER_TOWER_M = 14
 # area of one.
 _STEP_M, _LEAST_M, _LEAST_M2 = 0.25, 1.8, 8
 _STOREY_M = 3.8
+# Half the metres across of what is a roof beside a dome, and not its rim: at least
+# this, and this share of the radius.
+_RING_M, _RING = 1, 0.15
 # A pad's top is cut to squares this wide, to follow its ramps.
 _DECK_CELL_M = 10
 # The share of a roof in the colour of its walls, and what the rest is.
@@ -97,6 +113,7 @@ def check(site: Site) -> None:
                 *structures.bare,
                 *structures.given,
                 *(name for name, *_ in structures.moved),
+                *(telescope.building for telescope in structures.solar_telescopes),
             )
             if outline not in {row["id"] for row in rows}
         ),
@@ -234,6 +251,19 @@ class Buildings:
         self._found["towers"] += 1
         return thing
 
+    def _solar_telescope(
+        self, number: int, telescope: SolarTelescope
+    ) -> Iterator[Thing]:
+        tower = solar_tower(self.terrain, telescope)
+        middle = tower.centroid
+        foot = self._foot(middle)
+        yield from self._roofed(number, foot, [(tower, telescope.height)])
+        area = self.terrain.flat(self.survey.site.buildings[number]["geometry"]).area
+        thing = self._thing(middle, area, telescope.mirror)
+        thing.painted += solar_tube(self.terrain, foot, telescope)
+        self._found["solar telescopes"] += 1
+        yield thing
+
     def _building(self, number: int) -> Iterator[Thing]:
         site = self.survey.site
         if tower := site.towers.get(number):
@@ -243,6 +273,10 @@ class Buildings:
         shape = self.terrain.flat(row["geometry"])
         if row["is_underground"] or self._of_water_tower(shape):
             return
+        for telescope in site.structures.solar_telescopes:
+            if telescope.building == row["id"]:
+                yield from self._solar_telescope(number, telescope)
+                return
         empty = site.empty[number]
         if empty and not site.newer[number]:
             self._found["outlines that the photo has empty"] += 1
@@ -252,6 +286,10 @@ class Buildings:
             foot = self._foot(flat.representative_point())
             # What the lidar has on such a one was there before.
             before = empty or site.raised[number] or site.renewed[number]
+            if dome := None if before else self._dome(number, flat):
+                self._found["domes"] += 1
+                yield from self._domed(number, flat, foot, dome)
+                continue
             roofs = [] if before else self._roofs(outline)
             if not roofs:
                 # The map has the crowns there too.
@@ -268,10 +306,58 @@ class Buildings:
                 )
                 continue
             self._found["buildings in the lidar"] += 1
-            tall = max(height for _, height in roofs) > _TALL_M
-            picture = partial(self._photos.picture, number, tall)
-            for part, height in roofs:
-                yield from self._solids(part, foot, height, picture)
+            yield from self._roofed(number, foot, roofs)
+
+    def _roofed(
+        self, number: int, foot: float, roofs: list[tuple[Polygon, float]]
+    ) -> Iterator[Thing]:
+        tall = max((height for _, height in roofs), default=0) > _TALL_M
+        picture = partial(self._photos.picture, number, tall)
+        for part, height in roofs:
+            yield from self._solids(part, foot, height, picture)
+
+    def _dome(self, number: int, flat: Polygon) -> Dome | None:
+        """The dome that the lidar has on an outline, with its heights over the
+        ground."""
+        site, box = self.survey.site, self.survey.box
+        if not site.structures.domes:
+            return None
+        own = self.survey.owner == number
+        if not own.any():
+            return None
+        room = flat.buffer(1)
+        (west, east), (south, north) = self.terrain.degrees(
+            np.reshape(room.bounds, (2, 2))
+        )
+        around = Box.over(box.level, west, south, east, north)
+        files, *_ = site.sources.structures.lidar(around)
+        parts = [*lidar.points(files, around)]
+        if not parts:
+            return None
+        lon, lat, heights, _ = map(np.concatenate, zip(*parts, strict=True))
+        places = self.terrain.plane(lon, lat)
+        heights = heights - np.median(self.survey.ground[own])
+        there = shapely.contains_xy(room, *places.T) & (heights > _LEAST_M)
+        return Dome.of(flat, places[there], heights[there])
+
+    def _domed(
+        self, number: int, flat: Polygon, foot: float, dome: Dome
+    ) -> Iterator[Thing]:
+        """A building with a ``dome``: the drum under it, and the roofs around."""
+        colour = to_linear(255 * self._photos.colour(number, *_on_dome(dome)))
+        (drum,) = _outlines(dome.ground)
+        walls = len(drum.exterior.coords) - 1
+        for thing in self._roofed(number, foot, [(dome.ground, dome.spring)]):
+            thing.painted.append(cupola(self.terrain, dome, foot, walls, colour))
+            thing.height = dome.top
+            yield thing
+        beside = flat.difference(dome.ground)
+        rim = max(_RING_M, _RING * dome.radius)
+        for part in polygons(beside.buffer(-rim).buffer(rim).intersection(beside)):
+            outline = shapely.transform(
+                part, lambda points: np.stack(self.terrain.degrees(points), -1)
+            )
+            yield from self._roofed(number, foot, self._roofs(outline))
 
     def _tanks(self) -> Iterator[Thing]:
         for row in self.survey.site.works:
@@ -414,6 +500,15 @@ def _tops(heights: np.ndarray, cell_m2: float, area: float) -> np.ndarray:
     )
     tops = edges[:-1][peaks] + _STEP_M / 2
     return tops if len(tops) else np.array([np.median(heights)])
+
+
+def _on_dome(dome: Dome) -> tuple[np.ndarray, np.ndarray]:
+    """Places on a dome, and their heights over the foot of the building."""
+    side = np.linspace(-1, 1, 41)
+    unit = np.stack(np.meshgrid(side, side), -1).reshape(-1, 2)
+    unit = unit[np.hypot(*unit.T) < 0.95] * dome.radius
+    fall = dome.ball - np.sqrt(dome.ball**2 - (unit**2).sum(1))
+    return unit + dome.middle, dome.top - fall
 
 
 def _usual(row: dict, area: float, raised: float, source: str) -> tuple[float, str]:

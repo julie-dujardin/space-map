@@ -59,11 +59,16 @@ def _parts(
 
 
 def covered(
-    solid: np.ndarray, owner: np.ndarray, lean: np.ndarray, box: Box
+    solid: np.ndarray,
+    owner: np.ndarray,
+    lean: np.ndarray,
+    box: Box,
+    ground: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """The greatest height that lies on each cell, where each building lies
     ``lean`` metres east and north for each metre of its height, and the index
-    of that building, or -1."""
+    of that building, or -1. ``ground`` has the metres over the sea of ground that
+    is not level: a height is then that over the cell on which it lies."""
     rows, columns = solid.shape
     out = np.zeros(solid.shape, np.float32)
     whose = np.full(solid.shape, -1, np.int32)
@@ -71,14 +76,21 @@ def covered(
         x, y = lean[number] / (box.metres * box.shrink, -box.metres)
         # Less than a cell of ground for each step, so that nothing is left out.
         step = min(1, 0.75 / max(np.hypot(x, y), 0.01))
-        for height in np.arange(step, heights.max() + step, step):
+        foot, most = 0.0, heights.max()
+        if ground is not None:
+            foot = float(ground[down, across][heights > 0].mean())
+            most += max(foot - float(ground.min()), 0)
+        for height in np.arange(step, most + step, step):
             top, left = down.start + round(y * height), across.start + round(x * height)
             y0, x0 = max(top, 0), max(left, 0)
             y1 = min(top + heights.shape[0], rows)
             x1 = min(left + heights.shape[1], columns)
             if y0 >= y1 or x0 >= x1:
                 continue
-            there = heights[y0 - top : y1 - top, x0 - left : x1 - left] >= height
+            least = height
+            if ground is not None:
+                least = np.maximum(height + ground[y0:y1, x0:x1] - foot, step)
+            there = heights[y0 - top : y1 - top, x0 - left : x1 - left] >= least
             part = out[y0:y1, x0:x1]
             there &= part < height
             part[there] = height

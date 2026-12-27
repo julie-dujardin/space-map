@@ -199,6 +199,22 @@ class TestStraighten:
         assert np.array_equal(raw[600:], new[600:])
         assert not np.array_equal(raw, new)
 
+    def test_paints_over_what_a_model_stands_for(self, standing, monkeypatch):
+        """Its shadow, beside it, stays and gives no colour."""
+        under = np.zeros(CELLS.shape, bool)
+        under[300 + PAD : 340 + PAD, 100 + PAD : 140 + PAD] = True
+        monkeypatch.setitem(vars(standing), "repainted", under)
+        files = standing.sources
+        bands = files.flight(2025).block(*BLOCK).copy()
+        bands[600:680, 200:280, :3] = 250
+        bands[600:680, 280:330, :3] = 30
+        path = files.flight(2025)._block_path("colour", *BLOCK)
+        write_block(path, bands.transpose(2, 0, 1), AREA)
+        upright._straighten(standing)
+        new = files.block(*BLOCK)[..., :3].astype(int)
+        assert np.abs(new[606:674, 206:274] - GRASS).max() < 8
+        assert new[610:670, 290:325].max() < 40
+
     def test_lightens_a_shadow_without_steps(self, standing, monkeypatch):
         lit = np.ones(CELLS.shape, bool)
         lit[300 + PAD : 360 + PAD, 100 + PAD : 160 + PAD] = False
@@ -694,6 +710,44 @@ class TestSurvey:
         coarse = standing.upright(standing.views[0], "infrared")
         assert np.median(coarse[HOUSE][10:50, 10:50]) == 190
         assert np.percentile(np.abs(coarse - fine), 95) < 12
+
+    def test_ground_past_the_lidar_is_level(self, standing, monkeypatch):
+        usual = standing.site.structures
+        monkeypatch.setattr(Site, "structures", replace(usual, hilly=True))
+        assert np.isfinite(standing.relief).all()
+        bare = replace(
+            standing,
+            block=(BLOCK[0] + 9, BLOCK[1]),
+            store=Store(standing.store.folder / "x"),
+        )
+        bare.store.folder.mkdir()
+        assert bare.relief is None
+
+    def test_buildings_and_tanks_go_to_where_the_lidar_has_them(
+        self, standing, monkeypatch
+    ):
+        rows = [{"class": kind} for kind in ("pier", "storage_tank", "parking")]
+        monkeypatch.setattr(StructureFiles, "outlines", lambda *_: rows)
+        monkeypatch.setattr(StructureFiles, "standing", lambda *_: rows[:1])
+        monkeypatch.setattr(
+            structure_site, "fitted", lambda _, rows: [row | {"at": 1} for row in rows]
+        )
+        usual = standing.site.structures
+        for there in (False, True):
+            monkeypatch.setattr(Site, "structures", replace(usual, fitted=there))
+            site = replace(standing.site)
+            assert ["at" in row for row in site.buildings] == [there]
+            moved = {row["class"] for row in site.works if "at" in row}
+            assert moved == ({"storage_tank"} if there else set())
+
+    def test_what_burnt_is_no_plant(self, standing, monkeypatch):
+        """The grass has an NDVI of 0.16."""
+        grass = np.s_[200:240, 100:140]
+        usual = standing.site.structures
+        for least, there in ((0, True), (0.1, True), (0.22, False)):
+            monkeypatch.setattr(Site, "structures", replace(usual, alive=least))
+            plants = standing.plants(standing.sources)[standing.inner]
+            assert (plants[grass] == there).all()
 
     def test_places_move_with_the_photo(self, standing):
         standing.site.store.keep("shift", np.array([3, -2]))

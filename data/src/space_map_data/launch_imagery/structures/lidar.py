@@ -7,7 +7,7 @@ its map.
 
 import json
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 
 import cv2
@@ -137,28 +137,41 @@ def _tree(shapes: Sequence[shapely.Geometry] | np.ndarray) -> shapely.STRtree:
     return shapely.STRtree(shapely.box(west, south, east, north))
 
 
+def points(
+    files: Iterable[Path], box: Box
+) -> Iterator[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
+    """The points on ``box`` that are no noise, some at a time: the longitude and
+    the latitude, the metres over the sea, and whether each is of the ground."""
+    west, south, east, north = box.bounds
+    for path in files:
+        with laspy.open(path) as file:
+            crs = file.header.parse_crs() or _MERCATOR
+            to_degrees = Transformer.from_crs(crs, box.crs, always_xy=True)
+            for part in file.chunk_iterator(_CHUNK):
+                lon, lat = to_degrees.transform(np.asarray(part.x), part.y)
+                kind = np.asarray(part.classification)
+                keep = (lat > south) & (lat <= north) & ~np.isin(kind, _NOISE)
+                keep &= (lon >= west) & (lon < east)
+                height = np.asarray(part.z, np.float32)
+                yield lon[keep], lat[keep], height[keep], kind[keep] == _GROUND
+
+
 def cells(files: Iterable[Path], box: Box) -> np.ndarray:
     """The highest point and the lowest one of the ground in each cell of
     ``box``, in metres: -inf and inf where there is none."""
     top = np.full(box.shape, -np.inf, np.float32)
     low = np.full(box.shape, np.inf, np.float32)
     west, _, _, north = box.bounds
-    for path in files:
-        with laspy.open(path) as file:
-            crs = file.header.parse_crs() or _MERCATOR
-            to_degrees = Transformer.from_crs(crs, box.crs, always_xy=True)
-            for points in file.chunk_iterator(_CHUNK):
-                lon, lat = to_degrees.transform(np.asarray(points.x), points.y)
-                column = np.floor((lon - west) / box.degrees).astype(np.int64)
-                row = np.floor((north - lat) / box.degrees).astype(np.int64)
-                kind = np.asarray(points.classification)
-                keep = (row >= 0) & (row < box.shape[0]) & ~np.isin(kind, _NOISE)
-                keep &= (column >= 0) & (column < box.shape[1])
-                cell = row[keep], column[keep]
-                height = np.asarray(points.z, np.float32)[keep]
-                np.maximum.at(top, cell, height)
-                ground = kind[keep] == _GROUND
-                np.minimum.at(low, tuple(at[ground] for at in cell), height[ground])
+    for lon, lat, height, ground in points(files, box):
+        # The rounding of a place on the edge can take it past the last cell.
+        column, row = (
+            np.floor(off / box.degrees).astype(np.int64).clip(0, side - 1)
+            for off, side in zip(
+                (lon - west, north - lat), box.shape[::-1], strict=True
+            )
+        )
+        np.maximum.at(top, (row, column), height)
+        np.minimum.at(low, (row[ground], column[ground]), height[ground])
     return np.stack([top, low])
 
 
@@ -172,17 +185,24 @@ def patched(cells: np.ndarray, older: np.ndarray) -> np.ndarray:
     return np.where(gap, older, cells)
 
 
-def heights(top: np.ndarray, low: np.ndarray) -> np.ndarray:
-    """Metres from the ground to the highest point in each of some `cells`, 0
-    where the lidar has none."""
+def ground(low: np.ndarray) -> np.ndarray:
+    """Metres over the sea of the ground on some `cells`, infinite where the lidar
+    has none at all."""
     if not np.isfinite(low).any():
-        return np.zeros(low.shape, np.float32)
+        return low
+    nearest = ndimage.distance_transform_edt(
+        ~np.isfinite(low), return_distances=False, return_indices=True
+    )
+    return blur(cv2.medianBlur(low[tuple(nearest)], 5), 3)
+
+
+def heights(top: np.ndarray, ground: np.ndarray) -> np.ndarray:
+    """Metres from the ``ground`` to the highest point in each of some `cells`, 0
+    where the lidar has none."""
+    if not np.isfinite(ground).any():
+        return np.zeros(top.shape, np.float32)
     apart, nearest = ndimage.distance_transform_edt(
         ~np.isfinite(top), return_indices=True
     )
     top = top[tuple(nearest)]
-    nearest = ndimage.distance_transform_edt(
-        ~np.isfinite(low), return_distances=False, return_indices=True
-    )
-    ground = blur(cv2.medianBlur(low[tuple(nearest)], 5), 3)
     return np.where(apart < _REACH, top - ground, 0).astype(np.float32)

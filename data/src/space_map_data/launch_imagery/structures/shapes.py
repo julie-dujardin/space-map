@@ -8,10 +8,12 @@ from itertools import pairwise
 import numpy as np
 import shapely
 from PIL import Image
-from shapely import Polygon
+from shapely import Point, Polygon
+from shapely.affinity import rotate
 
 from ..grid import to_linear
-from .config import Tower, WaterTower
+from .config import SolarTelescope, Tower, WaterTower
+from .domes import Dome
 from .terrain import Terrain
 
 # Walls go this far under the lowest ground at their ends, which is not level
@@ -77,7 +79,8 @@ _MAST = paint(0.8, 0.8, 0.8)
 
 
 def polygons(shape: shapely.Geometry) -> list[Polygon]:
-    return [part for part in shapely.get_parts(shape) if isinstance(part, Polygon)]
+    parts = shapely.get_parts(shape)
+    return [part for part in parts if isinstance(part, Polygon) and not part.is_empty]
 
 
 def roof(terrain: Terrain, outline: Polygon, heights: Heights) -> Draped:
@@ -215,6 +218,59 @@ def framework(
     return out
 
 
+def solar_tower(terrain: Terrain, shape: SolarTelescope) -> Polygon:
+    """The outline of the tower of a solar telescope."""
+    middle = Point(terrain.plane(*np.array(shape.place)))
+    square = middle.buffer(shape.width / math.sqrt(2), quad_segs=1)
+    return rotate(square, -shape.heading)
+
+
+def solar_tube(terrain: Terrain, foot: float, shape: SolarTelescope) -> list[Painted]:
+    """The tube of a solar telescope, and its mirror on the tower."""
+    foot_at = np.array([*terrain.plane(*np.array(shape.place)), foot])
+    heading, slope = math.radians(shape.heading), math.radians(shape.slope)
+    way = np.array([math.sin(heading), math.cos(heading), 0])
+    along = way * math.cos(slope) - (0, 0, math.sin(slope))
+    over = way * math.sin(slope) + (0, 0, math.cos(slope))
+    # Half the way from edge to edge.
+    half = shape.tube / math.sqrt(2)
+    over, across = half * over, half * np.cross(along, over)
+    ridge = foot_at + shape.start * way + (0, 0, shape.top)
+    near = ridge - over + np.stack([over, -across, -over, across])
+    # Its upper edge comes down to the foot of the tower there. The ground can be
+    # lower, so the end is upright.
+    last = shape.start + shape.top / math.tan(slope)
+    reach = (last - (near - foot_at) @ way) / math.cos(slope)
+    far = near + reach[:, None] * along
+    faces = [
+        np.stack([near[i], far[i], far[i - 3], near[i - 3]]) for i in range(len(near))
+    ]
+    corner = foot_at - (shape.width / math.sqrt(2) - 1.5) * way
+    return [
+        *(_face(terrain, face, WHITE) for face in (*faces, near, far[::-1])),
+        beams(
+            terrain,
+            corner + (0, 0, shape.height),
+            corner + (0, 0, shape.mirror),
+            2.5,
+            WHITE,
+        ),
+    ]
+
+
+def _face(terrain: Terrain, corners: np.ndarray, colour: np.ndarray) -> Painted:
+    """A flat face, its corners anticlockwise from outside, in metres east, north
+    and over the sea."""
+    out = np.cross(corners[1] - corners[0], corners[2] - corners[0])
+    east, north, up = out / np.linalg.norm(out)
+    return Painted(
+        terrain.placed(corners[:, :2], corners[:, 2]),
+        np.tile((east, up, -north), (4, 1)),
+        colour,
+        _QUAD,
+    )
+
+
 def water_tower(
     terrain: Terrain, middle: np.ndarray, foot: float, height: float, tower: WaterTower
 ) -> list[Painted]:
@@ -251,26 +307,48 @@ def water_tower(
 def _tank(terrain: Terrain, middle: np.ndarray, up: float, size: float) -> Painted:
     """An ellipsoid whose middle is ``up`` over the sea, ``size`` times one of
     13 m."""
-    columns, rows = 20, 10
-    down, turn = np.meshgrid(
-        np.linspace(0, math.pi, rows + 1),
-        np.linspace(0, 2 * math.pi, columns + 1),
-        indexing="ij",
-    )
-    ball = np.stack(
-        [np.cos(turn) * np.sin(down), np.sin(turn) * np.sin(down), np.cos(down)], -1
-    ).reshape(-1, 3)
+    ball, triangles = _ball(20, 10, math.pi)
     normals = ball[:, [0, 2, 1]] / (6.5, 5, -6.5)
-    first = (np.arange(rows)[:, None] * (columns + 1) + np.arange(columns)).ravel()
-    under = first + columns + 1
     return Painted(
         terrain.placed(middle + 6.5 * size * ball[:, :2], up + 5 * size * ball[:, 2]),
         normals / np.linalg.norm(normals, axis=1)[:, None],
         WHITE,
-        np.concatenate(
-            [
-                np.column_stack([first, under, under + 1]),
-                np.column_stack([first, under + 1, first + 1]),
-            ]
-        ),
+        triangles,
     )
+
+
+def cupola(
+    terrain: Terrain, dome: Dome, foot: float, walls: int, colour: np.ndarray
+) -> Painted:
+    """The ``dome`` of a building, on a drum with so many ``walls``."""
+    end = math.acos(1 - (dome.top - dome.spring) / dome.ball)
+    ball, triangles = _ball(walls, 8, end)
+    points = dome.ball * ball + (*dome.middle, foot + dome.top - dome.ball)
+    return Painted(
+        terrain.placed(points[:, :2], points[:, 2]),
+        ball[:, [0, 2, 1]] * (1, 1, -1),
+        colour,
+        triangles,
+    )
+
+
+def _ball(columns: int, rows: int, end: float) -> tuple[np.ndarray, np.ndarray]:
+    """The points of a ball of radius 1, from its top down to the angle ``end``, and
+    its triangles."""
+    down, turn = np.meshgrid(
+        np.linspace(0, end, rows + 1),
+        np.linspace(0, 2 * math.pi, columns + 1),
+        indexing="ij",
+    )
+    points = np.stack(
+        [np.cos(turn) * np.sin(down), np.sin(turn) * np.sin(down), np.cos(down)], -1
+    )
+    first = (np.arange(rows)[:, None] * (columns + 1) + np.arange(columns)).ravel()
+    under = first + columns + 1
+    triangles = np.concatenate(
+        [
+            np.column_stack([first, under, under + 1]),
+            np.column_stack([first, under + 1, first + 1]),
+        ]
+    )
+    return points.reshape(-1, 3), triangles

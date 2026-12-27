@@ -85,19 +85,26 @@ _LATER = {
     "place",
     "tank",
     "pillar",
+    "east_west",
+    "alive",
+    "fitted",
+    "hilly",
+    "domes",
+    "solar_telescopes",
+    "pictured",
 }
 
 
 def refresh() -> None:
-    """Build and serve each launch site that the map lacks or shows out of
-    date, and take out those that are gone from the list."""
+    """Build and serve each site that the map lacks or shows out of date, and
+    take out those that are gone from the list."""
     served = Served()
     if not served.descriptor.exists():
         return
     try:
         sites = served.sites()
     except FileNotFoundError as error:
-        log.warning("no launch sites without GCAT's pads: %s", error)
+        log.warning("no sites without GCAT's pads: %s", error)
         return
     served.keep(sites)
     hosts = {site.slug: site for site in sites}

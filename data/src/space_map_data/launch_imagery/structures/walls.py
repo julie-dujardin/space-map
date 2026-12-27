@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from ..grid import Box
 from .survey import Survey
 from .terrain import Terrain
 
@@ -125,11 +126,28 @@ class WallPhotos:
         light = picture.astype(np.float32) / 255 * grade.gain[cell] + grade.offset[cell]
         if not seen.free.all():
             light = _uncovered(light, seen.free)
-        # The renderer lights the wall, so most of the photo's own light goes.
-        grey = light.mean(-1, keepdims=True)
-        light = grey + 0.4 * (light - grey)
-        light *= (0.6 / max(float(light.mean()), 0.05)) ** 0.7
-        return Image.fromarray((light.clip(0, 1) * 255).astype(np.uint8))
+        return Image.fromarray((_unlit(light) * 255).astype(np.uint8))
+
+    def colour(self, number: int, points: np.ndarray, up: np.ndarray) -> np.ndarray:
+        """The middle colour in the photo of places on a building, ``up`` over its
+        foot, sRGB 0..1."""
+        view, area = self.survey.sights[0], self.survey.area
+        lon, lat = self.terrain.degrees(points + view.found.lean[number] * up[:, None])
+        box = Box.over(area.level, lon.min(), lat.min(), lon.max(), lat.max())
+        colours, _ = view.sources.read_photo(box)
+        west, _, _, north = box.bounds
+        rows = ((north - lat) / box.degrees).astype(int)
+        columns = ((lon - west) / box.degrees).astype(int)
+        light = np.median(colours[rows, columns], 0) / 255
+        return _unlit(light)
+
+
+def _unlit(light: np.ndarray) -> np.ndarray:
+    """``light`` without most of that of the photo: the renderer has its own."""
+    grey = light.mean(-1, keepdims=True)
+    light = grey + 0.4 * (light - grey)
+    light *= (0.6 / max(float(light.mean()), 0.05)) ** 0.7
+    return light.clip(0, 1)
 
 
 def _uncovered(light: np.ndarray, free: np.ndarray) -> np.ndarray:

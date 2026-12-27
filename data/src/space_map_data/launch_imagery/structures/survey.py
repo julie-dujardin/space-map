@@ -27,6 +27,7 @@ from .findings import Finding
 from .forest import Forest, Tone
 from .frames import Frames
 from .shade import LEAST_M, covered, is_free, log_light, lying, righted
+from .shapes import solar_tower
 from .unseamed import Unseamed
 
 if TYPE_CHECKING:
@@ -138,9 +139,26 @@ class Survey:
         """Which of the site's buildings belong to the block."""
         return self.holds(*self.site.places)
 
-    @cached_property
+    @property
     def heights(self) -> np.ndarray:
         """Metres over the ground of all that stands, trees too."""
+        return self._land[0]
+
+    @property
+    def ground(self) -> np.ndarray:
+        """Metres over the sea of the ground. On a hilly site it is level under each
+        building."""
+        return self._land[1]
+
+    @property
+    def relief(self) -> np.ndarray | None:
+        """``ground`` where shadows and leans follow it: not past the lidar."""
+        hilly = self.site.structures.hilly and np.isfinite(self.ground).all()
+        return self.ground if hilly else None
+
+    @cached_property
+    def _land(self) -> np.ndarray:
+        """`heights`, and the ground under them."""
 
         def make() -> np.ndarray:
             cells = np.stack(
@@ -153,9 +171,13 @@ class Survey:
             if not self.site.structures.lidar:
                 # Trees that hang over a building, or a fault of the model.
                 cells[0][self.owner >= 0] = 0
-            return lidar.heights(*cells)
+            top, low = cells
+            ground = lidar.ground(low)
+            if self.site.structures.hilly:
+                ground = _levelled(ground, self.owner)
+            return np.stack([lidar.heights(top, ground), ground])
 
-        return self.store.made("heights", make)
+        return self.store.made("land", make)
 
     def _surveyed(self) -> list[tuple[Block, Box]]:
         """The blocks with lidar in the window, and the cells of each there."""
@@ -193,6 +215,31 @@ class Survey:
             )
 
         return self.store.made("owner", make)
+
+    @cached_property
+    def repainted(self) -> np.ndarray:
+        """The ground that takes the colour of that around it: under the tubes of
+        solar telescopes, and where the photo shows what a model stands for. No
+        roof that is drawn takes those from the photo."""
+        site, shapes = self.site, []
+        for telescope in site.structures.solar_telescopes:
+            (row,) = (row for row in site.buildings if row["id"] == telescope.building)
+            loose = site.terrain.flat(row["geometry"].buffer(_LOOSE_DEG))
+            shapes.append(loose.difference(solar_tower(site.terrain, telescope)))
+        for model in site.structures.models:
+            if model.pictured:
+                lon, lat, across = model.pictured
+                middle = site.terrain.plane(np.array(lon), np.array(lat))
+                shapes.append(shapely.Point(middle).buffer(across / 2))
+        if not shapes:
+            return np.zeros(self.box.shape, bool)
+        degrees = shapely.transform(
+            shapes, lambda points: np.stack(site.terrain.degrees(points), -1)
+        )
+        cells = rasterize(
+            degrees, self.box.shape, transform=self.box.transform, dtype="uint8"
+        )
+        return cells > 0
 
     @cached_property
     def solid(self) -> np.ndarray:
@@ -241,7 +288,8 @@ class Survey:
         colours = shrunk(photo.read_photo(self.area)[0], self.box.shape)
         infrared = photo.photo.has_infrared
         bright = self._infrared(photo) if infrared else colours[..., 1]
-        return blur(bright, 4) > blur(colours[..., 0], 4)
+        least = self.site.structures.alive
+        return blur(bright, 4) > (1 + least) / (1 - least) * blur(colours[..., 0], 4)
 
     @property
     def most_tree_m(self) -> float:
@@ -325,7 +373,9 @@ class Survey:
     ) -> tuple[np.ndarray, np.ndarray]:
         """`covered`, without the towers that stay in the photo."""
         stays = (self.owner >= 0) & self.site.kept[self.owner]
-        return covered(np.where(stays, 0, solid), self.owner, way, self.box)
+        return covered(
+            np.where(stays, 0, solid), self.owner, way, self.box, self.relief
+        )
 
     def _view(self, sight: Sight) -> View:
         def make() -> np.ndarray:
@@ -438,3 +488,14 @@ class Survey:
         )
         takes = self.forest.there & lit & tone.known_on(self.box)[..., 0]
         return tone, blur(takes.astype(np.float32), 1).astype(np.float16)
+
+
+def _levelled(ground: np.ndarray, owner: np.ndarray) -> np.ndarray:
+    """``ground`` with one height under each building, the mean of what is around
+    it: ``owner`` has its index on its cells, and -1 elsewhere."""
+    there = owner >= 0
+    count = np.bincount(owner[there])
+    level = np.bincount(owner[there], ground[there]) / np.maximum(count, 1)
+    out = ground.copy()
+    out[there] = level[owner[there]]
+    return out

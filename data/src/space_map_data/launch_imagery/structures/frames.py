@@ -122,11 +122,14 @@ class Frames:
         """Metres east and north that the picture has the top of what stands at
         each place from its foot, for a metre of height."""
         part = self._part(lon, lat)
-        near = np.rint(lat / _NEAR_DEG).astype(np.int64)
-        keys, back = np.unique(np.stack([part, near]), axis=1, return_inverse=True)
-        middle = np.array(
-            [self._middle(self.parts[at], row * _NEAR_DEG) for at, row in keys.T]
-        )[back]
+        if self.flight.east_west:
+            middle = shapely.get_x(shapely.centroid(self.parts))[part]
+        else:
+            near = np.rint(lat / _NEAR_DEG).astype(np.int64)
+            keys, back = np.unique(np.stack([part, near]), axis=1, return_inverse=True)
+            middle = np.array(
+                [self._middle(self.parts[at], row * _NEAR_DEG) for at, row in keys.T]
+            )[back]
         km = (lon - middle) * np.cos(np.radians(lat)) * DEGREE_M / 1000
         east = (km - self.flight.off_km) / self.flight.height_km
         north = np.zeros_like(east)

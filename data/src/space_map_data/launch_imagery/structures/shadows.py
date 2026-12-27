@@ -84,7 +84,9 @@ class Shadows:
         photo = survey.sources.flight(flight.year)
         light = log_light(grey(shrunk(photo.read_photo(survey.area)[0], box.shape)))
         _, there = photo.read_photo(box)
-        falls, hides = (covered(solid, owner, way, box)[0] for way in (shadow, lean))
+        falls, hides = (
+            covered(solid, owner, way, box, survey.relief)[0] for way in (shadow, lean)
+        )
         # Of what the lidar has, the trees may be gone.
         bare = (survey.heights < _GROWN_M) | ~survey.leaves
         ground = there & (owner < 0) & bare & (hides == 0)

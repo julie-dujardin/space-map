@@ -239,13 +239,15 @@ class TestLidar:
                 if row == column == 30:
                     points.append((*place, 900.0, 18))
         _cloud(tmp_path / "a.laz", points, crs)
-        heights = lidar.heights(*lidar.cells([tmp_path / "a.laz"], box))
+        top, low = lidar.cells([tmp_path / "a.laz"], box)
+        heights = lidar.heights(top, lidar.ground(low))
         assert heights[14, 14] == pytest.approx(10, abs=0.05)
         assert np.abs(heights[25:]).max() < 0.05
 
     def test_ground_without_points_has_no_height(self):
         box = Box(15, 0, 0, 40, 40)
-        assert not lidar.heights(*lidar.cells([], box)).any()
+        top, low = lidar.cells([], box)
+        assert not lidar.heights(top, lidar.ground(low)).any()
 
 
 def test_an_older_cloud_is_for_the_ground_that_the_new_one_lacks():

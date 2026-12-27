@@ -33,6 +33,8 @@ _CHANGED, _OTHER, _GROUND_M, _AROUND_M = 2, 0.055, 2, 30
 # beside it, and what counts where there is none. Then metres over which a shadow
 # is as dark, and the light added to all against noise.
 _BESIDE_M, _SUN_M, _SAME_M, _FLOOR = 8, 40, 25, 0.02
+# The share of the usual light of the ground from which it is no shadow.
+_DIM = 0.7
 # The weight of what is known from farther away, and the cells of shadow that say
 # how dark one is in a window.
 _FEW, _CELLS = 0.02, 500
@@ -86,7 +88,7 @@ def _straighten(survey: Survey) -> None:
     first = survey.views[0]
     photo = first.sources
     pick = _best(survey)
-    changed = (pick > 0) | (first.solid > 0) | ~first.lit
+    changed = (pick > 0) | (first.solid > 0) | ~first.lit | survey.repainted
     changed = cv2.dilate(changed.astype(np.uint8), np.ones((7, 7))) > 0
     block = block_box(survey.block, survey.area.level)
     coarse = block.at(photo.photo.edge_level)
@@ -95,6 +97,7 @@ def _straighten(survey: Survey) -> None:
     infrared = photo.read_infrared(coarse)[0] if has_infrared else None
     if changed[survey.inner].any():
         layers = _layers(survey, pick)
+        ground = _ground(survey)
         x0, y0, x1, y1 = block.tiles()
         tiles = [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
         for x, y in tiles:
@@ -105,7 +108,11 @@ def _straighten(survey: Survey) -> None:
                 continue
             part = colours[box.within(block)]
             fine = np.repeat(np.repeat(new, 2, 0), 2, 1)
-            part[fine, :3] = _filled(survey, layers, box)[fine]
+            colour = _filled(survey, layers, box)
+            if ground is not None:
+                near, share = (enlarged(part, survey.box, box) for part in ground)
+                colour += (near - colour) * share[..., None]
+            part[fine, :3] = np.rint(colour).clip(0, 255)[fine]
             if infrared is None:
                 continue
             # The infrared can be coarser than the cells.
@@ -256,7 +263,30 @@ def _filled(survey: Survey, layers: list[_Layer], box: Box) -> np.ndarray:
         colours = _lighter(colours, enlarged(layer.lift, survey.box, box))
         out += (colours + (crowns - colours) * forest).clip(0, 1) * share
         total += share
-    return np.rint(255 * out / np.maximum(total, 1e-3)).clip(0, 255).astype(np.uint8)
+    return 255 * out / np.maximum(total, 1e-3)
+
+
+def _ground(survey: Survey) -> tuple[np.ndarray, np.ndarray] | None:
+    """The colours of the ground that is ``repainted``, 0..255, from that around it,
+    and the share of each cell that takes them."""
+    under, first = survey.repainted, survey.views[0]
+    if not under.any():
+        return None
+    shown = first.seen & first.lit & (first.solid == 0) & ~survey.forest.there & ~under
+    colours = 255 * survey.light(first, "colour")
+    # What stands there has a shadow, which nothing else knows.
+    bright = colours.mean(-1)
+    beside = shown & (
+        blur(under.astype(np.float32), _BESIDE_M / survey.box.metres) > _FEW
+    )
+    if beside.any():
+        shown &= bright > _DIM * np.median(bright[beside])
+    known = shown.astype(np.float32)[..., None]
+    values = np.dstack([colours * known, known])
+    near = blur(values, _BESIDE_M / survey.box.metres)
+    near += _FEW * blur(values, _SUN_M / survey.box.metres)
+    share = blur(under.astype(np.float32), 1.2)
+    return near[..., :3] / np.maximum(near[..., 3:], 1e-4), share
 
 
 def _filled_infrared(survey: Survey, layers: list[_Layer], box: Box) -> np.ndarray:

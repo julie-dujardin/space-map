@@ -112,7 +112,7 @@ def _measured(
         "clear": clear & own,
         "steep": steep * own,
     }
-    cover, _ = covered(solid, owner, lean, box)
+    cover, _ = covered(solid, owner, lean, box, survey.relief)
     ground = there & is_free(cover, solid, owner, lean, box, 5)
     ground &= survey.heights < _GROWN_M
     light = log_light(light)
@@ -123,7 +123,7 @@ def _measured(
     for way in _WAYS:
         shadow = frames.shadow(*places, np.full(len(frames.days), way))
         shadow = shadow.astype(np.float32)
-        cover, whose = covered(solid, owner, shadow, box)
+        cover, whose = covered(solid, owner, shadow, box, survey.relief)
         lit = is_free(cover, solid, owner, shadow, box, 7)
         fallen.append(cover > 0)
         found.append(_shadows(survey, light, ground, lit, cover, whose, inner, own))

@@ -27,6 +27,7 @@ from . import canopy, lidar, shadows
 from .config import Flight, Structures, Tower, WaterTower
 from .files import Block, block_box
 from .findings import Finding, measure, settled
+from .fitting import fitted
 from .frames import Frames, days_of
 from .outlines import measured
 from .survey import Survey
@@ -70,7 +71,8 @@ class Site:
     @cached_property
     def buildings(self) -> list[dict]:
         """Overture's buildings on the photo or near it, past the lidar too."""
-        return self.sources.structures.standing(frozenset(self.sources.blocks.all))
+        blocks = frozenset(self.sources.blocks.all)
+        return self._fitted(self.sources.structures.standing(blocks))
 
     @cached_property
     def towers(self) -> dict[int, Tower | WaterTower]:
@@ -100,7 +102,15 @@ class Site:
     @cached_property
     def works(self) -> list[dict]:
         """Overture's tanks, towers and launch pads."""
-        return self.sources.structures.outlines("infrastructure")
+        rows = self.sources.structures.outlines("infrastructure")
+        tanks = [row for row in rows if row["class"] == "storage_tank"]
+        others = [row for row in rows if row["class"] != "storage_tank"]
+        return others + self._fitted(tanks)
+
+    def _fitted(self, rows: list[dict]) -> list[dict]:
+        if not self.structures.fitted:
+            return rows
+        return fitted(self.sources.structures, rows)
 
     @cached_property
     def places(self) -> np.ndarray:
