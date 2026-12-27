@@ -15,6 +15,13 @@ from ..grid import Box
 
 # Metres from which something on an outline is a building.
 LEAST_M = 2
+# Light added to all, so that black is not noise.
+_FLOOR = 0.02
+
+
+def log_light(light: np.ndarray) -> np.ndarray:
+    """The log of a light of 0..255."""
+    return np.log(light / 255 + _FLOOR)
 
 
 def lying(

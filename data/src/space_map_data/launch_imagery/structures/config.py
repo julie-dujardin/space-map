@@ -39,14 +39,41 @@ class Flight:
 
 @dataclass(frozen=True)
 class Tower:
-    """A mapped building that is a frame of steel beams."""
+    """A frame of steel beams."""
 
     # Its name or its id in Overture.
     building: str
+    # Metres to its top, where the map has none or a wrong one.
+    height: float = 0
+    # The longitude and the latitude of its foot and the metres across, where
+    # the map lacks it.
+    foot: tuple[float, float, float] | None = None
     # The width of its top over that of its foot.
     taper: float = 1
     # Metres of the mast on its top.
     mast: float = 0
+    # The first year that it stood in.
+    since: int = 0
+
+    def has(self, row: dict) -> bool:
+        """Whether it is a building of the outlines."""
+        return self.building in (row["id"], (row["names"] or {}).get("primary"))
+
+
+@dataclass(frozen=True)
+class WaterTower:
+    """A mapped tank on legs."""
+
+    # Its id in Overture.
+    work: str
+    # Metres to its top: the map has the foot of the tank, or nothing.
+    height: float
+    # The first year that it stood in.
+    since: int = 0
+
+    def has(self, row: dict) -> bool:
+        """Whether it is a building of the outlines."""
+        return self.work == row["id"]
 
 
 @dataclass(frozen=True)
@@ -99,16 +126,18 @@ class Structures:
     flights: tuple[Flight, ...]
     towers: tuple[Tower, ...] = ()
     decks: tuple[Deck, ...] = ()
-    # Metres to the top of its water towers: the map has the foot of the tank.
-    water_tower_m: float = 0
+    water_towers: tuple[WaterTower, ...] = ()
+    # The ids of what is mapped as a building and is none, though the photo shows
+    # its edges: launch tables, ledges, slabs, yards.
+    bare: tuple[str, ...] = ()
     models: tuple[Model, ...] = ()
 
 
 CAPE_CANAVERAL = Structures(
     lidar="FL_Peninsular_FDEM_Brevard_2018",
-    area=(Box.of_tiles(14, 9042, 5589, 9043, 5590),),
-    # The launch pads too.
-    mapped=Box.of_tiles(14, 9038, 5585, 9052, 5597),
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 9035, 5582, 9056, 5607),
     flights=(
         Flight(
             2025,
@@ -150,8 +179,50 @@ CAPE_CANAVERAL = Structures(
     ),
     towers=(
         Tower("LC-39A Fixed Service Structure (FSS)"),
-        Tower("LC-39A Integration Tower 1"),
+        Tower("LC-39A Integration Tower 1", since=2023),
         Tower("SLC-37A Launch Tower"),
+        # The crew tower of SLC-40, and one of the two towers of SLC-36. Heights
+        # from the obstacle file of the FAA: 12-230859, 12-166501, 12-166502.
+        Tower("e56189eb-a716-4f86-94e1-a77681cfee2d", height=80.8, since=2024),
+        Tower("a0d53523-9b47-4514-8446-fd1bb399dcf6", height=175, since=2018),
+        Tower(
+            "SLC-36 lightning tower",
+            height=175,
+            foot=(-80.537925, 28.47152, 14),
+            taper=0.12,
+            since=2018,
+        ),
+        # Where and as high as the lidar has them, and their shadows in the photo.
+        Tower(
+            "SLC-41 crew tower",
+            height=62,
+            foot=(-80.583025, 28.583595, 17),
+            since=2015,
+        ),
+        *(
+            Tower(f"{pad} lightning tower {number}", 105, (*place, 12), taper=0.2)
+            for pad, places in (
+                (
+                    "SLC-41",
+                    (
+                        (-80.583185, 28.583996),
+                        (-80.582378, 28.583880),
+                        (-80.583398, 28.582944),
+                        (-80.582582, 28.582812),
+                    ),
+                ),
+                (
+                    "SLC-40",
+                    (
+                        (-80.577507, 28.562528),
+                        (-80.576702, 28.562412),
+                        (-80.577727, 28.561430),
+                        (-80.576912, 28.561299),
+                    ),
+                ),
+            )
+            for number, place in enumerate(places, 1)
+        ),
         # The lightning towers of LC-39B, which have no name.
         *(
             Tower(building, taper=0.12, mast=36.6)
@@ -167,7 +238,31 @@ CAPE_CANAVERAL = Structures(
         Deck(name, 17, 2, (Ramp(0, 0, 210), Ramp(135, 10, 110)))
         for name in ("LC39A Hardstand", "LC39B Hardstand")
     ),
-    water_tower_m=88,
+    water_towers=(
+        # Those of LC-39A and LC-39B.
+        WaterTower("323652ea-e05f-39c7-a6fc-43a2c0ffe1f0", 88),
+        WaterTower("c2d118c0-58a4-3af6-b8d0-2b5c78bc31bc", 88),
+        # From the obstacle file of the FAA, 12-163755 (SLC-36) and 12-000400.
+        WaterTower("39b71fa2-b2fe-3c01-b6eb-0fd420242d26", 105.2, since=2018),
+        WaterTower("ccec3780-2773-3f84-9c7d-2346415d96a6", 48.8),
+    ),
+    bare=(
+        # The launch table and a deck of SLC-41, and two edges of the pad of
+        # LC-39B.
+        "2d621529-8112-4e26-aee3-05da5eb367b9",
+        "62b9fc21-191d-43c2-bd91-3b51d72ca7ed",
+        "a4f84067-a874-4214-82cb-f9abf495dafe",
+        "4f21b8d6-dfda-414a-b3d6-6665004cf591",
+        # At LC-15 and LC-16: the flame deflector, the ramp, and a round slab.
+        "07bc4830-96f0-4ab1-84ed-2172d94ef43e",
+        "e7ac77f9-8d29-4183-a1af-506abecc64ba",
+        "7590a9df-4002-4c4b-9111-3e85d36b360e",
+        # Grass between parked cars, parked cars, and yards with tents and a shed.
+        "c5bdd855-4197-47f3-ba30-6b0e7b1bd65b",
+        "8abc0cd1-3780-47b0-bd6c-f5ad2e8acd63",
+        "9564bcc3-bafd-4111-adc7-cda5ebbb225a",
+        "ad55fa68-ebb8-40e5-9f4e-651c648bfa6c",
+    ),
     models=(
         Model(
             "Mobile Launcher/Mobile Launcher (assembled).glb",

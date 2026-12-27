@@ -12,7 +12,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from ..grid import TILE, Box, blur, enlarged, ramp, shrunk
+from ..grid import TILE, Box, blur, enlarged, shrunk
 from ..sources import write_block
 from .files import Block, block_box
 from .forest import Tone
@@ -25,8 +25,20 @@ log = logging.getLogger(__name__)
 # does not see it or has not the building that the photo has there, from one
 # that shows a building on it, and from one that has it in shadow.
 _ABSENT, _HIDDEN, _COVERED, _SHADED = 100, 10, 5, 1.5
-# Metres of sunlit ground that say how light a shadow can become.
-_SUN_M = 40
+# The same from one that has other ground around it: more than a shadow. Then the
+# difference of light, 0..1, that says so, of metres of ground each, and the
+# metres around that count.
+_CHANGED, _OTHER, _GROUND_M, _AROUND_M = 2, 0.055, 2, 30
+# Metres of the sunlit ground around a shadow that say how light it was: that
+# beside it, and what counts where there is none. Then metres over which a shadow
+# is as dark, and the light added to all against noise.
+_BESIDE_M, _SUN_M, _SAME_M, _FLOOR = 8, 40, 25, 0.02
+# The weight of what is known from farther away, and the cells of shadow that say
+# how dark one is in a window.
+_FEW, _CELLS = 0.02, 500
+# The share of the usual darkness that a shadow has at least, and how much
+# lighter than the ground around it can get, as a log of light.
+_DARK, _LIGHTER = 0.6, 0.05
 
 
 @dataclass(frozen=True)
@@ -40,9 +52,8 @@ class _Layer:
     crowns: Tone
     infrared_crowns: Tone
     forest: np.ndarray
-    # The gain that takes a shadow out, and how much of its blue goes.
+    # The gain of each colour that takes a shadow out.
     lift: np.ndarray
-    fade: np.ndarray
     share: np.ndarray
 
 
@@ -79,7 +90,7 @@ def _straighten(survey: Survey) -> None:
     colours = photo.block(*survey.block)
     infrared, _ = photo.read_infrared(coarse)
     if changed[survey.inner].any():
-        tint, layers = _layers(survey, pick)
+        layers = _layers(survey, pick)
         x0, y0, x1, y1 = block.tiles()
         tiles = [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
         for x, y in tiles:
@@ -90,7 +101,7 @@ def _straighten(survey: Survey) -> None:
                 continue
             part = colours[box.within(block)]
             fine = np.repeat(np.repeat(new, 2, 0), 2, 1)
-            part[fine, :3] = _filled(survey, layers, tint, box)[fine]
+            part[fine, :3] = _filled(survey, layers, box)[fine]
             # The infrared can be coarser than the cells.
             there = box.at(coarse.level)
             part = infrared[there.within(coarse)]
@@ -116,6 +127,7 @@ def _best(survey: Survey) -> np.ndarray:
             + _HIDDEN * (~view.seen | ((view.solid > 0) != (first.solid > 0)))
             + _COVERED * (~view.seen & (view.cover > view.solid))
             + _SHADED * ~(view.lit | own)
+            + _CHANGED * _is_changed(survey, view)
             for view, own in zip(survey.views, crowns, strict=True)
         ]
     ).astype(np.float32)
@@ -132,22 +144,30 @@ def _best(survey: Survey) -> np.ndarray:
     return pick
 
 
-def _layers(survey: Survey, pick: np.ndarray) -> tuple[np.ndarray, list[_Layer]]:
-    """The hue of sunlit ground around each cell, and the layer of each view."""
+def _is_changed(survey: Survey, view: View) -> np.ndarray:
+    """Where the ground around is not as the photo has it: something was built
+    or cleared in between, so ``view`` says nothing of what is in shadow now."""
     first = survey.views[0]
-    clear = (first.seen & first.lit).astype(np.float32)
-    sigma = _SUN_M / survey.box.metres
-    share = np.maximum(blur(clear, sigma), 1e-2)[..., None]
-    sun = blur(survey.light(first, "colour") * clear[..., None], sigma) / share
-    goal = np.maximum(sun.mean(-1), 0.02)
+    both = (first.seen & first.lit & view.seen & view.lit).astype(np.float32)
+    apart = np.zeros(survey.box.shape, np.float32)
+    if view is not first:
+        colours = survey.grade(view, "colour").of(
+            survey.light(view, "colour"), survey.box
+        )
+        colours -= survey.light(first, "colour")
+        near = _GROUND_M / survey.box.metres
+        known = np.maximum(blur(both, near), 1e-2)[..., None]
+        apart = np.abs(blur(colours * both[..., None], near) / known).mean(-1)
+    around = _AROUND_M / survey.box.metres
+    share = np.maximum(blur(both, around), 1e-2)
+    return blur(apart * both, around) / share > _OTHER
+
+
+def _layers(survey: Survey, pick: np.ndarray) -> list[_Layer]:
+    """What each view gives."""
     layers = []
     for index, view in enumerate(survey.views):
         grade = survey.grade(view, "colour")
-        light = grade.of(survey.light(view, "colour"), survey.box).mean(-1)
-        dark = blur((~view.lit).astype(np.float32), 1.5)
-        # To the light of the sunlit ground around it, and no further.
-        gain = 0.95 * goal / np.maximum(blur(light, 3), 0.02)
-        gain = np.clip(gain, 1, np.exp(1.3 * view.dark))
         crowns, forest = survey.crowns(view, "colour")
         infrared_crowns, _ = survey.crowns(view, "infrared")
         layers.append(
@@ -158,37 +178,68 @@ def _layers(survey: Survey, pick: np.ndarray) -> tuple[np.ndarray, list[_Layer]]
                 crowns,
                 infrared_crowns,
                 forest,
-                (1 + (gain - 1) * dark).astype(np.float16),
-                (0.7 * dark * ramp(gain, 1, 1.4)).astype(np.float16),
+                _lift(grade.of(survey.light(view, "colour"), survey.box), view, survey),
                 (blur((pick == index).astype(np.float32), 1.2) * view.there).astype(
                     np.float16
                 ),
             )
         )
-    return sun / goal[..., None], layers
+    return layers
 
 
-def _filled(
-    survey: Survey, layers: list[_Layer], tint: np.ndarray, box: Box
-) -> np.ndarray:
+def _lift(colours: np.ndarray, view: View, survey: Survey) -> np.ndarray:
+    """The gain of each colour that gives the shadows of ``view`` the light of
+    the sunlit ground around them. The sky lights them, so each colour has its
+    own."""
+    light = np.log(np.maximum(blur(colours, 1), 0) + _FLOOR)
+    ground = view.seen & (view.solid == 0)
+    sunny = (ground & view.lit).astype(np.float32)[..., None]
+
+    def around(values: np.ndarray, metres: float) -> np.ndarray:
+        found = blur(values, metres / survey.box.metres)
+        return found.reshape(values.shape)
+
+    def of_sun(values: np.ndarray) -> np.ndarray:
+        """The ground beside a cell says it, or that farther away."""
+        return around(values, _BESIDE_M) + _FEW * around(values, _SUN_M)
+
+    darker = of_sun(light * sunny) / np.maximum(of_sun(sunny), 1e-4) - light
+    known = ground & ~view.lit & ~survey.forest.there
+    known &= around(sunny, _BESIDE_M)[..., 0] > _FEW
+    usual = np.repeat(view.dark[..., None], 3, -1)
+    if known.sum() > _CELLS:
+        usual = np.maximum(np.median(darker[known], 0), 0)
+    # The sun comes through a frame of steel: those cells say nothing.
+    in_it = darker.mean(-1) > _DARK * usual.mean(-1)
+    weight = (known & in_it).astype(np.float32)[..., None]
+    by = around(darker.clip(0, 1.5) * weight, _SAME_M) + _FEW * usual
+    by /= around(weight, _SAME_M) + _FEW
+    # No lighter than the ground around.
+    by = np.minimum(by, np.maximum(darker + _LIGHTER, 0))
+    shadow = blur((~view.lit).astype(np.float32), 1.5)[..., None]
+    return np.exp(by * shadow).astype(np.float16)
+
+
+def _lighter(light: np.ndarray, lift: np.ndarray) -> np.ndarray:
+    return (light + _FLOOR) * lift - _FLOOR
+
+
+def _filled(survey: Survey, layers: list[_Layer], box: Box) -> np.ndarray:
     """The colours on a tile, 0..255."""
     out = np.zeros((TILE, TILE, 3), np.float32)
     total = np.zeros((TILE, TILE, 1), np.float32)
     part = box.within(survey.area)
-    hue = enlarged(tint, survey.box, box)
     for layer in layers:
-        lift, fade, share, forest = (
+        share, forest = (
             enlarged(values, survey.box, box)[..., None]
-            for values in (layer.lift, layer.fade, layer.share, layer.forest)
+            for values in (layer.share, layer.forest)
         )
         if not (share := share.clip(0, 1)).any():
             continue
         colours = survey.upright(layer.view, "colour")[part].astype(np.float32) / 255
         colours = layer.grade.of(colours, box)
         crowns = layer.crowns.of(colours, box)
-        colours *= lift
-        plain = colours.mean(-1, keepdims=True) * hue
-        colours += (plain - colours) * fade
+        colours = _lighter(colours, enlarged(layer.lift, survey.box, box))
         out += (colours + (crowns - colours) * forest).clip(0, 1) * share
         total += share
     return np.rint(255 * out / np.maximum(total, 1e-3)).clip(0, 255).astype(np.uint8)
@@ -206,7 +257,7 @@ def _filled_infrared(survey: Survey, layers: list[_Layer], box: Box) -> np.ndarr
         near = survey.upright(layer.view, "infrared")[part].astype(np.float32) / 255
         near = layer.infrared.of(near[..., None], box)
         crowns = layer.infrared_crowns.of(near, box)[..., 0]
-        near = near[..., 0] * layer.lift[part]
+        near = _lighter(near[..., 0], layer.lift[part].mean(-1))
         near += (crowns - near) * layer.forest[part]
         out += near.clip(0, 1) * share
         total += share

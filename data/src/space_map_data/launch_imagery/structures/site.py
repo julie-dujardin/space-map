@@ -23,11 +23,12 @@ from space_map_data.ingest.providers.textures.earth_quarterly import QUARTERS
 from ..grid import Box
 from ..sites import BLOCK_LEVEL
 from ..store import Store, name_of
-from . import lidar
-from .config import Flight, Structures
+from . import lidar, shadows
+from .config import Flight, Structures, Tower, WaterTower
 from .files import Block, block_box
 from .findings import Finding, measure, settled
-from .frames import Frames
+from .frames import Frames, days_of
+from .outlines import measured
 from .survey import Survey
 from .terrain import Terrain
 
@@ -63,8 +64,19 @@ class Site:
 
     @cached_property
     def buildings(self) -> list[dict]:
-        """Overture's buildings, past the lidar too."""
-        return self.sources.structures.outlines("building")
+        """Overture's buildings on the photo or near it, past the lidar too."""
+        return self.sources.structures.standing(frozenset(self.sources.blocks.all))
+
+    @cached_property
+    def towers(self) -> dict[int, Tower | WaterTower]:
+        """Those of ``buildings`` that are frames of steel, by their index."""
+        towers = (*self.structures.towers, *self.structures.water_towers)
+        return {
+            number: tower
+            for number, row in enumerate(self.buildings)
+            for tower in towers
+            if tower.has(row)
+        }
 
     @cached_property
     def works(self) -> list[dict]:
@@ -79,13 +91,15 @@ class Site:
 
     @cached_property
     def mapped(self) -> frozenset[Block]:
-        """The blocks with the middle of something that Overture has."""
+        """The blocks of the photo with the middle of something that Overture
+        has."""
         shapes = [row["geometry"] for row in (*self.buildings, *self.works)]
         places = shapely.get_coordinates(shapely.centroid(np.array(shapes, object)))
         side = 360 / (2 << BLOCK_LEVEL)
         columns = np.floor((places[:, 0] + 180) / side).astype(int).tolist()
         rows = np.floor((90 - places[:, 1]) / side).astype(int).tolist()
-        return frozenset(zip(columns, rows, strict=True))
+        there = frozenset(zip(columns, rows, strict=True))
+        return there.intersection(self.sources.blocks.all)
 
     @cached_property
     def homes(self) -> np.ndarray:
@@ -115,6 +129,51 @@ class Site:
             raise ValueError(f"{self.structures.lidar} has no points of the ground")
         self.each(_measure, self._without("evidence-tall", self.built))
         return settled(self, self._evidence) if self.built else {}
+
+    @cached_property
+    def raised(self) -> np.ndarray:
+        """Metres of the buildings that the lidar lacks, from the map or from
+        their shadows: 0 where neither says, and -1 where the photo has none."""
+        out = np.zeros(len(self.buildings), np.float32)
+        if self.found:
+            out += self._evidence("raised")
+        return out
+
+    @cached_property
+    def empty(self) -> np.ndarray:
+        """The outlines on which the photo shows no building."""
+        out = self.raised < 0
+        if self.found:
+            gone = self.found[self.structures.flights[0].year].gone
+            # The shadow of a low one can lie on others or in clutter. That of a
+            # tall one cannot be missed.
+            low = self._evidence("high") < shadows.PLAIN_M
+            seen = low & (self._evidence("rim") >= shadows.SHOWN)
+            out = out | (gone & ~seen)
+        return out
+
+    @cached_property
+    def shaded(self) -> np.ndarray:
+        """The buildings whose shadow stays in the photo: it shows them, and
+        `straighten` does not know them."""
+        stands = np.zeros(len(self.buildings), bool)
+        if self.found:
+            stands = self._evidence("high") > 0
+        return ~stands & ~self.empty
+
+    @cached_property
+    def newer(self) -> np.ndarray:
+        """The buildings that the map has with a height from after the photo."""
+        flight = self.structures.flights[0]
+        frames = self.frames(flight)
+        taken = frames.days[frames.number(*self.places), 1]
+        return np.array(
+            [
+                bool(row["height"] and (time := measured(row)) and days_of(time) > day)
+                for row, day in zip(self.buildings, taken, strict=True)
+            ],
+            bool,
+        )
 
     def cells(self, block: Block) -> np.ndarray:
         """`lidar.cells` of one block."""

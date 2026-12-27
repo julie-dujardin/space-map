@@ -23,10 +23,10 @@ from ..store import Store, name_of
 from . import lidar
 from .config import Flight
 from .files import MARGIN_M, Block, block_box
-from .findings import Finding, log_light
+from .findings import Finding
 from .forest import Forest, Tone
 from .frames import Frames
-from .shade import LEAST_M, covered, is_free, lying, righted
+from .shade import LEAST_M, covered, is_free, log_light, lying, righted
 
 if TYPE_CHECKING:
     from ..sources import Sources
@@ -191,6 +191,18 @@ class Survey:
     @cached_property
     def solid(self) -> np.ndarray:
         """Metres over the ground of the buildings alone."""
+        return self.store.made("solid", lambda: self.standing(self.site.raised))
+
+    def standing(self, raised: np.ndarray) -> np.ndarray:
+        """``measured`` with the buildings that are ``raised`` over nothing, and
+        without those that the photo lacks."""
+        there = (self.owner >= 0) & (raised[self.owner] != 0)
+        heights = np.maximum(raised, 0)[self.owner]
+        return np.where(there, heights, self.measured).astype(np.float32)
+
+    @cached_property
+    def measured(self) -> np.ndarray:
+        """Metres over the ground of the buildings that the lidar has."""
 
         def make() -> np.ndarray:
             stands = (self.owner >= 0) & (self.heights > LEAST_M)
@@ -208,15 +220,23 @@ class Survey:
             heights = cv2.medianBlur(np.array(self.heights), 5)
             return np.where(stands, heights, 0).astype(np.float32)
 
-        return self.store.made("solid", make)
+        return self.store.made("measured", make)
+
+    @cached_property
+    def leaves(self) -> np.ndarray:
+        """Where the photo has plants."""
+
+        def make() -> np.ndarray:
+            photo = self.sources.flight(self.site.structures.flights[0].year)
+            red = shrunk(photo.read_photo(self.area)[0], self.box.shape)[..., 0]
+            return blur(self._infrared(photo), 4) > blur(red, 4)
+
+        return self.store.made("leaves", make)
 
     @cached_property
     def forest(self) -> Forest:
         def make() -> np.ndarray:
-            photo = self.sources.flight(self.site.structures.flights[0].year)
-            red = shrunk(photo.read_photo(self.area)[0], self.box.shape)[..., 0]
-            leaves = blur(self._infrared(photo), 4) > blur(red, 4)
-            forest = Forest.of(self.heights, self.owner >= 0, leaves, self.box)
+            forest = Forest.of(self.heights, self.owner >= 0, self.leaves, self.box)
             return np.stack([forest.there, forest.height]).astype(np.float32)
 
         there, height = self.store.made("forest", make)
@@ -232,12 +252,17 @@ class Survey:
         """The same with all that they see."""
         return tuple(map(self._view, self.sights))
 
+    def _lying(self, solid: np.ndarray, found: Finding) -> np.ndarray:
+        """`lying` of the roofs: a frame of steel has none."""
+        steel = np.isin(self.owner, list(self.site.towers))
+        return lying(np.where(steel, 0, solid), self.owner, found.lean, self.box)
+
     def upright(self, view: Sight, kind: str) -> np.ndarray:
         """The picture of ``view`` with its roofs on their buildings, 0..255:
         its colours on ``area``, or its near infrared on ``box``."""
 
         def make() -> np.ndarray:
-            lies = lying(view.solid, self.owner, view.found.lean, self.box)
+            lies = self._lying(view.solid, view.found)
             if kind == "infrared":
                 values = righted(self._infrared(view.sources), lies)
                 return np.rint(values).clip(0, 255).astype(np.uint8)
@@ -283,7 +308,7 @@ class Survey:
             solid, owner, found = sight.solid, self.owner, sight.found
             _, there = sight.sources.read_photo(self.box)
             free = is_free(sight.cover, solid, owner, found.lean, self.box, 5)
-            lies = lying(solid, owner, found.lean, self.box)
+            lies = self._lying(solid, found)
             # A roof past the edge of the photo has no data either.
             there = righted(there.astype(np.float32), lies, cv2.BORDER_CONSTANT)
             there = there > 0.99

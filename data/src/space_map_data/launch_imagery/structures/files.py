@@ -17,6 +17,7 @@ import hashlib
 import json
 import logging
 import math
+from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,9 +46,12 @@ _WORKERS = 2
 
 # Metres that a building can lie in a picture or put the ground in shadow, and
 # so those around a block that its window has too. The longest shadow at the
-# Cape is 226 m, that of its tallest building. A shadow ends up to 8 m from
-# where it should, and the colours of a flight blur over some 200 m.
+# Cape is 247 m, that of the towers of SLC-36 in 2023. A shadow ends up to 8 m
+# from where it should, and the colours of a flight blur over some 200 m.
 MARGIN_M = 260
+
+# Metres that the legs of a water tower stand apart.
+_LEGS_M = 18
 
 # The column and the row of a block of the photo.
 Block = tuple[int, int]
@@ -55,6 +59,14 @@ Block = tuple[int, int]
 
 def block_box(block: Block, level: int) -> Box:
     return Box.of_tiles(BLOCK_LEVEL, *block, *block).at(level)
+
+
+def _reached(building: shapely.Geometry) -> set[Block]:
+    """The blocks that a building can lean over or put in shadow."""
+    box = Box.over(BLOCK_LEVEL, *building.bounds)
+    pixels = MARGIN_M / (box.metres * box.shrink)
+    x0, y0, x1, y1 = box.grown(math.ceil(pixels)).tiles()
+    return {(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)}
 
 
 @dataclass(frozen=True)
@@ -117,18 +129,38 @@ class StructureFiles:
         ]
 
     def outlines(self, kind: str) -> list[dict]:
-        """The rows of Overture of a kind, with their ``geometry`` in shapely."""
-        return outlines.read(self._outline(kind))
+        """The rows of Overture of a kind, with their ``geometry`` in shapely,
+        and the towers that it lacks."""
+        rows = outlines.read(self._outline(kind))
+        if kind == "building":
+            rows += [
+                outlines.unmapped(tower.building, tower.height, *tower.foot)
+                for tower in self.structures.towers
+                if tower.foot
+            ]
+        return rows
 
     def built(self, blocks: list[Block]) -> list[Block]:
         """Those of ``blocks`` that a building can lean over or put in shadow."""
-        near = set()
-        for bounds in shapely.bounds(self._buildings()).reshape(-1, 4):
-            box = Box.over(BLOCK_LEVEL, *bounds)
-            pixels = MARGIN_M / (box.metres * box.shrink)
-            x0, y0, x1, y1 = box.grown(math.ceil(pixels)).tiles()
-            near |= {(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)}
+        near = set().union(*map(_reached, self._buildings()))
         return [block for block in blocks if block in near]
+
+    def standing(self, blocks: Collection[Block]) -> list[dict]:
+        """The buildings and water towers that can do so to one of
+        ``blocks``."""
+        rows = self.outlines("building")
+        rows += [
+            outlines.unmapped(
+                tower.work,
+                tower.height,
+                *shapely.get_coordinates(row["geometry"].centroid)[0],
+                _LEGS_M,
+            )
+            for row in self.outlines("infrastructure")
+            for tower in self.structures.water_towers
+            if tower.has(row)
+        ]
+        return [row for row in rows if not _reached(row["geometry"]).isdisjoint(blocks)]
 
     def _buildings(self) -> np.ndarray:
         rows = self.outlines("building")
@@ -169,9 +201,11 @@ class StructureFiles:
     def _asked(self, blocks: list[Block]) -> dict:
         """What a list of the lidar is for, as JSON has it."""
         mapped = self._outline("building").read_bytes()
+        feet = [tower.foot for tower in self.structures.towers if tower.foot]
+        asked = hashlib.sha256(mapped + json.dumps(feet).encode())
         return {
             "blocks": [*map(list, blocks)],
-            "buildings": hashlib.sha256(mapped).hexdigest()[:10],
+            "buildings": asked.hexdigest()[:10],
         }
 
     def _lists(self, blocks: list[Block]) -> bool:

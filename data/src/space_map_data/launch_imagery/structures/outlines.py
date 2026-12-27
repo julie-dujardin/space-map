@@ -1,8 +1,10 @@
 """The mapped buildings, parts of buildings and works, from Overture Maps."""
 
 import io
+import math
 import re
 import tempfile
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -10,7 +12,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import shapely
 
-from ..grid import Box
+from ..grid import DEGREE_M, Box
 from .fetch import fetched
 
 KINDS = ("building", "building_part", "infrastructure")
@@ -20,6 +22,10 @@ _RELEASES = (
     "https://overturemaps-us-west-2.s3.amazonaws.com/"
     "?list-type=2&prefix=release/&delimiter=/"
 )
+
+
+# What a source gives where it does not give the whole row.
+_HEIGHT = "/properties/height"
 
 
 def fetch(client: httpx.Client, box: Box) -> dict[str, bytes]:
@@ -54,6 +60,30 @@ def read(path: Path) -> list[dict]:
     rows = pq.read_table(path).to_pylist()
     shapes = shapely.from_wkb([row["geometry"] for row in rows])
     return [row | {"geometry": shape} for row, shape in zip(rows, shapes, strict=True)]
+
+
+def unmapped(name: str, height: float, lon: float, lat: float, across: float) -> dict:
+    """The row of a square building that the map lacks, ``across`` metres
+    wide."""
+    north = across / DEGREE_M / 2
+    east = north / math.cos(math.radians(lat))
+    return {
+        "id": name,
+        "geometry": shapely.box(lon - east, lat - north, lon + east, lat + north),
+        "names": {"primary": name},
+        "class": None,
+        "height": height,
+        "num_floors": None,
+        "is_underground": False,
+        "sources": [],
+    }
+
+
+def measured(row: dict) -> datetime | None:
+    """When a person gave a row its height, or None for a machine."""
+    own = [part for part in row["sources"] if part["property"] == _HEIGHT]
+    times = [part["update_time"] for part in own or row["sources"]]
+    return max(map(datetime.fromisoformat, filter(None, times)), default=None)
 
 
 def _touches(box: Box, xmin: float, ymin: float, xmax: float, ymax: float) -> bool:

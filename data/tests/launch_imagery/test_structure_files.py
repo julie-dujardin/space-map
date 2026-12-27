@@ -15,7 +15,11 @@ from space_map_data.download.downloader import DownloadError
 from space_map_data.launch_imagery.grid import Box
 from space_map_data.launch_imagery.structures import fetch, lidar, outlines
 from space_map_data.launch_imagery.structures import files as structures_files
-from space_map_data.launch_imagery.structures.config import CAPE_CANAVERAL
+from space_map_data.launch_imagery.structures.config import (
+    CAPE_CANAVERAL,
+    Tower,
+    WaterTower,
+)
 from space_map_data.launch_imagery.structures.files import StructureFiles
 
 AREA = Box.of_tiles(14, 9042, 5589, 9042, 5589)
@@ -211,6 +215,26 @@ class TestLidar:
         assert not lidar.heights(*lidar.cells([], box)).any()
 
 
+def test_a_tower_that_the_map_lacks_is_an_outline(tmp_path, monkeypatch):
+    monkeypatch.setattr(outlines, "read", lambda _path: [])
+    tower = Tower("Mast", height=90, foot=(-80.6, 28.6, 10))
+    without, files = (
+        StructureFiles(replace(CAPE_CANAVERAL, towers=towers), tmp_path)
+        for towers in ((), (tower,))
+    )
+    (row,) = files.outlines("building")
+    assert tower.has(row) and row["height"] == 90
+    west, south, east, north = row["geometry"].bounds
+    assert (north - south) * 111320 == pytest.approx(10)
+    assert (east - west) * 111320 == pytest.approx(10 / 0.878, rel=1e-3)
+    assert files.outlines("infrastructure") == []
+    # The lidar around it is asked for too.
+    path = files._outline("building")
+    path.parent.mkdir()
+    path.touch()
+    assert files._asked(BLOCKS) != without._asked(BLOCKS)
+
+
 class TestStructureFiles:
     @pytest.fixture
     def files(self, tmp_path, monkeypatch) -> StructureFiles:
@@ -275,6 +299,25 @@ class TestStructureFiles:
         monkeypatch.setattr(StructureFiles, "outlines", lambda _self, _kind: rows)
         blocks = [(x, y) for y in (5588, 5589, 5590) for x in (9041, 9042, 9043)]
         assert files.built(blocks) == [(9042, 5589), (9043, 5589)]
+
+    def test_only_what_can_reach_a_block_stands_there(self, files, monkeypatch):
+        west, south, east, north = AREA.bounds
+        side, middle = east - west, (south + north) / 2
+        rows = [
+            {
+                "id": str(share),
+                "geometry": shapely.Point(east + share * side, middle).buffer(1e-5),
+            }
+            for share in (0.1, 0.9)
+        ]
+        towers = (WaterTower("0.1", 88), WaterTower("0.9", 88))
+        files = replace(
+            files, structures=replace(files.structures, water_towers=towers)
+        )
+        monkeypatch.setattr(StructureFiles, "outlines", lambda _self, _kind: [*rows])
+        mapped, tower = files.standing({(9042, 5589)})
+        assert mapped == rows[0]
+        assert tower["id"] == "0.1" and tower["height"] == 88
 
     def test_a_missing_node_or_list_is_seen(self, files):
         files._node("1-0-0-0").unlink()

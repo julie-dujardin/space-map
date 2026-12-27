@@ -15,10 +15,11 @@ import numpy as np
 from scipy import ndimage
 
 from ..grid import blur, grey, shrunk
+from . import shadows
 from .config import Flight
 from .files import MARGIN_M
 from .leans import Edges, sure_leans
-from .shade import covered, is_free
+from .shade import covered, is_free, log_light
 
 if TYPE_CHECKING:
     from .site import Site
@@ -37,8 +38,6 @@ _DARK_CELLS, _USUAL_DARK = 2000, 0.7
 _TALL_M, _SHADOW_CELLS, _FEW_CELLS, _MISSING = 6, 100, 20, 0.3
 # Metres beside a shadow that are likely the same kind of ground.
 _BESIDE_M = 8
-# Light added to all, so that black is not noise.
-_FLOOR = 0.02
 # The cells, and the log of light, that say which way a frame was flown.
 _HEADING_CELLS, _HEADING_LIGHT = 500, 0.1
 # The ways to fly a strip, as `Frames.shadow` takes them.
@@ -61,30 +60,41 @@ class Finding:
     dark: np.ndarray
 
 
-def log_light(light: np.ndarray) -> np.ndarray:
-    """The log of a light of 0..255."""
-    return np.log(light / 255 + _FLOOR)
-
-
 def measure(survey: Survey) -> dict[str, np.ndarray]:
     """What a window says of its own cells and buildings, to add to that of the
     others."""
     count = len(survey.site.buildings)
-    edges = Edges.of(survey.solid, survey.owner, count, survey.box)
+    seen = shadows.Shadows.of(survey)
+    raised = shadows.raised(survey, seen)
+    solid = survey.standing(raised)
+    edges = Edges.of(solid, survey.owner, count, survey.box)
     own = survey.site.homes == survey.site.built.index(survey.block)
-    high = ndimage.maximum(survey.solid, survey.owner, np.arange(count))
-    out = {"tall": edges.tall * own, "high": high * own}
+    high = ndimage.maximum(solid, survey.owner, np.arange(count))
+    rim = np.zeros(count, np.float32)
+    for number in np.flatnonzero(own & (edges.tall > _TALL_M)):
+        outline = survey.site.buildings[number]["geometry"]
+        rim[number] = seen.rim(number, outline, max(shadows.RIM_M, high[number]))
+    out = {
+        "tall": edges.tall * own,
+        "high": high * own,
+        "raised": raised * own,
+        "rim": rim,
+    }
     for flight in survey.site.structures.flights:
-        for name, values in _measured(survey, edges, flight, own).items():
+        for name, values in _measured(survey, solid, edges, flight, own).items():
             out[f"{name}-{flight.year}"] = values
     return out
 
 
 def _measured(
-    survey: Survey, edges: Edges, flight: Flight, own: np.ndarray
+    survey: Survey,
+    solid: np.ndarray,
+    edges: Edges,
+    flight: Flight,
+    own: np.ndarray,
 ) -> dict[str, np.ndarray]:
     """The same of a flight. ``own`` says which buildings the window measures."""
-    box, solid, owner = survey.box, survey.solid, survey.owner
+    box, owner = survey.box, survey.owner
     sources, frames = survey.sources.flight(flight.year), survey.site.frames(flight)
     places = survey.site.places
     light = grey(shrunk(sources.read_photo(survey.area)[0], box.shape))
@@ -211,9 +221,9 @@ def _found(
     for number, alone in enumerate(of("headings").swapaxes(0, 1)):
         if alone.sum(1).min() < _HEADING_CELLS:
             continue
-        darker = _median(alone[1]) - _median(alone[0])
-        if abs(darker) > _HEADING_LIGHT:
-            heading[number] = np.sign(darker)
+        apart = _median(alone[1]) - _median(alone[0])
+        if abs(apart) > _HEADING_LIGHT:
+            heading[number] = np.sign(apart)
     way = np.array([_WAYS.index(one) for one in heading])[frame]
     at = way, np.arange(len(way))
     shadows, shown, cells = (of(name)[at] for name in ("dark", "shown", "cells"))
@@ -229,17 +239,23 @@ def _found(
                 out[number] = _median(own)
         return np.maximum(out, 0).astype(np.float32)
 
-    usual = np.maximum(dark(np.ones(len(way), bool))[frame], 0.2)
+    # The shadow of a frame of steel is as faint as none, and says nothing.
+    walled = np.ones(len(way), bool)
+    walled[list(site.towers)] = False
+    usual = np.maximum(dark(walled)[frame], 0.2)
     gone = cells >= np.where(trace < 0, _FEW_CELLS, _SHADOW_CELLS)
     gone &= (shown / usual < _MISSING) & (trace < 1) & (evidence("tall") > _TALL_M)
+    for number, tower in site.towers.items():
+        gone[number] = flight.year < tower.since
+    darker = dark(~gone & walled)
     log.info(
         "%d: frames flown north %s and south %s, shadows %s darker, without the "
         "buildings %s",
         flight.year,
         np.flatnonzero(heading > 0),
         np.flatnonzero(heading < 0),
-        ", ".join(f"{value:.2f}" for value in np.unique(dark(~gone))),
+        ", ".join(f"{value:.2f}" for value in np.unique(darker)),
         np.flatnonzero(gone),
     )
     shadow = frames.shadow(*site.places, heading).astype(np.float32)
-    return Finding(lean, shadow, gone, dark(~gone))
+    return Finding(lean, shadow, gone, darker)

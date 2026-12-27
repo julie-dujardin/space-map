@@ -14,7 +14,8 @@ from ..grid import to_linear
 from .config import Tower
 from .terrain import Terrain
 
-# Walls go this far into the ground, which is not level.
+# Walls go this far under the lowest ground at their ends, which is not level
+# between them.
 _SUNK_M = 6
 _QUAD = np.array([(0, 1, 2), (0, 2, 3)])
 # Where on its picture each corner of a wall is.
@@ -58,6 +59,8 @@ class Thing:
     # Square metres of ground, and metres of height.
     area: float
     height: float
+    # Whether it casts a live shadow: the photo has none of it.
+    casts: bool = True
     draped: list[Draped] = field(default_factory=list)
     painted: list[Painted] = field(default_factory=list)
 
@@ -113,7 +116,8 @@ def sides(
                 wall = _wall(terrain, edge, np.full(2, foot), tops)
                 out.append(Painted(*wall, np.ones(3), _QUAD, shown, _CORNERS))
                 tops = np.full(2, foot)
-            plain.append(_wall(terrain, edge, np.full(2, foot - _SUNK_M), tops))
+            low = np.minimum(terrain.ground(edge), foot) - _SUNK_M
+            plain.append(_wall(terrain, edge, low, tops))
     points, normals = (np.concatenate(part) for part in zip(*plain, strict=True))
     return [*out, Painted(points, normals, colour, _quads(len(plain)))]
 

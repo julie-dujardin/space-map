@@ -222,7 +222,8 @@ def _rim(
     count = np.bincount(numbers, minlength=cells + 1)
     count, enough = np.maximum(count, 1), count >= _RIM_CELLS
     mean = np.bincount(numbers, light, cells + 1) / count
-    spread = np.sqrt(np.bincount(numbers, light**2, cells + 1) / count - mean**2)
+    spread = np.bincount(numbers, light**2, cells + 1) / count - mean**2
+    spread = np.sqrt(spread.clip(0))
     lighter = np.where(enough & enough[-1], mean - mean[-1], 0)
     wider = np.where(enough & enough[-1], spread / max(spread[-1], 1e-3), 1)
     # What is just outside goes with the outermost cells.

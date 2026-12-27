@@ -327,14 +327,18 @@ def _meshes(
     level: int, tile: tuple[int, int], trees: Draped | None, things: list[Thing]
 ) -> list[Mesh]:
     roofs = [part for thing in things for part in thing.draped]
-    painted = [part for thing in things for part in thing.painted]
     out = [
         _draped(name, level, tile, parts)
         for name, parts in (("trees", [trees] if trees else []), ("photo", roofs))
         if parts
     ]
-    if painted:
-        out.append(_painted(painted, _LEVELS[level].pictures))
+    # The viewer casts shadows from walls, and none from frames.
+    for name, casts in (("walls", True), ("frames", False)):
+        painted = [
+            part for thing in things if thing.casts == casts for part in thing.painted
+        ]
+        if painted:
+            out.append(_painted(name, painted, _LEVELS[level].pictures))
     return out
 
 
@@ -361,7 +365,7 @@ def _joined(parts: list[Draped] | list[Painted]) -> np.ndarray:
     )
 
 
-def _painted(parts: list[Painted], scale: float) -> Mesh:
+def _painted(name: str, parts: list[Painted], scale: float) -> Mesh:
     pictures = {
         number: part.picture.resize(
             [max(2, round(side * scale)) for side in part.picture.size],
@@ -390,7 +394,7 @@ def _painted(parts: list[Painted], scale: float) -> Mesh:
                 place = np.full((len(part.points), 2), _WHITE_PX / 2)
             spots.append(place / sheet.width)
         attributes["TEXCOORD_0"] = np.concatenate(spots)
-    return Mesh("walls", attributes, _joined(parts), sheet)
+    return Mesh(name, attributes, _joined(parts), sheet)
 
 
 def _sheet(

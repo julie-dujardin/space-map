@@ -29,6 +29,7 @@ from space_map_data.launch_imagery.structures.config import (
     Ramp,
     Structures,
     Tower,
+    WaterTower,
 )
 from space_map_data.launch_imagery.structures.credits import (
     photo_attribution,
@@ -92,6 +93,16 @@ class _Site(SimpleNamespace):
             works=list(works),
             places=np.reshape(places, (-1, 2)).T,
             found={2025: _FOUND},
+            towers={
+                number: tower
+                for number, row in enumerate(buildings)
+                for tower in (*settings.towers, *settings.water_towers)
+                if tower.has(row)
+            },
+            raised=np.zeros(len(buildings)),
+            empty=np.zeros(len(buildings), bool),
+            newer=np.zeros(len(buildings), bool),
+            shaded=np.zeros(len(buildings), bool),
             sources=SimpleNamespace(structures=files),
             surveyed={BLOCK},
             mapped={BLOCK},
@@ -322,10 +333,67 @@ class TestBuildings:
         ]
         assert tops[1] - tops[0] == pytest.approx(30, abs=1)
 
+    def test_a_tower_can_have_a_height_that_the_map_lacks(self, land):
+        rows = [_row(_square(-300, -300, 20), height=12)]
+        (tower,) = self._things(_Survey(rows, towers=(Tower("id", height=80),)), land)
+        assert tower.height == 80
+
+    def test_a_building_that_the_photo_lacks_is_drawn_only_if_it_is_newer(self, land):
+        old, new = _square(100, 100, 40), _square(200, 200, 40)
+        survey = _Survey([_row(old, height=9), _row(new, height=50)])
+        survey.heights[100:140, 100:140] = survey.heights[200:240, 200:240] = 20
+        survey.site.empty[:] = True
+        survey.site.newer[1] = True
+        (thing,) = self._things(survey, land)
+        assert thing.height == 50
+        assert not thing.draped
+
+    def test_a_house_past_the_lidar_has_the_height_of_its_shadow(self, land):
+        far = _square(-300, -300, 60)
+        survey = _Survey([_row(far), _row(far, height=12)])
+        survey.site.raised[:] = 25, 25
+        assert [thing.height for thing in self._things(survey, land)] == [25, 12]
+
+    def test_walls_reach_under_ground_that_falls(self, land, monkeypatch):
+        """It falls by 10 m to the east end of the hall."""
+        hall = _square(-300, -300, 60)
+        flat = land.flat(hall)
+        west, _, east, _ = flat.bounds
+
+        def ground(_land, points: np.ndarray) -> np.ndarray:
+            return np.interp(points[:, 0], (west, east), (20, 10))
+
+        monkeypatch.setattr(Terrain, "ground", ground)
+        (thing,) = self._things(_Survey([_row(hall, height=8)]), land)
+        ups = [part.points[:, 1].min() for part in thing.painted]
+        assert min(ups) < 10 - 5
+        assert thing.draped[0].points[:, 1].min() == pytest.approx(23, abs=0.5)
+
+    @pytest.mark.parametrize("kind", ["towers", "water_towers"])
+    def test_a_tower_whose_shadow_is_in_the_photo_casts_none(self, land, kind):
+        towers = {
+            "towers": (Tower("lifted"), Tower("left")),
+            "water_towers": (WaterTower("lifted", 88), WaterTower("left", 88)),
+        }
+        rows = [
+            _row(_square(at, at, 20), id=name, height=88)
+            for name, at in (("lifted", -300), ("left", 100))
+        ]
+        survey = _Survey(rows, **{kind: towers[kind]})
+        survey.site.shaded[1] = True
+        things = self._things(survey, land)
+        assert [thing.casts for thing in things] == [True, False]
+        names = [mesh.name for mesh in tiles._meshes(16, (0, 0), None, things)]
+        assert names == ["walls", "frames"]
+        both = tiles._meshes(16, (0, 0), None, things[:1] * 2)
+        assert [mesh.name for mesh in both] == ["walls"]
+
     def test_a_water_tower_takes_the_place_of_what_is_mapped_there(self, land):
         tank = _square(-300, -300, 10)
-        tower = _row(tank.centroid, height=80, **{"class": "water_tower"})
-        survey = _Survey([_row(tank, height=80)], [tower], water_tower_m=88)
+        tower = _row(tank.centroid.buffer(1e-5), id="tower", height=88)
+        survey = _Survey(
+            [_row(tank, height=80), tower], water_towers=(WaterTower("tower", 88),)
+        )
         (thing,) = self._things(survey, land)
         assert thing.height == 88
 
@@ -360,6 +428,8 @@ class TestCheck:
     SETTINGS: ClassVar[dict] = {
         "towers": (Tower("Gantry"),),
         "decks": (Deck("Pad", 9, 2, ()),),
+        "water_towers": (WaterTower("id", 88),),
+        "bare": ("id",),
     }
     GANTRY = _row(_square(0, 0, 20), names={"primary": "Gantry"}, height=100)
     PAD = _row(_square(0, 0, 90), names={"primary": "Pad"})
@@ -375,6 +445,8 @@ class TestCheck:
         [
             ([], [PAD], "no building Gantry"),
             ([GANTRY], [], "no deck Pad"),
+            ([GANTRY], [PAD | {"id": "other"}], "no water tower id"),
+            ([GANTRY | {"id": "other"}], [PAD], "no outline id"),
             ([GANTRY | {"height": None}], [PAD], "no height of Gantry"),
         ],
     )
@@ -431,7 +503,7 @@ class TestWalls:
         assert self._pictures(survey, land) == []
 
     def test_a_building_that_the_photo_lacks_takes_nothing_from_it(self, survey, land):
-        survey.site.found[2025].gone[0] = True
+        survey.site.empty[0] = survey.site.newer[0] = True
         (thing,) = Buildings(survey, land).things()
         assert not thing.draped
         assert all(part.picture is None for part in thing.painted)

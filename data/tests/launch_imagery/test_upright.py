@@ -24,13 +24,14 @@ from space_map_data.launch_imagery.structures import (
     leans,
     lidar,
     shade,
+    shadows,
     survey,
     upright,
 )
 from space_map_data.launch_imagery.structures import (
     site as structure_site,
 )
-from space_map_data.launch_imagery.structures.config import Structures
+from space_map_data.launch_imagery.structures.config import Structures, Tower
 from space_map_data.launch_imagery.structures.files import StructureFiles
 from space_map_data.launch_imagery.structures.forest import Forest
 from space_map_data.launch_imagery.structures.frames import Frames
@@ -125,12 +126,23 @@ def made(tmp_path, monkeypatch) -> Callable[..., Site]:
 
         monkeypatch.setattr(lidar, "cells", cells)
         rows = [
-            {"geometry": _outline(ground, *house), "names": None} for house in houses
+            {
+                "id": str(number),
+                "geometry": _outline(ground, *house),
+                "names": None,
+                "height": None,
+                "class": None,
+                "sources": [],
+            }
+            for number, house in enumerate(houses)
         ]
         monkeypatch.setattr(StructureFiles, "outlines", lambda self, kind: rows)
         photo = sites._naip(2025, 16, 0.3, ("Q2",))
         structures = Structures("cloud", (area,), area, FLIGHTS)
         site = ImagerySite("cape", "Cape", ((-80.6, 28.6),), photo, structures)
+        x0, y0, x1, y1 = area.tiles()
+        blocks = [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
+        monkeypatch.setattr(Sources, "blocks", SimpleNamespace(all=blocks))
         files = Sources(site, upright=tmp_path / "upright")
         middle = _outline(ground, *(houses or [(ROWS, COLUMNS)])[0]).centroid
         for flown in FLIGHTS:
@@ -355,8 +367,8 @@ class TestWindows:
         for window in self._windows(site)[:2]:
             shaded = window.forest.there & ~window.views[0].lit
             assert shaded[box.at(15).within(window.box)].sum() > 10_000
-            tint, layers = upright._layers(window, upright._best(window))
-            found.append(upright._filled(window, layers, tint, box).astype(int))
+            layers = upright._layers(window, upright._best(window))
+            found.append(upright._filled(window, layers, box).astype(int))
         assert np.abs(found[0] - found[1])[:, 480:544].max() <= 3
 
     def test_a_house_past_the_lidar_is_measured_from_beside_it(self, row):
@@ -467,6 +479,10 @@ class TestEach:
 
 
 class TestBest:
+    @pytest.fixture(autouse=True)
+    def same_ground(self, monkeypatch) -> None:
+        monkeypatch.setattr(upright, "_is_changed", lambda survey, view: False)
+
     @staticmethod
     def _pick(first: dict, second: dict, *, forest: bool = False) -> int:
         """The flight taken for a cell of ground that both see in the sun,
@@ -505,6 +521,37 @@ class TestBest:
         assert self._pick(roof, {"solid": 20}) == 1
         assert self._pick(roof, {}) == 0
 
+    def test_a_shadow_on_ground_that_changed_is_the_photos_own(self, monkeypatch):
+        monkeypatch.setattr(
+            upright, "_is_changed", lambda survey, view: view.flight is FLIGHTS[1]
+        )
+        assert self._pick({"lit": False}, {}) == 0
+        assert self._pick({"seen": False}, {}) == 1
+
+
+class TestChanged:
+    def test_is_told_by_the_ground_beside_the_shadow(self, standing, monkeypatch):
+        """The north of the block was cleared after the other flight."""
+        flown = standing.sources.flight(2025).block(*BLOCK).copy()
+        flown[:300, :, :3] = 225
+        _write(standing.sources, AREA, flown, 2025)
+        coarse = CELLS.at(CELLS.level - 1)
+        same = survey.Grade(
+            coarse,
+            np.ones((*coarse.shape, 1), np.float32),
+            np.zeros((*coarse.shape, 3), np.float32),
+        )
+        monkeypatch.setattr(Survey, "grade", lambda *_: same)
+        lit = np.ones(CELLS.shape, bool)
+        lit[PAD + 60 : PAD + 90, PAD + 300 : PAD + 400] = False
+        views = tuple(replace(view, lit=lit & view.lit) for view in standing.views)
+        monkeypatch.setitem(vars(standing), "views", views)
+        first, other = standing.views
+        changed = upright._is_changed(standing, other)[standing.inner]
+        assert changed[60:90, 300:400].all()
+        assert not changed[450:].any()
+        assert not upright._is_changed(standing, first).any()
+
 
 class TestSurvey:
     def test_trees_are_not_solid(self, standing):
@@ -522,7 +569,8 @@ class TestSurvey:
     def test_an_outline_under_another_is_still_a_roof(self, standing):
         west, south, east, north = standing.site.buildings[0]["geometry"].bounds
         on_top = shapely.box(west + 0.3 * (east - west), south, east, north)
-        standing.site.buildings.append({"geometry": on_top, "names": None})
+        row = standing.site.buildings[0] | {"id": "1", "geometry": on_top}
+        standing.site.buildings.append(row)
         assert (standing.solid[HOUSE] == HEIGHT).mean() > 0.95
 
     def test_a_flight_does_not_see_behind_a_leaning_house(self, standing):
@@ -603,7 +651,7 @@ class TestGone:
         way = frames.shadow(
             np.array([middle.x]), np.array([middle.y]), np.zeros(len(frames.days))
         )
-        solid, owner = standing.solid, standing.owner
+        solid, owner = standing.measured, standing.owner
         shadow = (shade.covered(solid, owner, way, CELLS)[0] > 0) & (solid == 0)
         shadow = shadow[standing.inner]
 
@@ -642,6 +690,158 @@ class TestGone:
         top = np.where(standing.owner[standing.inner] < 0, 5, top)
         standing.site.store.keep(name_of("lidar", BLOCK), np.stack([top, low]))
         assert not shown(lambda picture, shadow: None).any()
+
+
+def _raised(survey: Survey) -> float:
+    return shadows.raised(survey, shadows.Shadows.of(survey))[0]
+
+
+class TestRaised:
+    """The house was built after the lidar."""
+
+    @pytest.fixture
+    def raised(self, standing) -> Callable[..., float]:
+        """The height that the house gets, with a shadow in the photo or none,
+        and with more in its row."""
+        files = standing.sources
+        middle = standing.site.buildings[0]["geometry"].centroid
+        path = files.structures.seams(FLIGHTS[0])
+        write_seams(path, strip(middle.x, middle.y, 0, "06/21/2025 20:24"))
+        way = Frames.read(path, FLIGHTS[0]).shadow(
+            np.array([middle.x]), np.array([middle.y]), np.zeros(1)
+        )
+        shadow = shade.covered(standing.measured, standing.owner, way, CELLS)[0] > 0
+        shadow &= standing.owner < 0
+        flat = np.stack([np.zeros(INNER.shape, np.float32)] * 2)
+
+        def of(*, shown: bool, **extra) -> float:
+            picture = files.flight(2025).block(*BLOCK).copy()
+            picture[..., :3] = GRASS
+            if shown:
+                there = np.repeat(np.repeat(shadow[standing.inner], 2, 0), 2, 1)
+                picture[..., :3][there] //= 2
+            _write(files, AREA, picture, 2025)
+            site = standing.site
+            site.buildings[0] |= extra
+            site.store.keep(name_of("lidar", BLOCK), flat)
+            folder = site.store.folder / "fresh"
+            folder.mkdir(exist_ok=True)
+            return _raised(Survey(site, BLOCK, Store(folder)))
+
+        return of
+
+    def test_its_shadow_says_the_height(self, raised):
+        assert raised(shown=True) == pytest.approx(HEIGHT, abs=3)
+
+    def test_the_map_says_it_better(self, raised):
+        assert raised(shown=True, height=17) == 17
+
+    def test_without_a_shadow_there_is_none(self, raised):
+        assert raised(shown=False) == -1
+
+    def test_an_outline_that_shows_without_a_shadow_can_be_one(
+        self, raised, monkeypatch
+    ):
+        monkeypatch.setattr(shadows.Shadows, "rim", lambda *_: 0.5)
+        assert raised(shown=False) == 0
+        # The photo shows the earth on a bunker too.
+        assert raised(shown=False, **{"class": "bunker"}) == -1
+
+    def test_one_that_is_not_ready_is_as_high_as_its_shadow(self, raised, standing):
+        source = {"property": "", "update_time": "2025-12-01T00:00:00.000Z"}
+        found = raised(shown=True, height=70, sources=[source])
+        assert found == pytest.approx(HEIGHT, abs=3)
+
+    def test_a_height_of_after_the_photo_is_that_of_a_newer_one(self, standing):
+        site = standing.site
+        source = {"property": "", "update_time": "2025-12-01T00:00:00.000Z"}
+        site.buildings[0] |= {"height": 9, "sources": [source]}
+        assert site.newer.all()
+        # A machine measured it, and a person mapped only the rest.
+        machine = {"property": "/properties/height", "update_time": None}
+        site.buildings[0]["sources"] = [source, machine]
+        assert not replace(site).newer.any()
+        site.buildings[0] |= {"height": None, "sources": [source]}
+        assert not replace(site).newer.any()
+
+    def test_a_known_tower_is_as_high_as_it_is_known_to_be(self, standing, monkeypatch):
+        """The lidar has it too, but lower."""
+        tower = Tower("0", height=40)
+        monkeypatch.setitem(vars(standing.site), "towers", {0: tower})
+        assert _raised(standing) == 40
+
+    def test_a_launch_table_is_bare(self, raised, standing, monkeypatch):
+        structures = standing.site.structures
+        bare = replace(structures, bare=("0",))
+        monkeypatch.setattr(Site, "structures", bare)
+        assert raised(shown=True) == -1
+
+    def test_a_bare_outline_with_lidar_has_no_roof(self, standing, monkeypatch):
+        bare = replace(standing.site.structures, bare=("0",))
+        monkeypatch.setattr(Site, "structures", bare)
+        found = shadows.raised(standing, shadows.Shadows.of(standing))
+        assert not standing.standing(found).any()
+
+
+class TestTowers:
+    TOWER = Tower("0", height=HEIGHT, since=2020)
+
+    @pytest.fixture(autouse=True)
+    def tower(self, standing, monkeypatch) -> None:
+        monkeypatch.setitem(vars(standing.site), "towers", {0: self.TOWER})
+
+    def test_its_top_is_not_put_on_its_foot(self, standing):
+        first = standing.views[0]
+        raw, _ = standing.sources.flight(2025).read_photo(standing.area)
+        assert first.solid[MIDDLE] == HEIGHT
+        assert np.array_equal(standing.upright(first, "colour"), raw)
+
+    def test_its_shadow_goes_from_the_photo_if_it_is_known(self, standing, monkeypatch):
+        site = standing.site
+        assert not site.shaded[0]
+        for high, empty, stays in ((0, False, True), (0, True, False)):
+            other = replace(site)
+            monkeypatch.setitem(vars(other), "found", site.found)
+            monkeypatch.setitem(vars(other), "empty", np.array([empty]))
+            monkeypatch.setattr(
+                Site, "_evidence", lambda _site, _name, high=high: np.array([high])
+            )
+            assert other.shaded[0] == stays
+
+    def test_a_flight_from_before_it_does_not_show_it(self, standing):
+        gone = {
+            flight.year: standing.site.found[flight.year].gone[0] for flight in FLIGHTS
+        }
+        assert gone == {flight.year: flight.year < 2020 for flight in FLIGHTS}
+
+
+class TestLift:
+    """A blue shadow on grass, that the sun comes through on some of it."""
+
+    SHADE = np.s_[400:440, 100:400]
+    GAP = np.s_[415:420, 200:230]
+
+    @pytest.fixture
+    def lifted(self, standing) -> np.ndarray:
+        colours = np.empty((*CELLS.shape, 3), np.float32)
+        colours[:] = grass = np.divide(GRASS, 255)
+        colours[self.SHADE] = grass * (0.4, 0.5, 0.65)
+        colours[self.GAP] = grass
+        lit = np.ones(CELLS.shape, bool)
+        lit[self.SHADE] = False
+        clear = np.ones(CELLS.shape, bool)
+        view = replace(standing.views[0], lit=lit, seen=clear)
+        view = replace(view, solid=np.zeros(CELLS.shape, np.float32))
+        lift = upright._lift(colours, view, standing)
+        return 255 * upright._lighter(colours, lift)
+
+    def test_gives_it_the_colours_of_the_sunlit_ground(self, lifted):
+        middle = lifted[405:412, 110:390]
+        assert np.abs(np.median(middle, (0, 1)) - GRASS).max() < 5
+
+    def test_leaves_what_is_in_the_sun(self, lifted):
+        assert np.abs(lifted[self.GAP] - GRASS)[1:-1, 3:-3].max() < 12
+        assert np.abs(lifted[450:] - GRASS).max() < 1
 
 
 class TestCrowns:
@@ -693,12 +893,14 @@ class TestShadows:
         assert later[0, 0] > 0.3
         dark, empty = (
             np.repeat(
-                np.repeat(((cover > 0) & (standing.solid == 0))[standing.inner], 2, 0),
+                np.repeat(
+                    ((cover > 0) & (standing.measured == 0))[standing.inner], 2, 0
+                ),
                 2,
                 1,
             )
             for cover in (
-                shade.covered(standing.solid, standing.owner, shadow, CELLS)[0]
+                shade.covered(standing.measured, standing.owner, shadow, CELLS)[0]
                 for shadow in (later, earlier)
             )
         )

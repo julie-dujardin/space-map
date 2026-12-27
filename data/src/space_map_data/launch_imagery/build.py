@@ -53,7 +53,7 @@ KEPT_DIR = CACHE_DIR / "launch-site-blocks"
 # a change to the cut goes on serving the kept ones.
 _RECIPE = 2
 # The same for the sites with structures alone.
-_STRUCTURES_RECIPE = 5
+_STRUCTURES_RECIPE = 6
 # Processes that cut tiles, of 2.2 GB each.
 _WORKERS = 3
 # Windows of structures at a time, of 3.5 GB each.
@@ -202,15 +202,9 @@ class SiteBuilder:
         if self.store.path("photo").exists():
             return
         box = self.sources.blocks.box
-        colours = np.zeros((*box.shape, 3), np.float32)
-        seen = np.zeros(box.shape, np.uint8)
-        for column, row in self.sources.blocks.all:
-            values = self.sources.block(column, row)
-            block = Box.of_tiles(BLOCK_LEVEL, column, row, column, row).at(box.level)
-            part = block.within(box)
-            has = values[..., 3] > 0
-            colours[part] = to_srgb(shrunk(to_linear(values[..., :3]), block.shape))
-            seen[part] = shrunk(has, block.shape) > 0.99
+        # The photo as it was taken says how far: a changed building must not
+        # move the whole photo.
+        colours, seen = _shrunk_photo(replace(self.sources, upright=None))
         moves = []
         for quarter in QUARTERS:
             base = enlarged(self._ground(quarter), self.wide, box)
@@ -227,6 +221,9 @@ class SiteBuilder:
         shift = np.rint(np.median(moves, 0) * scale).astype(np.int32)
         self.store.keep("shift", shift)
         east, south = (float(v) / scale for v in shift)
+        if self.sources.upright:
+            del colours
+            colours, _ = _shrunk_photo(self.sources)
         colours = moved(colours, east, south, cv2.INTER_CUBIC)
         seen = moved(seen, east, south, cv2.INTER_NEAREST)
         self.store.keep("seen", cv2.erode(seen, np.ones((5, 5))) > 0)
@@ -455,6 +452,21 @@ class SiteBuilder:
                 }
             )
         return patches
+
+
+def _shrunk_photo(sources: Sources) -> tuple[np.ndarray, np.ndarray]:
+    """The colours of the photo at the work level, and where it has data."""
+    box = sources.blocks.box
+    colours = np.zeros((*box.shape, 3), np.float32)
+    seen = np.zeros(box.shape, np.uint8)
+    for column, row in sources.blocks.all:
+        values = sources.block(column, row)
+        block = Box.of_tiles(BLOCK_LEVEL, column, row, column, row).at(box.level)
+        part = block.within(box)
+        has = values[..., 3] > 0
+        colours[part] = to_srgb(shrunk(to_linear(values[..., :3]), block.shape))
+        seen[part] = shrunk(has, block.shape) > 0.99
+    return colours, seen
 
 
 def _saved(

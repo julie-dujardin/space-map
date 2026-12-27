@@ -37,6 +37,11 @@ _REACH_DEG, _NEAR_DEG = 0.027, 0.002
 _LONGEST = 2.5
 
 
+def days_of(time: datetime) -> float:
+    """Days from 2000-01-01 12:00 UTC."""
+    return (time - datetime(2000, 1, 1, 12, tzinfo=UTC)) / timedelta(days=1)
+
+
 def fetch(client: httpx.Client, seams: Seams, box: Box) -> bytes:
     """The parts of a mosaic that touch ``box``, as GeoJSON in degrees."""
     query = {
@@ -78,16 +83,13 @@ class Frames:
         rows = json.loads(path.read_text())["features"]
         parts = shapely.from_geojson([json.dumps(row["geometry"]) for row in rows])
         clock = ZoneInfo(flight.seams.clock)
-        epoch = datetime(2000, 1, 1, 12, tzinfo=UTC)
         days = [
             [
-                (
+                days_of(
                     datetime.strptime(row["properties"][name], _TIME).replace(
                         tzinfo=clock
                     )
-                    - epoch
                 )
-                / timedelta(days=1)
                 for name in ("SDATE", "EDATE")
             ]
             for row in rows
