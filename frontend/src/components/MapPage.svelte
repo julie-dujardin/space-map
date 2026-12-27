@@ -44,6 +44,8 @@
 	import { legLabel } from './detail/travel/leg-labels';
 	import type { TrajectoryFrame } from '#lib/math/travel/index.ts';
 	import SegmentedPill from './map-pill/SegmentedPill.svelte';
+	import { layerHint, layerMeasure } from '#lib/format/surface-map.ts';
+	import ScaleLegend from './surface-maps/ScaleLegend.svelte';
 	import { frameOptions } from './travel-frame/frame-options';
 	import { ringBrightnessOptions } from './rings/brightness-options';
 	import { clearSkyOptions } from './layers/clear-sky-options';
@@ -414,6 +416,9 @@
 	$effect(lockPageZoom);
 	let clearSkyPillShown = $derived(constellationsWanted(settings, (id) => visibleLayers.has(id)));
 	let nebulaPillShown = $derived(ctx.nebulaColoursShown);
+
+	const scaledMap = $derived(ctx.scaledMap);
+
 	// A pill row above the nebula pill pushes it down among the phone buttons.
 	let pillAboveNebula = $derived(framesDiffer || ringPillShown || clearSkyPillShown);
 	let mapPillShown = $derived(pillAboveNebula || nebulaPillShown);
@@ -1724,6 +1729,25 @@
 					<ClearPromoted count={userPromotedCount} onClear={() => map.clearUserPromoted()} />
 				{/if}
 			</div>
+			{#if scaledMap?.scale && scaledMap.name}
+				<!-- Beside the column of round buttons, above the attribution and
+				     the time bar. -->
+				<div
+					inert={bgInert || panelHeightDvh > 12}
+					class="pointer-events-none fixed end-[calc(var(--safe-end)_+_4.25rem)] z-10 transition-[opacity,bottom] duration-300 ease-in-out
+						{panelHeightDvh > 12 ? 'opacity-0' : 'opacity-100'}"
+					style="bottom: calc({Math.min(panelHeightDvh, 12)}dvh + {isMobileViewport || !timeBarFits
+						? 2.25
+						: 5.25}rem + var(--safe-bottom));"
+				>
+					<ScaleLegend
+						title={layerMeasure(scaledMap.name)}
+						hint={layerHint(scaledMap.name)}
+						scale={scaledMap.scale}
+						phone={isMobileViewport}
+					/>
+				</div>
+			{/if}
 			{#if mapPillShown}
 				<!-- Centred on the window, not the map area beside the panel: measured
 				     off that, it would slide sideways as the panel opens and closes. It

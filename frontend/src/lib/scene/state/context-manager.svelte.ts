@@ -39,6 +39,7 @@ import {
 } from '#lib/fetch/groups/registry.ts';
 import { LayerSet } from '#lib/scene/layers.ts';
 import { openChartSky } from '#lib/scene/objects/sky/chart-sky.ts';
+import type { PickedSurface } from '#lib/scene/objects/body/system.ts';
 import { EARTH_ID } from '#lib/constants.ts';
 
 export type { SmallBodyFilter } from '#lib/fetch/groups/registry.ts';
@@ -82,6 +83,9 @@ export class ContextManager {
 	error = $state<string | null>(null);
 	/** Nebula light that follows the colour mode shows: the map offers the modes. */
 	nebulaColoursShown = $state(false);
+	/** The map whose scale the view needs: a layer that fills much of the
+	 *  view. Null for none. */
+	scaledMap = $state.raw<PickedSurface | null>(null);
 
 	/** Set by MapPage; fired when data looks stale mid-session so it can prompt a reload. */
 	onDataStale: (() => void) | null = null;

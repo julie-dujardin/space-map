@@ -1,4 +1,4 @@
-import type { PerspectiveCamera, TextureLoader, WebGLRenderer } from 'three';
+import { type PerspectiveCamera, type TextureLoader, Vector3, type WebGLRenderer } from 'three';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import type { BodyObjects } from '#lib/scene/types.ts';
 import {
@@ -8,6 +8,7 @@ import {
 	nextTier,
 	highestAvailableTier
 } from '#lib/scene/objects/body/textures.ts';
+import type { PickedSurface } from '#lib/scene/objects/body/system.ts';
 import { cloudTilesServe, updateCloudTiles } from '#lib/scene/objects/surface/cloud-tiles.ts';
 import {
 	cloudFrameForJd,
@@ -39,6 +40,23 @@ function desiredDemTier(altitudeRadii: number, current: string): string {
 	const down = altitudeRadii > 7 ? 'low' : altitudeRadii > 1.15 ? 'medium' : 'high';
 	if (tierRank(down) < tierRank(current)) return down;
 	return current;
+}
+
+/** Part of the shorter side of the view that a body's disc fills, from which on
+ *  its surface is the subject of the view. */
+const SUBJECT_PART = 0.3;
+
+const _forward = new Vector3();
+const _toBody = new Vector3();
+
+/** Whether a part of the body's sphere is in the circle around the view. */
+function inFrame(bo: BodyObjects, camera: PerspectiveCamera): boolean {
+	const tanY = Math.tan((camera.fov * Math.PI) / 360);
+	const corner = Math.atan(tanY * Math.hypot(1, camera.aspect));
+	const off = camera
+		.getWorldDirection(_forward)
+		.angleTo(_toBody.copy(bo.root.position).sub(camera.position));
+	return off < corner + Math.asin(Math.min(1, bo.radiusScene / bo.cachedDist));
 }
 
 /** Whether a picture, a model, a tile or a terrain grid of the body is still
@@ -77,13 +95,17 @@ export function updateTextureLOD(
 	// the map's tiers, and the pass below must see that it is already there.
 	appearances.apply(bodyObjects, textureLoader);
 	const fovRad = (camera.fov * Math.PI) / 180;
-	const screenH = renderer.domElement.clientHeight;
+	const { clientHeight: screenH, clientWidth: screenW } = renderer.domElement;
 	const projScale = screenH / (2 * Math.tan(fovRad / 2));
 	const activeSystem = ctx.visibility.activeSystemId;
 	const settings = sceneSettings();
 	const showClouds = settings.showClouds;
 	const volume = cloudVolumePlan();
 	const tierCap = tierRank(currentGraphics().textures);
+
+	// The largest body in view that draws a layer with a scale.
+	let scaled: PickedSurface | null = null;
+	let scaledR = (SUBJECT_PART * Math.min(screenW, screenH)) / 2;
 
 	// The bodies whose weather model this pass asks for; the others' is freed.
 	const modelled = new Set<BodyObjects>();
@@ -109,6 +131,10 @@ export function updateTextureLOD(
 
 		const screenR = (bo.radiusScene / bo.cachedDist) * projScale;
 		const altitudeRadii = bo.cachedDist / bo.radiusScene;
+		if (bo.surfaceMap?.scale && screenR > scaledR && bo.surfaceMap.chosen && inFrame(bo, camera)) {
+			scaled = bo.surfaceMap;
+			scaledR = screenR;
+		}
 		let desired: 'low' | 'medium' | 'high';
 		if (screenR < 256 && altitudeRadii > 10) desired = 'low';
 		else if (screenR < 1024 && altitudeRadii > 2) desired = 'medium';
@@ -199,6 +225,8 @@ export function updateTextureLOD(
 			updateCloudTiles(bo, inView, renderer, devicePx, tiled, heights, invalidate);
 		}
 	}
+
+	if (ctx.scaledMap !== scaled) ctx.scaledMap = scaled;
 
 	for (const bo of bodyObjects.values()) {
 		if (bo.clouds && !modelled.has(bo)) void loadCloudModel(bo.clouds, false, 0);
