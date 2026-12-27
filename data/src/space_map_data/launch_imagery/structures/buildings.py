@@ -260,6 +260,7 @@ class Buildings:
         yield from self._roofed(number, foot, [(tower, telescope.height)])
         area = self.terrain.flat(self.survey.site.buildings[number]["geometry"]).area
         thing = self._thing(middle, area, telescope.mirror)
+        thing.casts = not self.survey.site.shaded[number]
         thing.painted += solar_tube(self.terrain, foot, telescope)
         self._found["solar telescopes"] += 1
         yield thing
@@ -302,7 +303,7 @@ class Buildings:
                 )
                 self._found[how] += 1
                 yield from self._solids(
-                    flat, foot, height, shown=not empty, casts=self._casts(number)
+                    flat, foot, height, shown=not empty, casts=not site.shaded[number]
                 )
                 continue
             self._found["buildings in the lidar"] += 1
@@ -313,8 +314,9 @@ class Buildings:
     ) -> Iterator[Thing]:
         tall = max((height for _, height in roofs), default=0) > _TALL_M
         picture = partial(self._photos.picture, number, tall)
+        casts = not self.survey.site.shaded[number]
         for part, height in roofs:
-            yield from self._solids(part, foot, height, picture)
+            yield from self._solids(part, foot, height, picture, casts=casts)
 
     def _dome(self, number: int, flat: Polygon) -> Dome | None:
         """The dome that the lidar has on an outline, with its heights over the
@@ -373,15 +375,8 @@ class Buildings:
                 height = row["height"] or min(max(0.7 * across, 3), 14)
                 self._found["tanks"] += 1
                 foot = self._foot(flat.representative_point())
-                yield from self._solids(flat, foot, height, casts=self._casts())
-
-    def _casts(self, number: int | None = None) -> bool:
-        """Whether a building, or a tank for None, casts a live shadow. With lidar
-        all do, even those whose shadow the photo has."""
-        site = self.survey.site
-        if site.structures.lidar:
-            return True
-        return number is not None and not site.shaded[number]
+                # The building on its outline casts it, or the photo has it.
+                yield from self._solids(flat, foot, height, casts=False)
 
     def _solids(
         self,

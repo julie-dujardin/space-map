@@ -430,18 +430,19 @@ class TestBuildings:
         both = tiles._meshes(16, (0, 0), None, things[:1] * 2)
         assert [mesh.name for mesh in both] == ["walls"]
 
-    @pytest.mark.parametrize(
-        ("lidar", "casts"), [(None, [True, False, False]), ("cloud", [True] * 3)]
-    )
-    def test_only_what_the_photo_has_no_shadow_of_casts_one_without_lidar(
-        self, land, lidar, casts
-    ):
+    def test_only_what_the_photo_has_no_shadow_of_casts_one(self, land):
         rows = [_row(_square(at, at, 20), height=9) for at in (-300, 100)]
         tank = _row(_square(-100, -100, 20), **{"class": "storage_tank"})
         survey = _Survey(rows, [tank])
-        survey.site.structures = replace(survey.site.structures, lidar=lidar)
         survey.site.shaded[1] = True
-        assert [thing.casts for thing in self._things(survey, land)] == casts
+        things = self._things(survey, land)
+        assert [thing.casts for thing in things] == [True, False, False]
+
+    def test_one_in_the_lidar_casts_none_if_the_photo_has_its_shadow(self, land):
+        survey = _Survey([_row(_square(100, 100, 40))])
+        survey.heights[100:140, 100:140] = 12
+        survey.site.shaded[0] = True
+        assert not any(thing.casts for thing in self._things(survey, land))
 
     def test_a_water_tower_takes_the_place_of_what_is_mapped_there(self, land):
         tank = _square(-300, -300, 10)
@@ -570,6 +571,9 @@ class TestTelescopes:
         survey = _Survey([_row(house)], solar_telescopes=(telescope,))
         tower, tube = self._things(survey, land)
         assert (tower.height, tube.height) == (31, 38)
+        assert tower.casts and tube.casts
+        survey.site.shaded[0] = True
+        assert not any(thing.casts for thing in self._things(survey, land))
         for part in tube.painted:
             assert np.allclose(
                 _facing(part.points, part.triangles), part.normals[::2], atol=0.02

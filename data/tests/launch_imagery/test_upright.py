@@ -309,7 +309,7 @@ class TestWithoutSeams:
         assert np.allclose(site.found[2025].lean, [(0.4, 0.3)])
         assert np.allclose(site.frames(first).lean(*site.places), [(0.4, 0.3)])
 
-    def test_what_replaced_a_building_keeps_the_shadow_of_the_photo(
+    def test_where_the_one_in_the_lidar_is_gone_the_shadow_stays(
         self, site, monkeypatch
     ):
         found = site.found[2025]
@@ -317,12 +317,12 @@ class TestWithoutSeams:
             vars(site), "found", {2025: replace(found, gone=np.ones(1, bool))}
         )
         monkeypatch.setitem(vars(site), "empty", np.zeros(1, bool))
-        assert not site.shaded.any()
+        assert site.shaded.all() and not site.renewed.any()
         structures = replace(site.structures, rebuilt=True)
         spec = replace(site.sources.site, structures=structures)
         rebuilt = replace(site, sources=Sources(spec))
         vars(rebuilt).update(found=site.found, empty=site.empty)
-        assert rebuilt.shaded.all()
+        assert rebuilt.shaded.all() and rebuilt.renewed.all()
 
 
 class TestWindows:

@@ -60,8 +60,8 @@ const METRE = kmToScene(0.001);
 /** Samplers of a fragment shader that every device has. */
 const LEAST_SAMPLERS = 16;
 /** Meshes that cast no shadow, by the name of their material. The photo has the
- *  shadows of trees (`photo`, with the roofs) and of steel frames. A roof needs none
- *  of its own: the walls under it stop the same light. */
+ *  shadows of trees (`photo`, with the roofs) and of what is in `frames`. A roof needs
+ *  none of its own: the walls under it stop the same light. */
 const SHADED_IN_PHOTO = new Set(['photo', 'frames']);
 
 interface LoadedTile {

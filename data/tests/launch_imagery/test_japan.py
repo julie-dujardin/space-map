@@ -256,8 +256,11 @@ class TestWithoutLidar:
                 "buildings": rows,
                 "raised": np.array([9, 6, -1.0]),
                 "empty": np.array([False, False, True]),
-                "renewed": np.zeros(3, bool),
-                "found": {2025: SimpleNamespace(sure=np.array([True, False, False]))},
+                "found": {
+                    2025: SimpleNamespace(
+                        sure=np.array([True, False, False]), gone=np.zeros(3, bool)
+                    )
+                },
                 "_evidence": lambda _name: np.array([9, 6, 0.0]),
             }
         )

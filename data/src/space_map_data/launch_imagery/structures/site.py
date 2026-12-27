@@ -263,10 +263,11 @@ class Site:
         `straighten` does not know them."""
         stands = np.zeros(len(self.buildings), bool)
         if self.found:
-            stands = self._evidence("high") > 0
+            gone = self.found[self.structures.flights[0].year].gone
+            stands = (self._evidence("high") > 0) & ~gone
             if not self.structures.lidar:
                 stands &= self.righted > 0
-        return (~stands | self.renewed | self.kept) & ~self.empty
+        return (~stands | self.kept) & ~self.empty
 
     @cached_property
     def newer(self) -> np.ndarray:
