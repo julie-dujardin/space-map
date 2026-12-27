@@ -27,7 +27,7 @@ row with no link matches by position at sky.GAIA_EPOCH and by an estimate of
 G, else it is a new object.
 
 SIMBAD_HIP is a second pass. Its rows are the rows with a Gaia DR3 id and a
-HIP number, and they claim the HIP number. In the first pass that claim could
+HIP number, and they claim both. In the first pass the HIP claim could
 take the star of another row, which a claim of the same pass then cannot
 link. Two objects that hold ids of one catalogue are never joined, so the
 second pass joins a Gaia star only to a star with no Gaia id and no SIMBAD
@@ -955,7 +955,10 @@ def engine_rows(
                 )
                 dropped["position"] += 1
                 hip = None
-        hip_claims.append([(*HIP, hip)] if hip and found.gaia else [])
+        # Without its Gaia claim, the SIMBAD id would move to the HIP star.
+        hip_claims.append(
+            [(*GAIA_DR3, found.gaia), (*HIP, hip)] if hip and found.gaia else []
+        )
         if hip and not found.gaia:
             row_claims.append((*HIP, hip))
         if hd and hd not in hipparcos_hd:

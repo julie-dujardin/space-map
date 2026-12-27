@@ -478,7 +478,7 @@ class TestSimbadList:
         ]
         # The second pass: a star with a Gaia id and the HIP of its system.
         assert hip_rows["catalogue_id"].to_pylist() == ["3"]
-        assert claims_of(hip_rows) == [["hip/2007/100"]]
+        assert claims_of(hip_rows) == [["gaia/dr3/22", "hip/2007/100"]]
         assert rows["name"].to_pylist()[:5] == [
             "Kappa1 Coronae Australis",
             "Kappa2 Coronae Australis",
@@ -758,6 +758,35 @@ class TestSimbadIngest:
         dr4 = result.entry["sources"][0]
         assert (dr4["source"], dr4["rows"]) == ("gaia-dr4", 5 + 3)
         assert counts["unminted"] == 1
+
+    def test_a_refused_hip_claim_never_moves_the_simbad_id(self, tmp_path):
+        root = tmp_path / "root"
+        a, b = at(60), offset(*at(60), 3, 90)
+        stored = gaia_stars([gaia_star(1, *a, 6.0), gaia_star(2, *b, 6.2)])
+        hip, _ = hipparcos.engine_rows(
+            hip_stars([{"hip": 50, "ra": b[0], "dec": b[1], "v_mag": 6.2}]), NO_BEST
+        )
+        # HIP 50 is on Gaia 2, which has no SIMBAD row.
+        listed = SimbadList.read(
+            write_simbad(
+                tmp_path / "simbad", [star(1, *a, "HD 1A", "HIP 50", "Gaia DR3 1")]
+            )
+        )
+        simbad_rows, simbad_hip_rows = simbad.engine_rows(
+            listed, listed.handed(), set(), {}, {}
+        )
+        for _ in range(2):
+            with IngestRun.start(root, root / "backup") as run:
+                run.add(GAIA_DR4, [dr4_rows(stored, NO_BEST)])
+                run.add(HIPPARCOS, [hip])
+                run.add(SIMBAD, [simbad_rows])
+                run.add(SIMBAD_HIP, [simbad_hip_rows])
+                result = run.commit()
+            registry = Registry(root)
+            simbad_id = registry.lookup("simbad", "oid", ["1"])[0]
+            assert simbad_id == registry.lookup("gaia", "dr3", ["1"])[0] != 0
+            assert simbad_id != registry.lookup("hip", "2007", ["50"])[0]
+            assert result.entry["counts"]["joined"] == 0
 
     def test_a_hip_claim_never_takes_another_rows_star(self, tmp_path):
         root = tmp_path / "root"
