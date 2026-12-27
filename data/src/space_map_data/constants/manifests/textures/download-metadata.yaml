@@ -653,6 +653,75 @@ bodies:
   tiles: false
 - body: naif-301
   body_name: moon
+  source: https://pds-geosciences.wustl.edu/missions/lunarp/reduced_special.html
+  download_url: https://pds-geosciences.wustl.edu/missions/lunarp/reduced/ironhd.txt
+  organisation: NASA
+  observers:
+  - id: probe-80404480  # Lunar Prospector
+    instrument: Gamma-Ray Spectrometer
+  license: Public domain
+  attribution: "NASA/Los Alamos National Laboratory. Lunar Prospector Gamma-Ray Spectrometer, half-degree iron map (Lawrence et al. 2002, JGR Planets 107, E12, doi:10.1029/2001JE001530), NASA PDS Geosciences Node."
+  description: "Iron in the top half metre of the Moon's ground, as the share of iron oxide (FeO) in its weight. The dark lava plains hold the most."
+  variant: iron
+  layer:
+    kind: composition
+    name: iron
+    # The map is from 2.6 to 26.6. 98 % of it is between 3.9 and 21.6.
+    scale:
+      unit: percent
+      stops:
+      - [3, '#440154']
+      - [5, '#443a83']
+      - [7, '#31688e']
+      - [10, '#21908c']
+      - [14, '#35b779']
+      - [18, '#8fd744']
+      - [22, '#fde725']
+  colour_from_scale: true
+  # The same table as that of thorium.
+  values: {shape: [360, 720], column: 4, south_first: true}
+  file: ironhd.txt
+  type: cylindrical
+  tiles: false
+- body: naif-301
+  body_name: moon
+  source: https://data.lroc.im-ldi.com/lroc/view_rdr/WAC_TIO2
+  download_dir: https://pds.mcp.nasa.gov/data/store/img/lunar_reconnaissance_orbiter/pds4/lroc/lro-l-lroc-5-rdr/LROLRC_2001/DATA/SDP/WAC_TIO2
+  organisation: NASA
+  observers:
+  - id: probe-96616448  # Lunar Reconnaissance Orbiter
+    instrument: LROC WAC
+  license: Public domain
+  attribution: "NASA/GSFC/Arizona State University. LROC Wide Angle Camera titanium map, 400 m/px (Sato et al. 2017, Icarus 296, 216-238, doi:10.1016/j.icarus.2017.06.013), NASA PDS."
+  description: "Titanium at the surface of the Moon, as the share of titanium dioxide (TiO₂) in the weight of the soil. It is worked out from colour, the ratio of ultraviolet to blue light in camera images. The method finds nothing under 2 %, so all that ground has the lowest colour. The authors do not trust values over 15 %, so these are left out, and they warn of false high values far from the equator: the bright specks there. The map stops at 70° of latitude."
+  variant: titanium
+  layer:
+    kind: composition
+    name: titanium
+    # The file has 1 for all under 2: 86 % of the map. 99 % of the rest is
+    # under 10.1.
+    scale:
+      unit: percent
+      stops:
+      - [2, '#440154']
+      - [3, '#443a83']
+      - [4, '#31688e']
+      - [5, '#21908c']
+      - [6.5, '#35b779']
+      - [8.5, '#8fd744']
+      - [11, '#fde725']
+  colour_from_scale: true
+  values: {shape: [10642, 27360], label: pds3, max: 15}
+  grid:
+  - [WAC_TIO2_E350N2250.IMG, WAC_TIO2_E350N3150.IMG, WAC_TIO2_E350N0450.IMG, WAC_TIO2_E350N1350.IMG]
+  - [WAC_TIO2_E350S2250.IMG, WAC_TIO2_E350S3150.IMG, WAC_TIO2_E350S0450.IMG, WAC_TIO2_E350S1350.IMG]
+  # 5321 rows of 1/76° on each side of the equator.
+  lat_range: [-70.0132, 70.0132]
+  file: WAC_TIO2_E350N2250.IMG
+  type: cylindrical
+  tiles: false
+- body: naif-301
+  body_name: moon
   source: https://pds-geosciences.wustl.edu/missions/lro/diviner.htm
   download_url: https://pds-geosciences.wustl.edu/lro/urn-nasa-pds-lro_diviner_derived1/data_derived_gdr_l3/cylindrical/img/dgdr_ra_avg_cyl_128_img.img
   organisation: NASA
@@ -1062,6 +1131,30 @@ bodies:
   # The model is less sure at the ground: there it has a band at the north pole.
   values: {shape: [1024, 2048], harmonics: {radius_km: 3393.5, altitude_km: 150}}
   file: Langlais2019.sh.gz
+  type: cylindrical
+  tiles: false
+- body: naif-499
+  body_name: mars
+  source: https://pds-geosciences.wustl.edu/missions/odyssey/grs.html
+  download_url: https://pds-geosciences.wustl.edu/ody/urn-nasa-pds-odyssey_grs_special/data/ns_epithermal_020917.tab
+  organisation: NASA
+  observers:
+  - id: probe-84353024  # 2001 Mars Odyssey
+    instrument: Neutron Spectrometer
+  license: Public domain
+  attribution: "NASA/JPL/Los Alamos National Laboratory. Epithermal neutron flux from the Mars Odyssey Neutron Spectrometer (Feldman et al. 2002, Science 297, 75-78, doi:10.1126/science.1073541), NASA PDS Geosciences Node."
+  description: "Hydrogen in the top metre of the ground of Mars, most of it in water ice or in minerals that hold water. The map counts neutrons that leave the ground: hydrogen slows them, so fewer of them means more hydrogen. Measured in early 2002, when frost of carbon dioxide on the far north hid the ice there."
+  variant: hydrogen
+  layer:
+    kind: composition
+    name: hydrogen
+    scale:
+      ends: [less, more]
+      colours: ['#440154', '#443a83', '#31688e', '#21908c', '#35b779', '#8fd744', '#fde725']
+  colour_from_scale: true
+  # Neutrons a second, 1.3 to 12.4. The last degree at each pole has none.
+  values: {shape: [360, 720], column: 2, nodata: 0, south_first: true, ends: [10, 1.5]}
+  file: ns_epithermal_020917.tab
   type: cylindrical
   tiles: false
 # The legend of a geologic map names all its units, the ones with the most
@@ -1627,6 +1720,39 @@ bodies:
       crt: "#7d3f00"
   lon_at_left_deg: 0
   tiles: false
+- body: naif-2000001
+  body_name: ceres
+  source: https://sbn.psi.edu/pds/resource/dawn/dwncgrdmaps.html
+  # The archive answers scripts with a challenge and has no mirror. Checked
+  # against the MD5 that the archive gives for the file.
+  download_url: https://web.archive.org/web/20240709085805id_/https://sbnarchive.psi.edu/pds3/dawn/grand/DWNCGRD_2_171115.zip
+  organisation: NASA
+  observers:
+  - id: probe-101912576  # Dawn
+    instrument: GRaND
+  license: Public domain
+  attribution: "Prettyman, T. H., Dawn GRaND smoothed hydrogen map of Ceres, DAWN-A-GRAND-5-CERES-SMOOTH_H-MAP_V1.0, NASA PDS Small Bodies Node, 2017. Method: Prettyman et al. 2017, Science 355, 55-59, doi:10.1126/science.aah6765."
+  description: "Hydrogen in the top few decimetres of the ground of Ceres, as the share of the weight that it would have as water. It is in water ice and in minerals that hold water. There is more towards the poles, where ice lies just under the surface. Measured by counting the neutrons that leave the ground, from 385 km up. The smallest detail is about 600 km, so no crater shows. The values are a lower bound."
+  variant: hydrogen
+  layer:
+    kind: composition
+    name: hydrogen-ceres
+    # 16.4 to 28.7 % on the whole map.
+    scale:
+      unit: percent
+      stops:
+      - [16, '#440154']
+      - [18, '#443a83']
+      - [20, '#31688e']
+      - [22, '#21908c']
+      - [24, '#35b779']
+      - [26, '#8fd744']
+      - [29, '#fde725']
+  colour_from_scale: true
+  values: {shape: [90, 180], column: 5, south_first: true}
+  file: GRD_SMOOTHED_HYDROGEN_MAP.TAB
+  type: cylindrical
+  tiles: false
 - body: spkid-20000004
   body_name: vesta
   source: https://astrogeology.usgs.gov/search/map/vesta_dawn_fc_hamo_global_mosaic_60m#open
@@ -1679,6 +1805,41 @@ bodies:
   crop: [0, 1, 26640, 13308]
   lat_range: [-89.8378, 89.9865]
   tiles: false
+- body: spkid-20000004
+  body_name: vesta
+  source: https://sbn.psi.edu/pds/resource/dawn/dwnvgrdmaps.html
+  # The archive answers scripts with a challenge and has no mirror. Checked
+  # against the MD5 that the archive gives for the file.
+  download_url: https://web.archive.org/web/20240818005957id_/https://sbnarchive.psi.edu/pds3/dawn/grand/DWNVGRD_2.zip
+  organisation: NASA
+  observers:
+  - id: probe-101912576  # Dawn
+    instrument: GRaND
+  license: Public domain
+  attribution: "Prettyman, T. H., Dawn GRaND hydrogen map of Vesta, DAWN-A-GRAND-5-VESTA-HYDROGEN-MAP-V1.0, NASA PDS Small Bodies Node, 2013. Method: Prettyman et al. 2012, Science 338, 242-246, doi:10.1126/science.1225354."
+  description: "Hydrogen in the top few decimetres of the ground of Vesta, most of it in minerals that hold water. Dark meteorites brought them, so the dark ground by the equator has the most. The Rheasilvia basin in the south has the least, and is taken as 0: the true values can all be higher. Measured by counting the neutrons that leave the ground, from 210 km up. The smallest detail is about 300 km."
+  variant: hydrogen
+  layer:
+    kind: composition
+    name: hydrogen-vesta
+    # 0 to 391 µg/g on the whole map.
+    scale:
+      unit: parts_per_million
+      stops:
+      - [0, '#440154']
+      - [70, '#443a83']
+      - [140, '#31688e']
+      - [200, '#21908c']
+      - [260, '#35b779']
+      - [320, '#8fd744']
+      - [400, '#fde725']
+  colour_from_scale: true
+  # From 30° W, in the Claudia Double Prime system of the default map.
+  values: {shape: [90, 180], column: 7, south_first: true}
+  file: GRD_HYDROGEN_MAP.TAB
+  type: cylindrical
+  lon_at_left_deg: 330
+  tiles: false
 - body: spkid-20025143
   body_name: itokawa
   source: https://sbnarchive.psi.edu/pds3/multi_mission/MULTI_SA_MULTI_6_STOOKEMAPS_V3_0/document/25143itokawa/
@@ -1702,6 +1863,38 @@ bodies:
   file: Bennu_global_FB34_FB56_ShapeV28_GndControl_MinnaertPhase30_PAN_8bit.tif
   type: cylindrical
   lon_at_left_deg: 0  # USGS Bennu bbox is 0/360 instead of -180/+180
+- body: spkid-20101955
+  body_name: Bennu
+  source: https://sbn.psi.edu/pds/resource/doi/orex_thermal_1.0.html
+  # The archive answers scripts with a challenge and has no mirror. Checked
+  # against the MD5 that the archive gives for the file.
+  download_url: https://web.archive.org/web/20250331123201id_/https://sbnarchive.psi.edu/pds4/orex/orex.thermal.zip
+  organisation: NASA
+  observers:
+  - id: probe-107429888  # OSIRIS-REx
+    instrument: OTES
+  license: Public domain
+  attribution: "Rozitis, B., et al., OSIRIS-REx Derived Thermal Data Products Bundle V1.0, NASA PDS Small Bodies Node, doi:10.26033/eb5n-dn03. Method: Rozitis et al. 2020, Science Advances 6, eabc3699, doi:10.1126/sciadv.abc3699."
+  description: "How slowly the ground of Bennu warms and cools, in J m⁻² K⁻¹ s⁻½. Its large dark boulders are the low values: they are weak, porous rock that holds little heat. The smallest detail is about 40 m, the size of the spot that the instrument saw. Some ground near the south pole has no data."
+  variant: thermal-inertia
+  layer:
+    kind: infrared
+    name: thermal-inertia-bennu
+    # The colours that Mars has for the same values. 98 % of the map is between
+    # 226 and 355.
+    scale:
+      unit: joule_per_kelvin_square_metre_square_root_second
+      stops:
+      - [200, '#b63779']
+      - [250, '#e65163']
+      - [300, '#fb8761']
+      - [400, '#fec387']
+  colour_from_scale: true
+  # 49,152 facets of about 6 m: a cell is 3 m wide at the equator.
+  values: {shape: [256, 512], facets: VALUE}
+  file: g_06330mm_ta_thermin_otesdsv1-7_v001.fits
+  type: cylindrical
+  tiles: false
 - body: spkid-20162173
   body_name: ryugu
   source: https://www.deviantart.com/askaniy/art/Ryugu-True-Color-Texture-Map-4K-1007073666
@@ -2600,6 +2793,102 @@ bodies:
   colour_from_scale: true
   values: {shape: [3734, 7467], sample: <f4}
   file: leisa_809-889-014_band-ch4_i89.img
+  type: cylindrical
+  lon_at_left_deg: 0
+  tiles: false
+- body: naif-999
+  body_name: pluto
+  source: https://pds-smallbodies.astro.umd.edu/holdings/pds4-nh_derived:plutosystem_composition-v1.0/SUPPORT/dataset.shtml
+  download_url: https://pds-smallbodies.astro.umd.edu/holdings/pds4-nh_derived:plutosystem_composition-v1.0/absorp/leisa_889-014_band-n2_i88.img
+  organisation: NASA
+  observers:
+  - id: probe-104804352  # New Horizons
+    instrument: LEISA
+  license: Public domain
+  attribution: "NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute. New Horizons LEISA nitrogen absorption map, urn:nasa:pds:nh_derived:plutosystem_composition, NASA PDS Small Bodies Node. Method: Schmitt et al. 2017, Icarus 287, 229-260, doi:10.1016/j.icarus.2016.12.025."
+  description: "Nitrogen ice on Pluto, from how much infrared light the ground absorbs near 2.15 µm. It is strongest in Sputnik Planitia, the bright plain of ice. A little methane mixed into the ice hides it, so there is more nitrogen than the map shows. The band is weak and the map is noisy. The far south was in darkness, and has no data."
+  variant: nitrogen-ice
+  layer:
+    kind: composition
+    name: nitrogen-ice
+    # Depth of the absorption, a pure number. The source trusts no value under
+    # 0.025. 1 % of the map is above 0.12, and the highest value is 0.23.
+    scale:
+      stops:
+      - [0.025, '#440154']
+      - [0.04, '#443a83']
+      - [0.055, '#31688e']
+      - [0.07, '#21908c']
+      - [0.09, '#35b779']
+      - [0.11, '#8fd744']
+      - [0.15, '#fde725']
+  colour_from_scale: true
+  values: {shape: [3734, 7467], sample: <f4}
+  file: leisa_889-014_band-n2_i88.img
+  type: cylindrical
+  lon_at_left_deg: 0
+  tiles: false
+- body: naif-999
+  body_name: pluto
+  source: https://pds-smallbodies.astro.umd.edu/holdings/pds4-nh_derived:plutosystem_composition-v1.0/SUPPORT/dataset.shtml
+  download_url: https://pds-smallbodies.astro.umd.edu/holdings/pds4-nh_derived:plutosystem_composition-v1.0/absorp/leisa_889-014_band-co_i88.img
+  organisation: NASA
+  observers:
+  - id: probe-104804352  # New Horizons
+    instrument: LEISA
+  license: Public domain
+  attribution: "NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute. New Horizons LEISA carbon monoxide absorption map, urn:nasa:pds:nh_derived:plutosystem_composition, NASA PDS Small Bodies Node. Method: Schmitt et al. 2017, Icarus 287, 229-260, doi:10.1016/j.icarus.2016.12.025."
+  description: "Carbon monoxide ice on Pluto, from how much infrared light the ground absorbs near 1.58 µm. It is strongest in Sputnik Planitia, the bright plain of ice. The band is very weak, and an error of the instrument disturbs its strength over wide areas, so bright ground far from the plain, such as the strip to its north-west, is uncertain. Some ice may be missing, most of all in the east. The far south was in darkness, and has no data."
+  variant: carbon-monoxide-ice
+  layer:
+    kind: composition
+    name: carbon-monoxide-ice
+    # Depth of the absorption, a pure number. The source trusts no value under
+    # 0.005. 1 % of the map is above 0.03.
+    scale:
+      stops:
+      - [0.005, '#440154']
+      - [0.009, '#443a83']
+      - [0.013, '#31688e']
+      - [0.017, '#21908c']
+      - [0.021, '#35b779']
+      - [0.026, '#8fd744']
+      - [0.035, '#fde725']
+  colour_from_scale: true
+  values: {shape: [3734, 7467], sample: <f4}
+  file: leisa_889-014_band-co_i88.img
+  type: cylindrical
+  lon_at_left_deg: 0
+  tiles: false
+- body: naif-999
+  body_name: pluto
+  source: https://pds-smallbodies.astro.umd.edu/holdings/pds4-nh_derived:plutosystem_composition-v1.0/SUPPORT/dataset.shtml
+  download_url: https://pds-smallbodies.astro.umd.edu/holdings/pds4-nh_derived:plutosystem_composition-v1.0/absorp/leisa_809-889-014_si-h2o_norm_i89.img
+  organisation: NASA
+  observers:
+  - id: probe-104804352  # New Horizons
+    instrument: LEISA
+  license: Public domain
+  attribution: "NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute. New Horizons LEISA water ice index map, urn:nasa:pds:nh_derived:plutosystem_composition, NASA PDS Small Bodies Node. Method: Schmitt et al. 2017, Icarus 287, 229-260, doi:10.1016/j.icarus.2016.12.025."
+  description: "Water ice on Pluto, from how much less infrared light the ground reflects near 2.06 µm than near 1.39 µm. Water ice is the bedrock of Pluto, and it shows where no other ice covers it. Low values can come from the dark red material on the ground instead. The far south was in darkness, and has no data."
+  variant: water-ice
+  layer:
+    kind: composition
+    name: water-ice
+    # An index that the source brings to 0 to 1. Half of the map is below 0,
+    # which is no water ice, and 1 % is above 0.63.
+    scale:
+      stops:
+      - [0, '#440154']
+      - [0.1, '#443a83']
+      - [0.2, '#31688e']
+      - [0.3, '#21908c']
+      - [0.4, '#35b779']
+      - [0.5, '#8fd744']
+      - [0.65, '#fde725']
+  colour_from_scale: true
+  values: {shape: [3734, 7467], sample: <f4}
+  file: leisa_809-889-014_si-h2o_norm_i89.img
   type: cylindrical
   lon_at_left_deg: 0
   tiles: false
