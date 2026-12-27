@@ -192,7 +192,7 @@ export function syncShape(
 		return;
 	}
 	const radiusScene = kmToScene(effectiveRadiusKm(bo.body.data));
-	if (bo.radiusScene === radiusScene) return;
+	if (bo.radiusScene === radiusScene && !bo.radiiApplied) return;
 	bo.mesh.scale.setScalar(1);
 	bo.radiusScene = radiusScene;
 	bo.semiAxesScene = undefined;

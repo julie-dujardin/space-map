@@ -204,3 +204,14 @@ it('gives a body with ordinary heights its ellipsoid under every map', () => {
 	syncShape(bo, radii, { absolute_radius: false }, undefined);
 	expect(bo.body.drawnRadii).toEqual(radii);
 });
+
+it('gives a body with heights of whole radii its sphere back after a map without terrain', () => {
+	const bo = body(true);
+	const whole = { absolute_radius: true };
+	const widest = { a: RADIUS_KM, b: 250, c: 220 };
+	syncShape(bo, widest, whole, { kind: 'composition' });
+	expect(bo.mesh!.scale.y).toBeLessThan(1);
+	syncShape(bo, widest, whole, undefined);
+	expect(bo.mesh!.scale.toArray()).toEqual([1, 1, 1]);
+	expect(bo.body.drawnRadii).toBeUndefined();
+});
