@@ -285,6 +285,21 @@ def check_layer(entry: dict, where: str) -> None:
         raise ValueError(f"{where}: a layer is a `cylindrical` map with tiers")
 
 
+def check_impressions(entries: list[dict]) -> None:
+    """Raise when an extrasolar body has more than one surface map that an
+    artist made. Its glow, clouds and water go with the one map."""
+    maps = Counter(
+        entry["body"]
+        for entry in entries
+        if entry.get("artist_impression")
+        and entry.get("type") in _RANKED_TYPES
+        and builds_tiers(entry)
+        and entry["body"].startswith("x-")
+    )
+    if extra := sorted(body for body, count in maps.items() if count > 1):
+        raise ValueError(f"more than one artist's impression of {', '.join(extra)}")
+
+
 def builds_tiers(entry: dict) -> bool:
     """Whether the entry exports the whole-globe ``{tier}.webp`` files."""
     return not entry.get("skip") and entry.get("tiles") != TILES_ONLY
@@ -431,6 +446,7 @@ def load_entries(textures_dir: Path) -> list[dict]:
             check_layer(entry, where)
             entry["_source_dir"] = source_dir
         entries.extend(valid)
+    check_impressions(entries)
     return entries
 
 

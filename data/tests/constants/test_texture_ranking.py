@@ -12,6 +12,7 @@ import pytest
 from space_map_data.constants.manifests.textures import (
     ALT_INFIX,
     LAYER_INFIX,
+    check_impressions,
     check_layer,
     layer_files,
     layer_grid,
@@ -156,6 +157,41 @@ class TestCheckLayer:
     def test_refuses_a_bad_layer(self, change, message):
         with pytest.raises(ValueError, match=message):
             check_layer(_entry("naif-499", "gedr.tif", **LAYER) | change, "x")
+
+
+class TestCheckImpressions:
+    """An extrasolar body has at most one artist's impression."""
+
+    PLANET = "x-558442032-b-4"
+
+    def _impression(self, body, file, **kw):
+        return _entry(body, file, artist_impression=True, **kw)
+
+    def test_refuses_a_second_impression(self):
+        entries = [
+            self._impression(self.PLANET, "a.jpg"),
+            self._impression(self.PLANET, "b.jpg", variant="eyes"),
+        ]
+        with pytest.raises(ValueError, match=self.PLANET):
+            check_impressions(entries)
+
+    def test_accepts_one_with_its_siblings(self):
+        check_impressions(
+            [
+                self._impression(self.PLANET, "a.jpg"),
+                self._impression(self.PLANET, "g.jpg", type="cylindrical_glow"),
+                self._impression(self.PLANET, "s.jpg", skip=True),
+                self._impression("x-558442032-b-5", "b.jpg"),
+            ]
+        )
+
+    def test_the_rule_is_for_extrasolar_bodies(self):
+        check_impressions(
+            [
+                self._impression("naif-299", "a.jpg"),
+                self._impression("naif-299", "b.jpg", variant="old"),
+            ]
+        )
 
 
 class TestRankByBody:

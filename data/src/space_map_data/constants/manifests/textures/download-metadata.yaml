@@ -2534,18 +2534,6 @@ bodies:
   file: proxima-cen-b-artist-impression-nasa-science.jpg
   type: cylindrical
   artist_impression: true
-  preference: 10
-- body: x-27424668-b-1
-  body_name: proxima-cen-b
-  source: https://eyes.nasa.gov/apps/exo/
-  organisation: NASA
-  license: Public domain
-  attribution: "Artist's impression by NASA/JPL-Caltech: the map of Proxima Centauri b in NASA Eyes on Exoplanets."
-  file: proxima-cen-b-artist-impression-nasa-eyes.jpg
-  type: cylindrical
-  artist_impression: true
-  preference: 5
-  variant: eyes
 - body: x-57121098-b-1
   body_name: gj-504-b
   source: https://eyes.nasa.gov/apps/exo/
