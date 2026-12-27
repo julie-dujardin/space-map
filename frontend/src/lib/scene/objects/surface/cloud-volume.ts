@@ -406,6 +406,13 @@ vec3 elementAt( vec4 form, vec3 field, vec2 slab, float h ) {
 	return columnOptics( form.x, vec4( form.yzw, 0.0 ), field.x, field.y, field.z, h, slab );
 }
 
+// How far the elements of a column show (elementResolve), where the view's pixel
+// spans pixelKm and a sample footKm. The light takes the same share, or a column
+// still drawn whole would be lit and seen at a slant as elements.
+float columnResolve( float pixelKm, float footKm ) {
+	return min( elementResolve( pixelKm ), octaveWeight( footKm, ${glslFloat(COVER_TILES_KM[0])} ) );
+}
+
 // (extinction per km, vertical optical depth of the column through the
 // element, share of it above h) at p, h over the datum, in the column w with the model's layers
 // lw and winds winds, where a sample of the march spans footKm. view is what
@@ -464,7 +471,7 @@ vec3 opticsAt( vec3 p, float h, vec4 w, vec4 lw, vec4 winds, float footKm, vec3 
 	c = split.y;
 	look.x = split.z;
 	float coarse = octaveWeight( footKm, ${glslFloat(COVER_TILES_KM[0])} );
-	float resolve = min( elementResolve( view.x ), coarse );
+	float resolve = columnResolve( view.x, footKm );
 	float cover = 0.5;
 	float relief = 0.5;
 	if ( resolve > 0.0 ) {
@@ -621,7 +628,8 @@ void main() {
 			winds = windsAt( p / r, footKm );
 		}
 		vec3 view = vec3( pixelKm, footKm / ${glslFloat(RELIEF_EARLY)}, 0.0 );
-		if ( elementResolve( pixelKm ) > 0.0 ) view.z = dataAnomaly( p / r, w.x, footKm );
+		float unresolved = 1.0 - columnResolve( pixelKm, footKm );
+		if ( unresolved < 1.0 ) view.z = dataAnomaly( p / r, w.x, footKm );
 		vec4 form;
 		vec3 field;
 		vec2 slab;
@@ -631,7 +639,6 @@ void main() {
 		if ( inside ) sigma *= smoothstep( ${glslFloat(NEAR_KM[0])}, ${glslFloat(NEAR_KM[1])}, s / dqLen );
 		// Where the elements do not resolve, a column is drawn as the flat shell draws it:
 		// as opaque from any height, and without the ground's light on its base.
-		float unresolved = 1.0 - octaveWeight( footKm, ${glslFloat(COVER_TILES_KM[0])} );
 		float muView = max( abs( rise ), ${glslFloat(MIN_VIEW)} );
 		float slant = mix( 1.0, muView, unresolved );
 		sigma *= slant;

@@ -83,23 +83,13 @@ describe('cloud light', () => {
 		}
 	});
 
-	it('lights no face of an element apart more than a flat top at its depth, under a high Sun', () => {
-		for (const mu0 of [1, 0.8]) {
-			for (const above of [0, 0.5, 2]) {
-				for (const tauSun of [0, 0.3, above / mu0, 5]) {
-					const [single, diffuse] = sunDepths(tauSun, above, mu0, 0);
-					expect(single).toBeGreaterThanOrEqual(above / mu0 - 1e-12);
-					expect(faceCosine(diffuse, above, mu0)).toBeLessThanOrEqual(mu0 + 1e-12);
-				}
-			}
+	it('lights the side of an element apart that faces the Sun, but not through it', () => {
+		for (const mu0 of [0.8, 0.4, 0.1]) {
+			const [single, diffuse] = sunDepths(0.3, 2, mu0, 0);
+			expect(single).toBeCloseTo(2 / mu0, 9);
+			expect(diffuse).toBeCloseTo(0.3, 9);
+			expect(faceCosine(diffuse, 2, mu0)).toBe(1);
 		}
-	});
-
-	it('lights the side of an element apart that faces a low Sun, but not through it', () => {
-		const [single, diffuse] = sunDepths(0.3, 2, 0.1, 0);
-		expect(single).toBeCloseTo(20, 9);
-		expect(diffuse).toBeCloseTo(0.3, 9);
-		expect(faceCosine(diffuse, 2, 0.1)).toBe(1);
 	});
 
 	it('leaves the depths of a flat layer as they are', () => {
