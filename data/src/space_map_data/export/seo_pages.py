@@ -61,7 +61,7 @@ _GROUP_LOCALIZED: Spec = {"name": None, "description": None}
 _FEATURE_GLOBAL: Spec = {"origin": None}
 _FEATURE_LOCALIZED: Spec = {"description": None}
 
-_IMAGE_FIELDS = ("file", "kind", "attr", "variants")
+_IMAGE_FIELDS = ("file", "kind", "attr", "variants", "survey")
 _CARD_KINDS = ("photo", "logo")
 _CARD_TIERS = ("free", "credit")
 
@@ -90,11 +90,12 @@ def _project(entry: dict, spec: Spec) -> dict:
 
 def _card_images(images: list[dict] | None) -> list[dict]:
     """The images ``pickOgImage`` can choose: the first of each kind and tier,
-    in their order, which leaves its choice unchanged."""
+    survey cutout or not (a galaxy's survey picture goes between them), in
+    their order, which leaves its choice unchanged."""
     seen: set[tuple] = set()
     out: list[dict] = []
     for image in images or ():
-        key = (image.get("kind"), image.get("attr"))
+        key = (image.get("kind"), image.get("attr"), bool(image.get("survey")))
         if key[0] in _CARD_KINDS and key[1] in _CARD_TIERS and key not in seen:
             seen.add(key)
             out.append(_pick(image, _IMAGE_FIELDS))

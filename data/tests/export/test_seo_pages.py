@@ -84,6 +84,14 @@ class TestCardImages:
 
         assert [image["file"] for image in _card_images(images)] == ["a", "b", "d"]
 
+    def test_keeps_a_survey_cutout_beside_a_photograph_of_its_tier(self):
+        survey = _image("a", attr="credit") | {"survey": True}
+        images = [survey, _image("b", attr="credit"), _image("c", attr="credit")]
+
+        picked = _card_images(images)
+        assert [image["file"] for image in picked] == ["a", "b"]
+        assert picked[0]["survey"] is True
+
     def test_keeps_what_the_card_reads_of_an_image(self):
         assert _card_images([_image("a")]) == [
             {
