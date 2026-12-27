@@ -7,9 +7,9 @@
 
 <button
 	type="button"
-	class="inline-flex h-[26px] items-center gap-1 rounded-lg bg-accent px-2 text-sm font-medium text-foreground"
+	class="inline-flex h-[26px] min-w-0 items-center gap-1 rounded-lg bg-accent px-2 text-sm font-medium text-foreground"
 	{onclick}
 >
-	<ChevronLeftIcon class="size-4 rtl:rotate-180" />
-	<span class="whitespace-nowrap">{label}</span>
+	<ChevronLeftIcon class="size-4 shrink-0 rtl:rotate-180" />
+	<span class="truncate">{label}</span>
 </button>

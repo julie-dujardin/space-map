@@ -1520,6 +1520,14 @@
 	"nebula_colour_narrowband_desc": "لون ثابت لكل خط انبعاث، كما في صور هابل: [S II] و[N II] بالأحمر، وH-alpha وH-beta بالأخضر، و[O III] بالأزرق. يحتفظ توهج درب التبانة بألوانه الحقيقية.",
 	"nebula_colour_true": "الألوان الحقيقية",
 	"nebula_colour_true_desc": "كل خط انبعاث باللون الذي تراه العين عند طوله الموجي.",
+	"surface_maps_title": "خرائط السطح",
+	"surface_maps_short": "الخريطة",
+	"surface_maps_shown": "معروضة",
+	"surface_maps_search": "ابحث عن عالم",
+	"surface_maps_inner_planets": "الكواكب الداخلية",
+	"surface_maps_small_worlds": "الكواكب القزمة والكويكبات",
+	"surface_maps_default": "الافتراضية",
+	"surface_maps_alternative": "بديلة",
 	"surface_map_kind_visible": "الضوء المرئي",
 	"surface_map_kind_infrared": "الأشعة تحت الحمراء",
 	"surface_map_kind_radar": "الرادار",
@@ -1547,6 +1555,34 @@
 	"surface_map_name_methane_band": "نطاق الميثان",
 	"surface_map_end_dark": "داكن",
 	"surface_map_end_bright": "ساطع",
+	"surface_maps_worlds": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=zero": "لا عوالم",
+				"countPlural=one": "عالم واحد",
+				"countPlural=two": "عالمان",
+				"countPlural=few": "{count} عوالم",
+				"countPlural=many": "{count} عالمًا",
+				"countPlural=other": "{count} عالم"
+			}
+		}
+	],
+	"surface_maps_changed": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=zero": "لا تغييرات",
+				"countPlural=one": "خريطة واحدة مغيّرة",
+				"countPlural=two": "خريطتان مغيّرتان",
+				"countPlural=few": "{count} خرائط مغيّرة",
+				"countPlural=many": "{count} خريطة مغيّرة",
+				"countPlural=other": "{count} خريطة مغيّرة"
+			}
+		}
+	],
 	"layers_sky_culture": "التراث الفلكي",
 	"layers_sky_culture_intro": "لكل ثقافة كوكباتها الخاصة",
 	"layers_sky_culture_search": "البحث في التراث الفلكي",

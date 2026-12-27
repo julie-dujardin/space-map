@@ -1647,6 +1647,14 @@
 	"nebula_colour_narrowband_desc": "Une couleur fixe par raie d’émission, comme sur les images de Hubble : [S II] et [N II] en rouge, H-alpha et H-bêta en vert, [O III] en bleu. La lueur de la Voie lactée garde ses vraies couleurs.",
 	"nebula_colour_true": "Couleurs réelles",
 	"nebula_colour_true_desc": "Chaque raie d’émission dans la couleur que l’œil voit à sa longueur d’onde.",
+	"surface_maps_title": "Cartes de surface",
+	"surface_maps_short": "Carte",
+	"surface_maps_shown": "affichée",
+	"surface_maps_search": "Rechercher un monde",
+	"surface_maps_inner_planets": "Planètes internes",
+	"surface_maps_small_worlds": "Planètes naines et astéroïdes",
+	"surface_maps_default": "Par défaut",
+	"surface_maps_alternative": "Autre version",
 	"surface_map_kind_visible": "Lumière visible",
 	"surface_map_kind_infrared": "Infrarouge",
 	"surface_map_kind_fields": "Champs physiques",
@@ -1669,6 +1677,28 @@
 	"surface_map_name_methane_band": "Bande du méthane",
 	"surface_map_end_dark": "Sombre",
 	"surface_map_end_bright": "Clair",
+	"surface_maps_worlds": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} monde",
+				"countPlural=many": "{count} mondes",
+				"countPlural=other": "{count} mondes"
+			}
+		}
+	],
+	"surface_maps_changed": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} modifiée",
+				"countPlural=many": "{count} modifiées",
+				"countPlural=other": "{count} modifiées"
+			}
+		}
+	],
 	"layers_sky_culture": "Culture céleste",
 	"layers_sky_culture_intro": "Chaque culture a ses propres constellations",
 	"layers_sky_culture_search": "Rechercher une culture céleste",

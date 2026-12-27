@@ -1362,6 +1362,14 @@
 	"nebula_colour_narrowband_desc": "צבע קבוע לכל קו פליטה, כמו בתמונות האבל: ‎[S II]‎ ו־‎[N II]‎ באדום, H-alpha ו־H-beta בירוק, ‎[O III]‎ בכחול. הזוהר של שביל החלב שומר על צבעיו האמיתיים.",
 	"nebula_colour_true": "צבעים אמיתיים",
 	"nebula_colour_true_desc": "כל קו פליטה בצבע שהעין רואה באורך הגל שלו.",
+	"surface_maps_title": "מפות פני השטח",
+	"surface_maps_short": "מפה",
+	"surface_maps_shown": "מוצגת",
+	"surface_maps_search": "חיפוש עולמות",
+	"surface_maps_inner_planets": "כוכבי הלכת הפנימיים",
+	"surface_maps_small_worlds": "כוכבי לכת ננסיים ואסטרואידים",
+	"surface_maps_default": "ברירת מחדל",
+	"surface_maps_alternative": "חלופית",
 	"surface_map_kind_visible": "אור נראה",
 	"surface_map_kind_infrared": "אינפרא־אדום",
 	"surface_map_kind_radar": "מכ״ם",
@@ -1389,6 +1397,30 @@
 	"surface_map_name_methane_band": "פס המתאן",
 	"surface_map_end_dark": "כהה",
 	"surface_map_end_bright": "בהיר",
+	"surface_maps_worlds": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "עולם אחד",
+				"countPlural=two": "שני עולמות",
+				"countPlural=many": "{count} עולמות",
+				"countPlural=other": "{count} עולמות"
+			}
+		}
+	],
+	"surface_maps_changed": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "מפה אחת שונתה",
+				"countPlural=two": "שתי מפות שונו",
+				"countPlural=many": "{count} מפות שונו",
+				"countPlural=other": "{count} מפות שונו"
+			}
+		}
+	],
 	"layers_sky_culture": "תרבות שמיים",
 	"layers_sky_culture_intro": "לכל תרבות קבוצות כוכבים משלה",
 	"layers_sky_culture_search": "חיפוש תרבויות שמיים",

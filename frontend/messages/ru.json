@@ -1475,6 +1475,14 @@
 	"nebula_colour_narrowband_desc": "Каждая эмиссионная линия в своём постоянном цвете, как на снимках «Хаббла»: [S II] и [N II] красные, H-альфа и H-бета зелёные, [O III] синяя. Свечение Млечного Пути остаётся в истинных цветах.",
 	"nebula_colour_true": "Истинные цвета",
 	"nebula_colour_true_desc": "Каждая эмиссионная линия в том цвете, который глаз видит на её длине волны.",
+	"surface_maps_title": "Карты поверхности",
+	"surface_maps_short": "Карта",
+	"surface_maps_shown": "показана",
+	"surface_maps_search": "Поиск миров",
+	"surface_maps_inner_planets": "Внутренние планеты",
+	"surface_maps_small_worlds": "Карликовые планеты и астероиды",
+	"surface_maps_default": "По умолчанию",
+	"surface_maps_alternative": "Другая версия",
 	"surface_map_kind_visible": "Видимый свет",
 	"surface_map_kind_infrared": "Инфракрасное излучение",
 	"surface_map_kind_radar": "Радар",
@@ -1502,6 +1510,30 @@
 	"surface_map_name_methane_band": "Полоса метана",
 	"surface_map_end_dark": "Тёмное",
 	"surface_map_end_bright": "Светлое",
+	"surface_maps_worlds": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} мир",
+				"countPlural=few": "{count} мира",
+				"countPlural=many": "{count} миров",
+				"countPlural=other": "{count} мира"
+			}
+		}
+	],
+	"surface_maps_changed": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} изменена",
+				"countPlural=few": "{count} изменены",
+				"countPlural=many": "{count} изменено",
+				"countPlural=other": "{count} изменено"
+			}
+		}
+	],
 	"layers_sky_culture": "Культура неба",
 	"layers_sky_culture_intro": "У каждой культуры свои созвездия",
 	"layers_sky_culture_search": "Искать культуры неба",

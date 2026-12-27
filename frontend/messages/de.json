@@ -1428,6 +1428,13 @@
 	"nebula_colour_narrowband_desc": "Eine feste Farbe je Emissionslinie wie auf Hubble-Bildern: [S II] und [N II] rot, H-alpha und H-beta grün, [O III] blau. Das Leuchten der Milchstraße behält seine echten Farben.",
 	"nebula_colour_true": "Echte Farben",
 	"nebula_colour_true_desc": "Jede Emissionslinie in der Farbe, die das Auge bei ihrer Wellenlänge sieht.",
+	"surface_maps_title": "Oberflächenkarten",
+	"surface_maps_short": "Karte",
+	"surface_maps_shown": "angezeigt",
+	"surface_maps_search": "Welten suchen",
+	"surface_maps_inner_planets": "Innere Planeten",
+	"surface_maps_small_worlds": "Zwergplaneten und Asteroiden",
+	"surface_maps_default": "Standard",
 	"surface_map_kind_visible": "Sichtbares Licht",
 	"surface_map_kind_infrared": "Infrarot",
 	"surface_map_kind_composition": "Zusammensetzung",
@@ -1451,6 +1458,26 @@
 	"surface_map_name_methane_band": "Methanbande",
 	"surface_map_end_dark": "Dunkel",
 	"surface_map_end_bright": "Hell",
+	"surface_maps_worlds": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} Welt",
+				"countPlural=other": "{count} Welten"
+			}
+		}
+	],
+	"surface_maps_changed": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} geändert",
+				"countPlural=other": "{count} geändert"
+			}
+		}
+	],
 	"layers_sky_culture": "Himmelskultur",
 	"layers_sky_culture_intro": "Jede Kultur hat ihre eigenen Sternbilder",
 	"layers_sky_culture_search": "Himmelskulturen suchen",

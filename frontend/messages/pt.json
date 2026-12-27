@@ -1449,6 +1449,14 @@
 	"nebula_colour_narrowband_desc": "Uma cor fixa por risca de emissão, como nas imagens do Hubble: [S II] e [N II] a vermelho, H-alfa e H-beta a verde, [O III] a azul. O brilho da Via Láctea mantém as cores reais.",
 	"nebula_colour_true": "Cores reais",
 	"nebula_colour_true_desc": "Cada risca de emissão na cor que o olho vê no seu comprimento de onda.",
+	"surface_maps_title": "Mapas da superfície",
+	"surface_maps_short": "Mapa",
+	"surface_maps_shown": "visível",
+	"surface_maps_search": "Procurar mundos",
+	"surface_maps_inner_planets": "Planetas interiores",
+	"surface_maps_small_worlds": "Planetas anões e asteroides",
+	"surface_maps_default": "Predefinido",
+	"surface_maps_alternative": "Alternativa",
 	"surface_map_kind_visible": "Luz visível",
 	"surface_map_kind_infrared": "Infravermelho",
 	"surface_map_kind_composition": "Composição",
@@ -1474,6 +1482,28 @@
 	"surface_map_name_methane_band": "Banda do metano",
 	"surface_map_end_dark": "Escuro",
 	"surface_map_end_bright": "Claro",
+	"surface_maps_worlds": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} mundo",
+				"countPlural=many": "{count} mundos",
+				"countPlural=other": "{count} mundos"
+			}
+		}
+	],
+	"surface_maps_changed": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} alterado",
+				"countPlural=many": "{count} alterados",
+				"countPlural=other": "{count} alterados"
+			}
+		}
+	],
 	"layers_sky_culture": "Cultura do céu",
 	"layers_sky_culture_intro": "Cada cultura tem as suas próprias constelações",
 	"layers_sky_culture_search": "Pesquisar culturas do céu",

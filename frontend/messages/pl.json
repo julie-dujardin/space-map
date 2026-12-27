@@ -1470,6 +1470,14 @@
 	"nebula_colour_narrowband_desc": "Stały kolor dla każdej linii emisyjnej, jak na zdjęciach Hubble’a: [S II] i [N II] czerwone, H-alfa i H-beta zielone, [O III] niebieska. Poświata Drogi Mlecznej zachowuje prawdziwe kolory.",
 	"nebula_colour_true": "Prawdziwe kolory",
 	"nebula_colour_true_desc": "Każda linia emisyjna w kolorze, jaki oko widzi przy jej długości fali.",
+	"surface_maps_title": "Mapy powierzchni",
+	"surface_maps_short": "Mapa",
+	"surface_maps_shown": "wyświetlana",
+	"surface_maps_search": "Szukaj światów",
+	"surface_maps_inner_planets": "Planety wewnętrzne",
+	"surface_maps_small_worlds": "Planety karłowate i planetoidy",
+	"surface_maps_default": "Domyślna",
+	"surface_maps_alternative": "Alternatywna",
 	"surface_map_kind_visible": "Światło widzialne",
 	"surface_map_kind_infrared": "Podczerwień",
 	"surface_map_kind_composition": "Skład",
@@ -1495,6 +1503,30 @@
 	"surface_map_name_methane_band": "Pasmo metanu",
 	"surface_map_end_dark": "Ciemne",
 	"surface_map_end_bright": "Jasne",
+	"surface_maps_worlds": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} świat",
+				"countPlural=few": "{count} światy",
+				"countPlural=many": "{count} światów",
+				"countPlural=other": "{count} świata"
+			}
+		}
+	],
+	"surface_maps_changed": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} zmieniona",
+				"countPlural=few": "{count} zmienione",
+				"countPlural=many": "{count} zmienionych",
+				"countPlural=other": "{count} zmienionej"
+			}
+		}
+	],
 	"layers_sky_culture": "Kultura nieba",
 	"layers_sky_culture_intro": "Każda kultura ma własne gwiazdozbiory",
 	"layers_sky_culture_search": "Szukaj kultur nieba",

@@ -1692,6 +1692,14 @@
 	"nebula_colour_narrowband_desc": "A fixed colour per emission line, as in Hubble pictures: [S II] and [N II] red, H-alpha and H-beta green, [O III] blue. The Milky Way's glow keeps its true colour.",
 	"nebula_colour_true": "True colour",
 	"nebula_colour_true_desc": "Each emission line in the colour the eye sees at its wavelength.",
+	"surface_maps_title": "Surface maps",
+	"surface_maps_short": "Map",
+	"surface_maps_shown": "shown",
+	"surface_maps_search": "Search worlds",
+	"surface_maps_inner_planets": "Inner planets",
+	"surface_maps_small_worlds": "Dwarf planets and asteroids",
+	"surface_maps_default": "Default",
+	"surface_maps_alternative": "Alternative",
 	"surface_map_kind_visible": "Visible light",
 	"surface_map_kind_infrared": "Infrared",
 	"surface_map_kind_radar": "Radar",
@@ -1739,6 +1747,26 @@
 	"surface_map_hint_geologic_map": "special-purpose map made to show geological features",
 	"surface_map_end_dark": "Dark",
 	"surface_map_end_bright": "Bright",
+	"surface_maps_worlds": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} world",
+				"countPlural=other": "{count} worlds"
+			}
+		}
+	],
+	"surface_maps_changed": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} changed",
+				"countPlural=other": "{count} changed"
+			}
+		}
+	],
 	"layers_sky_culture": "Sky culture",
 	"layers_sky_culture_intro": "Each culture has its own constellations",
 	"layers_sky_culture_search": "Search sky cultures",
