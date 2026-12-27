@@ -2062,15 +2062,15 @@ bodies:
   layer:
     kind: infrared
     name: thermal-inertia-bennu
-    # The colours that Mars has for the same values. 98 % of the map is between
-    # 226 and 355.
+    # About 0.5 % of the ground is clipped at each end.
     scale:
       unit: joule_per_kelvin_square_metre_square_root_second
       stops:
-      - [200, '#b63779']
-      - [250, '#e65163']
-      - [300, '#fb8761']
-      - [400, '#fec387']
+      - [220, '#000004']
+      - [255, '#50127c']
+      - [290, '#b63779']
+      - [325, '#fb8761']
+      - [360, '#fcfdbf']
   colour_from_scale: true
   # 49,152 facets of about 6 m: a cell is 3 m wide at the equator.
   values: {shape: [256, 512], facets: VALUE}

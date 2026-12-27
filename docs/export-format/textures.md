@@ -94,7 +94,7 @@ Earth's crustal thickness is in a netCDF file with a dataset for each layer of t
 
 Charon's water ice has no map at its source, only cubes of infrared images. `values.band_depth` gives the wavelengths of the absorption and of the light beside it, and the ingest draws the share of light that is missing. The `grid` has a row for each scan: its cube, its wavelengths and its geometry. The scans are blurred to the size of a detector pixel of the coarser one, and averaged by their noise. Ground more than 75° from under the Sun or from under the spacecraft is grey, as is the side that New Horizons did not see. The scale has the ends weaker and stronger and no numbers: ice covers all of Charon, and the number is not an amount of it.
 
-Bennu's thermal inertia is a table with a value for each facet of a shape model. `values.facets` names its column, and each cell of the map takes the facet nearest to it. Its colours are those of Mars for the same values.
+Bennu's thermal inertia is a table with a value for each facet of a shape model. `values.facets` names its column, and each cell of the map takes the facet nearest to it.
 
 A map that stops short of the poles has a `lat_range` in its manifest entry. The ground outside it is the same grey (`#484848`), in the tiers and in the tiles. So is the ground at the `nodata` level of an entry, for a grey picture that marks its gaps with one level, such as 0 on Mars's infrared maps.
 
