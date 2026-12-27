@@ -358,11 +358,12 @@
 {/snippet}
 
 <div
-	class="absolute top-16 start-4 z-10
+	class="absolute top-16 max-md:top-[calc(var(--safe-top)_+_7.5rem)] start-4 z-10
 		rounded-md bg-background/80 backdrop-blur-sm border border-border/60
 		px-3 py-2 text-[11px] font-mono leading-tight text-foreground/90
 		shadow-md max-w-[260px] select-text
-		max-h-[calc(100dvh-5rem-var(--sheet-height))] overflow-y-auto overscroll-contain"
+		max-h-[calc(100dvh-5rem-var(--sheet-height))] overflow-y-auto overscroll-contain
+		max-md:max-h-[calc(100dvh-var(--safe-top)-8.5rem-var(--sheet-height))]"
 	role="status"
 	aria-live="off"
 >
