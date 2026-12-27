@@ -1,8 +1,9 @@
 """The galaxies that get a level-2 image, their fields and the bricks they need.
 
-The set is every galaxy of the galaxy export (`galaxy_tree`) whose D25 is
-over SET_D25_ARCMIN or whose adopted distance is within SET_DISTANCE_MPC,
-less the galaxy of the Sun. A row's D25 is its `diameter` at the ratio to
+The first set is every galaxy of the galaxy export (`galaxy_tree`) whose D25
+is over SET_D25_ARCMIN or whose adopted distance is within SET_DISTANCE_MPC,
+less the galaxy of the Sun. The whole atlas adds every other galaxy of the
+export with an SGA-2020 entry at its centre. A row's D25 is its `diameter` at the ratio to
 the half-light radius that the export takes for HECATE's D25
 (`galaxy_tree.HALF_LIGHT_PER_RADIUS`). A galaxy's field is the square of
 half-side FIELD_SHARE × R26 about it: the map reaches MAP_EDGE × R26 at
@@ -14,6 +15,17 @@ less, and so small a field holds too little sky for the bake
 (`images.MIN_SKY_PIXELS`). The bake measures the map's radius in the field,
 and bakes again in the field of that radius where the map outgrows it
 (`images.FieldOutgrown`): HECATE's D25 runs small for some galaxies.
+
+A galaxy of the first set takes DR11 bricks. One that the whole atlas adds
+takes the group mosaic of its SGA-2020 entry (`sga_mosaic`, under
+SGA_PRODUCTS), sky subtracted around the group, except a large early type
+and the members of its group (`dr11_halos`): SGA-2020's sky takes in the
+outer halo of a large elliptical, so those take DR11 bricks too
+(space-map-cache/galaxies-3d/plan.md, the SGA-2020 vs DR11 A/B). An early
+type is one that SGA-2020's own Tractor fit and SB26 photometry call so:
+HyperLEDA's MORPHTYPE is not read (the `sga-2020` catalogue entry's terms).
+A group mosaic lists no bricks; the bake falls back to the DR11 bricks of
+the galaxy's field where its map outgrows the mosaic.
 
 A Legacy Surveys DR11 brick covers the sky in its primary box when its region
 (north or south) has g and r exposures of it. Where both regions cover a
@@ -41,7 +53,8 @@ ellipse of its R26 and its row's axis ratio and position angle; the bake
 keeps those on its image (`images.row_neighbours`).
 
 `write` stores the entries as the bake manifest (MANIFEST_FILE), a DR11
-field with the survey of its pixels (SURVEY), and each with the bake's
+field with the survey of its pixels (SURVEY), a group mosaic with
+SGA_SURVEY, and each with the bake's
 token; beside it, the union of their bricks as a brick list of the
 `legacy-dr11` manifest entry (BRICK_LIST's name): one `<region> <brick>`
 line each, sorted.
@@ -108,6 +121,25 @@ SURVEY = {
     "license": "CC BY 4.0",
     "credit_url": "https://www.legacysurvey.org/acknowledgment/",
 }
+# SGA-2020's per-group products under the galaxy-structure downloads:
+# <GROUP_RA, whole degrees, 3 digits>/<GROUP_NAME>/<GROUP_NAME>-largegalaxy-*.
+SGA_PRODUCTS = "sga-2020-products"
+# Its group mosaics are the Legacy Surveys DR9 images, in nanomaggies.
+SGA_SURVEY = {
+    "survey": "sga-2020",
+    "zero_points": dict.fromkeys(legacy.BANDS, legacy.ZERO_POINT),
+    "source": "Siena Galaxy Atlas 2020 (Legacy Surveys DR9)",
+    "credit": "Legacy Surveys / Siena Galaxy Atlas (Moustakas et al. 2023)",
+    "license": "CC BY 4.0",
+    "credit_url": "https://www.legacysurvey.org/sga/sga2020/",
+}
+# A large early type of SGA-2020: Tractor Sérsic index, observed g − r within
+# SB26 and R26 (arcsec) at least these. On the A/B set the group sky took
+# 0.07-0.19 mag of halo from these and their group members, about 0.01 mag
+# from smaller early types.
+EARLY_SERSIC = 3.0
+EARLY_G_R = 0.75
+HALO_R26_ARCSEC = 45.0
 FIXED_IMAGES = (
     Path(__file__).parents[2] / "constants" / "galaxies" / "fixed_images.yaml"
 )
@@ -124,8 +156,10 @@ class Selection:
     row's shape source or `none`), SGA-2020 entry
     (GALAXY, None where none is at the centre), shape row (SHAPE_COLUMNS),
     where the row's geometry is from, whether Salo et al. 2015 flag it near
-    edge-on, and the row's axis ratio and position angle (deg; NaN where
-    none)."""
+    edge-on, the row's axis ratio and position angle (deg; NaN where none),
+    whether it is of the first set, and the folder of the SGA-2020 group
+    mosaic it takes (under the galaxy-structure downloads; None for DR11
+    bricks)."""
 
     id: np.ndarray
     name: np.ndarray
@@ -141,6 +175,8 @@ class Selection:
     edge_on: np.ndarray
     axis_ratio: np.ndarray
     position_angle: np.ndarray
+    first: np.ndarray
+    sga_mosaic: list[str | None]
 
 
 class Bricks:
@@ -225,12 +261,18 @@ def fields(
     fixed: Mapping[int, dict] | None = None,
 ) -> tuple[list[dict], dict[str, int]]:
     """The bake entry of each galaxy: its fixed image's (`fixed`, by PGC
-    number; `fixed_images` when None), else its field where DR11 covers its
-    centre and the field is at most MAX_FIELD_ARCSEC. Also the counts of the
-    galaxies it leaves out and of the fixed images."""
+    number; `fixed_images` when None), else where DR11 covers its centre and
+    its field is at most MAX_FIELD_ARCSEC, its SGA-2020 group mosaic with that
+    field for the fallback, else its field's bricks. Also the counts of the
+    galaxies it leaves out, of the fixed images and of the group mosaics."""
     fixed = fixed_images() if fixed is None else fixed
     out = []
-    counts = {"outside DR11": 0, "field over MAX_FIELD_ARCSEC": 0, "fixed image": 0}
+    counts = {
+        "outside DR11": 0,
+        "field over MAX_FIELD_ARCSEC": 0,
+        "fixed image": 0,
+        "group mosaic": 0,
+    }
     for i in range(len(selection.name)):
         ra, dec = float(selection.ra[i]), float(selection.dec[i])
         row = {
@@ -255,16 +297,31 @@ def fields(
             out.append(row | image | {"neighbours": _neighbours(selection, i)})
             counts["fixed image"] += 1
             continue
-        if bricks.region[bricks.centre(ra, dec)] < 0:
+        centre = int(bricks.region[bricks.centre(ra, dec)])
+        if centre < 0:
             counts["outside DR11"] += 1
             continue
         half = field_half(float(selection.r26[i]))
         if half > MAX_FIELD_ARCSEC:
             counts["field over MAX_FIELD_ARCSEC"] += 1
             continue
+        row |= {"field_arcsec": round(half, 2)}
+        folder = selection.sga_mosaic[i]
+        if folder is None:
+            out.append(row | field(bricks, ra, dec, half))
+            continue
+        stem = f"{folder}/{Path(folder).name}-largegalaxy-"
         out.append(
-            row | {"field_arcsec": round(half, 2)} | field(bricks, ra, dec, half)
+            row
+            | SGA_SURVEY
+            | {
+                "images": {b: f"{stem}image-{b}.fits.fz" for b in legacy.BANDS},
+                "maskbits": f"{stem}maskbits.fits.fz",
+                "tractor": f"{stem}tractor.fits",
+                "region": REGIONS[centre],
+            }
         )
+        counts["group mosaic"] += 1
     return out, counts
 
 
@@ -354,10 +411,98 @@ def _d25(table: pa.Table) -> np.ndarray:
     return floats(table, "diameter") * galaxy_tree.HALF_LIGHT_PER_RADIUS[HECATE] / per
 
 
-def _sga2020(path: Path) -> dict[str, np.ndarray]:
-    with fits.open(path, memmap=True) as hdus:
-        table = hdus["ELLIPSE"].data
-        return {c: np.asarray(table[c]) for c in ("GALAXY", "PGC", "RA", "DEC", "D26")}
+def dr11_halos(
+    sersic: np.ndarray, g_r: np.ndarray, r26_arcsec: np.ndarray, group: np.ndarray
+) -> np.ndarray:
+    """Which SGA-2020 galaxies take DR11 bricks over their group mosaic: the
+    large early types (EARLY_SERSIC, EARLY_G_R, HALO_R26_ARCSEC) and the
+    members of their groups."""
+    early = (
+        (sersic >= EARLY_SERSIC) & (g_r >= EARLY_G_R) & (r26_arcsec >= HALO_R26_ARCSEC)
+    )
+    return np.isin(group, group[early])
+
+
+@dataclass(frozen=True)
+class _Atlas:
+    """SGA-2020's galaxies: GALAXY, PGC, centre (deg), D26 (arcmin), the
+    folder of their group's products (SGA_PRODUCTS), whether they take DR11
+    bricks (`dr11_halos`, or a group with no GROUP_PRIMARY row, which has no
+    products), and a tree of their centres."""
+
+    galaxy: np.ndarray
+    pgc: np.ndarray
+    ra: np.ndarray
+    dec: np.ndarray
+    d26: np.ndarray
+    folder: np.ndarray
+    dr11: np.ndarray
+    tree: KDTree
+
+    @classmethod
+    def read(cls, path: Path) -> _Atlas:
+        with fits.open(path, memmap=True) as hdus:
+            table, tractor = hdus["ELLIPSE"].data, hdus["TRACTOR"].data
+            g, r = (np.asarray(table[f"{b}_MAG_SB26"], float) for b in "GR")
+            group = np.char.strip(np.asarray(table["GROUP_NAME"]).astype(str))
+            group_ra = np.asarray(table["GROUP_RA"], float).astype(int)
+            d26 = np.asarray(table["D26"], float)
+            ra, dec = np.asarray(table["RA"], float), np.asarray(table["DEC"], float)
+            primary = np.asarray(table["GROUP_PRIMARY"], bool)
+            return cls(
+                galaxy=np.char.strip(np.asarray(table["GALAXY"]).astype(str)),
+                pgc=np.asarray(table["PGC"]).astype(np.int64),
+                ra=ra,
+                dec=dec,
+                d26=d26,
+                folder=np.array(
+                    [f"{SGA_PRODUCTS}/{a:03d}/{n}" for a, n in zip(group_ra, group)]
+                ),
+                dr11=dr11_halos(
+                    np.asarray(tractor["SERSIC"], float),
+                    np.where((g > 0) & (r > 0), g - r, np.nan),
+                    d26 * 30,
+                    group,
+                )
+                | ~np.isin(group, group[primary]),
+                tree=KDTree(_unit(ra, dec)),
+            )
+
+    def _own(self) -> np.ndarray:
+        return np.maximum(images.OWN_ARCSEC, images.OWN_SHARE * self.d26 * 30)
+
+    def near(self, ra: np.ndarray, dec: np.ndarray) -> np.ndarray:
+        """Whether an entry may be at each centre: one within the largest
+        radius of `at_centres`. A row with no centre has none."""
+        found = np.isfinite(ra) & np.isfinite(dec)
+        apart, _ = self.tree.query(
+            _unit(ra[found], dec[found]),
+            distance_upper_bound=float(_chord(self._own().max())),
+        )
+        found[found] = np.isfinite(apart)
+        return found
+
+    def at_centres(
+        self, pgc: np.ndarray, ra: np.ndarray, dec: np.ndarray
+    ) -> np.ndarray:
+        """The entry at each centre by its own rule (`images.atlas_field`):
+        the one of the same PGC number, else the nearest; -1 where none."""
+        own_radius = self._own()
+        found = np.full(len(pgc), -1)
+        for i, near in enumerate(
+            self.tree.query_ball_point(_unit(ra, dec), _chord(own_radius.max()))
+        ):
+            near = np.array(near, int)
+            if not near.size:
+                continue
+            apart = sky.separation(self.ra[near], self.dec[near], ra[i], dec[i])
+            own = apart < own_radius[near]
+            near, apart = near[own], apart[own]
+            if not near.size:
+                continue
+            same = near[self.pgc[near] == pgc[i]] if pgc[i] else near[:0]
+            found[i] = int(same[0]) if same.size else int(near[np.argmin(apart)])
+        return found
 
 
 def _unit(ra: np.ndarray, dec: np.ndarray) -> np.ndarray:
@@ -367,36 +512,6 @@ def _unit(ra: np.ndarray, dec: np.ndarray) -> np.ndarray:
 
 def _chord(arcsec: np.ndarray | float) -> np.ndarray:
     return 2 * np.sin(np.radians(np.asarray(arcsec) / 3600) / 2)
-
-
-def _at_centres(
-    sga2020_file: Path, pgc: np.ndarray, ra: np.ndarray, dec: np.ndarray
-) -> tuple[list[str | None], np.ndarray]:
-    """The SGA-2020 entry at each centre by its own rule (`images.atlas_field`):
-    the one of the same PGC number, else the nearest. Its GALAXY and D26
-    (arcmin), None and NaN where none."""
-    sga = _sga2020(sga2020_file)
-    sga_pgc = sga["PGC"].astype(np.int64)
-    own_radius = np.maximum(images.OWN_ARCSEC, images.OWN_SHARE * sga["D26"] * 30)
-    tree = KDTree(_unit(sga["RA"], sga["DEC"]))
-    names: list[str | None] = []
-    d26 = np.full(len(pgc), np.nan)
-    for i, near in enumerate(
-        tree.query_ball_point(_unit(ra, dec), _chord(own_radius.max()))
-    ):
-        near = np.array(near, int)
-        if near.size:
-            apart = sky.separation(sga["RA"][near], sga["DEC"][near], ra[i], dec[i])
-            own = apart < own_radius[near]
-            near, apart = near[own], apart[own]
-        if not near.size:
-            names.append(None)
-            continue
-        same = near[sga_pgc[near] == pgc[i]] if pgc[i] else near[:0]
-        k = int(same[0]) if same.size else int(near[np.argmin(apart)])
-        names.append(str(sga["GALAXY"][k]).strip())
-        d26[i] = float(sga["D26"][k])
-    return names, d26
 
 
 def _edge_on(salo_file: Path, ra: np.ndarray, dec: np.ndarray) -> np.ndarray:
@@ -418,14 +533,18 @@ def from_rows(
     salo_file: Path,
     home: int | None,
     maps: Mapping[str, np.ndarray] | None = None,
+    whole: bool = False,
 ) -> Selection:
-    """The set from the Redshift rows that the galaxy export draws, less the
-    galaxy of the Sun (`home`). `maps` is what the maps of an image tree
-    give the rows (`images.summaries`), None before the first bake."""
+    """The first set from the Redshift rows that the galaxy export draws, less
+    the galaxy of the Sun (`home`), or the whole atlas where `whole`. `maps`
+    is what the maps of an image tree give the rows (`images.summaries`),
+    None before the first bake."""
+    atlas = _Atlas.read(sga2020_file)
     kept: dict[str, list[np.ndarray]] = {
         name: []
         for name in (
             "id",
+            "first",
             "ra",
             "dec",
             "z",
@@ -441,11 +560,17 @@ def from_rows(
     for region in registry.table_regions(REDSHIFT.slug):
         table = galaxy_tree.read(registry, region)
         distance = floats(table, "adopted_distance")
-        chosen = (_d25(table) > SET_D25_ARCMIN) | (
+        first = (_d25(table) > SET_D25_ARCMIN) | (
             distance <= SET_DISTANCE_MPC * PC_PER_MPC
+        )
+        chosen = (
+            first | atlas.near(floats(table, "ra"), floats(table, "dec"))
+            if whole
+            else first.copy()
         )
         if home is not None:
             chosen &= table["id"].to_numpy() != home
+        first = first[chosen]
         table = table.filter(pa.array(chosen))
         rows, _ = galaxy_tree.galaxy_rows(table, maps)
         drawn = render.inside_root(galaxy_tree.TREE, rows["x"], rows["y"], rows["z"])
@@ -460,6 +585,7 @@ def from_rows(
         distance = floats(table, "adopted_distance")
         for name, values in (
             ("id", ids),
+            ("first", first),
             ("ra", floats(table, "ra")),
             ("dec", floats(table, "dec")),
             ("z", cosmology.redshift_of_comoving(distance / PC_PER_MPC)),
@@ -490,11 +616,22 @@ def from_rows(
                 )
             )
     got = {name: np.concatenate(parts) for name, parts in kept.items()}
-    ids = got["id"]
-    pgc = _pgc(ids, links)
+    got |= {f"shape.{c}": np.concatenate(parts) for c, parts in shapes.items()}
+    got["pgc"] = _pgc(got["id"], links)
+    got["at"] = atlas.at_centres(got["pgc"], got["ra"], got["dec"])
+    # The whole atlas adds only the galaxies with an entry at the centre.
+    keep = got["first"] | (got["at"] >= 0)
+    got = {name: values[keep] for name, values in got.items()}
+    ids, pgc, at, first = got["id"], got["pgc"], got["at"], got["first"]
     ra, dec, d25 = got["ra"], got["dec"], got["d25"]
-    sga2020, d26 = _at_centres(sga2020_file, pgc, ra, dec)
-    measured = np.isfinite(d26) & (d26 > 0) & (d25 > 0)
+    sga2020 = [str(atlas.galaxy[k]) if k >= 0 else None for k in at]
+    d26 = np.where(at >= 0, atlas.d26[at], np.nan)
+    sga_mosaic = [
+        str(atlas.folder[k]) if k >= 0 and not f and not atlas.dr11[k] else None
+        for k, f in zip(at, first)
+    ]
+    # Over the first set, so that its fields stay those of its bake.
+    measured = first & np.isfinite(d26) & (d26 > 0) & (d25 > 0)
     ratio = float(np.median(d26[measured] / d25[measured]))
     from_sga = np.isfinite(d26) & (d26 > 0)
     r26 = np.where(from_sga, d26, d25 * ratio) * 30
@@ -502,9 +639,12 @@ def from_rows(
     edge_on = _edge_on(salo_file, ra, dec)
     geometry = got["geometry"]
     logger.info(
-        "set: %d galaxies, %d with a PGC number, %d with SGA-2020 at the centre;"
+        "set: %d galaxies (%d of the first set, %d on a group mosaic),"
+        " %d with a PGC number, %d with SGA-2020 at the centre;"
         " D26/D25 %.3f over %d; %d near edge-on; %d with the geometry of the map",
         len(ids),
+        int(first.sum()),
+        sum(1 for m in sga_mosaic if m),
         int((pgc > 0).sum()),
         int(from_sga.sum()),
         ratio,
@@ -524,11 +664,13 @@ def from_rows(
             from_sga, "sga-2020", np.where(sized, got["shape_source"], "none")
         ),
         sga2020=sga2020,
-        shape={c: np.concatenate(parts) for c, parts in shapes.items()},
+        shape={c: got[f"shape.{c}"] for c in SHAPE_COLUMNS},
         geometry_source=geometry,
         edge_on=edge_on,
         axis_ratio=got["axis_ratio"],
         position_angle=got["position_angle"],
+        first=first,
+        sga_mosaic=sga_mosaic,
     )
 
 

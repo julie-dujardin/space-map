@@ -70,6 +70,8 @@ def _selection(ra, dec, r26, ratio=None, angle=None) -> image_set.Selection:
         edge_on=np.zeros(n, bool),
         axis_ratio=np.array(ratio if ratio else [np.nan] * n, float),
         position_angle=np.array(angle if angle else [np.nan] * n, float),
+        first=np.ones(n, bool),
+        sga_mosaic=[None] * n,
     )
 
 
@@ -83,6 +85,7 @@ def test_fields_take_their_bricks_and_regions(tmp_path):
         "outside DR11": 1,
         "field over MAX_FIELD_ARCSEC": 0,
         "fixed image": 0,
+        "group mosaic": 0,
     }
     by_name = {e["name"]: e for e in entries}
     assert set(by_name) == {"G0", "G1"}
@@ -130,6 +133,91 @@ def test_fields_carry_what_the_bake_takes_from_the_row(tmp_path):
     assert entry["geometry_source"] == image_set.SHAPE_ROW
 
 
+def test_a_galaxy_on_a_group_mosaic_names_its_files_and_no_bricks(tmp_path):
+    folder = "sga-2020-products/000/NGC0001_GROUP"
+    selection = replace(
+        _selection([0.6], [0.0], [100.0]), first=np.zeros(1, bool), sga_mosaic=[folder]
+    )
+    entries, counts = image_set.fields(selection, _bricks(tmp_path))
+    stem = f"{folder}/NGC0001_GROUP-largegalaxy-"
+    entry = entries[0]
+    assert entry["survey"] == "sga-2020"
+    assert entry["images"] == {
+        "g": f"{stem}image-g.fits.fz",
+        "r": f"{stem}image-r.fits.fz",
+    }
+    assert entry["maskbits"] == f"{stem}maskbits.fits.fz"
+    assert entry["tractor"] == f"{stem}tractor.fits"
+    # The field is the DR11 fallback's; the region is the centre's.
+    assert entry["field_arcsec"] == round(image_set.FIELD_SHARE * 100, 2)
+    assert entry["region"] == "south"
+    assert "bricks" not in entry
+    assert counts["group mosaic"] == 1
+    assert image_set.write(entries, tmp_path / "out", "t") == 0
+    with gzip.open(tmp_path / "out" / image_set.MANIFEST_FILE) as f:
+        assert json.load(f)[0]["credit_url"] == image_set.SGA_SURVEY["credit_url"]
+
+
+def test_large_early_types_and_their_groups_take_dr11():
+    taken = image_set.dr11_halos(
+        sersic=np.array([4.0, 1.0, 4.0, 4.0, 2.9, 4.0]),
+        g_r=np.array([0.8, 0.5, 0.8, 0.7, 0.9, np.nan]),
+        r26_arcsec=np.array([60.0, 60.0, 40.0, 60.0, 60.0, 60.0]),
+        group=np.array(["A", "A", "B", "C", "D", "E"]),
+    )
+    # A's early type takes its late-type neighbour too; B is small, C blue,
+    # D not concentrated, E without SB26 photometry.
+    assert list(taken) == [True, True, False, False, False, False]
+
+
+def test_a_row_with_no_centre_has_no_sga_2020_entry(tmp_path):
+    sga = tmp_path / "SGA-2020.fits"
+    columns = {
+        "GALAXY": ["NGC0001"],
+        "PGC": [1],
+        "RA": [30.0],
+        "DEC": [10.0],
+        "D26": [1.0],
+        "GROUP_NAME": ["NGC0001"],
+        "GROUP_PRIMARY": [True],
+        "GROUP_RA": [30.0],
+        "G_MAG_SB26": [15.0],
+        "R_MAG_SB26": [14.5],
+    }
+    _write_sga(sga, columns, [1.0])
+    atlas = image_set._Atlas.read(sga)
+    near = atlas.near(np.array([30.0, np.nan, 40.0]), np.array([10.0, 10.0, 10.0]))
+    assert list(near) == [True, False, False]
+
+
+def test_a_group_with_no_primary_row_takes_dr11(tmp_path):
+    sga = tmp_path / "SGA-2020.fits"
+    columns = {
+        "GALAXY": ["NGC0001", "ESO436-018"],
+        "PGC": [1, 2],
+        "RA": [30.0, 40.0],
+        "DEC": [10.0, 10.0],
+        "D26": [1.0, 1.0],
+        "GROUP_NAME": ["NGC0001", "ESO436-018_GROUP"],
+        "GROUP_PRIMARY": [True, False],
+        "GROUP_RA": [30.0, 40.0],
+        "G_MAG_SB26": [15.0, 15.0],
+        "R_MAG_SB26": [14.5, 14.5],
+    }
+    _write_sga(sga, columns, [1.0, 1.0])
+    assert list(image_set._Atlas.read(sga).dr11) == [False, True]
+
+
+def _write_sga(path, ellipse: dict, sersic: list[float]) -> None:
+    fits.HDUList(
+        [
+            fits.PrimaryHDU(),
+            fits.BinTableHDU(Table(ellipse), name="ELLIPSE"),
+            fits.BinTableHDU(Table({"SERSIC": sersic}), name="TRACTOR"),
+        ]
+    ).writeto(path)
+
+
 def test_write_stores_the_manifest_and_the_union_of_bricks(tmp_path):
     entries = [
         {"name": "G0", "bricks": [["north", "b11"], ["south", "b01"]]},
@@ -161,6 +249,7 @@ class TestFixedImages:
             "outside DR11": 0,
             "field over MAX_FIELD_ARCSEC": 0,
             "fixed image": 1,
+            "group mosaic": 0,
         }
         fixed = entries[2]
         assert fixed["name"] == "G2"
@@ -314,14 +403,27 @@ class TestFromRows:
                 fits.BinTableHDU(
                     Table(
                         {
-                            "GALAXY": ["NGC0001", "NGC0002"],
-                            "PGC": [1001, 9],
-                            "RA": [30.0005, 30.0],
-                            "DEC": [10.0, 10.0],
-                            "D26": [3.0, 0.2],
+                            "GALAXY": ["NGC0001", "NGC0002", "NGC0003", "NGC0004"],
+                            "PGC": [1001, 9, 0, 0],
+                            "RA": [30.0005, 30.0, 31.0, 34.0],
+                            "DEC": [10.0, 10.0, 10.0, 10.0],
+                            "D26": [3.0, 0.2, 0.5, 2.0],
+                            "GROUP_NAME": [
+                                "NGC0001_GROUP",
+                                "NGC0001_GROUP",
+                                "NGC0003",
+                                "NGC0004",
+                            ],
+                            "GROUP_PRIMARY": [True, False, True, True],
+                            "GROUP_RA": [30.0002, 30.0002, 31.0, 34.0],
+                            "G_MAG_SB26": [15.0, 17.0, 16.0, 14.0],
+                            "R_MAG_SB26": [14.2, 16.5, 15.6, 13.1],
                         }
                     ),
                     name="ELLIPSE",
+                ),
+                fits.BinTableHDU(
+                    Table({"SERSIC": [4.0, 1.0, 1.0, 4.0]}), name="TRACTOR"
                 ),
             ]
         ).writeto(sga)
@@ -336,16 +438,35 @@ class TestFromRows:
         )
         return built, sga, salo
 
-    def _set(self, built, maps=None) -> tuple[image_set.Selection, dict]:
+    def _set(self, built, maps=None, whole=False) -> tuple[image_set.Selection, dict]:
         rows, sga, salo = built
         with Registry(rows.root).reader() as registry:
-            selection = image_set.from_rows(registry, sga, salo, rows.galaxies[3], maps)
+            selection = image_set.from_rows(
+                registry, sga, salo, rows.galaxies[3], maps, whole
+            )
         names = {i: row["_name"] for i, row in zip(rows.galaxies, ROWS)}
         return selection, {names[int(i)]: k for k, i in enumerate(selection.id)}
 
     def test_the_rule_picks_by_d25_and_by_distance(self, built):
         _, at = self._set(built)
         assert sorted(at) == ["G0", "G2", "G4"]
+
+    def test_the_whole_atlas_adds_the_galaxies_at_an_sga_2020_entry(self, built):
+        selection, at = self._set(built, whole=True)
+        assert sorted(at) == ["G0", "G1", "G2", "G4", "G5"]
+        assert [bool(selection.first[at[n]]) for n in ("G0", "G1", "G5")] == [
+            True,
+            False,
+            False,
+        ]
+        # G1's entry takes its group mosaic; G5's is a large early type, and
+        # the first set keeps DR11's bricks.
+        assert selection.sga_mosaic[at["G1"]] == "sga-2020-products/031/NGC0003"
+        assert selection.sga_mosaic[at["G5"]] is None
+        assert selection.sga_mosaic[at["G0"]] is None
+        assert selection.sga2020[at["G5"]] == "NGC0004"
+        # D26 / D25 stays the first set's.
+        assert selection.r26[at["G4"]] == pytest.approx(0.9 * 1.5 * 30)
 
     def test_each_galaxy_takes_its_pgc_number_and_name(self, built):
         selection, at = self._set(built)

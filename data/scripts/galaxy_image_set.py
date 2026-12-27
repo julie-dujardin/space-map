@@ -2,12 +2,13 @@
 
 Run it from `data/`:
 
-    uv run python scripts/galaxy_image_set.py --out <dir> --token <token>
+    uv run python scripts/galaxy_image_set.py --out <dir> --token <token> [--whole]
 
 It reads the registry's Redshift rows under its reader lock, and SGA-2020,
 Salo et al. 2015 and the DR11 brick tables from the downloads. It writes
 `<dir>/manifest.json.gz` for `scripts/bake_galaxy_images.py` and the brick
-list `<dir>/legacy-dr11-bricks.txt.gz`. A galaxy with a fixed image
+list `<dir>/legacy-dr11-bricks.txt.gz`: of the first set, or of the whole
+atlas with `--whole` (`image_set.from_rows`). A galaxy with a fixed image
 (`image_set.FIXED_IMAGES`) takes its entry, whose files the bake reads
 under its `--structure`. `--images` is the image tree of an earlier bake:
 its maps give the rows what they give in the export. The `legacy-dr11`
@@ -37,6 +38,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--token", required=True)
     parser.add_argument("--images", type=Path)
+    parser.add_argument("--whole", action="store_true")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     maps = images.summaries(args.images) if args.images else None
@@ -47,6 +49,7 @@ def main() -> None:
             salo.DIRECTORY / "galaxies.tsv",
             home_galaxy(registry),
             maps,
+            args.whole,
         )
     bricks = image_set.Bricks(STRUCTURE / "legacy-dr11")
     entries, left = image_set.fields(selection, bricks)
@@ -58,6 +61,7 @@ def main() -> None:
     print(
         f"{len(selection.name)} galaxies, {len(fields)} in DR11 ({dict(regions)}),"
         f" {left['fixed image']} with a fixed image,"
+        f" {left['group mosaic']} on an SGA-2020 group mosaic,"
         f" {left['outside DR11']} outside,"
         f" {left['field over MAX_FIELD_ARCSEC']} over the largest field;"
         f" bricks: {listed} listed,"
