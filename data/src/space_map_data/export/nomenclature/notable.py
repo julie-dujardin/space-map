@@ -65,7 +65,7 @@ def rank_notable_features(
             wikidata_qid=f.page_qid,
             names=feature_names(f, wikidata_entities),
             diameter_km=f.diameter or None,
-            first_obs=f.approval_date.isoformat() if f.approval_date else None,
+            date=f.approval_date.isoformat() if f.approval_date else None,
             feature_id=f.public_id,
             group_slug=f.group_slug,
             holders=_holders(f, by_id or {}, wikidata_entities) if f.group_slug else (),

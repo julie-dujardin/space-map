@@ -409,6 +409,11 @@ interface GlobalObjectData {
     data_arc?: number;   // observation arc span, days
     n_obs_used?: number; // number of observations used
   };
+  mpc_discovery?: {      // numbered minor planets: the official discovery circumstances of the Minor Planet Center
+    date: string;        // YYYY-MM-DD, the discovery observation: later than `sbdb.first_obs` where the orbit uses older plates, and earlier than the find itself where the plates were read later (Pluto)
+    site?: string;       // the MPC's spelling, which varies for one place ("Mauna Kea", "Maunakea") and can be cut at 18 characters
+    discoverers: string; // "E. W. Elst, G. Pizarro", or a survey or an observatory
+  };
   celestrak?: {                       // SATCAT metadata for CelesTrak-sourced satellites
     object_type?: string;             // payload / rocket_body / debris / unknown
     ops_status?: string;              // operational / nonoperational / partial / backup / spare / extended_mission / decayed / unknown
@@ -522,7 +527,7 @@ interface GlobalObjectData {
   events?: { status: object; items: object[] };
 
   // Every probe whose curated events target this body, latest arrival first.
-  // Each row carries `first_obs` (the probe's launch date) and a `visit`:
+  // Each row carries `date` (the probe's launch) and a `visit`:
   // {kind, arrival, end?} — the most involved thing it did there. Per-language
   // label overrides: LocalizedObjectData.probe_names.
   //

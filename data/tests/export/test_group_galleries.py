@@ -24,7 +24,7 @@ def _notable(object_id: str, **kwargs) -> NotableObject:
         wikidata_qid=None,
         names=Names(object_id),
         diameter_km=None,
-        first_obs=None,
+        date=None,
         **kwargs,
     )
 

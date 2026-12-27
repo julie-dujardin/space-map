@@ -73,6 +73,7 @@ from space_map_data.export.groups.registry import (
 )
 from space_map_data.export.groups.sky_pages import build_sky_pages
 from space_map_data.export.groups.small_body import (
+    DISCOVERED_YEAR,
     _exported_sbdb_filter,
     build_small_body_group_stats,
     write_orbit_samples,
@@ -224,7 +225,7 @@ def _earth_zone_notable_members(
                     wikidata_qid=spec.wikidata_qid,
                     names=entity_names(wd, _constellation_fallback_name(spec)),
                     diameter_km=None,
-                    first_obs=None,
+                    date=None,
                     group_slug=const_slug,
                     sitelinks_count=len(wd["sitelinks"]) if wd else 0,
                 )
@@ -264,32 +265,24 @@ def _split_comet_orbits(
     """Discovery year + perihelion per family, from its fragments' SBDB rows.
 
     Fragments share the parent's orbit, so the smallest perihelion among them
-    stands for the family. The discovery year is the earliest observation of
-    any piece — the parent comet's own discovery, in practice.
+    stands for the family. The discovery year is the earliest of any piece —
+    the parent comet's own discovery, in practice.
     """
     all_ids = [oid for ids in member_ids.values() for oid in ids]
     rows = {
-        object_id: (first_obs, q)
-        for object_id, first_obs, q in session.query(
-            SBDB.object_id, SBDB.first_obs, SBDB.q
-        ).filter(SBDB.object_id.in_(all_ids))
+        object_id: (year, q)
+        for object_id, year, q in session.query(SBDB.object_id, DISCOVERED_YEAR, SBDB.q)
+        .join(Object, Object.id == SBDB.object_id)
+        .filter(SBDB.object_id.in_(all_ids))
     }
     out: dict[str, GroupExtraStats] = {}
     for slug, ids in member_ids.items():
         years: list[int] = []
         perihelia: list[float] = []
         for object_id in ids:
-            first_obs, q = rows.get(object_id, (None, None))
-            if first_obs:
-                try:
-                    years.append(int(first_obs[:4]))
-                except ValueError:
-                    logger.info(
-                        "%s: unparseable first_obs %r, excluded from the "
-                        "discovery year",
-                        slug,
-                        first_obs,
-                    )
+            year, q = rows.get(object_id, (None, None))
+            if year is not None:
+                years.append(year)
             if q is not None:
                 perihelia.append(q)
         out[slug] = GroupExtraStats(
@@ -555,6 +548,10 @@ def run_groups_tier(
     extra_histograms.update(planet_families.discovery_histograms)
     extra_histograms.update(system_pages.discovery_histograms)
     extra_histograms.update(kind_records.discovery_histograms)
+    listed_discoveries = {
+        **small_body_stats.listed_discoveries,
+        **planet_families.listed_discoveries,
+    }
     extra_largest_bodies = dict(small_body_stats.largest_bodies)
     extra_largest_bodies.update(category_data.largest_bodies)
     extra_pha_counts = dict(small_body_stats.pha_counts)
@@ -640,7 +637,7 @@ def run_groups_tier(
         extra_chart_names.setdefault(slug, {}).update(card_names)
     for slug, card_names in kind_records.names.items():
         extra_chart_names.setdefault(slug, {}).update(card_names)
-    for slug, listed in planet_families.listed_discoveries.items():
+    for slug, listed in listed_discoveries.items():
         extra_chart_names.setdefault(slug, {}).update(
             {object_id: names for object_id, _, names in listed}
         )
@@ -707,7 +704,7 @@ def run_groups_tier(
                 {"id": object_id, "name": names.name, "year": year}
                 for object_id, year, names in listed
             ]
-            for slug, listed in planet_families.listed_discoveries.items()
+            for slug, listed in listed_discoveries.items()
         },
     )
 

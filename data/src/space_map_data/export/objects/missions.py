@@ -64,7 +64,7 @@ def _notable(entry: dict, names: ObjectNames) -> NotableObject:
         wikidata_qid=entry.get("wikidata_qid"),
         names=names.probe(entry),
         diameter_km=None,
-        first_obs=None,
+        date=None,
     )
 
 

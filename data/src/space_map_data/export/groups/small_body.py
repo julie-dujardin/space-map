@@ -15,14 +15,19 @@ import gzip
 import logging
 import math
 import statistics
+from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import orjson
-from sqlalchemy import func, or_
+from sqlalchemy import Integer, cast, func, or_
 from sqlalchemy.orm import Session
 
-from space_map_data.constants.categories import COMET_ORBIT_CLASSES
+from space_map_data.constants.categories import (
+    COMET_ORBIT_CLASSES,
+    COMETS_SLUG,
+    SOLAR_SYSTEM_SLUG,
+)
 from space_map_data.export.groups.registry import (
     CLASS_SLUG_PREFIX,
     SMALL_BODY_FLAG_SLUG_PREFIX,
@@ -49,6 +54,12 @@ SCATTER_FLOOR = 5
 # Statically-picked "notable members" per group, embedded in the group bundle
 # so the frontend renders the strip + members list without per-object fetches.
 NOTABLE_MEMBER_COUNT = 20
+
+# When a small body was found, as on its own page: SBDB's first observation
+# stands in where no discovery is known.
+DISCOVERED = func.coalesce(Object.discovery_date, SBDB.first_obs)
+# SQLite casts the leading integer of a text, so -466 for "-0466-01-01".
+DISCOVERED_YEAR = cast(DISCOVERED, Integer)
 
 
 @dataclass
@@ -86,6 +97,11 @@ class SmallBodyGroupStats:
     # they all carry a designation, so their named/total split is meaningless.
     named_counts: dict[str, int] = field(default_factory=dict)
     discovery_histograms: dict[str, dict[int, int]] = field(default_factory=dict)
+    # Page slug -> the comets its timeline lists below it, as (object id,
+    # discovery year, names), earliest first.
+    listed_discoveries: dict[str, list[tuple[str, int, Names]]] = field(
+        default_factory=dict
+    )
     orbit_samples: list[OrbitClassSample] = field(default_factory=list)
     # NEO is omitted on purpose: 100 % on IEO/ATE/APO/AMO, 0 % elsewhere.
     pha_counts: dict[str, int] = field(default_factory=dict)
@@ -255,7 +271,7 @@ def _notable_members(
             Object.object_type,
             SBDB.spkid,
             SBDB.diameter,
-            SBDB.first_obs,
+            DISCOVERED,
             SBDB.albedo,
             SBDB.spec_B,
             SBDB.spec_T,
@@ -284,7 +300,7 @@ def _notable_members(
             object_type,
             spkid,
             diameter,
-            first_obs,
+            discovered,
             albedo,
             spec_b,
             spec_t,
@@ -298,7 +314,7 @@ def _notable_members(
                 wikidata_qid=qid,
                 names=names.object(object_id),
                 diameter_km=diameter,
-                first_obs=first_obs,
+                date=discovered,
                 radii=geo.radii,
                 pole=geo.pole,
                 albedo=albedo,
@@ -321,8 +337,8 @@ def build_small_body_group_stats(
     """Return member counts and discovery-year histograms per small-body group.
 
     All aggregation runs in SQL — the function pulls only summary rows
-    (~5k for class×year histograms, ~200 each for NEO/PHA). Rows lacking a
-    parseable year are excluded from histograms but still count toward
+    (~5k for class×year histograms, ~200 each for NEO/PHA). Rows without a
+    date are excluded from histograms but still count toward
     ``member_counts``. ``radii``/``poles`` give notable members
     their render size + tilt for the lineup hero.
     """
@@ -360,61 +376,54 @@ def build_small_body_group_stats(
         f"{CLASS_SLUG_PREFIX}{cls.name}": n for cls, n in named_counts_rows if n
     }
 
-    year_expr = func.substr(SBDB.first_obs, 1, 4)
-    discovery_histograms: dict[str, dict[int, int]] = {}
-    malformed_years: set[str] = set()
-
-    def _add(slug: str, year_str: str | None, n: int) -> None:
-        if year_str is None:
-            return
-        try:
-            year = int(year_str)
-        except ValueError:
-            malformed_years.add(year_str)
-            return
-        hist = discovery_histograms.setdefault(slug, {})
-        hist[year] = hist.get(year, 0) + n
+    discovery_histograms: dict[str, dict[int, int]] = defaultdict(dict)
 
     class_year_rows = (
-        base.with_entities(SBDB.class_, year_expr, func.count(SBDB.spkid))
-        .filter(SBDB.first_obs.is_not(None))
-        .group_by(SBDB.class_, year_expr)
+        base.with_entities(SBDB.class_, DISCOVERED_YEAR, func.count(SBDB.spkid))
+        .filter(DISCOVERED_YEAR > 0)
+        .group_by(SBDB.class_, DISCOVERED_YEAR)
         .all()
     )
-    for cls, year_str, n in class_year_rows:
-        _add(f"{CLASS_SLUG_PREFIX}{cls.name}", year_str, n)
+    for cls, year, n in class_year_rows:
+        discovery_histograms[f"{CLASS_SLUG_PREFIX}{cls.name}"][year] = n
 
-    neo_year_rows = (
-        base.with_entities(year_expr, func.count(SBDB.spkid))
-        .filter(SBDB.neo.is_(True), SBDB.first_obs.is_not(None))
-        .group_by(year_expr)
-        .all()
+    for flag, column in (("neo", SBDB.neo), ("pha", SBDB.pha)):
+        flag_year_rows = (
+            base.with_entities(DISCOVERED_YEAR, func.count(SBDB.spkid))
+            .filter(column.is_(True), DISCOVERED_YEAR > 0)
+            .group_by(DISCOVERED_YEAR)
+            .all()
+        )
+        for year, n in flag_year_rows:
+            discovery_histograms[f"{SMALL_BODY_FLAG_SLUG_PREFIX}{flag}"][year] = n
+
+    # The few comets seen before the Common Era would stretch the axis of a
+    # timeline over 2,000 empty years.
+    listed_discoveries: dict[str, list[tuple[str, int, Names]]] = defaultdict(list)
+    ancient_rows = (
+        base.with_entities(
+            SBDB.object_id, DISCOVERED_YEAR, SBDB.class_, SBDB.neo, SBDB.pha
+        )
+        .filter(DISCOVERED_YEAR < 0)
+        .order_by(DISCOVERED_YEAR)
     )
-    for year_str, n in neo_year_rows:
-        _add(f"{SMALL_BODY_FLAG_SLUG_PREFIX}neo", year_str, n)
+    for object_id, year, cls, neo, pha in ancient_rows:
+        slugs = [SOLAR_SYSTEM_SLUG, COMETS_SLUG, f"{CLASS_SLUG_PREFIX}{cls.name}"]
+        slugs += [
+            f"{SMALL_BODY_FLAG_SLUG_PREFIX}{flag}"
+            for flag, is_member in (("neo", neo), ("pha", pha))
+            if is_member
+        ]
+        for slug in slugs:
+            listed_discoveries[slug].append((object_id, year, names.object(object_id)))
 
-    pha_year_rows = (
-        base.with_entities(year_expr, func.count(SBDB.spkid))
-        .filter(SBDB.pha.is_(True), SBDB.first_obs.is_not(None))
-        .group_by(year_expr)
-        .all()
-    )
-    for year_str, n in pha_year_rows:
-        _add(f"{SMALL_BODY_FLAG_SLUG_PREFIX}pha", year_str, n)
-
-    missing_first_obs = (
-        base.with_entities(func.count(SBDB.spkid))
-        .filter(SBDB.first_obs.is_(None))
-        .scalar()
+    undated = (
+        base.with_entities(func.count(SBDB.spkid)).filter(DISCOVERED.is_(None)).scalar()
         or 0
     )
-    if missing_first_obs or malformed_years:
+    if undated:
         logger.info(
-            "Small-body discovery histograms: %d rows without first_obs, "
-            "%d malformed year value(s) excluded: %s",
-            missing_first_obs,
-            len(malformed_years),
-            sorted(malformed_years) if malformed_years else "[]",
+            "Small-body discovery histograms: %d rows without a date excluded", undated
         )
 
     pha_per_class_rows = (
@@ -511,6 +520,7 @@ def build_small_body_group_stats(
         member_counts=member_counts,
         named_counts=named_counts,
         discovery_histograms=discovery_histograms,
+        listed_discoveries=listed_discoveries,
         orbit_samples=orbit_samples,
         pha_counts=pha_counts,
         largest_bodies=largest_bodies,

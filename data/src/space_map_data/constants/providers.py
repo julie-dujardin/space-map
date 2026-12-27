@@ -10,6 +10,7 @@ class PROVIDERS(StrEnum):
     ASTERSAT = "astersat"
     JOHNSTON = "johnston"
     SSODNET = "ssodnet"
+    MPC_DISCOVERIES = "mpc_discoveries"
     JPL_SATELLITE_DISCOVERY = "jpl_satellite_discovery"
     JPL_SATELLITE_PHYSICAL = "jpl_satellite_physical"
     EXOPLANET_ARCHIVE = "exoplanet_archive"

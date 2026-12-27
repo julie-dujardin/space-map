@@ -170,7 +170,7 @@ class _Planet:
     # The diameter of an estimated radius, else None.
     estimated_diameter_km: float | None = None
     # The discovery year, as YYYY.
-    first_obs: str | None = None
+    discovery_year: str | None = None
     # A card can show its radius.
     precise_radius: bool = False
     # Its estimated families: those that are not published.
@@ -241,9 +241,9 @@ def _discovery_histograms(exoplanets: list[_Planet]) -> dict[str, dict[int, int]
     family, as its member count does; both lists hold the parent families."""
     out: dict[str, dict[int, int]] = defaultdict(dict)
     for planet in exoplanets:
-        if planet.first_obs is None:
+        if planet.discovery_year is None:
             continue
-        year = int(planet.first_obs)
+        year = int(planet.discovery_year)
         for slug in PAGES.pages_of((*planet.families, *planet.estimated)):
             out[slug][year] = out[slug].get(year, 0) + 1
     return dict(out)
@@ -255,9 +255,9 @@ def _listed_discoveries(
     """The Solar System planets with a discovery year, on each page that
     would count them in its timeline, earliest first."""
     dated = sorted(
-        (int(p.first_obs), p.object_id, p)
+        (int(p.discovery_year), p.object_id, p)
         for p in planets
-        if p.body is not None and p.first_obs is not None
+        if p.body is not None and p.discovery_year is not None
     )
     out: dict[str, list[tuple[str, int, Names]]] = defaultdict(list)
     for year, object_id, planet in dated:
@@ -270,9 +270,9 @@ def _host_years(exoplanets: list[_Planet]) -> dict[int, int]:
     """The year of the first discovery of a planet around each host."""
     out: dict[int, int] = {}
     for planet in exoplanets:
-        if planet.host is None or planet.first_obs is None:
+        if planet.host is None or planet.discovery_year is None:
             continue
-        year = int(planet.first_obs)
+        year = int(planet.discovery_year)
         out[planet.host] = min(year, out.get(planet.host, year))
     return out
 
@@ -315,7 +315,7 @@ def _planet(
     (``body``), or an exoplanet from its system file record."""
     mass = _plotted(record, "mass", EARTH_MASSES_PER_JUPITER)
     year = record["values"].get("discovery_year")
-    first_obs = None if year is None else str(year)
+    discovery_year = None if year is None else str(year)
     entry = body is None and record["object"]
     return _Planet(
         object_id=object_id,
@@ -331,10 +331,10 @@ def _planet(
         axis=_plotted(record, "semi_major_axis"),
         entry=entry,
         host=record.get("host"),
-        body=None if body is None else replace(body, first_obs=first_obs),
+        body=None if body is None else replace(body, date=discovery_year),
         diameter_km=measured_diameter_km(record),
         estimated_diameter_km=estimated_diameter_km(record),
-        first_obs=first_obs,
+        discovery_year=discovery_year,
         precise_radius=body is not None or _precise_radius(record),
         estimated=tuple(record["families_estimated"]),
     )
@@ -441,7 +441,7 @@ def _member(
         names=_names(planet, names),
         diameter_km=planet.diameter_km,
         estimated_diameter_km=planet.estimated_diameter_km,
-        first_obs=planet.first_obs,
+        date=planet.discovery_year,
         extrasolar=True,
         sitelinks_count=sitelinks,
     )
@@ -531,9 +531,9 @@ def _first_exoplanet(
     primary_id, name, discovery_year}, and the names of its page. In a tie, a
     planet with an object entry goes first."""
     found = [
-        (int(p.first_obs), not p.entry, p.object_id, p)
+        (int(p.discovery_year), not p.entry, p.object_id, p)
         for p in planets
-        if p.body is None and p.first_obs is not None
+        if p.body is None and p.discovery_year is not None
     ]
     if not found:
         return None

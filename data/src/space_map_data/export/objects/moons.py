@@ -141,7 +141,7 @@ def notable_moons_by_host(
                     wikidata_qid=r.wikidata_qid,
                     names=names.object(r.id),
                     diameter_km=_mean_diameter_km(size),
-                    first_obs=None,
+                    date=None,
                     radii=geo.radii,
                     pole=geo.pole,
                     color=surface.color,

@@ -25,6 +25,7 @@ from space_map_data.ingest.providers.objects import (
     launch_site,
     launch_vehicle,
     launchlog,
+    mpc_discoveries,
     probes,
     satcat,
     sbdb,
@@ -65,6 +66,7 @@ def ingest_objects(download_dir: Path) -> None:
     johnston.ingest(download_dir)
     # Taxonomic classes, keyed on the SPK-IDs sbdb just wrote.
     ssodnet.ingest(download_dir)
+    mpc_discoveries.ingest(download_dir)
     jpl_satellite_discovery.ingest(download_dir)
     jpl_satellite_physical.ingest(download_dir)
     # --- Artificial / earth-sat objects ---

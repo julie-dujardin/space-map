@@ -1,6 +1,11 @@
 """Tests for space_map_data.export.position.elements.sidecar."""
 
-from space_map_data.export.position.elements.sidecar import has_localized_digest
+import math
+
+from space_map_data.export.position.elements.sidecar import (
+    column_digest,
+    has_localized_digest,
+)
 
 
 class TestHasLocalizedDigest:
@@ -28,3 +33,11 @@ class TestHasLocalizedDigest:
         assert has_localized_digest(["a", "b"], gate) != has_localized_digest(
             ["b", "a"], gate
         )
+
+
+class TestColumnDigest:
+    """A part is written again when a value of its column changes."""
+
+    def test_a_changed_value_changes_the_digest(self):
+        assert column_digest([1.0, math.nan]) == column_digest([1.0, math.nan])
+        assert column_digest([1.0, math.nan]) != column_digest([2.0, math.nan])

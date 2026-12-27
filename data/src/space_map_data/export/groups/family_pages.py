@@ -145,7 +145,7 @@ def ranked_members(
                 wikidata_qid=entry.qid,
                 names=names.star(entry),
                 diameter_km=None,
-                first_obs=None,
+                date=None,
                 extrasolar=True,
                 sitelinks_count=sitelinks,
             )

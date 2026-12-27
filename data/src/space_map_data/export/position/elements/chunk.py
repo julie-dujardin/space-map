@@ -15,6 +15,7 @@ from space_map_data.export.position.format import (
     UNBOUNDED_START_JD,
 )
 from space_map_data.export.position.layout import position_zone_dir
+from space_map_data.export.position.origin import visible_from_days
 from space_map_data.models.object import Object, OrbitalSource
 from space_map_data.utils.paths import DOWNLOAD_DIR, SOURCES_POSITION_DIR
 
@@ -116,8 +117,14 @@ def write_chunk(
         # is shared across every small_bodies/* part. A re-download invalidates
         # all of them at once. No CelesTrak-style per-day variance.
         signature = dict(sidecar.build_sbdb_part_signature(DOWNLOAD_DIR))
-        # The radii come from more catalogues than the SBDB fingerprint covers.
-        signature["radius_km"] = sidecar.radius_digest([o.id for o in objects], radii)
+        # Radii and discoveries come from more catalogues than the SBDB
+        # fingerprint covers.
+        signature["radius_km"] = sidecar.column_digest(
+            [radii.get(o.id, 0.0) for o in objects]
+        )
+        signature["visible_from_days"] = sidecar.column_digest(
+            [visible_from_days(o) for o in objects]
+        )
     if signature is not None:
         # The gate byte rides into the binary but isn't covered by the source
         # fingerprints above, so a newly matched QID would otherwise leave a

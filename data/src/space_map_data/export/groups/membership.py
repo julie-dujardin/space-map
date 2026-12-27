@@ -278,7 +278,7 @@ def rank_notable(
                 wikidata_qid=c.wikidata_qid,
                 names=names.object(c.object_id),
                 diameter_km=None,
-                first_obs=None,
+                date=None,
                 sitelinks_count=c.sitelinks_count,
             )
             for c in heapq.nsmallest(NOTABLE_MEMBER_COUNT, candidates, key=rank)

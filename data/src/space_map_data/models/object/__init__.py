@@ -21,6 +21,7 @@ from space_map_data.models.object.main import (
     ObjectType,
     OrbitalSource,
 )
+from space_map_data.models.object.mpc_discovery import MPCDiscovery
 from space_map_data.models.object.satcat import Satcat
 from space_map_data.models.object.sbdb import SBDB, CometPrefix, OrbitClass
 from space_map_data.models.object.sbdb_moon import SBDBMoon
@@ -43,6 +44,7 @@ __all__ = [
     "LaunchSite",
     "LaunchVehicle",
     "Launchlog",
+    "MPCDiscovery",
     "ModelProvenance",
     "Object",
     "ObjectType",

@@ -745,6 +745,10 @@ def _build_global(
         sbdb_data = build_sbdb(sbdb, units)
         if sbdb_data:
             data["sbdb"] = sbdb_data
+        if obj.mpc_discovery is not None:
+            data["mpc_discovery"] = pick_attrs(
+                obj.mpc_discovery, ("date", "site", "discoverers")
+            )
 
     # Asteroid-moon providers, one block each: SBDB says a moon exists,
     # AsterSat says where it is, Johnston says what it is and who found it.

@@ -249,7 +249,7 @@ def build_probe_targets(
                 wikidata_qid=r.get("wikidata_qid"),
                 names=names.probe(r),
                 diameter_km=None,
-                first_obs=launch(r),
+                date=launch(r),
                 visit=visits[int(r["probe_id"])],
             )
             for r in rows

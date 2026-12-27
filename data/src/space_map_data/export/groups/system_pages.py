@@ -152,7 +152,7 @@ def _solar_system(names: ObjectNames) -> NotableObject:
         wikidata_qid=spec.wikidata_qid,
         names=entity_names(names.entities.get_referenced(spec.wikidata_qid), spec.name),
         diameter_km=None,
-        first_obs=None,
+        date=None,
         # The Solar System page has a map for a picture.
         image_of=PLANETS_SLUG,
         group_slug=SOLAR_SYSTEM_SLUG,
@@ -239,7 +239,7 @@ def _notable(
             wikidata_qid=star.qid,
             names=names.star(star),
             diameter_km=None,
-            first_obs=None,
+            date=None,
             extrasolar=True,
             sitelinks_count=sitelinks,
         )

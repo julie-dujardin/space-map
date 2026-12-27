@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from space_map_data.models.object.horizons import Horizons
     from space_map_data.models.object.johnston import JohnstonMoon, JohnstonSystem
     from space_map_data.models.object.launchlog import Launchlog
+    from space_map_data.models.object.mpc_discovery import MPCDiscovery
     from space_map_data.models.object.satcat import Satcat
     from space_map_data.models.object.sbdb import SBDB
     from space_map_data.models.object.sbdb_moon import SBDBMoon
@@ -228,9 +229,9 @@ class Object(Base):
     # for bodies known since antiquity and for small bodies, which carry their
     # own first-observed date.
     discovery_year: Mapped[int | None] = mapped_column(default=None)
-    # Earliest Wikidata P575 of an SBDB body, `YYYY-MM-DD` with a leading `-`
-    # before the Common Era. Gates pre-discovery rendering where it is earlier
-    # than SBDB's first_obs, which dates the orbit fit's arc (Ceres in 1995).
+    # Discovery of an SBDB body, `YYYY-MM-DD` with a leading `-` before the
+    # Common Era: the MPC's, else the earliest Wikidata P575. SBDB's first_obs
+    # dates the orbit fit's arc, which can start later (Ceres in 1995).
     discovery_date: Mapped[str | None] = mapped_column(default=None)
     # Slug of the 3D-model bundle under EXPORT_DIR/v1/models/{slug}/. Many
     # objects may point at the same slug (Viking 1/2 share an orbiter model;
@@ -254,6 +255,7 @@ class Object(Base):
     horizons: Mapped[Horizons | None] = relationship(back_populates="object")
     sbdb: Mapped[SBDB | None] = relationship(back_populates="object")
     ssodnet: Mapped[SsODNet | None] = relationship(back_populates="object")
+    mpc_discovery: Mapped[MPCDiscovery | None] = relationship(back_populates="object")
     celestrak: Mapped[CelesTrak | None] = relationship(
         foreign_keys=[celestrak_norad_cat_id]
     )

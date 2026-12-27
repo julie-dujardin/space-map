@@ -186,7 +186,7 @@ class TestLagrangeZones:
                         wikidata_qid=None,
                         names=Names("Gaia"),
                         diameter_km=None,
-                        first_obs=None,
+                        date=None,
                     )
                 ]
             },

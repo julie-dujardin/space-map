@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from space_map_data.ingest.providers import small_body_discovery
-from space_map_data.models.object import Object, ObjectType
+from space_map_data.models.object import MPCDiscovery, Object, ObjectType
 
 
 @pytest.fixture
@@ -83,3 +83,22 @@ class TestSmallBodyDiscoveryIngest:
             "spkid-20000005": None,
             "naif-799": None,
         }
+
+    def test_the_mpc_wins_over_wikidata(self, session, wikidata_dir) -> None:
+        eris = Object(
+            id="spkid-20136199",
+            name="136199 Eris",
+            object_type=ObjectType.dwarf_planet,
+            spkid=20136199,
+            wikidata_qid="Q611",
+        )
+        eris.mpc_discovery = MPCDiscovery(
+            date="2003-10-21", discoverers="M. E. Brown, C. A. Trujillo"
+        )
+        session.add(eris)
+        session.commit()
+        _entity(wikidata_dir, "Q611", "+2005-01-05T00:00:00Z")
+
+        small_body_discovery.ingest()
+
+        assert session.query(Object.discovery_date).scalar() == "2003-10-21"

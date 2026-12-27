@@ -14,6 +14,7 @@ from space_map_data.constants.atmosphere.structure import (
     ATMOSPHERE_STRUCTURE,
     CAPPED_ROLES,
 )
+from space_map_data.constants.categories import COMETS_SLUG, SOLAR_SYSTEM_SLUG
 from space_map_data.constants.interior.bodies import INTERIOR_FACTS
 from space_map_data.constants.radiation.environments import RADIATION_ENVIRONMENTS
 from space_map_data.constants.rings.catalog import RING_CATALOGS, catalog_span_km
@@ -21,6 +22,7 @@ from space_map_data.export import notable
 from space_map_data.export.groups import solar_system_map
 from space_map_data.export.groups.categories import (
     _atmosphere_stats,
+    _dwarf_discovery_histogram,
     _dwarf_planet_members,
     _magnetic_stats,
     _ocean_stats,
@@ -58,7 +60,11 @@ from space_map_data.export.objects.rings import (
     ring_stats_block,
 )
 from space_map_data.export.wikidata import WikidataEntity, WikidataEntityCache
-from space_map_data.models.object import Object, ObjectType, OrbitalSource
+from space_map_data.models.object import (
+    Object,
+    ObjectType,
+    OrbitalSource,
+)
 from space_map_data.models.object.sbdb import SBDB, CometPrefix, OrbitClass
 from tests.conftest import EntityStub, labelled
 
@@ -79,6 +85,7 @@ def _add_member(
     diameter: float | None = None,
     h_mag: float | None = None,
     first_obs: str | None = None,
+    discovery_date: str | None = None,
     cls: OrbitClass = OrbitClass.MBA,
     prefix: CometPrefix | None = None,
     neo: bool = False,
@@ -98,6 +105,7 @@ def _add_member(
         image_available=image,
         sitelinks_count=sitelinks,
         orbital_source=orbital_source,
+        discovery_date=discovery_date,
     )
     session.add(obj)
     session.add(
@@ -227,7 +235,7 @@ class TestNotableMembers:
             wikidata_qid="Q149012",
             names=Names("Iris"),
             diameter_km=199.8,
-            first_obs="1847-08-13",
+            date="1847-08-13",
         )
 
 
@@ -332,6 +340,63 @@ class TestDwarfPlanets:
         )
         assert body.diameter_km == member.diameter_km == haumea.diameter_km
         assert haumea.diameter_km == pytest.approx(1618.0)
+
+
+class TestDiscoveryDates:
+    """A small body counts by its discovery, else by its first observation."""
+
+    def test_the_discovery_wins(self, session: Session) -> None:
+        """Eris: precovery plates of 1954, found on images of 2003."""
+        _add_member(
+            session,
+            1,
+            first_obs="1954-09-03",
+            discovery_date="2003-10-21",
+            neo=True,
+            pha=True,
+        )
+        _add_member(session, 2, first_obs="2015-01-01", neo=True)
+        _add_member(session, 3)
+        stats = build_small_body_group_stats(session, _names(session))
+        assert stats.discovery_histograms == {
+            f"{CLASS_SLUG_PREFIX}MBA": {2003: 1, 2015: 1},
+            "flag-neo": {2003: 1, 2015: 1},
+            "flag-pha": {2003: 1},
+        }
+        assert stats.member_counts[f"{CLASS_SLUG_PREFIX}MBA"] == 3
+        dates = {
+            m.object_id: m.date
+            for m in stats.notable_members[f"{CLASS_SLUG_PREFIX}MBA"]
+        }
+        assert dates == {
+            "spkid-1": "2003-10-21",
+            "spkid-2": "2015-01-01",
+            "spkid-3": None,
+        }
+
+    def test_a_year_of_any_width_and_sign(self, session: Session) -> None:
+        """Halley, C/-43 K1, C/574 G1 and C/1402 D1. The first two are listed."""
+        _add_member(session, 1, first_obs="1835-08-21", discovery_date="-0466-01-01")
+        _add_member(session, 2, first_obs="-43-05-30")
+        _add_member(session, 3, first_obs="574-04-04")
+        _add_member(session, 4, first_obs="1402")
+        stats = build_small_body_group_stats(session, _names(session))
+        assert stats.discovery_histograms == {
+            f"{CLASS_SLUG_PREFIX}MBA": {574: 1, 1402: 1}
+        }
+        assert {
+            slug: [(object_id, year) for object_id, year, _ in listed]
+            for slug, listed in stats.listed_discoveries.items()
+        } == {
+            slug: [("spkid-1", -466), ("spkid-2", -43)]
+            for slug in (SOLAR_SYSTEM_SLUG, COMETS_SLUG, f"{CLASS_SLUG_PREFIX}MBA")
+        }
+
+    def test_a_dwarf_planet_counts_by_the_same_date(self, session: Session) -> None:
+        _add_member(session, 1, first_obs="1954-09-03", discovery_date="2003-10-21")
+        _add_member(session, 2, first_obs="1955-01-01")
+        members = _notable_members(session, _names(session))
+        assert _dwarf_discovery_histogram(session, members) == {2003: 1, 1955: 1}
 
 
 class TestNamedCounts:
@@ -451,7 +516,7 @@ def _obj(
         wikidata_qid=qid,
         names=Names(name, langs or {}),
         diameter_km=None,
-        first_obs=None,
+        date=None,
     )
 
 
@@ -540,13 +605,13 @@ class TestNotableEntries:
             wikidata_qid=None,
             names=Names("Juno"),
             diameter_km=246.6,
-            first_obs="1804-09-01",
+            date="1804-09-01",
         )
         (entry,) = notable.notable_entries(
             [member],
         )
         assert entry["diameter_km"] == 246.6
-        assert entry["first_obs"] == "1804-09-01"
+        assert entry["date"] == "1804-09-01"
 
     def test_entries_include_albedo_and_spec(self, monkeypatch) -> None:
         monkeypatch.setattr(notable, "collect_object_images", lambda object_id: None)
@@ -555,7 +620,7 @@ class TestNotableEntries:
             wikidata_qid=None,
             names=Names("Vesta"),
             diameter_km=525.4,
-            first_obs=None,
+            date=None,
             albedo=0.42,
             spec="V",
         )
@@ -645,7 +710,7 @@ class TestNotableEntries:
             wikidata_qid="Q1",
             names=Names("Starlink", {"ru": "Старлинк"}),
             diameter_km=None,
-            first_obs=None,
+            date=None,
             group_slug="const-starlink",
             sitelinks_count=42,
         )
@@ -761,7 +826,7 @@ class TestRingSystemMembers:
             wikidata_qid=None,
             names=Names("Saturn"),
             diameter_km=None,
-            first_obs=None,
+            date=None,
             ring_mass={"low_kg": 1.54e19, "uncertainty_kg": 4.9e18},
         )
         (entry,) = notable.notable_entries(
@@ -777,7 +842,7 @@ class TestRingSystemMembers:
             wikidata_qid=None,
             names=Names("Neptune"),
             diameter_km=None,
-            first_obs=None,
+            date=None,
         )
         (entry,) = notable.notable_entries(
             [member],
@@ -801,7 +866,7 @@ class TestRingSystemStats:
             wikidata_qid=None,
             names=Names(name),
             diameter_km=None,
-            first_obs=None,
+            date=None,
         )
 
     def test_counts_every_catalogue_row_not_just_the_rings(self) -> None:
@@ -901,7 +966,7 @@ class TestStructureActivityStats:
             wikidata_qid=None,
             names=Names(name),
             diameter_km=None,
-            first_obs=None,
+            date=None,
             **extra,
         )
 
@@ -1029,7 +1094,7 @@ class TestHeatPageStats:
                 wikidata_qid=None,
                 names=Names(body),
                 diameter_km=None,
-                first_obs=None,
+                date=None,
                 activity=collection_row(body),
             )
             for body in table
@@ -1067,7 +1132,7 @@ class TestHeatPageStats:
             wikidata_qid=None,
             names=Names("Titan"),
             diameter_km=None,
-            first_obs=None,
+            date=None,
             activity={
                 "magnetism": {
                     "kind": "none",
@@ -1139,7 +1204,7 @@ class TestRadiationCollection:
                 wikidata_qid=None,
                 names=Names(body),
                 diameter_km=None,
-                first_obs=None,
+                date=None,
                 radiation=row,
             )
             for body, row in self._rows().items()

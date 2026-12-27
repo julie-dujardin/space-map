@@ -43,6 +43,7 @@ _OBJECT_GLOBAL: Spec = {
     "parent_name": None,
     "discovery_year": None,
     "sbdb": ("class", "first_obs", "diameter", "H", "spec_B", "spec_T"),
+    "mpc_discovery": ("date", "discoverers"),
     "wikidata": ("discovery_date", "launch_date"),
     "celestrak": ("object_type", "launch_date", "orbit_center"),
     "part_of_mission": ("name", "primary_id"),

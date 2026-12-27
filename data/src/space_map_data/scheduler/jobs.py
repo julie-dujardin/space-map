@@ -114,7 +114,7 @@ JOBS: list[Job] = [
         schedule=Every(timedelta(hours=3)),
     ),
     # Object catalogues. Freshness windows run from a day (GCAT, SBDB) to a
-    # month (SsODNet, AsterSat).
+    # month (SsODNet, AsterSat, the MPC's list).
     Job(
         name="catalogues",
         sources=(
@@ -125,6 +125,7 @@ JOBS: list[Job] = [
             PROVIDERS.ASTERSAT,
             PROVIDERS.JOHNSTON,
             PROVIDERS.SSODNET,
+            PROVIDERS.MPC_DISCOVERIES,
             PROVIDERS.JPL_SATELLITE_DISCOVERY,
             PROVIDERS.JPL_SATELLITE_PHYSICAL,
         ),

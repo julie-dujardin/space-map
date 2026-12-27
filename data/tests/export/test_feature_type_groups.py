@@ -415,7 +415,7 @@ class TestNotableFeatureEntries:
                 "id": "naif-301",
                 "feature_id": 7,
                 "diameter_km": 85.29,
-                "first_obs": "1970-01-01",
+                "date": "1970-01-01",
             }
         ]
 

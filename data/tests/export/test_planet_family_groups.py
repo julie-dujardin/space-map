@@ -493,7 +493,7 @@ class TestPlanetsPage:
         ids, groups = page
         members = groups.planets.notable_members
         assert {
-            m.object_id: (m.diameter_km, m.estimated_diameter_km, m.first_obs)
+            m.object_id: (m.diameter_km, m.estimated_diameter_km, m.date)
             for m in members
         } == {
             "naif-399": (None, None, None),
@@ -504,7 +504,7 @@ class TestPlanetsPage:
             _id(ids[0], 4): (None, None, "2000"),
         }
         entries = notable_entries(members)
-        assert (entries[2]["diameter_km"], entries[2]["first_obs"]) == (
+        assert (entries[2]["diameter_km"], entries[2]["date"]) == (
             214500.0,
             "2000",
         )
@@ -541,7 +541,7 @@ class TestPlanetsPage:
                 mass=(None, None),
                 radius=(None, None),
                 axis=(None, None),
-                first_obs=year,
+                discovery_year=year,
                 **fields,
             )
 
@@ -659,19 +659,19 @@ class TestListEntry:
             diameter,
             estimated,
         )
-        assert found.first_obs == "1995"
+        assert found.discovery_year == "1995"
 
     def test_no_discovery_year(self):
         record = self._record(discovery_year=None)
         found = planet_family._planet(record, "x-1-b-1", Names("b"), 1.0)
-        assert found.first_obs is None
+        assert found.discovery_year is None
 
     def test_a_solar_planet_entry_has_its_year(self):
         record = self._record(discovery_year=1846)
         body = _body("naif-899", "Q899", "Neptune")
         found = planet_family._planet(record, "naif-899", body.names, 0.0, body=body)
         assert found.body is not None
-        assert found.body.first_obs == "1846"
+        assert found.body.date == "1846"
 
 
 class TestBundles:

@@ -365,7 +365,7 @@ def _notable_stars(
             wikidata_qid=stars[id_].qid,
             names=names.star(stars[id_]),
             diameter_km=None,
-            first_obs=None,
+            date=None,
             extrasolar=True,
             sitelinks_count=sitelinks,
         )
@@ -405,7 +405,7 @@ def _notable_stars(
             wikidata_qid=None,
             names=held_names(cls, names.star(system), designation),
             diameter_km=None,
-            first_obs=None,
+            date=None,
             extrasolar=True,
             sitelinks_count=articled[node],
             image_qid=system.qid,
@@ -500,7 +500,7 @@ def _add_brightest(
                         else Names(star["name"] or str(star["id"]))
                     ),
                     diameter_km=None,
-                    first_obs=None,
+                    date=None,
                     extrasolar=True,
                 )
             )

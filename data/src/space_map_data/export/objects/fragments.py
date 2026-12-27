@@ -187,7 +187,7 @@ def build_comet_families(
                 wikidata_qid=r.wikidata_qid,
                 names=names.object(r.object_id),
                 diameter_km=None,
-                first_obs=None,
+                date=None,
             )
             for r in top
         ]

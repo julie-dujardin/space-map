@@ -47,7 +47,9 @@ class NotableObject:
     wikidata_qid: str | None  # for descriptions and pictures
     names: Names  # from `export.names`, as the member's own page has them
     diameter_km: float | None
-    first_obs: str | None  # discovery proxy, YYYY-MM-DD or YYYY
+    # YYYY-MM-DD or YYYY, whose year a member list shows: a discovery, a launch, or
+    # the approval of a feature's name.
+    date: str | None
     # Set → the thumbnail is this object's or group's: a planetary system routes
     # to its barycenter, which has no photograph, and borrows its primary's.
     image_of: str | None = None
@@ -284,8 +286,8 @@ def notable_entries(
                 entry["group"] = member.group_slug
             if member.diameter_km is not None:
                 entry["diameter_km"] = member.diameter_km
-            if member.first_obs:
-                entry["first_obs"] = member.first_obs
+            if member.date:
+                entry["date"] = member.date
             # A range is what its group page shows; a place or a pad is a part of it.
             thumbnail = pick_thumbnail(
                 collect_group_images(member.group_slug)
@@ -347,8 +349,8 @@ def notable_entries(
             entry["activity"] = member.activity
         if member.radiation is not None:
             entry["radiation"] = member.radiation
-        if member.first_obs:
-            entry["first_obs"] = member.first_obs
+        if member.date:
+            entry["date"] = member.date
         if member.visit is not None:
             entry["visit"] = member.visit
         if member.visits is not None:

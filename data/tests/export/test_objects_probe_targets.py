@@ -145,8 +145,8 @@ def test_probes_per_body_once_latest_first(
     targets = build_probe_targets({"naif-499", "naif-2000433"}, object_names)
     mars = targets["naif-499"]
     assert [p.object_id for p in mars] == ["probe-2", "probe-1"]
-    assert mars[1].first_obs == "1941-01-06"
-    assert mars[0].first_obs == "1999-12-31"
+    assert mars[1].date == "1941-01-06"
+    assert mars[0].date == "1999-12-31"
     assert mars[0].wikidata_qid == "Q2"
     assert [p.object_id for p in targets["naif-2000433"]] == ["probe-2"]
     assert "probe-9" not in {p.object_id for p in mars}

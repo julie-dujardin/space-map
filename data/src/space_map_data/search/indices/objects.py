@@ -265,26 +265,22 @@ def _date_to_int(value: str) -> int | None:
 
 
 def _inception(g: dict[str, Any]) -> int | None:
-    """One sortable date (YYYYMMDD): discovery for asteroids, launch for sats,
-    else Wikidata launch/inception/discovery. First parseable source wins."""
-    candidates: list[str] = []
-    first_obs = (g.get("sbdb") or {}).get("first_obs")
-    if isinstance(first_obs, str):
-        candidates.append(first_obs)
-    launch = (g.get("celestrak") or {}).get("launch_date")
-    if isinstance(launch, str):
-        candidates.append(launch)
+    """One sortable date (YYYYMMDD): the discovery of a body as on its own page,
+    else its first observation, the launch of a satellite or the inception."""
     wd = g.get("wikidata") or {}
-    for key in ("launch_date", "inception"):
-        if isinstance(wd.get(key), str):
-            candidates.append(wd[key])
-    disc = wd.get("discovery_date")
-    if isinstance(disc, list):
-        candidates.extend(d for d in disc if isinstance(d, str))
-    for c in candidates:
-        parsed = _date_to_int(c)
-        if parsed is not None:
-            return parsed
+    official = (g.get("mpc_discovery") or {}).get("date")
+    discoveries = [official] if official else wd.get("discovery_date") or []
+    parsed = [d for d in map(_date_to_int, discoveries) if d is not None]
+    if parsed:
+        return min(parsed)
+    for date in (
+        (g.get("sbdb") or {}).get("first_obs"),
+        (g.get("celestrak") or {}).get("launch_date"),
+        wd.get("launch_date"),
+        wd.get("inception"),
+    ):
+        if date and (found := _date_to_int(date)) is not None:
+            return found
     return None
 
 

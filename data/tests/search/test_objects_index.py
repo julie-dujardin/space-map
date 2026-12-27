@@ -55,6 +55,28 @@ class TestInception:
         }
         assert _inception(g) == 18010101
 
+    def test_the_mpc_discovery_wins_over_the_first_observation(self):
+        """Eris: precovery plates of 1954, found on images of 2003."""
+        g = {
+            "sbdb": {"first_obs": "1954-09-03"},
+            "mpc_discovery": {"date": "2003-10-21"},
+        }
+        assert _inception(g) == 20031021
+
+    def test_the_earliest_wikidata_discovery_wins_over_the_first_observation(self):
+        g = {
+            "sbdb": {"first_obs": "1993-04-27"},
+            "wikidata": {
+                "discovery_date": ["+1995-07-24T00:00:00Z", "+1995-07-23T00:00:00Z"]
+            },
+        }
+        assert _inception(g) == 19950723
+        halley = {
+            "sbdb": {"first_obs": "1835-08-21"},
+            "wikidata": {"discovery_date": ["-0466-00-00T00:00:00Z"]},
+        }
+        assert _inception(halley) == -466 * 10000 + 101
+
     def test_falls_back_to_launch_date(self):
         assert _inception({"celestrak": {"launch_date": "2020-05-30"}}) == 20200530
 

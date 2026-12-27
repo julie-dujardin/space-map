@@ -120,7 +120,7 @@ class TestNotableMoonsByHost:
         # No naif_id / radii → no diameter, no discovery date.
         moon = hosts["spkid-20000130"].moons[0]
         assert moon.diameter_km is None
-        assert moon.first_obs is None
+        assert moon.date is None
 
     def test_a_catalogue_size_sizes_an_asteroid_moon(self, session: Session) -> None:
         _add(session, "spkid-20136199", ObjectType.dwarf_planet, name="Eris")

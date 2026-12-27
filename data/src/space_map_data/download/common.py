@@ -122,6 +122,9 @@ from space_map_data.download.providers.objects.jpl_satellite_discovery import (
 from space_map_data.download.providers.objects.jpl_satellite_physical import (
     JPLSatellitePhysicalDownloader,
 )
+from space_map_data.download.providers.objects.mpc_discoveries import (
+    MPCDiscoveriesDownloader,
+)
 from space_map_data.download.providers.objects.sbdb import SBDBDownloader
 from space_map_data.download.providers.objects.sbdb_moons import (
     SBDBMoonsDownloader,
@@ -230,6 +233,7 @@ PROVIDERS_CLASSES = [
     AsterSatDownloader,
     JohnstonDownloader,
     SsODNetDownloader,
+    MPCDiscoveriesDownloader,
     JPLSatelliteDiscoveryDownloader,
     JPLSatellitePhysicalDownloader,
     # Ordered: SIMBAD reads the three catalogues, and Gaia reads SIMBAD.

@@ -8,6 +8,7 @@ constellations) or bodies (Planets, Moons, Probes) — the former feed
 
 import datetime
 import logging
+from collections import Counter
 from dataclasses import dataclass, field, replace
 
 from sqlalchemy import func
@@ -74,7 +75,11 @@ from space_map_data.export.groups.registry import (
     SMALL_BODY_FLAG_SLUG_PREFIX,
     GroupType,
 )
-from space_map_data.export.groups.small_body import LargestBody, _notable_members
+from space_map_data.export.groups.small_body import (
+    DISCOVERED_YEAR,
+    LargestBody,
+    _notable_members,
+)
 from space_map_data.export.groups.stats import GroupExtraStats
 from space_map_data.export.names import Names, ObjectNames
 from space_map_data.export.notable import CraftModel, NotableObject, render_geometry
@@ -87,7 +92,6 @@ from space_map_data.export.objects.interior import cutaway_layers, ocean_block
 from space_map_data.export.objects.missions import probe_launch_year
 from space_map_data.export.objects.rings import ring_catalog_sources, ring_mass_block
 from space_map_data.export.objects.temperature import heliocentric_distance_au
-from space_map_data.export.objects.wikidata_claims import discovery_year_from_claims
 from space_map_data.export.small_body_color import (
     albedo_beyond_hex,
     resolve_major_body_color,
@@ -195,7 +199,7 @@ def _body_member(
         wikidata_qid=qid,
         names=names.object(obj_id),
         diameter_km=None,
-        first_obs=None,
+        date=None,
         mass=masses.pick(obj_id, naif_id, qid, object_type),
         radii=geo.radii,
         pole=geo.pole,
@@ -411,34 +415,16 @@ def _dwarf_planet_members(
     return members
 
 
-def _wikidata_discovery_histogram(
-    members: list[NotableObject], entities: WikidataEntityCache
+def _dwarf_discovery_histogram(
+    session: Session, members: list[NotableObject]
 ) -> dict[int, int]:
-    """Discoveries per year over a body list, from each member's Wikidata P575.
-
-    For bodies the JPL satellite table doesn't cover and whose SBDB arc starts
-    on a precovery plate — the dwarf planets — Wikidata is the only date that
-    means "discovered".
-    """
-    histogram: dict[int, int] = {}
-    for member in members:
-        entity = (
-            entities.get_entity(member.wikidata_qid) if member.wikidata_qid else None
-        )
-        year = (
-            discovery_year_from_claims(entity["claims"], entities)
-            if entity is not None
-            else None
-        )
-        if year is None:
-            logger.warning(
-                "No discovery date for %s (%s); it won't count in the timeline",
-                member.object_id,
-                member.wikidata_qid,
-            )
-            continue
-        histogram[year] = histogram.get(year, 0) + 1
-    return histogram
+    """Dwarf planets per year of discovery."""
+    years = (
+        session.query(DISCOVERED_YEAR)
+        .outerjoin(SBDB, SBDB.object_id == Object.id)
+        .filter(Object.id.in_([member.object_id for member in members]))
+    )
+    return dict(Counter(year for (year,) in years if year is not None))
 
 
 def moon_discovery_rows(session: Session) -> list[tuple[str, int]]:
@@ -1632,7 +1618,7 @@ def build_category_data(
         discovery_out[COMETS_SLUG] = comet_hist
     # The body categories with a discovery record of their own: each counts its
     # members one by one, none being partitioned into orbit classes.
-    if dwarf_hist := _wikidata_discovery_histogram(dwarf_members, entities):
+    if dwarf_hist := _dwarf_discovery_histogram(session, dwarf_members):
         discovery_out[DWARF_PLANETS_SLUG] = dwarf_hist
     moon_hist = _moon_discovery_histogram(session)
     if moon_hist:

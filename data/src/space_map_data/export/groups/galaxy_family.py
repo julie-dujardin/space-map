@@ -226,7 +226,7 @@ def _add_brightest(
                         else Names(galaxy["name"] or str(galaxy["id"]))
                     ),
                     diameter_km=None,
-                    first_obs=None,
+                    date=None,
                     extrasolar=True,
                 )
             )

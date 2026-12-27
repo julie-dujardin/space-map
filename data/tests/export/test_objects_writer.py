@@ -29,7 +29,14 @@ from space_map_data.export.objects.writer import (
     write_object_bundles,
 )
 from space_map_data.ingest.providers.objects.sbdb import mass_kg_from_gm
-from space_map_data.models.object import ModelProvenance, ObjectType
+from space_map_data.models.object import (
+    SBDB,
+    ModelProvenance,
+    MPCDiscovery,
+    ObjectType,
+    OrbitalSource,
+    OrbitClass,
+)
 from tests.conftest import EntityStub, make_object
 from tests.export.conftest import layers_of
 
@@ -597,6 +604,22 @@ class TestPlanetFields:
         moon = make_object(id="naif-301", name="Moon", object_type=ObjectType.moon)
         data = self._global(moon, {"naif-399": {"planet_families": ["x"]}})
         assert "planet_families" not in data
+
+    def test_a_numbered_asteroid_carries_its_mpc_discovery(self):
+        def asteroid(discovery: MPCDiscovery | None):
+            obj = make_object(
+                id="spkid-20686067",
+                object_type=ObjectType.asteroid,
+                spkid=20686067,
+                orbital_source=OrbitalSource.sbdb,
+            )
+            obj.sbdb = SBDB(object_id=obj.id, class_=OrbitClass.MBA)
+            obj.mpc_discovery = discovery
+            return self._global(obj, {})
+
+        found = asteroid(MPCDiscovery(date="2010-07-16", discoverers="WISE"))
+        assert found["mpc_discovery"] == {"date": "2010-07-16", "discoverers": "WISE"}
+        assert "mpc_discovery" not in asteroid(None)
 
     def test_a_moon_carries_whether_the_db_names_it(self):
         """The page name of a moon can be a Wikidata label, so search reads

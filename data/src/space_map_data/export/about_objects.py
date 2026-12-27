@@ -256,7 +256,7 @@ def entry_sources(entry: dict, works: set[str]) -> set[str]:
     refs = entry.get("cross_refs") or {}
     if refs.get("wikidata_qid") or entry.get("wikidata"):
         keys.add("wikidata")
-    if refs.get("mpc_designation"):
+    if refs.get("mpc_designation") or entry.get("mpc_discovery"):
         keys.add("mpc")
     sbdb = entry.get("sbdb")
     if sbdb is not None:

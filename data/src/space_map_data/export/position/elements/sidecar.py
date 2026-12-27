@@ -8,9 +8,10 @@ every row at once). Both carry `format_version` so an encoding change
 invalidates every part regardless of source freshness.
 
 Most per-object DB state (object_type, parent, scale) is not fingerprinted.
-`/objects` republishes it every run. Two columns are fingerprinted:
-`has_localized`, because it gates the fetch of the localized bundle, and the
-`small_bodies/...` radius column, because the scene sizes a body by it.
+`/objects` republishes it every run. These columns are fingerprinted:
+`has_localized`, because it gates the fetch of the localized bundle, and on
+`small_bodies/...` the radius, because the scene sizes a body by it, and
+`visible_from_days`, because it gates the rendering.
 """
 
 import hashlib
@@ -65,11 +66,9 @@ def has_localized_digest(object_ids: list[str], has_localized: dict[str, bool]) 
     return hashlib.sha256(bits).hexdigest()[:16]
 
 
-def radius_digest(object_ids: list[str], radii: dict[str, float]) -> str:
-    """Digest of the part's radius column, in binary row order."""
-    column = struct.pack(
-        f"<{len(object_ids)}d", *(radii.get(i, 0.0) for i in object_ids)
-    )
+def column_digest(values: list[float]) -> str:
+    """Digest of one column of the part, in binary row order."""
+    column = struct.pack(f"<{len(values)}d", *values)
     return hashlib.sha256(column).hexdigest()[:16]
 
 

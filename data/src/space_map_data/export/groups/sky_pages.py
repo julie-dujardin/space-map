@@ -366,7 +366,7 @@ def _stars(
             wikidata_qid=star.qid if star else None,
             names=names.star(star) if star else Names(name),
             diameter_km=None,
-            first_obs=None,
+            date=None,
             extrasolar=True,
             sitelinks_count=sitelinks[id_],
         )

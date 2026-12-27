@@ -73,7 +73,7 @@ interface NotableEntry {
   color?: string;                   // #rrggbb surface colour, as on the object: a measured hue at a luminance of the V-band geometric albedo (objects.md, "Surface colour"). Absent → frontend generic tint
   geometric_albedo?: number;        // V-band geometric albedo, as on the object: planets and moons, and small bodies whose hex cannot hold it; can be above 1
   lunar_weight_scale?: number;      // factor on the lunar weight of the ground, as on the object
-  first_obs?: string;               // discovery proxy — YYYY-MM-DD or YYYY (members only; moons omit it). On a `probes` entry it is the probe's launch date; on an exoplanet, its discovery year (YYYY)
+  date?: string;                    // YYYY-MM-DD or YYYY, shown as the year of the row (moons omit it). A small body: the MPC's discovery date, else the earliest Wikidata P575 (`-YYYY-MM-DD` before the Common Era), else SBDB's `first_obs`. An exoplanet: its discovery year. A `probes` entry: the probe's launch. A surface feature: the approval of its name
   visits?: {                        // `probes` entries only: the members this probe reached, latest arrival first, uncapped
     id: string;                     // member Object.id; per-language label overrides in LocalizedGroupData.body_names
     name: string;                   // the member's global name (`export/names.py`)
@@ -292,8 +292,11 @@ interface GlobalGroupData {
                                               // (so it can exceed the summed gcat_sites[].pads.length)
 
   // Small-body groups (orbit_class / small_body_flag).
-  // Computed from SBDB.first_obs (YYYY-MM-DD or partial YYYY).
-  // Rows lacking a parseable year are excluded from the histogram but
+  // By the year of the MPC's discovery date for a numbered asteroid, else of
+  // the earliest Wikidata P575, else of SBDB's `first_obs`, the start of the
+  // orbit's arc; the Dwarf Planets category counts by the same date. A comet
+  // seen before the Common Era is in `listed_discoveries` instead.
+  // Rows without a date are excluded from the histogram but
   // still count in member_count. NEO/PHA flags overlap with the orbit
   // class an object belongs to, so the same row contributes to multiple
   // small-body histograms. Also present on the Asteroids and Comets
@@ -313,7 +316,8 @@ interface GlobalGroupData {
   discovery_histogram?: Record<string, number>;  // year string → count, sorted ascending
   // Discoveries named below the histogram rather than counted in it, earliest
   // first: Uranus and Neptune on the Planets category and on their planet-
-  // families.
+  // families, and on each page that counts them the comets seen before the
+  // Common Era (Halley), whose `year` is negative.
   listed_discoveries?: {
     id: string;    // Object.id
     name: string;  // the global name (`export/names.py`); per-language names in LocalizedGroupData.body_names
@@ -465,7 +469,7 @@ interface GlobalGroupData {
   // leaves out. A star
   // with an entry takes its Wikidata entity and pictures from that entry; a
   // star without one has the `name` of its Metadata row, no thumbnail and no
-  // localized name. A star entry has no `diameter_km` and no `first_obs`; the
+  // localized name. A star entry has no `diameter_km` and no `date`; the
   // Sun has its lineup fields. `galleries` has a shelf for each listed star
   // that has pictures. `child_groups` (localized) lists the families it
   // contains that have stars, most stars first; a page of the compact tree
@@ -520,7 +524,7 @@ interface GlobalGroupData {
   // and pictures from its object entry, and without one it has no thumbnail.
   // It has `diameter_km` when its radius is measured (no estimate, no limit,
   // no assumed value), else `estimated_diameter_km` when its radius is an
-  // estimate, and `first_obs` when it has a discovery year. A Solar
+  // estimate, and `date` when it has a discovery year. A Solar
   // System planet (`id` = `naif-<n>99`) is the entry of the `cat-planets`
   // lineup. `galleries` has a shelf for each listed planet that has
   // pictures. `child_groups` (localized) lists the families it contains that
@@ -545,7 +549,7 @@ interface GlobalGroupData {
   // then the galaxies of the family in `galaxy-families.json` that are not
   // listed yet, brightest first. A galaxy with an entry takes its Wikidata
   // entity and pictures from that entry; one without has the `name` of its
-  // Metadata row. A galaxy entry has no `diameter_km` and no `first_obs`.
+  // Metadata row. A galaxy entry has no `diameter_km` and no `date`.
   // `child_groups` (localized) lists the families it contains that have
   // galaxies, most galaxies first. There is no root family: a family without
   // a parent family has `cat-galaxies` in `parent_families`.
@@ -572,7 +576,7 @@ interface GlobalGroupData {
   // tier-B fingerprint reads it first) and the search build. `notable_members`
   // (top 20, `id` = `x-<id>`) are the nebulae with a Wikipedia article in one
   // of the site's languages, most sitelinks first, with no `diameter_km` and
-  // no `first_obs`. `child_groups` (localized) lists the families it contains
+  // no `date`. `child_groups` (localized) lists the families it contains
   // that have nebulae, most nebulae first. A family without a parent family
   // has `cat-nebulae` in `parent_families`. It has `distribution`.
 
@@ -788,7 +792,7 @@ interface GlobalGroupData {
   launch_year?: number;         // mission- (its launch), cat-probes (the first probe launch),
                                 // cat-spacecraft (the first launch of any craft)
   mission_status?: "operating" | "lost" | "ended";  // mission- — the primary craft's curated status
-  discovery_year?: number;      // comet-family- — earliest first_obs among the fragments;
+  discovery_year?: number;      // comet-family- — earliest discovery among the fragments, dated as in `discovery_histogram`;
                                 // cat-ring-systems — the year the earliest system was found (1610)
   perihelion_au?: number;       // comet-family- — smallest fragment perihelion (the family's orbit)
   ring_feature_count?: number;  // cat-ring-systems — rows in the ring catalogue across every

@@ -168,6 +168,11 @@ SOURCE_CATALOG: dict[str, SourceInfo] = {
     PROVIDERS.SSODNET: SourceInfo(
         "SsODNet (IMCCE)", "https://ssp.imcce.fr/webservices/ssodnet/", "orbits"
     ),
+    PROVIDERS.MPC_DISCOVERIES: SourceInfo(
+        "Minor Planet Center — discovery circumstances",
+        "https://www.minorplanetcenter.net/iau/lists/NumberedMPs.html",
+        "orbits",
+    ),
     PROVIDERS.JPL_SATELLITE_DISCOVERY: SourceInfo(
         "JPL planetary satellite discovery circumstances",
         "https://ssd.jpl.nasa.gov/sats/discovery.html",

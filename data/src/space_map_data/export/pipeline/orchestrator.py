@@ -354,7 +354,9 @@ def _iter_non_sbdb_zone_snapshots(
     # Object.horizons (kepler elements live there). SBDB-source majors join
     # sbdb instead.
     major_base = session.query(Object).options(
-        joinedload(Object.sbdb), joinedload(Object.horizons)
+        joinedload(Object.sbdb),
+        joinedload(Object.mpc_discovery),
+        joinedload(Object.horizons),
     )
     specs = [
         (
@@ -514,7 +516,7 @@ def _iter_sbdb_zone_snapshots(
         # position data for bodies that already appear in a chebyshev zone.
         q = (
             session.query(Object)
-            .options(joinedload(Object.sbdb))
+            .options(joinedload(Object.sbdb), joinedload(Object.mpc_discovery))
             .join(Object.sbdb)
             .filter(
                 SBDB.class_ == cls,
@@ -766,6 +768,7 @@ def _build_non_zone_object_data(
             session.query(Object)
             .options(
                 joinedload(Object.sbdb),
+                joinedload(Object.mpc_discovery),
                 joinedload(Object.satcat),
                 joinedload(Object.celestrak),
             )
