@@ -135,6 +135,13 @@ class TestCheckLayer:
             with pytest.raises(ValueError, match="is not a slug"):
                 check_layer(entry | {"variant": variant}, "x")
 
+    def test_a_fallback_has_a_variant_and_is_not_a_layer(self):
+        good = _entry("naif-701", "a.tif", variant="nasa3d", fallback_only=True)
+        check_layer(good, "x")
+        for bad in ({"fallback_only": False}, {"variant": None}, LAYER):
+            with pytest.raises(ValueError, match="fallback_only"):
+                check_layer(good | bad, "x")
+
     def test_the_legend_of_a_map_of_units_names_each_of_them(self):
         layer = {"kind": "geology", "name": "geologic-map"}
         units = {"member": "a.shp", "column": "Unit", "colours": {"mNh": "#ca9475"}}

@@ -317,6 +317,7 @@ def _variant_block(meta: dict) -> dict:
     return {
         "id": meta["id"],
         "tiers": _tiers_from_meta(meta),
+        **({"fallback_only": True} if meta.get("fallback_only") else {}),
         **(meta.get("layer") or {}),
         **_map_block(meta),
     }
@@ -683,7 +684,8 @@ class TextureLayers:
 
     def selectable_maps(self, served: Container[str]) -> dict[str, list[dict]]:
         """The maps of each body in ``served`` that has more than one, as in
-        `surface-maps.json`: the default, the alternates, then the layers."""
+        `surface-maps.json`: the default, the alternates that are more than a
+        fallback, then the layers."""
 
         def row(role: str, meta: dict) -> dict:
             out = {"id": meta["id"], "role": role, **layer_identity(meta)}
@@ -710,7 +712,11 @@ class TextureLayers:
                     )
                 continue
             others = [
-                *(row("alternate", m) for m in self.alternates.get(body_id, [])),
+                *(
+                    row("alternate", m)
+                    for m in self.alternates.get(body_id, [])
+                    if not m.get("fallback_only")
+                ),
                 *(row("layer", m) for m in chosen),
             ]
             if others:

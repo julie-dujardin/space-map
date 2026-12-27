@@ -383,6 +383,12 @@ def check_layer(entry: dict, where: str) -> None:
     # A slug has no underscore, so it cannot end in the suffix of a sibling.
     if variant is not None and not _is_text(variant, _SLUG):
         raise ValueError(f"{where}: variant {variant!r} is not a slug")
+    if "fallback_only" in entry and (
+        entry["fallback_only"] is not True or variant is None or layer is not None
+    ):
+        raise ValueError(
+            f"{where}: `fallback_only: true` is for a map with a `variant`, not a layer"
+        )
     if layer is None:
         if coloured:
             raise ValueError(f"{where}: `colour_from_scale` is for a layer")

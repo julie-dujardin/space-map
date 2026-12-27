@@ -180,13 +180,13 @@ class TestRefreshMetadataFromYaml:
         meta = json.loads((out_dir / "metadata.json").read_text())
         assert meta["distribution"] == "site-only"
 
-    def test_the_artist_impression_flag_reaches_an_existing_bundle(self, tmp_path):
-        out_dir = tmp_path / "x-5-b-1"
+    @pytest.mark.parametrize("flag", ["artist_impression", "fallback_only"])
+    def test_a_flag_reaches_an_existing_bundle(self, tmp_path, flag):
+        out_dir = tmp_path / "naif-299_alt-usgs"
         self._seed(out_dir, organisation="USGS")
-        entry = {**self._ENTRY, "artist_impression": True}
-        refresh_metadata_from_yaml(out_dir, entry, "planet.jpg")
+        refresh_metadata_from_yaml(out_dir, {**self._ENTRY, flag: True}, "venus.tif")
         meta = json.loads((out_dir / "metadata.json").read_text())
-        assert meta["artist_impression"] is True
+        assert meta[flag] is True
 
 
 class TestProcessGlow:

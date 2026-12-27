@@ -15,6 +15,8 @@
 # to `textures/<body>/`; the rest need a `variant` slug and export beside it as
 # `textures/<body>_alt-<variant>/`, so a viewer that may not serve the best one
 # still has a map to draw. `skip: true` is the other thing: never process it.
+# `fallback_only: true` marks one that adds nothing over the best map: it stands
+# in for it, but the reader cannot choose it.
 #
 # `artist_impression: true` marks a map that an artist made, not one made from
 # images of the body. The site shows a notice with it, and /about does not
@@ -2986,6 +2988,7 @@ bodies:
   attribution: "NASA 3D Resources — Ariel global map, from Voyager 2 imagery (NASA/JPL)."
   preference: 5
   variant: nasa3d
+  fallback_only: true
   file: ariel-nasa3d.tif
   type: cylindrical
   # 0° at centre; verified against Kachina, Kewpie and Korrigan Chasmata.
@@ -3024,6 +3027,7 @@ bodies:
   attribution: "NASA 3D Resources — Titania global map, from Voyager 2 imagery (NASA/JPL)."
   preference: 5
   variant: nasa3d
+  fallback_only: true
   file: titania-nasa3d.tif
   type: cylindrical
 
@@ -3049,6 +3053,7 @@ bodies:
   attribution: "NASA 3D Resources — Oberon global map, from Voyager 2 imagery (NASA/JPL)."
   preference: 5
   variant: nasa3d
+  fallback_only: true
   file: oberon-nasa3d.tif
   type: cylindrical
 

@@ -774,6 +774,15 @@ class TestSurfaceMaps:
         assert layers.selectable_maps({"naif-499"}) == {}
         assert "naif-499_layer-gedr" in caplog.text
 
+    def test_a_fallback_is_in_the_blocks_and_not_in_the_index(self, layers):
+        layers.alternates["naif-499"][0]["fallback_only"] = True
+        (alternate,) = layers.map_blocks("naif-499")["alternates"]
+        assert alternate["fallback_only"] is True
+        maps = layers.selectable_maps({"naif-499"})["naif-499"]
+        assert [m["role"] for m in maps] == ["default", "layer"]
+        del layers.instruments["naif-499"]
+        assert layers.selectable_maps({"naif-499"}) == {}
+
     def test_the_index_marks_an_impression(self, layers):
         layers.textures["naif-499"]["artist_impression"] = True
         default, alternate, _ = layers.selectable_maps({"naif-499"})["naif-499"]

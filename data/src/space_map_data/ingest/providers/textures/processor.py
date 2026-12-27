@@ -570,6 +570,7 @@ class TextureProcessor:
             "license": entry.get("license"),
             "distribution": entry.get("distribution"),
             "artist_impression": entry.get("artist_impression"),
+            "fallback_only": entry.get("fallback_only"),
             "layer": entry.get("layer"),
             "observers": entry.get("observers"),
             "attribution": attribution,

@@ -54,6 +54,7 @@ interface SurfaceMap {                 // an entry of `alternates`
   frames?: number;                     // only on `cylindrical_monthly`
   tiles?: TilesBlock;                  // see tiles.md
   observers?: Observer[];              // see Observers
+  fallback_only?: true;                // stands in for `texture` where that may not be served, never a choice
 }
 interface LayerMap extends SurfaceMap { kind: string; name: string; scale?: LayerScale }
 interface ReliefLayer extends Omit<SurfaceMap, "tiers" | "tiles"> {
@@ -136,7 +137,7 @@ type Observer = ({ id: string } | { group: string }) & {
 
 ## Index of the maps (`surface-maps.json`)
 
-The served bodies that have more than one map, so that a menu can list them without the system files. Not gzipped. It has no credits: those are in the blocks.
+The served bodies that have more than one map to choose from, so that a menu can list them without the system files. An alternate with `fallback_only: true` in its manifest entry is not listed: it adds nothing over the default map, and only draws where that one may not be served. Not gzipped. It has no credits: those are in the blocks.
 
 ```typescript
 type SurfaceMaps = Record<string /* body id */, Array<{
