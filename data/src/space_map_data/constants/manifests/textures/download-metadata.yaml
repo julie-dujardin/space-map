@@ -281,6 +281,187 @@ bodies:
   type: cylindrical_monthly
   frames: 4
   tiles: external
+- body: naif-399
+  body_name: earth
+  source: https://doi.org/10.17611/dp/emccrust10
+  # The file of the wave speeds: each of the three files has the thicknesses.
+  download_url: https://data.earthscope.org/archive/seismology/products/emc/netcdf/CRUST1.0-vp.r0.1-n4c.nc
+  organisation: EarthScope
+  # DataCite record of the DOI: "Creative Commons Attribution 4.0 International".
+  license: CC BY 4.0
+  attribution: "Laske, G., Masters, G., Ma, Z. and Pasyanos, M. (2013), Update on CRUST1.0 - A 1-degree global model of Earth's crust, Geophys. Res. Abstracts 15, EGU2013-2658. Data: EarthScope, doi:10.17611/dp/emccrust10. Coloured by spacemap.co."
+  description: "Thickness of the crust of Earth in the model CRUST1.0: rock and sediments down to the mantle, without the ice and the water on top. It comes from seismic surveys and earthquake waves, averaged over cells of 1°, about 110 km at the equator. Where there were none, as in much of Antarctica, it is estimated from gravity, and much of the ocean floor has a standard thickness."
+  variant: crustal-thickness
+  layer:
+    kind: fields
+    name: crustal-thickness-earth
+    # The model is from 4 to 80. The ocean floor is at 7, and half of the
+    # continents between 34 and 41.
+    scale:
+      unit: kilometre
+      stops:
+      - [5, '#440154']
+      - [12, '#443a83']
+      - [22, '#31688e']
+      - [32, '#21908c']
+      - [42, '#35b779']
+      - [55, '#8fd744']
+      - [70, '#fde725']
+  colour_from_scale: true
+  values:
+    shape: [180, 360]
+    sum_of:
+    - upper_sediments_thickness
+    - middle_sediments_thickness
+    - lower_sediments_thickness
+    - upper_crust_thickness
+    - middle_crust_thickness
+    - lower_crust_thickness
+    south_first: true
+  file: CRUST1.0-vp.r0.1-n4c.nc
+  type: cylindrical
+  tiles: false
+- body: naif-399
+  body_name: earth
+  source: https://doi.org/10.5880/icgem.2026.002
+  download_url: https://icgem.gfz.de/getmodel/gfc/82962bb8156bfbf074b8f97bf558ac0e0ee5e481c864a29441fb0f68ddb26be2/WHU-CASM-UGM2025_2159.gfc
+  organisation: Wuhan University
+  # The satellites of GOCO06s, which the model takes its long waves from.
+  observers:
+  - id: norad_satcat-34602  # GOCE
+    role: partial
+  - id: norad_satcat-27391  # GRACE-1
+    role: partial
+  - id: norad_satcat-27392  # GRACE-2
+    role: partial
+  # Header of the file: "license: Creative Commons Attribution 4.0 International
+  # (CC BY 4.0)".
+  license: CC BY 4.0
+  attribution: "Liu, C., Wang, Z. and Jiang, T. (2026), WHU-CASM-UGM2025: the combined global gravity field model up to degree and order 11000, GFZ Data Services, doi:10.5880/icgem.2026.002. Drawn by spacemap.co from the version to degree 2159."
+  description: "Free-air gravity anomaly of Earth: how much stronger or weaker its pull is than that of an even ellipsoid with the shape of Earth (GRS80), on that ellipsoid. The detail is about 9 km. Deep-sea trenches are long, strong lows, beside highs along their island arcs. Part of the finest detail on land is computed from the shape of the ground."
+  variant: gravity
+  layer:
+    kind: fields
+    name: gravity
+    # 98 % of the map is between -0.09 and 0.12 Gal, the whole of it between
+    # -0.45 and 1.
+    scale:
+      unit: gal
+      stops:
+      - [-0.1, '#1b2f4d']
+      - [-0.05, '#3c6180']
+      - [-0.025, '#6190ad']
+      - [-0.01, '#abc4d3']
+      - [0, '#f6f5f4']
+      - [0.01, '#d8baac']
+      - [0.025, '#b78166']
+      - [0.05, '#875441']
+      - [0.1, '#4d231f']
+  colour_from_scale: true
+  values: {shape: [4096, 8192], gravity: {max_degree: 2190, ellipsoid: GRS80}}
+  file: WHU-CASM-UGM2025_2159.gfc
+  type: cylindrical
+  tiles: false
+- body: naif-399
+  body_name: earth
+  source: https://www.ncei.noaa.gov/products/earth-magnetic-model-anomaly-grid-2
+  download_url: https://www.ngdc.noaa.gov/geomag/data/EMAG2/EMAG2_V3_UpCont_DataTiff.tif
+  organisation: NOAA
+  # The satellite of MF7, which the grid takes its long waves from.
+  observers:
+  - id: norad_satcat-26405  # CHAMP
+    role: partial
+  # Work of the US government. NOAA states no licence, and gives the citation.
+  license: Public domain
+  attribution: "Meyer, B., Saltus, R. and Chulliat, A. (2017), EMAG2v3: Earth Magnetic Anomaly Grid (2-arc-minute resolution), NOAA National Centers for Environmental Information, doi:10.7289/V5H70CVX. Coloured by spacemap.co."
+  description: "Magnetic anomaly of the crust of Earth, 4 km up: how much stronger or weaker the magnetic field is there than the field of the core alone, because of magnetised rock. It is put together from the tracks of ships and aircraft and from satellites. New ocean floor keeps the direction that the field has as it cools, and the field has turned over many times, so stripes run along the mid-ocean ridges. Nothing was measured where the map is grey."
+  variant: magnetic-anomaly
+  layer:
+    kind: fields
+    name: magnetic-anomaly
+    # Half of the map is within 29 nT of zero, and 97 % within 200.
+    scale:
+      unit: nanotesla
+      stops:
+      - [-200, '#1b2f4d']
+      - [-100, '#3c6180']
+      - [-45, '#6190ad']
+      - [-15, '#abc4d3']
+      - [0, '#f6f5f4']
+      - [15, '#d8baac']
+      - [45, '#b78166']
+      - [100, '#875441']
+      - [200, '#4d231f']
+  colour_from_scale: true
+  file: EMAG2_V3_UpCont_DataTiff.tif
+  type: cylindrical
+  # The first column is centred on 0° and the rows stop half a cell before the
+  # poles, so the map is half a cell (2 km) east, and as much off near the poles.
+  lon_at_left_deg: 0
+  tiles: false
+# A new generation of the field comes every five years: its epoch is in this
+# entry and in the hint of the frontend.
+- body: naif-399
+  body_name: earth
+  source: https://doi.org/10.5281/zenodo.14218973
+  download_url: https://zenodo.org/records/14218973/files/igrf14coeffs.txt
+  organisation: IAGA
+  license: CC BY 4.0
+  attribution: "International Association of Geomagnetism and Aeronomy (2024), IGRF-14: International Geomagnetic Reference Field, 14th generation, doi:10.5281/zenodo.14218973. Drawn by spacemap.co for the epoch 2025.0."
+  description: "Strength of the magnetic field that Earth makes in its core, at the start of 2025, on a sphere of 6371 km. That is within 1 % of the strength at sea level. The field is weakest over South America, in the South Atlantic Anomaly, where satellites meet more radiation. It changes by up to about 0.13 microtesla a year. The much weaker field of magnetised rock is not in it."
+  variant: core-magnetic-field
+  layer:
+    kind: fields
+    name: core-magnetic-field
+    # The field is from 22.1 to 66.6.
+    scale:
+      unit: microtesla
+      stops:
+      - [22, '#000004']
+      - [29, '#2d1160']
+      - [37, '#721f81']
+      - [44, '#b63779']
+      - [52, '#f1605d']
+      - [59, '#feaf78']
+      - [67, '#fcfdbf']
+  colour_from_scale: true
+  # The coefficients are in nanoteslas.
+  values:
+    shape: [1024, 2048]
+    harmonics: {radius_km: 6371.2, altitude_km: 0, strength: true, epoch: 2025}
+    scale: 0.001
+  file: igrf14coeffs.txt
+  type: cylindrical
+  tiles: false
+- body: naif-399
+  body_name: earth
+  source: https://doi.org/10.1029/2020GC009214
+  download_url: https://www.earthbyte.org/webdav/ftp/earthbyte/agegrid/2020/Grids/age.2020.1.GeeK2007.2m.nc
+  organisation: EarthByte
+  # Project page: "This work is licensed under a Creative Commons Attribution 4.0
+  # International License".
+  license: CC BY 4.0
+  attribution: "Seton, M. et al. (2020), A global data set of present-day oceanic crustal age and seafloor spreading parameters, Geochem. Geophys. Geosyst. 21, e2020GC009214, doi:10.1029/2020GC009214. Coloured by spacemap.co."
+  description: "Age of the ocean floor, worked out from its magnetic stripes. New crust forms along the mid-ocean ridges and moves away on both sides, so the floor gets older with distance. Most of it is younger than 180 million years, as older floor has gone down into the mantle. The scale stops at 200, but a piece in the eastern Mediterranean is up to 340. Continents and their shelves are grey."
+  variant: sea-floor-age
+  layer:
+    kind: geology
+    name: sea-floor-age
+    scale:
+      unit: megaannum
+      stops:
+      - [0, '#000004']
+      - [25, '#2d1160']
+      - [55, '#721f81']
+      - [85, '#b63779']
+      - [120, '#f1605d']
+      - [160, '#feaf78']
+      - [200, '#fcfdbf']
+  colour_from_scale: true
+  values: {shape: [5401, 10801], dataset: z, south_first: true}
+  file: age.2020.1.GeeK2007.2m.nc
+  type: cylindrical
+  tiles: false
 - body: naif-301
   body_name: moon
   source: https://svs.gsfc.nasa.gov/4720/#media_group_379232
