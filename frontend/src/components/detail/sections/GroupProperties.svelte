@@ -7,7 +7,7 @@
 	import type { EntityRef } from '#lib/fetch/objects/object-data.ts';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import type { FocusObject } from '#lib/state/focusable.ts';
-	import { formatIsoDate } from '#lib/format/date.ts';
+	import { formatIsoDate, yearLabel } from '#lib/format/date.ts';
 	import { formatNumber } from '#lib/format/quantities.ts';
 	import { focusClick, focusHref, groupClick, groupHref } from '#lib/state/focus-link.ts';
 	import { fetchEarthMembership } from '#lib/fetch/groups/membership.ts';
@@ -324,7 +324,7 @@
 							onclick={focusClick(focusObject, d.id, d.name)}>{d.name}</Link
 						>
 					</dt>
-					<dd class="text-muted-foreground text-end tabular-nums">{d.year}</dd>
+					<dd class="text-muted-foreground text-end tabular-nums">{yearLabel(d.year)}</dd>
 				{/each}
 			</dl>
 		{/if}

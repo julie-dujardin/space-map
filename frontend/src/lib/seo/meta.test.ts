@@ -211,6 +211,31 @@ describe('loadObjectSeo', () => {
 		});
 	});
 
+	it('says when and by whom a small body was discovered, else first observed', async () => {
+		const describeBody = async (entry: object, localized: object = {}) => {
+			const body = { name: '2003 UB313', type: 'asteroid_tno', ...entry };
+			stubExport({
+				...EXPORT,
+				'/v1/objects/__global__/0.json.gz': () => gz({ 'spkid-1': body }),
+				'/v1/objects/en/0.json.gz': () => gz({ 'spkid-1': { name: body.name, ...localized } })
+			});
+			return (await loadObjectSeo('spkid-1', request('/b/1')))?.description;
+		};
+		const sbdb = { class: 'TNO', first_obs: '1954-09-03' };
+		const mpc_discovery = { date: '2003-10-21', discoverers: 'M. E. Brown' };
+		const noun = 'Trans-Neptunian object';
+		expect(await describeBody({ sbdb, mpc_discovery })).toBe(
+			`${noun} discovered in 2003 by M. E. Brown.`
+		);
+		expect(
+			await describeBody({ sbdb, mpc_discovery }, { discoverers: [{ name: 'Mike Brown' }] })
+		).toBe(`${noun} discovered in 2003 by Mike Brown.`);
+		expect(await describeBody({ sbdb, wikidata: { discovery_date: ['2003-10-21'] } })).toBe(
+			`${noun}, discovered in 2003.`
+		);
+		expect(await describeBody({ sbdb })).toBe(`${noun} first observed in 1954.`);
+	});
+
 	it('names the page of a barycenter as the export does', async () => {
 		stubExport({
 			...EXPORT,

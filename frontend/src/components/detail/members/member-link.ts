@@ -5,6 +5,7 @@
  */
 import { memberEntryKey, type NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
 import type { LocalizedGroupData } from '#lib/fetch/groups/details.ts';
+import { yearLabel } from '#lib/format/date.ts';
 import { diameterReading, type Reading } from '#lib/format/readings.ts';
 
 /** The row's label: the locale's override, else the exported English name.
@@ -68,17 +69,17 @@ export function entryDiameterKm(entry: NotableMemberEntry): number | undefined {
 	return r ? (2 * (r.a + r.b + r.c)) / 3 : undefined;
 }
 
-/** The year of a YYYY-MM-DD or YYYY date. */
-export function yearOf(date?: string): string | undefined {
-	const year = date?.slice(0, 4);
-	return year && Number.isFinite(parseInt(year, 10)) ? year : undefined;
+/** The year of the entry's date, which deployed files still have as `first_obs`. */
+export function entryYear(entry: NotableMemberEntry): string | undefined {
+	const year = parseInt(entry.date ?? entry.first_obs ?? '', 10);
+	return Number.isFinite(year) ? yearLabel(year) : undefined;
 }
 
-/** The entry's diameter and year of first observation. */
+/** The entry's diameter and the year of its date. */
 export function entryFigures(entry: NotableMemberEntry): MemberFigures {
 	const km = entryDiameterKm(entry);
 	return {
 		diameter: km === undefined ? undefined : memberDiameter(km, entry.id),
-		year: yearOf(entry.first_obs)
+		year: entryYear(entry)
 	};
 }

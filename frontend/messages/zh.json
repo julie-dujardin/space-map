@@ -2705,7 +2705,7 @@
 	"source_wikidata_role": "结构化事实与标识符",
 	"source_wikipedia_role": "天体描述",
 	"source_iau_naming_role": "表面地貌名称",
-	"source_mpc_role": "小行星与彗星编号",
+	"source_mpc_role": "编号与发现",
 	"source_jpl_satellite_discovery_role": "天然卫星发现日期",
 	"source_jpl_satellite_physical_role": "天然卫星质量",
 	"source_celestrak_role": "卫星目录",

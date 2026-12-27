@@ -18,6 +18,8 @@
 	import BodySections from './overview/BodySections.svelte';
 	import GroupOverviewSections from './overview/GroupOverviewSections.svelte';
 	import { MASS_INVENTORY_URL } from '#lib/data/solar-system-mass.ts';
+	import { classNameFromSlug, isCometClass } from '#lib/charts/orbit-zones.ts';
+	import { CAT_COMETS, CAT_DWARF_PLANETS } from '#lib/fetch/groups/registry.ts';
 	import { OrbitalSource } from '#lib/fetch/position/format.ts';
 	import type { CategoryConfig } from '#lib/state/category-config.ts';
 	import type { Focusable } from '#lib/state/focusable.ts';
@@ -502,10 +504,17 @@
 		if (group?.feature_type_count != null) return ['iau', 'gcat'];
 		return group?.source ? [group.source] : [];
 	});
-	// A small-body collection is SBDB all the way down, unlike the lineup's claim
-	// (`overviewCredits.sbdb`) which needs three renderable spheres — figures exist regardless.
+	// The figures of a small-body collection are SBDB's, also where the lineup has
+	// too few spheres to claim SBDB itself.
 	let smallBodyGroupCredit = $derived(
 		groupDetail?.global?.applies_to === 'small_body' || cat.smallBody
+	);
+	// Its discovery years are Wikidata's for comets, which the MPC's list lacks.
+	let cometGroupCredit = $derived(
+		smallBodyGroupCredit &&
+			(groupSlug === CAT_COMETS ||
+				groupDetail?.global?.type === 'split_comet' ||
+				isCometClass(classNameFromSlug(groupSlug ?? '') ?? ''))
 	);
 	// Works a collection page cites outright: the ring catalogue's tables, where
 	// they back the mass chart and the tiles rather than one body's panel, the
@@ -750,7 +759,8 @@
 			pck={lineup.overviewCredits.pck}
 			lightcurvePole={lineup.overviewCredits.lightcurvePole}
 			sbdb={lineup.overviewCredits.sbdb || smallBodyGroupCredit}
-			wikidata={lineup.overviewCredits.wikidata}
+			mpc={(smallBodyGroupCredit && !cometGroupCredit) || groupSlug === CAT_DWARF_PLANETS}
+			wikidata={lineup.overviewCredits.wikidata || cometGroupCredit}
 			imagery={lineup.overviewCredits.imagery}
 		/>
 	</div>

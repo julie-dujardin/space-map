@@ -6,7 +6,8 @@
 		GlobalObjectData,
 		LocalizedObjectData
 	} from '#lib/fetch/objects/object-data.ts';
-	import { earliestDate, formatIsoDate, sameYearDate } from '#lib/format/date.ts';
+	import { formatIsoDate } from '#lib/format/date.ts';
+	import { discoveryRecord } from '#lib/format/discovery-record.ts';
 	import Section from './kit/Section.svelte';
 	import Row from './kit/Row.svelte';
 	import EntityLinks from './kit/EntityLinks.svelte';
@@ -22,52 +23,30 @@
 
 	let isSpacecraft = $derived(global?.type === 'spacecraft' || global?.type === 'debris');
 
-	// JPL `discovery_year` is authoritative for natural moons (drives the render
-	// gate). Bodies without a JPL year fall back to the earliest date.
-	function pickDiscoveryDate(g: GlobalObjectData | null): string | undefined {
-		const wdDates = g?.wikidata?.discovery_date ?? [];
-		if (g?.discovery_year != null) return sameYearDate(g.discovery_year, wdDates);
-		return earliestDate([...wdDates, g?.sbdb?.first_obs].filter((d): d is string => !!d));
-	}
-
-	// Asteroid moons have almost no Wikidata item, so their whole discovery
-	// record is Johnston's: who found the companion, with what, from where,
-	// and when it was announced. Used only where Wikidata is silent.
 	let johnston = $derived(global?.johnston);
-
-	let discoveryDate = $derived(pickDiscoveryDate(global));
-	let discoverers = $derived(localized?.discoverers);
-	let discoverySite = $derived(localized?.discovery_site);
+	let { discovered, firstObserved, discoverers, severalDiscoverers, site } = $derived(
+		discoveryRecord(global, localized)
+	);
 	let asteroidFamily = $derived(localized?.asteroid_family);
 	let partOf = $derived(
 		withoutRefs(localized?.part_of, asteroidFamily ? [asteroidFamily, ...shown] : shown)
 	);
 	let namedAfter = $derived(localized?.named_after);
 
-	let johnstonDate = $derived(discoveryDate ? undefined : johnston?.discovery_date);
 	// The archive dates the announcement as well as the discovery, days to
 	// years apart. Both answer "when was this found", so the announcement is
 	// only worth a row where no discovery date is known.
-	let hasFirstObserved = $derived(!!(discoveryDate || johnstonDate));
-	let announced = $derived(hasFirstObserved ? undefined : johnston?.announced);
-	let johnstonDiscoverers = $derived(
-		discoverers && discoverers.length > 0 ? undefined : johnston?.discoverers
-	);
-	let johnstonFacility = $derived(
-		discoverySite && discoverySite.length > 0 ? undefined : johnston?.discovery_facility
-	);
+	let announced = $derived(discovered || firstObserved ? undefined : johnston?.announced);
 
 	let hasFields = $derived(
 		!!(
-			discoveryDate ||
+			discovered ||
+			firstObserved ||
 			discoverers ||
-			discoverySite ||
+			site ||
 			asteroidFamily ||
 			partOf.length > 0 ||
 			namedAfter ||
-			johnstonDate ||
-			johnstonDiscoverers ||
-			johnstonFacility ||
 			johnston?.discovery_method ||
 			announced
 		)
@@ -75,29 +54,26 @@
 	let hasContent = $derived(!isSpacecraft && hasFields);
 </script>
 
+{#snippet credit(by: string | EntityRef[])}
+	{#if typeof by === 'string'}{by}{:else}<EntityLinks entities={by} />{/if}
+{/snippet}
+
 {#if hasContent}
 	<Section title={m.discovery()}>
-		{#if discoveryDate}
-			<Row label={m.first_observed()} value={formatIsoDate(discoveryDate)} />
+		{#if discovered}
+			<Row label={m.exoplanet_row_discovery_date()} value={formatIsoDate(discovered)} />
+		{:else if firstObserved}
+			<Row label={m.first_observed()} value={formatIsoDate(firstObserved)} />
 		{/if}
-		{#if discoverers && discoverers.length > 0}
-			<Row label={discoverers.length > 1 ? m.discoverers() : m.discoverer()}>
-				<EntityLinks entities={discoverers} />
+		{#if discoverers}
+			<Row label={severalDiscoverers ? m.discoverers() : m.discoverer()}>
+				{@render credit(discoverers)}
 			</Row>
 		{/if}
-		{#if johnstonDate}
-			<Row label={m.first_observed()} value={formatIsoDate(johnstonDate)} />
-		{/if}
-		{#if johnstonDiscoverers}
-			<Row label={m.discoverers()} value={johnstonDiscoverers} />
-		{/if}
-		{#if discoverySite && discoverySite.length > 0}
+		{#if site}
 			<Row label={m.discovery_site()}>
-				<EntityLinks entities={discoverySite} />
+				{@render credit(site)}
 			</Row>
-		{/if}
-		{#if johnstonFacility}
-			<Row label={m.discovery_site()} value={johnstonFacility} />
 		{/if}
 		{#if johnston?.discovery_method}
 			<Row

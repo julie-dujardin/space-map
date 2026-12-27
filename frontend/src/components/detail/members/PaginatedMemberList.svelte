@@ -4,9 +4,9 @@
 	import MemberRow, { memberFigures } from './MemberRow.svelte';
 	import {
 		entryDiameterKm,
+		entryYear,
 		memberDiameter,
 		memberSite,
-		yearOf,
 		type MemberFigures
 	} from './member-link';
 	import { targetClick, targetHref } from '#lib/state/focus-link.ts';
@@ -17,6 +17,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { extrasolarLookup } from '#lib/fetch/extrasolar/lookup.ts';
 	import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
+	import { yearLabel } from '#lib/format/date.ts';
 	import { recordName } from '#lib/format/star.ts';
 	import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 	import { memberEntryKey, type NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
@@ -182,7 +183,7 @@
 					detail: memberSite(e, localizedDescriptions),
 					thumbnail: e.thumbnail,
 					diameter_km: entryDiameterKm(e),
-					year: yearOf(e.first_obs)
+					year: entryYear(e)
 				};
 			});
 	}
@@ -228,7 +229,7 @@
 			name,
 			thumbnail: hit.thumbnail,
 			diameter_km: hit.diameter_km,
-			year: hit.inception == null ? undefined : String(inceptionYear(hit.inception))
+			year: hit.inception == null ? undefined : yearLabel(inceptionYear(hit.inception))
 		};
 	}
 

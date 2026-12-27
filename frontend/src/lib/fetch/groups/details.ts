@@ -205,10 +205,12 @@ export interface GlobalGroupData {
 	gcat_sites?: GcatSite[];
 	/** Launch-site only: pads GCAT lists across the range, including unplaced ones. */
 	pad_count?: number;
-	/** Discoveries per year across SBDB members (orbit_class / NEO / PHA), from `first_obs`. */
+	/** Discoveries per year across SBDB members (orbit_class / NEO / PHA): the MPC's date, else
+	 *  Wikidata's, else the first observation. */
 	discovery_histogram?: Record<string, number>;
 	/** Discoveries listed below the histogram rather than counted in it,
-	 *  earliest first: Uranus and Neptune, which would stretch its axis. */
+	 *  earliest first: Uranus, Neptune and the comets seen before the Common Era,
+	 *  which would stretch its axis. */
 	listed_discoveries?: { id: string; name: string; year: number }[];
 	/** Biggest member by diameter; absent when nothing has a measured size.
 	 *  The export links the Object.id (`object`). A bare `spkid` needs the

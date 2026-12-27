@@ -326,6 +326,11 @@ export function sameYearDate(year: number, dates: readonly string[]): string {
 	return dates.find((d) => parseIsoDate(d)?.date.getUTCFullYear() === year) ?? String(year);
 }
 
+/** A Gregorian year as a list shows it: "1801", or "467 BC" for -466. */
+export function yearLabel(year: number): string {
+	return year < 0 ? formatIsoDate(String(year)) : String(year);
+}
+
 /** The earliest of some dates. */
 export function earliestDate(dates: readonly string[]): string | undefined {
 	const time = (d: string) => parseIsoDate(d)?.date.getTime() ?? Infinity;

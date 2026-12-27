@@ -253,7 +253,10 @@ export interface NotableMemberEntry extends BodyMassFields {
 	/** As on the object: the V-band geometric albedo. Planets and moons, and
 	 *  small bodies where the hex of `color` cannot hold it. */
 	geometric_albedo?: number;
-	/** Discovery proxy — SBDB first_obs, YYYY-MM-DD or YYYY (members only). */
+	/** YYYY-MM-DD or YYYY, for the year of its row: the discovery of a body, the
+	 *  launch of a probe, the approval of a feature's name. */
+	date?: string;
+	/** `date` in a file of an older export. */
 	first_obs?: string;
 	/** Probe entries on a target body: what the probe did there. `end` is the
 	 *  departure or end of mission; absent while the visit is ongoing. Dates
@@ -821,6 +824,17 @@ export interface GlobalObjectData extends BodyMassFields {
 		n_obs_used?: number;
 		condition_code?: number;
 	};
+	/** The official discovery of a numbered minor planet, from the Minor Planet
+	 *  Center. Its date can be years after `sbdb.first_obs`, the start of the
+	 *  orbit's arc. */
+	mpc_discovery?: {
+		/** YYYY-MM-DD. */
+		date: string;
+		/** As the MPC spells it, so one place can have several names. */
+		site?: string;
+		/** People ("E. W. Elst, G. Pizarro") or a survey ("Spacewatch"). */
+		discoverers: string;
+	};
 	/** How much the AsterSat mutual-orbit fit is worth: the observations behind
 	 *  it, their arc, the residuals, and the system mass and component radii
 	 *  published with it. The elements themselves ride in the position file. */
@@ -974,7 +988,7 @@ export interface GlobalObjectData extends BodyMassFields {
 	 *  comet isn't catalogued (parentless families like Shoemaker-Levy 9). */
 	fragment_of?: FragmentOf;
 	/** Every probe whose curated events target this body, oldest launch first;
-	 *  `first_obs` carries the launch date. Localized labels in `probe_names`.
+	 *  `date` carries the launch date. Localized labels in `probe_names`.
 	 *  On a planetary system's barycenter the list is the whole system's,
 	 *  latest arrival first, each row carrying the members it reached in
 	 *  `visits` instead of a single `visit`. */

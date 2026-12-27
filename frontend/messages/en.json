@@ -2854,7 +2854,7 @@
 	"source_wikidata_role": "structured facts & identifiers",
 	"source_wikipedia_role": "object descriptions",
 	"source_iau_naming_role": "surface feature names",
-	"source_mpc_role": "asteroid & comet designations",
+	"source_mpc_role": "designations & discoveries",
 	"source_jpl_satellite_discovery_role": "natural-moon discovery dates",
 	"source_jpl_satellite_physical_role": "natural-moon masses",
 	"source_celestrak_role": "satellite catalogue",

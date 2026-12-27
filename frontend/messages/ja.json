@@ -819,7 +819,7 @@
 	"source_jonathan_space_report_role": "打ち上げ・天体の履歴",
 	"source_jpl_satellite_discovery_role": "自然衛星の発見日",
 	"source_jpl_satellite_physical_role": "自然衛星の質量",
-	"source_mpc_role": "小惑星・彗星の符号",
+	"source_mpc_role": "符号と発見",
 	"source_wikidata_role": "構造化データと識別子",
 	"source_wikipedia_role": "天体の説明",
 	"tooltip_distance_from_sun": "現在の太陽からの距離",

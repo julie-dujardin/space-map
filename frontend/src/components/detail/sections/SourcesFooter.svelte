@@ -42,7 +42,9 @@
 		lightcurvePole?: boolean;
 		/** Collection-page lineup draws diameter/albedo/spectral type from the Small-Body Database. */
 		sbdb?: boolean;
-		/** Collection-page lineup uses the Wikidata radius fallback for some bodies' size. */
+		/** The collection takes its discovery years from the Minor Planet Center. */
+		mpc?: boolean;
+		/** The collection takes a lineup radius or its discovery years from Wikidata. */
 		wikidata?: boolean;
 		/** Distinct surface-imagery credits for the lineup spheres (deduped by author). */
 		imagery?: Source[];
@@ -67,6 +69,7 @@
 		pck = false,
 		lightcurvePole = false,
 		sbdb = false,
+		mpc = false,
 		wikidata = false,
 		imagery = [],
 		works = [],
@@ -125,7 +128,8 @@
 		}
 
 		// Also on a page with no QID of its own: a lineup radius from P2120 or
-		// P2386, and craft figures from an item that the bundle does not name.
+		// P2386, the discovery years of comets, and craft figures from an item that
+		// the bundle does not name.
 		if (global?.cross_refs?.wikidata_qid || wikidata || global?.wikidata) addProvider('wikidata');
 
 		// Collection-page lineup geometry/metadata, derived from the members shown.
@@ -148,7 +152,7 @@
 		// literature.
 		if (global?.johnston) addProvider('johnston');
 
-		if (global?.cross_refs?.mpc_designation) addProvider('mpc');
+		if (mpc || global?.cross_refs?.mpc_designation || global?.mpc_discovery) addProvider('mpc');
 
 		// Rotational elements. The orientation table merges four disjoint sets,
 		// so the pole is credited to whichever published it — most asteroids on

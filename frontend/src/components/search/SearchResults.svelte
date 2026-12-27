@@ -3,6 +3,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
 	import { thumbnailUrl, type SearchHit } from '#lib/search/client.ts';
+	import { yearLabel } from '#lib/format/date.ts';
 	import { inceptionYear, optionDomId } from '#lib/search/format.ts';
 	import { formatNumber } from '#lib/format/quantities.ts';
 	import { CHUNK, type SearchModel } from '#lib/search/model.svelte.ts';
@@ -56,7 +57,7 @@
 					return hit.discovery_year != null ? { value: String(hit.discovery_year) } : undefined;
 				}
 				return hit.kind === 'object' && hit.inception != null
-					? { value: String(inceptionYear(hit.inception)) }
+					? { value: yearLabel(inceptionYear(hit.inception)) }
 					: undefined;
 			default:
 				return undefined;

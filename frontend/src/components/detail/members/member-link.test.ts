@@ -46,4 +46,13 @@ describe('entryFigures', () => {
 		expect(plain(diameter?.value)).toBe('1.4 km');
 		expect(diameter?.tooltip).toBeUndefined();
 	});
+
+	it('gives the year of its date, whichever name the file has for it', () => {
+		const year = (entry: object) => entryFigures({ name: 'x', ...entry }).year;
+		expect(year({ date: '1801-01-01' })).toBe('1801');
+		expect(year({ first_obs: '1847-08-13' })).toBe('1847');
+		expect(year({ date: '-0466-01-01' })).toBe('467 BC');
+		expect(year({ date: '1995' })).toBe('1995');
+		expect(year({})).toBeUndefined();
+	});
 });

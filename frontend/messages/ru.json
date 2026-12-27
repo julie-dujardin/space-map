@@ -2958,7 +2958,7 @@
 	"source_wikidata_role": "структурированные факты и идентификаторы",
 	"source_wikipedia_role": "описания объектов",
 	"source_iau_naming_role": "названия деталей поверхности",
-	"source_mpc_role": "обозначения астероидов и комет",
+	"source_mpc_role": "обозначения и открытия",
 	"source_jpl_satellite_discovery_role": "даты открытия естественных спутников",
 	"source_jpl_satellite_physical_role": "массы естественных спутников",
 	"source_celestrak_role": "каталог спутников",

@@ -40,6 +40,7 @@ import { heroImage, withGalaxyHero } from '#lib/fetch/objects/galleries.ts';
 import { shortCount } from '#lib/about/about-figures.ts';
 import { diameterKmFromH } from '#lib/math/h-magnitude.ts';
 import { formatKm } from '#lib/format/distance.ts';
+import { discoveryRecord } from '#lib/format/discovery-record.ts';
 import { localName } from '#lib/format/name.ts';
 import type {
 	EntityRef,
@@ -107,6 +108,7 @@ type SeoObjectGlobal = Pick<
 		NonNullable<GlobalObjectData['sbdb']>,
 		'class' | 'first_obs' | 'diameter' | 'H' | 'spec_B' | 'spec_T'
 	>;
+	mpc_discovery?: Pick<NonNullable<GlobalObjectData['mpc_discovery']>, 'date' | 'discoverers'>;
 	wikidata?: Pick<NonNullable<GlobalObjectData['wikidata']>, 'discovery_date' | 'launch_date'>;
 	celestrak?: Pick<
 		NonNullable<GlobalObjectData['celestrak']>,
@@ -412,9 +414,9 @@ function describe(name: string, localized: Describable): string {
 // Composed from exported physical/orbital data so the long tail (provisional
 // asteroids, debris, uncatalogued moons) still gets a factual card line.
 
-/** First 4-digit year in an ISO-ish date string. */
+/** The year of an ISO-ish date string, none before the Common Era. */
 function yearOf(date: string | undefined): string | undefined {
-	return date?.match(/\d{4}/)?.[0];
+	return date?.match(/^\+?(\d{4})/)?.[1];
 }
 
 // Lead noun keyed on the coarse export `type`; small bodies refine via sbdb.class.
@@ -482,15 +484,18 @@ function smallBodyDescription(
 		m.seo_noun_asteroid
 	)();
 
-	// first_obs is a discovery proxy; a real discoverer only comes from Wikidata.
-	const year = yearOf(global.wikidata?.discovery_date?.[0] ?? sbdb.first_obs);
-	const discoverers = (localized?.discoverers ?? []).map((d) => d.name).filter(Boolean);
-	let lead = noun;
-	if (year && discoverers.length)
-		lead = m.seo_lead_discovered({ noun, year, who: joinNames(discoverers) });
-	else if (year) lead = m.seo_lead_first_observed({ noun, year });
+	const { discovered, firstObserved, discoverers } = discoveryRecord(global, localized);
+	const year = yearOf(discovered);
+	const firstYear = yearOf(firstObserved);
+	const who =
+		typeof discoverers === 'string'
+			? discoverers
+			: discoverers && joinNames(discoverers.map((d) => d.name));
+	const parts = [noun];
+	if (year && who) parts[0] = m.seo_lead_discovered({ noun, year, who });
+	else if (year) parts.push(m.seo_attr_discovered({ year }));
+	else if (firstYear) parts[0] = m.seo_lead_first_observed({ noun, year: firstYear });
 
-	const parts = [lead];
 	const km = sbdb.diameter ?? (sbdb.H != null ? diameterKmFromH(sbdb.H) : undefined);
 	if (km != null) parts.push(diameterClause(km));
 	const spec = sbdb.spec_B ?? sbdb.spec_T;
