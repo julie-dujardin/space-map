@@ -1391,6 +1391,42 @@ class TestColourFromScale:
         assert (img[:, 0] == [50, 100, 0]).all()
         assert (img[0] == [50, 100, 0]).all()
 
+    def test_an_entry_can_have_wider_gaps_filled(self, tmp_path):
+        values = np.full((4, 40), 500)
+        values[:, 10:22] = -32768
+        path = self._raster(tmp_path / "a.tif", values)
+        grey = (np.asarray(colour_values(path, self.SCALE)) == 72).all(-1)
+        assert grey.sum() == 4 * 4
+        assert (
+            np.asarray(colour_values(path, self.SCALE, gap_width=12)) == [50, 100, 0]
+        ).all()
+
+    def test_ground_with_no_value_in_the_mask_is_a_gap(self, tmp_path):
+        values = np.full((4, 40), 500)
+        spoilt, blank = values.copy(), values.copy()
+        spoilt[:, 10] = 900
+        blank[:, 10] = -32768
+        path = self._raster(tmp_path / "a.tif", spoilt)
+        mask = self._raster(tmp_path / "b.tif", blank)
+        img = np.asarray(colour_values(path, self.SCALE, masks=[mask]))
+        assert (img == [50, 100, 0]).all()
+
+    def test_a_mask_on_another_grid_is_refused(self, tmp_path):
+        path = self._raster(tmp_path / "a.tif", np.full((4, 40), 500))
+        mask = self._raster(tmp_path / "b.tif", np.full((4, 20), 500))
+        with pytest.raises(ValueError, match=r"^b\.tif: a mask of \(4, 20\)"):
+            colour_values(path, self.SCALE, masks=[mask])
+
+    def test_a_float_tiff_takes_the_ends_and_factor_of_its_entry(self, tmp_path):
+        path = tmp_path / "a.tif"
+        tifffile.imwrite(path, np.array([[0.1, 0.2], [0.3, 0.15]], np.float32))
+        scale = {"ends": ["less", "more"], "colours": ["#000000", "#6432c8"]}
+        layout = {"scale": 100, "ends": [10, 20]}
+        assert np.asarray(colour_values(path, scale, layout)).tolist() == [
+            [[0, 0, 0], [100, 50, 200]],
+            [[100, 50, 200], [50, 25, 100]],
+        ]
+
     def test_reads_raw_samples_of_a_band_of_latitude(self, tmp_path):
         """The ground outside the band is grey."""
         path = tmp_path / "a.img"
@@ -1802,6 +1838,18 @@ class TestRepairThinGaps:
         elev, finite = self._grid(nan_cols=range(2, 14))
         repair_thin_gaps(elev, finite)
         assert not np.isfinite(elev[:, 7]).any()
+
+    def test_a_wide_gap_goes_evenly_from_side_to_side(self):
+        elev = np.array([[1, 1, *[np.nan] * 9, 11, 11]] * 4, np.float32)
+        repair_thin_gaps(elev, np.isfinite(elev), 10)
+        assert np.allclose(elev[:, 1:12], np.arange(1, 12), atol=0.3)
+
+    def test_a_gap_over_the_given_width_keeps_its_core(self):
+        elev = np.full((4, 40), 5, np.float32)
+        elev[:, 10:30] = np.nan
+        repair_thin_gaps(elev, np.isfinite(elev), 10)
+        assert np.isnan(elev[0]).sum() == 10
+        assert np.nanmax(elev) == np.nanmin(elev) == 5
 
     def test_fully_mapped_grid_is_untouched(self):
         elev, finite = self._grid()

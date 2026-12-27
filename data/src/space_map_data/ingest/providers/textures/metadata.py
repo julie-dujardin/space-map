@@ -26,6 +26,8 @@ _DRAWING_KEYS = (
     "lat_range",
     "dead_column",
     "dead_columns",
+    "gap_width",
+    "masks",
     "nodata",
     "grid",
     "values",
@@ -108,10 +110,11 @@ def expand_entry_files(entry: dict) -> list[str]:
 
     Single-frame entries return ``[entry["file"]]``. A ``cylindrical_monthly``
     entry gives the files of each frame: see ``frame_layers``. A chart gives its
-    other ``sheets`` too.
+    other ``sheets`` too, and a map of values its ``masks``.
     """
     layers = [*frame_layers(entry), *(entry.get("sheets") or [])]
-    return [name for layer in layers for name, _ in layer_files(layer)]
+    names = [name for layer in layers for name, _ in layer_files(layer)]
+    return [*names, *entry.get("masks", [])]
 
 
 def drawing_digest(entry: dict) -> str | None:

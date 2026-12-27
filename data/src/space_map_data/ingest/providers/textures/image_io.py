@@ -45,8 +45,9 @@ RECIPE = 1
 _VALUE_BAND_ROWS = 1024
 
 # Neighbour-interpolation passes over nodata before falling back to the flat
-# fill; each pass closes one pixel from either side, so 4 repairs slivers up to
-# 8 px wide and leaves genuinely unmapped regions to `fill`.
+# fill, unless a map names its own `gap_width`; each pass closes one pixel from
+# either side, so 4 repairs slivers up to 8 px wide and leaves genuinely
+# unmapped regions to `fill`.
 GAP_REPAIR_PASSES = 4
 
 # Decoded bytes a chunked TIFF keeps for the reads beside the last one.
@@ -168,7 +169,7 @@ def open_image(
 def raster_size(path: Path, layout: dict | None = None) -> list[int]:
     """Width and height of a raster as it is stored. ``layout`` is the `values`
     of its manifest entry."""
-    if layout is not None:
+    if layout is not None and "shape" in layout:
         rows, columns = layout["shape"]
         return [columns, rows]
     if path.suffix.lower() in (".tif", ".tiff"):
@@ -281,10 +282,10 @@ def _open_values(
     path: Path, layout: dict | None, grid: list[list[Path]] | None = None
 ) -> tuple[np.ndarray, float, float, float | None]:
     """The samples of a raster of values, with their scale, offset and value
-    for no data. ``layout`` is the `values` of its manifest entry, for a file
-    that does not say how it is stored, and ``grid`` its files if it has more
-    than one."""
-    if layout is not None:
+    for no data. ``layout`` is the `values` of its manifest entry, with a
+    `shape` for a file that does not say how it is stored, and ``grid`` its files
+    if it has more than one."""
+    if layout is not None and "shape" in layout:
         rows, columns = layout["shape"]
         scale, nodata = layout.get("scale", 1.0), layout.get("nodata")
         if "column" in layout:
@@ -336,7 +337,9 @@ def _open_values(
         samples = memmap_page(path, page)
         if samples is None:
             samples = page.asarray()
-        return samples, *_gdal_scale_offset(page), _gdal_nodata(page)
+        scale, offset = _gdal_scale_offset(page)
+        factor = (layout or {}).get("scale", 1.0)
+        return samples, scale * factor, offset * factor, _gdal_nodata(page)
 
 
 def place_on_globe(img: Image.Image, lat_range: list[float]) -> Image.Image:
@@ -401,10 +404,14 @@ def colour_values(
     lat_range: list[float] | None = None,
     dead_columns: list[list[int]] | None = None,
     grid: list[list[Path]] | None = None,
+    gap_width: int | None = None,
+    masks: list[Path] | None = None,
 ) -> Image.Image:
     """A single-band raster of values as RGB over the whole globe, coloured
     with a layer's ``scale``. ``grid`` has its files if it has more than one.
-    Thin gaps and the ``dead_columns`` of the file take the values around them.
+    Thin gaps, or those up to ``gap_width`` pixels wide, and the ``dead_columns``
+    of the file take the values around them. Ground with no value in one of the
+    ``masks``, rasters of the same size, has none here.
     Wide gaps are grey, and so are the `blank_lats` of ``layout`` and the ground
     outside ``lat_range``. A raster larger or smaller than the tiers is resampled
     before it is coloured, so that values are averaged and not colours."""
@@ -412,12 +419,20 @@ def colour_values(
     values = _box_average(
         samples, path.name, scale=factor, offset=offset, nodata=nodata
     )
+    for mask in masks or []:
+        other, _, _, blank = _open_values(mask, None)
+        if other.shape != samples.shape:
+            raise ValueError(
+                f"{mask.name}: a mask of {other.shape}, but the map is {samples.shape}"
+            )
+        there = _box_average(other, mask.name, scale=1, offset=0, nodata=blank)
+        values[~np.isfinite(there)] = np.nan
     block = samples.shape[1] // values.shape[1]
     for first, last in dead_columns or []:
         count = (last - first) % samples.shape[1] + 1
         dead = (first + np.arange(count)) % samples.shape[1] // block
         values[:, dead[dead < values.shape[1]]] = np.nan
-    repair_thin_gaps(values, np.isfinite(values))
+    repair_thin_gaps(values, np.isfinite(values), gap_width)
     south, north = lat_range or (-90, 90)
     lats = north - (np.arange(len(values)) + 0.5) * (north - south) / len(values)
     for bottom, top in (layout or {}).get("blank_lats", []):
@@ -800,7 +815,9 @@ def _gap_front(known: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return ys, xs
 
 
-def repair_thin_gaps(elev: np.ndarray, finite: np.ndarray) -> int:
+def repair_thin_gaps(
+    elev: np.ndarray, finite: np.ndarray, width: int | None = None
+) -> int:
     """Fill narrow nodata slivers from their neighbours in place; return px fixed.
 
     Global DEMs routinely ship a dead edge column or blank polar row (Schenk's
@@ -811,14 +828,20 @@ def repair_thin_gaps(elev: np.ndarray, finite: np.ndarray) -> int:
     Only the advancing front is materialised as coordinates, so the extra
     working set stays proportional to gap perimeter, not gap area — a
     half-unmapped DEM like Io must not cost another whole-image array.
+
+    A ``width`` is the widest gap to fill, an even number of pixels, for a map with wider ones.
+    The values are then evened out from one side to the other, as copies of the
+    pixels at the edge show as streaks in a gap that wide.
     """
     h, w = elev.shape
     known = finite.copy()
     repaired = 0
-    for _ in range(GAP_REPAIR_PASSES):
+    filled = []
+    for _ in range(width // 2 if width else GAP_REPAIR_PASSES):
         ys, xs = _gap_front(known)
         if ys.size == 0:
             break
+        filled.append((ys, xs))
         total = np.zeros(ys.size, dtype=np.float32)
         count = np.zeros(ys.size, dtype=np.float32)
         for yy, xx in (
@@ -835,6 +858,20 @@ def repair_thin_gaps(elev: np.ndarray, finite: np.ndarray) -> int:
         elev[ys, xs] = (total / count).astype(elev.dtype)
         known[ys, xs] = True
         repaired += int(ys.size)
+    if width and filled:
+        ys, xs = (np.concatenate(part) for part in zip(*filled, strict=True))
+        # The core of a gap that is too wide has no value.
+        beside = [
+            (np.where(known[yy, xx], yy, ys), np.where(known[yy, xx], xx, xs))
+            for yy, xx in (
+                (np.maximum(ys - 1, 0), xs),
+                (np.minimum(ys + 1, h - 1), xs),
+                (ys, (xs - 1) % w),
+                (ys, (xs + 1) % w),
+            )
+        ]
+        for _ in range(width * width // 2):
+            elev[ys, xs] = sum(elev[at] for at in beside) / 4
     return repaired
 
 

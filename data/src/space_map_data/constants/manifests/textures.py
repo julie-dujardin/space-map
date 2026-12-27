@@ -144,6 +144,30 @@ _VALUE_OPTIONS = {
 }
 
 
+def _check_reduced(entry: dict, where: str) -> None:
+    """Check how the downloader reduces a TIFF of values that is far larger than
+    any map drawn from it. It takes one row of every `step`, and the mean of as
+    many columns. Samples at the `nodata` value or outside the `valid` range,
+    [lowest, highest], are no data."""
+    if "reduced" not in entry:
+        return
+    reduced = entry["reduced"]
+    if not isinstance(reduced, dict) or set(reduced) - {"valid"} != {"step", "nodata"}:
+        raise ValueError(
+            f"{where}: `reduced` has a `step`, a `nodata` and maybe a `valid` range"
+        )
+    if type(reduced["step"]) is not int or reduced["step"] < 2:
+        raise ValueError(f"{where}: the `step` of `reduced` is a number of rows")
+    if "valid" in reduced and (
+        len(reduced["valid"]) != 2 or reduced["valid"][0] >= reduced["valid"][1]
+    ):
+        raise ValueError(f"{where}: `valid` is [lowest, highest]")
+    if not entry.get("colour_from_scale") or "download_url" not in entry:
+        raise ValueError(
+            f"{where}: `reduced` needs `colour_from_scale` and a `download_url`"
+        )
+
+
 def _check_values(layout: object, where: str) -> None:
     """Check how a file that is not a GeoTIFF stores its values: `shape` as
     rows and columns, with the numpy type of a `sample`, or the `column` of a
@@ -165,17 +189,22 @@ def _check_values(layout: object, where: str) -> None:
     `noise` of the depth in each scan. The `grid` has a row for each scan: its
     cube, its wavelengths and its geometry.
 
+    A GeoTIFF says how it is stored, so its `values` have only a `scale` or the
+    `ends`.
+
     Optional are `scale`, `nodata`, the `max` above which a stored value is no
     data, the `header_bytes` before the samples, `south_first` for rows that
     start at the south pole, `corners: true` for a `column` or a `sample` with a
     value on each corner of the cells, `blank_lats` for the bands of latitude
     that nothing saw, as [south, north], and the values at the `ends` of a scale
     that has no numbers."""
-    if (
-        not isinstance(layout, dict)
-        or set(layout) - _VALUE_OPTIONS
-        not in [{"shape", form} for form in _VALUE_FORMS]
-        or len(layout["shape"]) != 2
+    if not isinstance(layout, dict) or (
+        not set() < set(layout) <= {"scale", "ends"}
+        and (
+            set(layout) - _VALUE_OPTIONS
+            not in [{"shape", form} for form in _VALUE_FORMS]
+            or len(layout["shape"]) != 2
+        )
     ):
         raise ValueError(
             f"{where}: `values` has a `shape`, and one of {', '.join(_VALUE_FORMS)}"
@@ -330,6 +359,19 @@ def check_layer(entry: dict, where: str) -> None:
         _check_values(entry["values"], where)
         if not coloured:
             raise ValueError(f"{where}: `values` needs `colour_from_scale`")
+    _check_reduced(entry, where)
+    if "gap_width" in entry and not (
+        coloured
+        and type(entry["gap_width"]) is int
+        and entry["gap_width"] > 0
+        # A gap is filled from both sides at once.
+        and entry["gap_width"] % 2 == 0
+    ):
+        raise ValueError(
+            f"{where}: `gap_width` is an even number of pixels, of a map of values"
+        )
+    if "masks" in entry and not (coloured and isinstance(entry["masks"], list)):
+        raise ValueError(f"{where}: `masks` are files, for a map of values")
     _check_chart(entry, where)
     _check_units(entry, where)
     # The pyramid build mends one `dead_column` only.
@@ -387,8 +429,13 @@ def check_layer(entry: dict, where: str) -> None:
             )
         if entry["file"] != scans[0][0]:
             raise ValueError(f"{where}: `file` is the first of the `grid`")
-        if "ends" in scale and "ends" not in form:
-            raise ValueError(f"{where}: a `scale` with `ends` needs `ends` of `values`")
+    if (
+        coloured
+        and "ends" in scale
+        and "ends" not in form
+        and ("band_depth" in form or "reduced" in entry)
+    ):
+        raise ValueError(f"{where}: a `scale` with `ends` needs `ends` of `values`")
     if "ends" in entry.get("values", {}) and "ends" not in (scale or {}):
         raise ValueError(f"{where}: `ends` of `values` need a `scale` with `ends`")
     # The pyramid build reads the raw values.

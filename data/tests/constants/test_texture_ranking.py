@@ -63,6 +63,17 @@ def _band_depth(**change: object) -> dict:
     }
 
 
+def _reduced(**change: object) -> dict:
+    return _scaled(ENDS) | {
+        "colour_from_scale": True,
+        "tiles": False,
+        "download_url": "https://maps.test/large.tif",
+        "values": {"ends": [0, 1], "scale": 100},
+        "reduced": {"step": 20, "nodata": 0, "valid": [0, 0.6]} | change,
+        "gap_width": 20,
+    }
+
+
 class TestCheckLayer:
     def test_accepts_a_layer_and_an_entry_without_one(self):
         check_layer(_entry("naif-499", "gedr.tif", **LAYER), "x")
@@ -70,6 +81,9 @@ class TestCheckLayer:
 
     def test_accepts_a_band_depth(self):
         check_layer(_entry("naif-901", "x", **LAYER) | _band_depth(), "x")
+
+    def test_accepts_a_reduced_file(self):
+        check_layer(_entry("naif-301", "x", **LAYER) | _reduced(), "x")
 
     @pytest.mark.parametrize(
         "scale",
@@ -182,6 +196,17 @@ class TestCheckLayer:
             (_band_depth(continuum_um=[1.8, 1.7]), "are \\[low, high\\]"),
             (_band_depth() | {"file": "other.fit"}, "first of the `grid`"),
             (_band_depth() | _scaled(ENDS), "needs `ends` of `values`"),
+            (_reduced() | {"values": {"scale": 100}}, "needs `ends` of `values`"),
+            (_reduced() | {"values": {}}, "has a `shape`"),
+            (_reduced(step=1), "is a number of rows"),
+            (_reduced(valid=[1, 0]), "is \\[lowest, highest\\]"),
+            (_reduced(rows=3), "has a `step`"),
+            (_reduced() | {"gap_width": 0}, "is an even number"),
+            (_reduced() | {"gap_width": 9}, "is an even number"),
+            ({"reduced": {"step": 2, "nodata": 0}}, "needs `colour_from_scale`"),
+            ({"gap_width": 20}, "is an even number"),
+            ({"masks": ["b.tif"]}, "for a map of values"),
+            (_reduced() | {"masks": "b.tif"}, "are files"),
             ({"values": {"shape": [2, 4], "label": "fits"}}, "is `pds3`"),
             (
                 {"values": {"shape": [2, 4], "label": "pds3", "corners": True}},
