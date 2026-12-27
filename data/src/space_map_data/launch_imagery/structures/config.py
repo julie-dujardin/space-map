@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from ..grid import Box
 
 _FLORIDA, _TEXAS = "America/New_York", "America/Chicago"
-_VIRGINIA = "America/New_York"
+_VIRGINIA, _ARIZONA = "America/New_York", "America/Phoenix"
 
 
 @dataclass(frozen=True)
@@ -836,4 +836,65 @@ UCHINOURA = Structures(
     ),
     # Their rims fit those in the photo best so, on nearly every block alike.
     canopy_off=(-6, -11),
+)
+
+KITT_PEAK = Structures(
+    lidar="AZ_BrawleyRillito_TL_2018",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 6220, 5279, 6230, 5287),
+    flights=(
+        Flight(
+            2023,
+            Seams("2023_Arizona_Image_Dates", _ARIZONA),
+            height_km=12,
+            exposures=True,
+            east_west=True,
+            walls_m=0.3,
+        ),
+        Flight(2021, Seams("Seamlines_AZ4_2021", _ARIZONA), height_km=6.8, cost=0.5),
+        Flight(2019, Seams("AZ_Seamlines2019", _ARIZONA), height_km=3.75, cost=0.6),
+        Flight(2017, Seams("AZ2017_Seamlines", _ARIZONA), height_km=5, cost=0.7),
+    ),
+    # The McMath-Pierce.
+    solar_telescopes=(
+        SolarTelescope(
+            "618b2ff8-cb24-4ae0-8759-4ed62465a1ce",
+            (-111.595368, 31.958490),
+            width=11,
+            height=31,
+            mirror=38,
+            heading=180,
+            slope=32.2,
+            tube=11.2,
+            start=9.3,
+            top=33.5,
+        ),
+    ),
+    bare=(
+        "00519807-ff8e-41e3-81a8-c2e8f3166046",  # a rock
+        "53f22f66-d6a6-4bf3-922f-d35e21fada3a",  # the dish of the VLBA, which turns
+        "e358d3d3-3960-431e-8076-ebf46a2f0317",  # the next one again
+        "d233f722-0af7-4b80-bcde-4e5ab5ce6496",  # a storage tank again
+    ),
+    # DSN's 34 m antenna stands in for the 25 m one of the VLBA. The lidar has the
+    # place and the ground, and the photo the heading.
+    models=(
+        Model(
+            "Deep Space Network 34-meter/Deep Space Network 34-meter.glb",
+            lon=-111.6124145,
+            lat=31.9562988,
+            height=1918,
+            heading=140,
+            scale=25 / 34,
+            pictured=(-111.6123682, 31.9562350, 32),
+        ),
+    ),
+    moved=(("e90d24da-0f30-42a7-8da0-914b8a51943b", -5, -1.6),),
+    # Crowns have a median of 0.35 north of the summit, and 0.07 to 0.10 where it
+    # burnt in June 2022.
+    alive=0.22,
+    fitted=True,
+    hilly=True,
+    domes=True,
 )

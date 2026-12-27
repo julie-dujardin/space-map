@@ -1,4 +1,5 @@
-"""The launch sites with imagery of their own, and the ground each one shows."""
+"""The launch sites and the observatories with imagery of their own, and the ground
+each one shows."""
 
 import csv
 import logging
@@ -23,6 +24,7 @@ from .cap import CapBox
 from .grid import CAP_LAT, DEGREE_M, TILE, Box, shrunk
 from .structures.config import (
     CAPE_CANAVERAL,
+    KITT_PEAK,
     MAHIA,
     MASSEYS,
     STARBASE,
@@ -239,8 +241,9 @@ _PICTURED = {
     # Not Space Port Kii: the last photo of it is from before it was built.
 }
 
-# Places without a pad, where rockets are tested, beside the site of their host.
-_TEST_SITES = (
+# Sites without a pad of GCAT. One with a ``host`` is on the 10 m patch of that
+# site; the others have their own.
+_WITHOUT_PAD = (
     ImagerySite(
         "masseys",
         "Massey's Test Site",
@@ -249,6 +252,21 @@ _TEST_SITES = (
         MASSEYS,
         host="starbase",
         near_km=1.8,
+    ),
+    ImagerySite(
+        "kitt-peak",
+        "Kitt Peak National Observatory",
+        (
+            # Mayall, WIYN and McMath-Pierce, then the 12 m dish, MDM and the VLBA.
+            (-111.60004, 31.96403),
+            (-111.60072, 31.95806),
+            (-111.59500, 31.95840),
+            (-111.61484, 31.95329),
+            (-111.61589, 31.95157),
+            (-111.61243, 31.95631),
+        ),
+        _naip(2023, 16, 0.3, ("Q2",)),
+        KITT_PEAK,
     ),
 )
 
@@ -283,9 +301,9 @@ def _pads() -> list[_Pad]:
     return found
 
 
-def launch_sites() -> list[ImagerySite]:
-    """Every launch range with a pad that GCAT places well, and the test sites.
-    Pads whose ground is on the same tiles are one site, and a range can have
+def imagery_sites() -> list[ImagerySite]:
+    """Every launch range with a pad that GCAT places well, and the sites without
+    one. Pads whose ground is on the same tiles are one site, and a range can have
     several."""
     groups: list[tuple[Box, list[int]]] = []
     pads = _pads()
@@ -322,13 +340,26 @@ def launch_sites() -> list[ImagerySite]:
                 own.others if own else None,
             )
         )
-    hosts = {site.slug: site for site in sites}
-    for site in _TEST_SITES:
-        if host := hosts.get(site.host or ""):
-            sites.append(replace(site, ground=host.places))
+    launch = {site.slug: site for site in sites}
+    for site in _WITHOUT_PAD:
+        if site.host in launch:
+            sites.append(replace(site, ground=launch[site.host].places))
+        elif why := f"no site {site.host}" if site.host else _shares(site, sites):
+            log.warning("%s is left out: %s", site.slug, why)
         else:
-            log.warning("%s is left out: no site %s", site.slug, site.host)
+            sites.append(site)
     return sites
+
+
+def _shares(site: ImagerySite, others: list[ImagerySite]) -> str | None:
+    """Why a site cannot have a 10 m patch beside those of ``others``."""
+    box = _ground(site.places)
+    near = [
+        other.slug
+        for other in others
+        if not other.host and not _apart(box, _ground(other.places))
+    ]
+    return _refused(box) or (f"it shares tiles with {near[0]}" if near else None)
 
 
 def _refused(box: Box) -> str | None:

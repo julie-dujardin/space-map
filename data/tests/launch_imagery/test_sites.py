@@ -32,7 +32,7 @@ def found(tmp_path, monkeypatch) -> dict[str, sites.ImagerySite]:
     (tmp_path / "gcat").mkdir()
     (tmp_path / "gcat" / "lp.tsv").write_text("\n".join(rows))
     monkeypatch.setattr(sites, "SOURCES_POSITION_DIR", tmp_path)
-    return {site.slug: site for site in sites.launch_sites()}
+    return {site.slug: site for site in sites.imagery_sites()}
 
 
 @pytest.fixture
@@ -63,6 +63,7 @@ class TestLaunchSites:
             "cape-canaveral",
             "hammaguir",
             "hammaguir-bechar",
+            "kitt-peak",
             "vandenberg",
         }
 
@@ -70,7 +71,7 @@ class TestLaunchSites:
         assert "masseys" not in found
 
 
-class TestTestSites:
+class TestSitesWithoutPad:
     @pytest.fixture
     def found(self, tmp_path, monkeypatch) -> dict[str, sites.ImagerySite]:
         pads = [("LP1A", -97.1570, 25.9972), ("LX1", -97.1552, 25.9972)]
@@ -81,7 +82,7 @@ class TestTestSites:
         (tmp_path / "gcat").mkdir()
         (tmp_path / "gcat" / "lp.tsv").write_text("\n".join(rows))
         monkeypatch.setattr(sites, "SOURCES_POSITION_DIR", tmp_path)
-        return {site.slug: site for site in sites.launch_sites()}
+        return {site.slug: site for site in sites.imagery_sites()}
 
     def test_has_the_ground_of_its_host_and_one_patch(self, found):
         host, guest = found["starbase"], found["masseys"]
@@ -99,6 +100,19 @@ class TestTestSites:
         host, guest = tiles(found["starbase"]), tiles(found["masseys"])
         assert host and guest and len(guest) < len(host)
         assert not host & guest
+
+    def test_one_without_a_host_has_its_own_ground(self, found):
+        observatory = found["kitt-peak"]
+        assert observatory.ids == ["kitt-peak-10m", "kitt-peak"]
+        west, south, east, north = sites.Plan(observatory).wide.bounds
+        for lon, lat in observatory.places:
+            assert west < lon < east and south < lat < north
+
+    def test_one_on_the_ground_of_another_is_left_out(self, found):
+        near = sites.ImagerySite("near", "Near", ((-97.3, 26.1),))
+        others = [found["masseys"], found["starbase"]]
+        assert sites._shares(near, others) == "it shares tiles with starbase"
+        assert not sites._shares(found["kitt-peak"], others)
 
 
 class TestPlan:

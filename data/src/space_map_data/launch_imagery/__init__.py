@@ -1,4 +1,4 @@
-"""Sharper ground at launch sites, as patches of Earth's colour pyramid.
+"""Sharper ground at launch sites and observatories, on Earth's colour pyramid.
 
 Each site is two patches for each quarter of the pyramid: Sentinel-2 at its
 full 10 m around the pads, and where an open aerial photo exists, that photo

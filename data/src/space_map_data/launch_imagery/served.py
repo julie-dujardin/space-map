@@ -34,7 +34,7 @@ from .sites import (
     ImagerySite,
     Plan,
     coarser,
-    launch_sites,
+    imagery_sites,
 )
 
 log = logging.getLogger(__name__)
@@ -119,12 +119,12 @@ class Served:
         return out
 
     def sites(self) -> list[ImagerySite]:
-        """The launch sites that the map can show. Rockets also fly from ships
-        and planes, over open sea."""
-        sites = launch_sites()
+        """The sites that the map can show. Rockets also fly from ships and
+        planes, over open sea."""
+        sites = imagery_sites()
         ashore = [site for site in sites if self._ashore(site)]
         log.info(
-            "%d launch sites, and %d in open sea are left out",
+            "%d sites, and %d in open sea are left out",
             len(ashore),
             len(sites) - len(ashore),
         )

@@ -426,7 +426,7 @@ class TestSites:
             for name, place in (("near", (-179.5, 57.0)), ("far", (-170.0, 0.0)))
         )
         monkeypatch.setattr(
-            "space_map_data.launch_imagery.served.launch_sites", lambda: [near, far]
+            "space_map_data.launch_imagery.served.imagery_sites", lambda: [near, far]
         )
         for site, pick in ((near, np.argmin), (far, np.argmax)):
             box = Plan(site).wide.at(9)
