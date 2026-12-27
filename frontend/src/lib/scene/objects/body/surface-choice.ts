@@ -1,6 +1,7 @@
 import type { MeshStandardMaterial } from 'three';
 import type { LayerFields } from '#lib/fetch/surface-maps.ts';
 import { pickTexture, textureAllowed, type TextureDistribution } from '#lib/host.ts';
+import { MAP_LIGHT } from '#lib/scene/objects/surface/photometry.ts';
 import { sceneSettings } from '#lib/scene/settings.svelte.ts';
 import type { BodyObjects } from '#lib/scene/types.ts';
 
@@ -47,4 +48,17 @@ export function shownMap(bo: BodyObjects): BodyObjects['surfaceMap'] {
  *  look or the height of the ground, its shadows read as data. */
 export function showsTerrain(map: PickFields | undefined): boolean {
 	return !map?.kind || map.kind === 'visible' || map.kind === 'relief';
+}
+
+/** Whether the ground of `bo` has names drawn on it, as an old chart does. Our
+ *  own names, craft and traverses on that ground hide, but for the selected one. */
+export function hasOwnNames(bo: BodyObjects): boolean {
+	return shownMap(bo)?.kind === 'historical';
+}
+
+/** The light on `map`, one of `MAP_LIGHT`. A chosen map of anything but the look
+ *  of the ground is data, and a relief needs the Sun to stand out. */
+export function mapLight(map: PickFields | undefined): number {
+	if (!map?.chosen || !map.kind || map.kind === 'visible') return MAP_LIGHT.sun;
+	return map.kind === 'relief' ? MAP_LIGHT.held : MAP_LIGHT.even;
 }

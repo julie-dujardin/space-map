@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { configureHost } from '#lib/host.ts';
-import { pickSurface, showsTerrain } from './surface-choice';
+import { MAP_LIGHT } from '#lib/scene/objects/surface/photometry.ts';
+import { mapLight, pickSurface, showsTerrain } from './surface-choice';
 
 const chosen = vi.hoisted(() => ({ surfaceMaps: {} as Record<string, string> }));
 vi.mock('#lib/scene/settings.svelte.ts', () => ({ sceneSettings: () => chosen }));
@@ -48,4 +49,17 @@ it('shows the terrain under the look and the height of the ground alone', () => 
 	expect(shown.map((map) => showsTerrain(map))).toEqual(shown.map(() => true));
 	const others = ['infrared', 'radar', 'composition', 'fields', 'historical', 'geology', 'new'];
 	expect(others.map(layer).some((map) => showsTerrain(map))).toBe(false);
+});
+
+describe('mapLight', () => {
+	it('lights a chosen map of data evenly, and holds a relief under the bloom', () => {
+		expect(mapLight({ kind: 'geology', chosen: true })).toBe(MAP_LIGHT.even);
+		expect(mapLight({ kind: 'relief', chosen: true })).toBe(MAP_LIGHT.held);
+	});
+
+	it('leaves the look of the ground to the Sun', () => {
+		expect(mapLight(undefined)).toBe(MAP_LIGHT.sun);
+		expect(mapLight({ chosen: true })).toBe(MAP_LIGHT.sun);
+		expect(mapLight({ kind: 'visible', chosen: true })).toBe(MAP_LIGHT.sun);
+	});
 });

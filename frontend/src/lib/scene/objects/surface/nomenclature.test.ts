@@ -17,13 +17,13 @@ function scene(
 	diamsM: number[],
 	altitudeKm: number,
 	activeIdx = -1,
-	{ id = 'body', clouds = false } = {}
+	{ id = 'body', clouds = false, kind = undefined as string | undefined } = {}
 ) {
 	const group = new Group();
 	const mesh = new Object3D();
 	group.add(mesh);
 	const labels = diamsM.map(() => {
-		const lbl = new Object3D();
+		const lbl = Object.assign(new Object3D(), { element: { classList: { toggle() {} } } });
 		lbl.position.set(kmToScene(R_KM), 0, 0);
 		mesh.add(lbl);
 		return lbl as unknown as CSS2DObject;
@@ -32,6 +32,7 @@ function scene(
 	const bo = {
 		body: { data: { id, radiusKm: R_KM } },
 		clouds: clouds ? { mesh: { visible: true } } : null,
+		surfaceMap: { kind },
 		group,
 		radiusScene: kmToScene(R_KM),
 		nomenclatureLabels: labels,
@@ -62,6 +63,13 @@ describe('updateNomenclatureVisibility', () => {
 		expect(scene(two, 100, 1, { clouds: true })).toEqual([false, true]);
 		expect(scene(two, 100, -1, { clouds: true })).toEqual([false, false]);
 		expect(scene(two, 100, -1, { clouds: true, id: EARTH_ID })).toEqual([true, true]);
+	});
+
+	it('hides all but the active feature on a map with names of its own', () => {
+		const two = [10_000, 10_000];
+		expect(scene(two, 100, 1, { kind: 'historical' })).toEqual([false, true]);
+		expect(scene(two, 100, -1, { kind: 'historical' })).toEqual([false, false]);
+		expect(scene(two, 100, -1, { kind: 'geology' })).toEqual([true, true]);
 	});
 
 	it('hides features too small on screen, never ones too large', () => {

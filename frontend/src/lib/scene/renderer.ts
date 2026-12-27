@@ -125,7 +125,7 @@ import { syncAnisotropy } from './objects/surface/anisotropy';
 import { recordAtmospherePerf } from './perf/atmosphere-governor';
 import { loadBodyTexture, unloadBodyTexture } from './objects/body/textures';
 import { syncSurfaceMap } from './objects/body/system';
-import { showsTerrain } from './objects/body/surface-choice';
+import { hasOwnNames, showsTerrain } from './objects/body/surface-choice';
 import { joinAwaitedNutation } from './objects/body/orientation-apply';
 import { onSystemsGlobalSettled } from '#lib/fetch/systems-global.ts';
 import { BodyAppearances, type BodyAppearance } from './objects/body/appearance';
@@ -1623,7 +1623,7 @@ export class SceneRenderer {
 		// An exposure for the place needs the sunlight of the place.
 		const realistic = this.physical || sceneSettings().realisticLighting;
 		const sunScale = this.sunIntensityScale * this.exposureGain;
-		updateSurfaceAlbedo(this.bodyObjects, this.physical);
+		updateSurfaceAlbedo(this.bodyObjects, this.physical, this.exposureGain);
 		setEclipseLeakPhysical(this.physical);
 		setNightLightLevel(
 			this.physical ? this.exposure.value : null,
@@ -2338,6 +2338,12 @@ export class SceneRenderer {
 	 *  last frame drew it; its parent is then the body it stands on. */
 	isLanded(id: string): boolean {
 		return Boolean(this.bodyObjects.get(id)?.isLanded);
+	}
+
+	/** @internal Whether the map on the ground of `id` hides what stands on it. */
+	hasOwnNames(id: string): boolean {
+		const bo = this.bodyObjects.get(id);
+		return !!bo && hasOwnNames(bo);
 	}
 
 	/** @internal Whether the tile host has failed the tiles that `id` draws its

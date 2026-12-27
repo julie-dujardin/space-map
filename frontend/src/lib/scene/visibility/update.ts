@@ -15,7 +15,7 @@ import {
 	setEllipsoidOccluder
 } from './ellipsoid';
 import { VISIBILITY } from './thresholds';
-import { barycenterPrimaryId } from '#lib/scene/state/bodies.svelte.ts';
+import { barycenterPrimaryId, collisionParentId } from '#lib/scene/state/bodies.svelte.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import {
 	applyLabelDisplay,
@@ -40,6 +40,7 @@ import { behindGround } from './horizon';
 import { reliefRadiiKm } from './camera-limits';
 import { AU_SCALE, kmToScene } from '#lib/math/units.ts';
 import { modelUnitScene, type OccluderSphere } from '../objects/body/model';
+import { hasOwnNames } from '../objects/body/surface-choice';
 import { updateStarTransition } from '../objects/sun';
 import { PC_SCENE } from '../starfield/tree';
 import { shadowRadius } from '#lib/scene/black-hole/hole.ts';
@@ -92,6 +93,13 @@ function discRadiusScene(bo: BodyObjects): number {
 	if (rsKm) return shadowRadius(kmToScene(rsKm), bo.cachedDist, bo.radiusScene);
 	if (bo.radiusScene > 0) return bo.radiusScene;
 	return (bo.body.placeRadiusPc ?? 0) * PC_SCENE;
+}
+
+/** Whether `bo` stands on ground whose map hides what is on it. */
+function onOwnNames(bo: BodyObjects, bodyObjects: Map<string, BodyObjects>): boolean {
+	const hostId = bo.isLanded && collisionParentId(bo.body.data.parentId);
+	const ground = hostId ? bodyObjects.get(hostId) : undefined;
+	return !!ground && hasOwnNames(ground);
 }
 
 /** The share of each rung of the ladder that the halo of the rung above
@@ -410,12 +418,13 @@ export function updateBodyVisibility(
 		const screenR = discR > 0 ? (discR / dist) * projScale : 0;
 		const ladderLeft = _ladderLeft.get(body.data.id);
 		const onLadder = ladderLeft !== undefined;
+		const isFocused = ctx.visibility.inFocus(body.data.id);
 		// The one gate for everything the body draws in the main scene.
+		bo.hiddenByMap = !isFocused && onOwnNames(bo, bodyObjects);
 		const drawn = isDrawn(bo);
 		bo.root.visible = drawn;
 
 		let showLabel: boolean;
-		const isFocused = ctx.visibility.inFocus(body.data.id);
 		const isSystemRoot = focusedSystemId !== null && body.data.id === focusedSystemId;
 		const centreShare = ctx.visibility.systemCentres.get(body.data.id);
 		// A star that the reader asked for keeps its halo and name in any sky, and

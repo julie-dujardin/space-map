@@ -239,6 +239,17 @@
 	font-size: 14px;
 	font-weight: 600;
 }
+/* An old chart can be white paper. */
+.scene-feature-label--active.scene-feature-label--on-chart {
+	text-shadow:
+		0 0 1px #000,
+		0 0 2px #000,
+		0 0 2px #000,
+		0 0 2px #000,
+		0 0 4px #000,
+		0 0 4px #000,
+		0 0 4px #000;
+}
 
 /* Trajectory end labels — created by objects/travel/path-overlay.ts. One per end
  * of each trajectory the planner is drawing: where it is and when the craft is

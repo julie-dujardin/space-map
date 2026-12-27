@@ -122,13 +122,17 @@ export function typePriority(type: ObjectType): number {
 }
 
 /** True when the scene draws the body: it has a place, it is not the hidden
- *  half of a carried pair, and its spin does not wait on its nutation terms. */
+ *  half of a carried pair, its spin does not wait on its nutation terms, and
+ *  the map it stands on does not hide it. */
 export function isDrawn(bo: BodyObjects): boolean {
-	return bo.body.position !== null && !bo.carried && !bo.body.nutPrecAwaited;
+	return bo.body.position !== null && !bo.carried && !bo.body.nutPrecAwaited && !bo.hiddenByMap;
 }
 
 export interface BodyObjects {
 	body: PositionedBody;
+	/** It stands on ground whose map has names of its own (`hasOwnNames`), and
+	 *  the reader did not select it. */
+	hiddenByMap?: boolean;
 	/** Parent of everything the body draws in the main scene, at the place of
 	 *  the body. Visible only while the body has a place. */
 	root: Group;

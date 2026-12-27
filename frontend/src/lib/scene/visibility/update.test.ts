@@ -77,6 +77,7 @@ function scene(objectType: ObjectType, starPoint = false) {
 			})
 		)
 	} as unknown as BodyObjects;
+	const bodies = new Map([['body', bo]]);
 	const fades = new VisibilityThresholdFades();
 	let focused: string | undefined;
 	const ctx = {
@@ -106,6 +107,7 @@ function scene(objectType: ObjectType, starPoint = false) {
 	const renderer = { domElement: { clientWidth: 1000, clientHeight: 1000 } } as WebGLRenderer;
 	return {
 		bo,
+		bodies,
 		ctx,
 		fades,
 		/** `offset` moves the body off the axis of the view, in scene units. */
@@ -117,7 +119,7 @@ function scene(objectType: ObjectType, starPoint = false) {
 			fades.beginFrame(dtMs);
 			focused = focusedId;
 			updateBodyVisibility(
-				new Map([['body', bo]]),
+				bodies,
 				camera,
 				ctx,
 				[0, 0, 0],
@@ -575,4 +577,34 @@ describe('a planet of another star', () => {
 		expect(bo.group.visible).toBe(false);
 		expect(bo.trail!.visible).toBe(false);
 	});
+});
+
+/** A craft on the ground of a body that draws a chart. */
+function lander() {
+	const made = scene(ObjectType.SPACECRAFT);
+	made.bo.body.data.parentId = 'ground';
+	made.bo.isLanded = true;
+	const ground = {
+		body: { data: { id: 'ground' }, position: null },
+		root: new Group(),
+		group: new Group(),
+		surfaceMap: { id: 'chart', kind: 'historical' }
+	} as unknown as BodyObjects;
+	made.bodies.set('ground', ground);
+	return { ...made, ground };
+}
+
+it('hides a craft on ground with names of its own, but for the one in focus', () => {
+	const { bo, frame, ground } = lander();
+	frame(20, 16, 'other');
+	expect([bo.root.visible, bo.label!.parent]).toEqual([false, null]);
+	frame(20, 16);
+	expect(bo.root.visible).toBe(true);
+	ground.surfaceMap!.kind = 'geology';
+	frame(20, 16, 'other');
+	expect(bo.root.visible).toBe(true);
+	ground.surfaceMap!.kind = 'historical';
+	bo.isLanded = false;
+	frame(20, 16, 'other');
+	expect(bo.root.visible).toBe(true);
 });

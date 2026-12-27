@@ -28,7 +28,7 @@ import { bodyFixedUnit, displacementsKmAt } from '#lib/scene/position/rendered-s
 import { kmToScene } from '#lib/math/units.ts';
 import { acceptedBodyLabelRects } from '#lib/scene/label/culling.ts';
 import { castModelRadius, modelUnitScene } from '../body/model';
-import { showsTerrain } from '../body/surface-choice';
+import { hasOwnNames, showsTerrain } from '../body/surface-choice';
 import { surfaceOf } from '../body/system';
 import { onTapNotDrag } from '../tap-not-drag';
 import type { BodyObjects } from '#lib/scene/types.ts';
@@ -355,8 +355,9 @@ const MODEL_HORIZON_MARGIN = 0.12;
  *
  * The URL-selected feature is exempted from the size/disc-fraction checks and
  * the count (but not the hemisphere check, so it can't bleed through the far
- * side). Clouds hide the non-active labels, except on Earth: its clouds are on
- * by default and would leave its launch sites unseen.
+ * side). A map with names of its own hides the non-active labels. So do clouds,
+ * except on Earth: its clouds are on by default and would leave its launch
+ * sites unseen.
  *
  * Survivors write their screen-space center to `bo.nomenclatureSX/SY` for the
  * collision pass; hidden labels get `NaN`.
@@ -384,8 +385,11 @@ export function updateNomenclatureVisibility(
 	const activeIdx = bo.nomenclatureActiveIndex ?? -1;
 	const n = labels.length;
 	const cloudsHide = !!bo.clouds?.mesh.visible && bo.body.data.id !== EARTH_ID;
+	const ownNames = hasOwnNames(bo);
+	const activeOnly = cloudsHide || ownNames;
+	labels[activeIdx]?.element.classList.toggle('scene-feature-label--on-chart', ownNames);
 
-	if (activeIdx < 0 && (n === 0 || cloudsHide)) {
+	if (activeIdx < 0 && (n === 0 || activeOnly)) {
 		for (const lbl of labels) lbl.visible = false;
 		return;
 	}
@@ -443,7 +447,7 @@ export function updateNomenclatureVisibility(
 	for (let i = 0; i < n; i++) {
 		const lbl = labels[i];
 		const isActive = i === activeIdx;
-		if (!isActive && (i >= end || cloudsHide || diamsM[i] === 0)) {
+		if (!isActive && (i >= end || activeOnly || diamsM[i] === 0)) {
 			hideLabel(bo, i);
 			continue;
 		}
