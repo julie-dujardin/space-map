@@ -1,6 +1,9 @@
 """Checks for the `/about/data` report: scales, sizes and grouping of the maps,
 the rings and the 3D models."""
 
+import os
+from contextlib import contextmanager
+
 import pytest
 from PIL import Image
 
@@ -161,6 +164,27 @@ class TestTreeBytes:
         (tree / "to-dir").symlink_to(outside)
         (tree / "to-file").symlink_to(outside / "big.bin")
         assert tree_bytes(tree) == 1
+
+    def test_what_goes_during_the_walk_is_left_out(self, tmp_path, monkeypatch):
+        (tmp_path / "file.bin").write_bytes(b"123")
+        (tmp_path / "file.part").write_bytes(b"12345")
+        (tmp_path / "slot").mkdir()
+        scandir = os.scandir
+
+        @contextmanager
+        def cleaned(path):
+            with scandir(path) as entries:
+                found = list(entries)
+            (tmp_path / "file.part").unlink()
+            (tmp_path / "slot").rmdir()
+            yield found
+
+        monkeypatch.setattr(os, "scandir", cleaned)
+        assert tree_bytes(tmp_path) == 3
+
+    def test_missing_root_raises(self, tmp_path):
+        with pytest.raises(FileNotFoundError):
+            tree_bytes(tmp_path / "none")
 
 
 class TestGroundScale:

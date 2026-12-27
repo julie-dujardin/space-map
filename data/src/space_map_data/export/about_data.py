@@ -9,6 +9,7 @@ meshes. The objects are measured from their files, see `about_objects`. The
 raw downloads are measured with a walk of their tree.
 """
 
+import contextlib
 import logging
 import math
 import os
@@ -78,15 +79,17 @@ def _figures(value: float, digits: int = 4) -> float:
 
 
 def _dir_bytes(path: str) -> tuple[int, list[str]]:
-    """Bytes of the files in ``path``, and its directories."""
+    """Bytes of the files in ``path``, and its directories. A download that runs
+    beside the export can take away either during the walk."""
     total = 0
     dirs = []
-    with os.scandir(path) as entries:
+    with contextlib.suppress(FileNotFoundError), os.scandir(path) as entries:
         for entry in entries:
             if entry.is_dir(follow_symlinks=False):
                 dirs.append(entry.path)
             elif entry.is_file(follow_symlinks=False):
-                total += entry.stat(follow_symlinks=False).st_size
+                with contextlib.suppress(FileNotFoundError):
+                    total += entry.stat(follow_symlinks=False).st_size
     return total, dirs
 
 
@@ -95,7 +98,7 @@ def tree_bytes(root: Path) -> int:
     Directories are read in threads: on the NAS mount each is a round trip."""
     total = 0
     with ThreadPoolExecutor(_WALK_THREADS) as pool:
-        running = {pool.submit(_dir_bytes, str(root))}
+        running = {pool.submit(_dir_bytes, str(root.resolve(strict=True)))}
         while running:
             done, running = wait(running, return_when=FIRST_COMPLETED)
             for future in done:
