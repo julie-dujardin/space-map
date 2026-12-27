@@ -1526,6 +1526,9 @@
 	"surface_map_name_crustal_thickness": "Spessore della crosta (modello)",
 	"surface_map_name_iron": "Ferro",
 	"surface_map_name_titanium": "Titanio",
+	"surface_map_name_iron_detailed": "Ferro (dettagliato)",
+	"surface_map_name_plagioclase": "Plagioclasio",
+	"surface_map_name_optical_maturity": "Maturità ottica",
 	"surface_map_name_magnetic_field_strength": "Intensità del campo magnetico",
 	"surface_map_name_magnetic_anomaly": "Anomalia magnetica della crosta",
 	"surface_map_name_core_magnetic_field": "Campo magnetico (nucleo)",
@@ -1571,6 +1574,9 @@
 	"surface_map_hint_crustal_thickness": "spessore della crosta, modellato a partire dalla gravità e dalla topografia, non misurato",
 	"surface_map_hint_iron": "quota di ossido di ferro (FeO) nel peso dello strato superiore del suolo",
 	"surface_map_hint_titanium": "quota di biossido di titanio (TiO₂) nel peso del suolo, ricavata dal suo colore nelle immagini; tutto ciò che è sotto il 2% ha il colore più basso",
+	"surface_map_hint_iron_detailed": "quota di ossido di ferro (FeO) nel peso del suolo, ricavata dal suo colore nelle immagini; molto più nitida dell'altra mappa del ferro, ma solo fino a 50° dall'equatore",
+	"surface_map_hint_plagioclase": "quota di plagioclasio, il minerale chiaro degli altopiani, tra i quattro minerali mappati: plagioclasio, olivina e due pirosseni",
+	"surface_map_hint_optical_maturity": "da quanto tempo il suolo è esposto allo spazio, che lo scurisce e lo arrossa; i crateri giovani e i loro raggi sono freschi",
 	"surface_map_hint_magnetic_field_strength": "intensità del campo magnetico della crosta in superficie, su una scala logaritmica; il suolo sotto 1 nT ha un solo colore",
 	"surface_map_hint_crustal_thickness_earth": "spessore della crosta e dei suoi sedimenti fino al mantello, senza ghiaccio e acqua; un modello ricavato da misure sismiche, con stime dove non ce ne sono",
 	"surface_map_hint_magnetic_anomaly": "parte del campo magnetico che viene dalla roccia magnetizzata, misurata da navi, aerei e satelliti, a 4 km di quota; in grigio dove nulla è stato misurato",
@@ -1585,6 +1591,8 @@
 	"surface_map_end_more": "Più",
 	"surface_map_end_weaker": "Più debole",
 	"surface_map_end_stronger": "Più forte",
+	"surface_map_end_weathered": "Alterato",
+	"surface_map_end_fresh": "Fresco",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

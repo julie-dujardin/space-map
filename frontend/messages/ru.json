@@ -1555,6 +1555,9 @@
 	"surface_map_name_crustal_thickness": "Толщина коры (модель)",
 	"surface_map_name_iron": "Железо",
 	"surface_map_name_titanium": "Титан",
+	"surface_map_name_iron_detailed": "Железо (подробно)",
+	"surface_map_name_plagioclase": "Плагиоклаз",
+	"surface_map_name_optical_maturity": "Оптическая зрелость",
 	"surface_map_name_magnetic_field_strength": "Напряжённость магнитного поля",
 	"surface_map_name_magnetic_anomaly": "Магнитная аномалия коры",
 	"surface_map_name_core_magnetic_field": "Магнитное поле (ядро)",
@@ -1600,6 +1603,9 @@
 	"surface_map_hint_crustal_thickness": "толщина коры, смоделированная по данным о гравитации и рельефе, а не измеренная",
 	"surface_map_hint_iron": "доля оксида железа (FeO) в массе верхнего слоя грунта",
 	"surface_map_hint_titanium": "доля диоксида титана (TiO₂) в массе грунта, определённая по его цвету на снимках; всё, что ниже 2 %, показано самым нижним цветом",
+	"surface_map_hint_iron_detailed": "доля оксида железа (FeO) в массе грунта, определённая по его цвету на снимках; намного чётче другой карты железа, но только до 50° от экватора",
+	"surface_map_hint_plagioclase": "доля плагиоклаза, светлого минерала материков, среди четырёх нанесённых на карту минералов: плагиоклаза, оливина и двух пироксенов",
+	"surface_map_hint_optical_maturity": "как долго грунт подвергался воздействию космоса, от которого он темнеет и краснеет; молодые кратеры и их лучи — свежие",
 	"surface_map_hint_magnetic_field_strength": "напряжённость магнитного поля коры на поверхности, в логарифмической шкале; грунт ниже 1 нТл показан одним цветом",
 	"surface_map_hint_crustal_thickness_earth": "толщина коры вместе с осадками до мантии, без льда и воды; модель по сейсмическим измерениям, с оценками там, где их нет",
 	"surface_map_hint_magnetic_anomaly": "часть магнитного поля, которую создают намагниченные породы, измеренная с кораблей, самолётов и спутников, на высоте 4 км; серым показано, где измерений нет",
@@ -1614,6 +1620,8 @@
 	"surface_map_end_more": "Больше",
 	"surface_map_end_weaker": "Слабее",
 	"surface_map_end_stronger": "Сильнее",
+	"surface_map_end_weathered": "Зрелый",
+	"surface_map_end_fresh": "Свежий",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

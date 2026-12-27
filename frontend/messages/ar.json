@@ -1606,6 +1606,9 @@
 	"surface_map_name_crustal_thickness": "سماكة القشرة (نموذج)",
 	"surface_map_name_iron": "الحديد",
 	"surface_map_name_titanium": "التيتانيوم",
+	"surface_map_name_iron_detailed": "الحديد (مفصّل)",
+	"surface_map_name_plagioclase": "البلاجيوكليز",
+	"surface_map_name_optical_maturity": "النضج البصري",
 	"surface_map_name_magnetic_field_strength": "شدة المجال المغناطيسي",
 	"surface_map_name_magnetic_anomaly": "الشذوذ المغناطيسي للقشرة",
 	"surface_map_name_core_magnetic_field": "المجال المغناطيسي (النواة)",
@@ -1651,6 +1654,9 @@
 	"surface_map_hint_crustal_thickness": "سماكة القشرة وفق نموذج مبني على الجاذبية والتضاريس، وليست مقيسة",
 	"surface_map_hint_iron": "نسبة أكسيد الحديد (FeO) من وزن الطبقة العليا من التربة",
 	"surface_map_hint_titanium": "نسبة ثاني أكسيد التيتانيوم (TiO₂) من وزن التربة، مستنتجة من لونها في صور الكاميرا؛ كل ما يقل عن 2% يظهر بأدنى لون",
+	"surface_map_hint_iron_detailed": "نسبة أكسيد الحديد (FeO) من وزن التربة، مستنتجة من لونها في صور الكاميرا؛ أوضح بكثير من خريطة الحديد الأخرى، لكنها لا تتجاوز 50° من خط الاستواء",
+	"surface_map_hint_plagioclase": "نسبة البلاجيوكليز، المعدن الفاتح في المرتفعات، بين المعادن الأربعة المرسومة: البلاجيوكليز والأوليفين ونوعان من البيروكسين",
+	"surface_map_hint_optical_maturity": "مدة تعرّض التربة للفضاء الذي يجعلها أغمق وأكثر احمرارًا؛ الفوهات الفتية وأشعتها حديثة",
 	"surface_map_hint_magnetic_field_strength": "شدة المجال المغناطيسي للقشرة عند السطح، على مقياس لوغاريتمي؛ والمناطق التي تقل فيها الشدة عن 1 نانوتسلا تظهر بلون واحد",
 	"surface_map_hint_crustal_thickness_earth": "سماكة القشرة ورواسبها حتى الوشاح، من دون الجليد والماء؛ نموذج مبني على قياسات زلزالية، مع تقديرات حيث لا توجد قياسات",
 	"surface_map_hint_magnetic_anomaly": "جزء المجال المغناطيسي الصادر عن الصخور الممغنطة، مقيسًا من السفن والطائرات والأقمار الصناعية، على ارتفاع 4 كم؛ وباللون الرمادي حيث لا توجد قياسات",
@@ -1665,6 +1671,8 @@
 	"surface_map_end_more": "أكثر",
 	"surface_map_end_weaker": "أضعف",
 	"surface_map_end_stronger": "أقوى",
+	"surface_map_end_weathered": "متأثر بالتجوية",
+	"surface_map_end_fresh": "حديث",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

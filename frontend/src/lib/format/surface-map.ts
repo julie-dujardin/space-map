@@ -52,6 +52,9 @@ const NAMES = new Map([
 	['crustal-thickness-earth', m.surface_map_name_crustal_thickness],
 	['iron', m.surface_map_name_iron],
 	['titanium', m.surface_map_name_titanium],
+	['iron-detailed', m.surface_map_name_iron_detailed],
+	['plagioclase', m.surface_map_name_plagioclase],
+	['optical-maturity', m.surface_map_name_optical_maturity],
 	['magnetic-field-strength', m.surface_map_name_magnetic_field_strength],
 	['magnetic-anomaly', m.surface_map_name_magnetic_anomaly],
 	['core-magnetic-field', m.surface_map_name_core_magnetic_field],
@@ -85,6 +88,7 @@ const MEASURES = new Map([
 	['magnetic-anomaly', m.surface_map_measure_magnetic_anomaly],
 	['core-magnetic-field', m.surface_map_measure_magnetic_field],
 	['iron', m.surface_map_measure_iron],
+	['iron-detailed', m.surface_map_measure_iron],
 	['titanium', m.surface_map_measure_titanium]
 ]);
 
@@ -116,6 +120,9 @@ const HINTS = new Map([
 	['crustal-thickness-earth', m.surface_map_hint_crustal_thickness_earth],
 	['iron', m.surface_map_hint_iron],
 	['titanium', m.surface_map_hint_titanium],
+	['iron-detailed', m.surface_map_hint_iron_detailed],
+	['plagioclase', m.surface_map_hint_plagioclase],
+	['optical-maturity', m.surface_map_hint_optical_maturity],
 	['magnetic-field-strength', m.surface_map_hint_magnetic_field_strength],
 	['magnetic-anomaly', m.surface_map_hint_magnetic_anomaly],
 	['core-magnetic-field', m.surface_map_hint_core_magnetic_field],
@@ -131,7 +138,9 @@ const ENDS = new Map([
 	['less', m.surface_map_end_less],
 	['more', m.surface_map_end_more],
 	['weaker', m.surface_map_end_weaker],
-	['stronger', m.surface_map_end_stronger]
+	['stronger', m.surface_map_end_stronger],
+	['weathered', m.surface_map_end_weathered],
+	['fresh', m.surface_map_end_fresh]
 ]);
 
 /** An export can be newer than this build: a slug with no label shows as its

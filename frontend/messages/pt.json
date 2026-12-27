@@ -1526,6 +1526,9 @@
 	"surface_map_name_crustal_thickness": "Espessura da crosta (modelo)",
 	"surface_map_name_iron": "Ferro",
 	"surface_map_name_titanium": "Titânio",
+	"surface_map_name_iron_detailed": "Ferro (detalhado)",
+	"surface_map_name_plagioclase": "Plagioclase",
+	"surface_map_name_optical_maturity": "Maturidade ótica",
 	"surface_map_name_magnetic_field_strength": "Intensidade do campo magnético",
 	"surface_map_name_magnetic_anomaly": "Anomalia magnética da crosta",
 	"surface_map_name_core_magnetic_field": "Campo magnético (núcleo)",
@@ -1571,6 +1574,9 @@
 	"surface_map_hint_crustal_thickness": "espessura da crosta, modelada a partir da gravidade e da topografia, não medida",
 	"surface_map_hint_iron": "proporção de óxido de ferro (FeO) no peso da camada superior do solo",
 	"surface_map_hint_titanium": "proporção de dióxido de titânio (TiO₂) no peso do solo, deduzida da sua cor em imagens de câmara; tudo o que está abaixo de 2% tem a cor mais baixa",
+	"surface_map_hint_iron_detailed": "proporção de óxido de ferro (FeO) no peso do solo, deduzida da sua cor em imagens de câmara; muito mais nítida do que o outro mapa de ferro, mas só até 50° do equador",
+	"surface_map_hint_plagioclase": "proporção de plagioclase, o mineral claro das terras altas, entre os quatro minerais mapeados: plagioclase, olivina e dois piroxenos",
+	"surface_map_hint_optical_maturity": "há quanto tempo o solo está exposto ao espaço, que o escurece e avermelha; as crateras jovens e os seus raios são frescos",
 	"surface_map_hint_magnetic_field_strength": "intensidade do campo magnético da crosta à superfície, numa escala logarítmica; o solo abaixo de 1 nT tem uma só cor",
 	"surface_map_hint_crustal_thickness_earth": "espessura da crosta e dos seus sedimentos até ao manto, sem o gelo nem a água; um modelo feito a partir de medições sísmicas, com estimativas onde não as há",
 	"surface_map_hint_magnetic_anomaly": "parte do campo magnético que vem da rocha magnetizada, medida por navios, aviões e satélites, a 4 km de altitude; a cinzento onde nada foi medido",
@@ -1585,6 +1591,8 @@
 	"surface_map_end_more": "Mais",
 	"surface_map_end_weaker": "Mais fraca",
 	"surface_map_end_stronger": "Mais forte",
+	"surface_map_end_weathered": "Alterado",
+	"surface_map_end_fresh": "Fresco",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

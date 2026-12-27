@@ -1550,6 +1550,9 @@
 	"surface_map_name_crustal_thickness": "Grubość skorupy (model)",
 	"surface_map_name_iron": "Żelazo",
 	"surface_map_name_titanium": "Tytan",
+	"surface_map_name_iron_detailed": "Żelazo (szczegółowe)",
+	"surface_map_name_plagioclase": "Plagioklaz",
+	"surface_map_name_optical_maturity": "Dojrzałość optyczna",
 	"surface_map_name_magnetic_field_strength": "Natężenie pola magnetycznego",
 	"surface_map_name_magnetic_anomaly": "Anomalia magnetyczna skorupy",
 	"surface_map_name_core_magnetic_field": "Pole magnetyczne (jądro)",
@@ -1595,6 +1598,9 @@
 	"surface_map_hint_crustal_thickness": "grubość skorupy, wymodelowana na podstawie grawitacji i topografii, a nie zmierzona",
 	"surface_map_hint_iron": "udział tlenku żelaza (FeO) w masie wierzchniej warstwy gruntu",
 	"surface_map_hint_titanium": "udział dwutlenku tytanu (TiO₂) w masie gruntu, wyznaczony z jego barwy na zdjęciach; wszystko poniżej 2% ma najniższy kolor",
+	"surface_map_hint_iron_detailed": "udział tlenku żelaza (FeO) w masie gruntu, wyznaczony z jego barwy na zdjęciach; mapa znacznie ostrzejsza od drugiej mapy żelaza, ale sięga tylko 50° od równika",
+	"surface_map_hint_plagioclase": "udział plagioklazu, jasnego minerału wyżyn, wśród czterech zmapowanych minerałów: plagioklazu, oliwinu i dwóch piroksenów",
+	"surface_map_hint_optical_maturity": "jak długo grunt jest wystawiony na działanie przestrzeni kosmicznej, od którego ciemnieje i czerwienieje; młode kratery i ich promienie są świeże",
 	"surface_map_hint_magnetic_field_strength": "natężenie pola magnetycznego skorupy na powierzchni, w skali logarytmicznej; grunt poniżej 1 nT ma jeden kolor",
 	"surface_map_hint_crustal_thickness_earth": "grubość skorupy wraz z osadami aż do płaszcza, bez lodu i wody; model oparty na pomiarach sejsmicznych, z szacunkami tam, gdzie ich brak",
 	"surface_map_hint_magnetic_anomaly": "część pola magnetycznego pochodząca od namagnesowanych skał, zmierzona ze statków, samolotów i satelitów, na wysokości 4 km; na szaro tam, gdzie nic nie zmierzono",
@@ -1609,6 +1615,8 @@
 	"surface_map_end_more": "Więcej",
 	"surface_map_end_weaker": "Słabsza",
 	"surface_map_end_stronger": "Silniejsza",
+	"surface_map_end_weathered": "Zwietrzały",
+	"surface_map_end_fresh": "Świeży",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

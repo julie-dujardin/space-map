@@ -1724,6 +1724,9 @@
 	"surface_map_name_crustal_thickness": "Épaisseur de la croûte (modèle)",
 	"surface_map_name_iron": "Fer",
 	"surface_map_name_titanium": "Titane",
+	"surface_map_name_iron_detailed": "Fer (détaillé)",
+	"surface_map_name_plagioclase": "Plagioclase",
+	"surface_map_name_optical_maturity": "Maturité optique",
 	"surface_map_name_magnetic_field_strength": "Intensité du champ magnétique",
 	"surface_map_name_magnetic_anomaly": "Anomalie magnétique de la croûte",
 	"surface_map_name_core_magnetic_field": "Champ magnétique (noyau)",
@@ -1769,6 +1772,9 @@
 	"surface_map_hint_crustal_thickness": "épaisseur de la croûte, modélisée à partir de la gravité et de la topographie, et non mesurée",
 	"surface_map_hint_iron": "part de l'oxyde de fer (FeO) dans la masse de la couche supérieure du sol",
 	"surface_map_hint_titanium": "part du dioxyde de titane (TiO₂) dans la masse du sol, déduite de sa couleur sur des images ; tout ce qui est sous 2 % a la couleur la plus basse",
+	"surface_map_hint_iron_detailed": "part de l'oxyde de fer (FeO) dans la masse du sol, déduite de sa couleur sur des images ; bien plus nette que l'autre carte du fer, mais seulement jusqu'à 50° de l'équateur",
+	"surface_map_hint_plagioclase": "part du plagioclase, le minéral clair des hauts plateaux, parmi les quatre minéraux cartographiés : plagioclase, olivine et deux pyroxènes",
+	"surface_map_hint_optical_maturity": "durée d'exposition du sol à l'espace, qui l'assombrit et le rougit ; les cratères jeunes et leurs traînées sont frais",
 	"surface_map_hint_magnetic_field_strength": "intensité du champ magnétique de la croûte à la surface, sur une échelle logarithmique ; le sol sous 1 nT est d'une seule couleur",
 	"surface_map_hint_crustal_thickness_earth": "épaisseur de la croûte et de ses sédiments jusqu'au manteau, sans la glace ni l'eau ; un modèle tiré de mesures sismiques, avec des estimations là où il n'y en a pas",
 	"surface_map_hint_magnetic_anomaly": "part du champ magnétique qui vient des roches aimantées, mesurée par bateau, avion et satellite, à 4 km d'altitude ; en gris là où rien n'a été mesuré",
@@ -1783,6 +1789,8 @@
 	"surface_map_end_more": "Plus",
 	"surface_map_end_weaker": "Plus faible",
 	"surface_map_end_stronger": "Plus forte",
+	"surface_map_end_weathered": "Altéré",
+	"surface_map_end_fresh": "Frais",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

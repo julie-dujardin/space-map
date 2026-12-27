@@ -1442,6 +1442,9 @@
 	"surface_map_name_crustal_thickness": "עובי הקרום (מודל)",
 	"surface_map_name_iron": "ברזל",
 	"surface_map_name_titanium": "טיטניום",
+	"surface_map_name_iron_detailed": "ברזל (מפורט)",
+	"surface_map_name_plagioclase": "פלגיוקלז",
+	"surface_map_name_optical_maturity": "בשלות אופטית",
 	"surface_map_name_magnetic_field_strength": "עוצמת השדה המגנטי",
 	"surface_map_name_magnetic_anomaly": "אנומליה מגנטית של הקרום",
 	"surface_map_name_core_magnetic_field": "שדה מגנטי (ליבה)",
@@ -1487,6 +1490,9 @@
 	"surface_map_hint_crustal_thickness": "עובי הקרום לפי מודל המבוסס על הכבידה והטופוגרפיה, ולא לפי מדידה",
 	"surface_map_hint_iron": "חלקה של תחמוצת הברזל (FeO) במשקל שכבת הקרקע העליונה",
 	"surface_map_hint_titanium": "חלקו של טיטניום דו־חמצני (TiO₂) במשקל הקרקע, לפי צבעה בתמונות מצלמה; כל מה שמתחת ל־2% מוצג בצבע הנמוך ביותר",
+	"surface_map_hint_iron_detailed": "חלקה של תחמוצת הברזל (FeO) במשקל הקרקע, לפי צבעה בתמונות מצלמה; חדה בהרבה ממפת הברזל האחרת, אך רק עד 50° מקו המשווה",
+	"surface_map_hint_plagioclase": "חלקו של הפלגיוקלז, המינרל הבהיר של הרמות, מבין ארבעת המינרלים שמופו: פלגיוקלז, אוליבין ושני פירוקסנים",
+	"surface_map_hint_optical_maturity": "כמה זמן הקרקע חשופה לחלל, שהופך אותה לכהה ולאדומה יותר; מכתשים צעירים והקרניים שלהם טריים",
 	"surface_map_hint_magnetic_field_strength": "עוצמת השדה המגנטי של הקרום על פני השטח, בסולם לוגריתמי; קרקע מתחת ל־1 ננוטסלה מוצגת בצבע אחד",
 	"surface_map_hint_crustal_thickness_earth": "עובי הקרום והמשקעים שעליו עד המעטפת, ללא קרח ומים; מודל המבוסס על מדידות סיסמיות, עם הערכות במקומות שאין בהם מדידות",
 	"surface_map_hint_magnetic_anomaly": "חלק השדה המגנטי שמקורו בסלע ממוגנט, כפי שנמדד מאוניות, ממטוסים ומלוויינים, בגובה 4 ק״מ; באפור במקומות שלא נמדדו",
@@ -1501,6 +1507,8 @@
 	"surface_map_end_more": "יותר",
 	"surface_map_end_weaker": "חלשה יותר",
 	"surface_map_end_stronger": "חזקה יותר",
+	"surface_map_end_weathered": "בלויה",
+	"surface_map_end_fresh": "טרייה",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

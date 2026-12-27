@@ -1359,6 +1359,9 @@
 	"surface_map_name_crustal_thickness": "地壳厚度（模型）",
 	"surface_map_name_iron": "铁",
 	"surface_map_name_titanium": "钛",
+	"surface_map_name_iron_detailed": "铁（精细）",
+	"surface_map_name_plagioclase": "斜长石",
+	"surface_map_name_optical_maturity": "光学成熟度",
 	"surface_map_name_magnetic_field_strength": "磁场强度",
 	"surface_map_name_magnetic_anomaly": "地壳磁异常",
 	"surface_map_name_core_magnetic_field": "磁场（地核）",
@@ -1404,6 +1407,9 @@
 	"surface_map_hint_crustal_thickness": "根据重力和地形建模得出的地壳厚度，并非实测",
 	"surface_map_hint_iron": "氧化铁（FeO）占表层土壤重量的比例",
 	"surface_map_hint_titanium": "二氧化钛（TiO₂）占土壤重量的比例，由相机图像中的颜色推算；低于2%的部分一律显示为最低的颜色",
+	"surface_map_hint_iron_detailed": "氧化铁（FeO）占土壤重量的比例，由相机图像中的颜色推算；比另一幅铁分布图清晰得多，但仅限赤道两侧50°以内",
+	"surface_map_hint_plagioclase": "斜长石在所测四种矿物（斜长石、橄榄石和两种辉石）中所占的比例；斜长石是高地的浅色矿物",
+	"surface_map_hint_optical_maturity": "土壤暴露于太空的时间长短，暴露越久越暗、越红；年轻的撞击坑及其辐射纹较为新鲜",
 	"surface_map_hint_magnetic_field_strength": "地表处地壳磁场的强度；采用对数刻度，低于1 nT的地面显示为同一种颜色",
 	"surface_map_hint_crustal_thickness_earth": "地壳及其沉积物到地幔的厚度，不含冰和水；根据地震测量建立的模型，没有测量的地方为估计值",
 	"surface_map_hint_magnetic_anomaly": "磁场中来自磁化岩石的部分，由船舶、飞机和卫星测得，高度为4公里；没有测量的地方为灰色",
@@ -1418,6 +1424,8 @@
 	"surface_map_end_more": "多",
 	"surface_map_end_weaker": "较弱",
 	"surface_map_end_stronger": "较强",
+	"surface_map_end_weathered": "风化",
+	"surface_map_end_fresh": "新鲜",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

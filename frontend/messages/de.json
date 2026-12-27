@@ -1502,6 +1502,9 @@
 	"surface_map_name_crustal_thickness": "Krustendicke (Modell)",
 	"surface_map_name_iron": "Eisen",
 	"surface_map_name_titanium": "Titan",
+	"surface_map_name_iron_detailed": "Eisen (detailliert)",
+	"surface_map_name_plagioclase": "Plagioklas",
+	"surface_map_name_optical_maturity": "Optische Reife",
 	"surface_map_name_magnetic_field_strength": "Magnetfeldstärke",
 	"surface_map_name_magnetic_anomaly": "Magnetische Anomalie der Kruste",
 	"surface_map_name_core_magnetic_field": "Magnetfeld (Kern)",
@@ -1547,6 +1550,9 @@
 	"surface_map_hint_crustal_thickness": "Dicke der Kruste, aus Schwerefeld und Topografie modelliert, nicht gemessen",
 	"surface_map_hint_iron": "Gewichtsanteil von Eisenoxid (FeO) in der obersten Bodenschicht",
 	"surface_map_hint_titanium": "Gewichtsanteil von Titandioxid (TiO₂) im Boden, aus seiner Farbe auf Kamerabildern bestimmt; alles unter 2 % hat die unterste Farbe",
+	"surface_map_hint_iron_detailed": "Gewichtsanteil von Eisenoxid (FeO) im Boden, aus seiner Farbe auf Kamerabildern bestimmt; viel schärfer als die andere Eisenkarte, aber nur bis 50° vom Äquator",
+	"surface_map_hint_plagioclase": "Anteil von Plagioklas, dem hellen Mineral der Hochländer, an den vier kartierten Mineralen: Plagioklas, Olivin und zwei Pyroxene",
+	"surface_map_hint_optical_maturity": "wie lange der Boden dem Weltraum ausgesetzt war, der ihn dunkler und röter macht; junge Krater und ihre Strahlen sind frisch",
 	"surface_map_hint_magnetic_field_strength": "Stärke des Magnetfelds der Kruste an der Oberfläche, auf einer logarithmischen Skala; Boden unter 1 nT hat eine einzige Farbe",
 	"surface_map_hint_crustal_thickness_earth": "Dicke der Kruste samt Sedimenten bis zum Mantel, ohne Eis und Wasser; ein Modell aus seismischen Messungen, mit Schätzungen, wo es keine gibt",
 	"surface_map_hint_magnetic_anomaly": "Teil des Magnetfelds, der von magnetisiertem Gestein stammt, gemessen von Schiffen, Flugzeugen und Satelliten, in 4 km Höhe; grau, wo nichts gemessen wurde",
@@ -1561,6 +1567,8 @@
 	"surface_map_end_more": "Mehr",
 	"surface_map_end_weaker": "Schwächer",
 	"surface_map_end_stronger": "Stärker",
+	"surface_map_end_weathered": "Verwittert",
+	"surface_map_end_fresh": "Frisch",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

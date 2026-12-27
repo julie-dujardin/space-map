@@ -1762,6 +1762,9 @@
 	"surface_map_name_crustal_thickness": "Crustal thickness (model)",
 	"surface_map_name_iron": "Iron",
 	"surface_map_name_titanium": "Titanium",
+	"surface_map_name_iron_detailed": "Iron (detailed)",
+	"surface_map_name_plagioclase": "Plagioclase",
+	"surface_map_name_optical_maturity": "Optical maturity",
 	"surface_map_name_magnetic_field_strength": "Magnetic field strength",
 	"surface_map_name_magnetic_anomaly": "Magnetic anomaly of the crust",
 	"surface_map_name_core_magnetic_field": "Magnetic field (core)",
@@ -1807,6 +1810,9 @@
 	"surface_map_hint_crustal_thickness": "thickness of the crust, modelled from gravity and topography, not measured",
 	"surface_map_hint_iron": "share of iron oxide (FeO) in the weight of the top layer of soil",
 	"surface_map_hint_titanium": "share of titanium dioxide (TiO₂) in the weight of the soil, worked out from its colour in camera images; everything under 2% has the lowest colour",
+	"surface_map_hint_iron_detailed": "share of iron oxide (FeO) in the weight of the soil, worked out from its colour in camera images; much sharper than the other iron map, but only up to 50° from the equator",
+	"surface_map_hint_plagioclase": "share of plagioclase, the pale mineral of the highlands, among the four minerals mapped: plagioclase, olivine and two pyroxenes",
+	"surface_map_hint_optical_maturity": "how long the soil has been exposed to space, which darkens and reddens it; young craters and their rays are fresh",
 	"surface_map_hint_magnetic_field_strength": "strength of the crust's magnetic field at the surface, on a logarithmic scale; ground under 1 nT has one colour",
 	"surface_map_hint_crustal_thickness_earth": "thickness of the crust and its sediments down to the mantle, without ice and water; a model from seismic measurements, with estimates where there are none",
 	"surface_map_hint_magnetic_anomaly": "part of the magnetic field that comes from magnetised rock, measured from ships, aircraft and satellites, 4 km up; grey where nothing was measured",
@@ -1821,6 +1827,8 @@
 	"surface_map_end_more": "More",
 	"surface_map_end_weaker": "Weaker",
 	"surface_map_end_stronger": "Stronger",
+	"surface_map_end_weathered": "Weathered",
+	"surface_map_end_fresh": "Fresh",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

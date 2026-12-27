@@ -1526,6 +1526,9 @@
 	"surface_map_name_crustal_thickness": "Espesor de la corteza (modelo)",
 	"surface_map_name_iron": "Hierro",
 	"surface_map_name_titanium": "Titanio",
+	"surface_map_name_iron_detailed": "Hierro (detallado)",
+	"surface_map_name_plagioclase": "Plagioclasa",
+	"surface_map_name_optical_maturity": "Madurez óptica",
 	"surface_map_name_magnetic_field_strength": "Intensidad del campo magnético",
 	"surface_map_name_magnetic_anomaly": "Anomalía magnética de la corteza",
 	"surface_map_name_core_magnetic_field": "Campo magnético (núcleo)",
@@ -1571,6 +1574,9 @@
 	"surface_map_hint_crustal_thickness": "espesor de la corteza, modelado a partir de la gravedad y la topografía, no medido",
 	"surface_map_hint_iron": "proporción de óxido de hierro (FeO) en el peso de la capa superior del suelo",
 	"surface_map_hint_titanium": "proporción de dióxido de titanio (TiO₂) en el peso del suelo, deducida de su color en imágenes de cámara; todo lo que está por debajo del 2 % tiene el color más bajo",
+	"surface_map_hint_iron_detailed": "proporción de óxido de hierro (FeO) en el peso del suelo, deducida de su color en imágenes de cámara; mucho más nítida que el otro mapa de hierro, pero solo hasta 50° del ecuador",
+	"surface_map_hint_plagioclase": "proporción de plagioclasa, el mineral claro de las tierras altas, entre los cuatro minerales cartografiados: plagioclasa, olivino y dos piroxenos",
+	"surface_map_hint_optical_maturity": "cuánto tiempo ha estado el suelo expuesto al espacio, que lo oscurece y lo enrojece; los cráteres jóvenes y sus rayos son frescos",
 	"surface_map_hint_magnetic_field_strength": "intensidad del campo magnético de la corteza en la superficie, en una escala logarítmica; el suelo por debajo de 1 nT tiene un solo color",
 	"surface_map_hint_crustal_thickness_earth": "espesor de la corteza y sus sedimentos hasta el manto, sin el hielo ni el agua; un modelo a partir de mediciones sísmicas, con estimaciones donde no las hay",
 	"surface_map_hint_magnetic_anomaly": "parte del campo magnético que procede de la roca magnetizada, medida desde barcos, aviones y satélites, a 4 km de altura; en gris donde no se ha medido nada",
@@ -1585,6 +1591,8 @@
 	"surface_map_end_more": "Más",
 	"surface_map_end_weaker": "Más débil",
 	"surface_map_end_stronger": "Más fuerte",
+	"surface_map_end_weathered": "Alterado",
+	"surface_map_end_fresh": "Fresco",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
