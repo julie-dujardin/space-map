@@ -37,6 +37,7 @@ const NAMES = new Map([
 	['nitrogen-ice', m.surface_map_name_nitrogen_ice],
 	['carbon-monoxide-ice', m.surface_map_name_carbon_monoxide_ice],
 	['water-ice', m.surface_map_name_water_ice],
+	['water-ice-charon', m.surface_map_name_water_ice],
 	['methane-band', m.surface_map_name_methane_band],
 	['methane-band-saturn', m.surface_map_name_methane_band],
 	['ultraviolet', m.surface_map_name_ultraviolet],
@@ -105,6 +106,7 @@ const HINTS = new Map([
 	['nitrogen-ice', m.surface_map_hint_nitrogen_ice],
 	['carbon-monoxide-ice', m.surface_map_hint_carbon_monoxide_ice],
 	['water-ice', m.surface_map_hint_water_ice],
+	['water-ice-charon', m.surface_map_hint_water_ice_charon],
 	['bouguer-gravity', m.surface_map_hint_bouguer_gravity],
 	['magnetic-field', m.surface_map_hint_magnetic_field],
 	['hydrogen', m.surface_map_hint_hydrogen],
@@ -127,7 +129,9 @@ const ENDS = new Map([
 	['dark', m.surface_map_end_dark],
 	['bright', m.surface_map_end_bright],
 	['less', m.surface_map_end_less],
-	['more', m.surface_map_end_more]
+	['more', m.surface_map_end_more],
+	['weaker', m.surface_map_end_weaker],
+	['stronger', m.surface_map_end_stronger]
 ]);
 
 /** An export can be newer than this build: a slug with no label shows as its

@@ -1395,6 +1395,7 @@
 	"surface_map_hint_nitrogen_ice": "表面冰冻氮的吸收强度；混入少量甲烷就可能将其掩盖",
 	"surface_map_hint_carbon_monoxide_ice": "表面冰冻一氧化碳的吸收强度；信号非常弱，因此地图的部分区域并不确定，也有一些冰未显示",
 	"surface_map_hint_water_ice": "表面水冰显现的清晰程度；较低的数值也可能来自暗红色物质",
+	"surface_map_hint_water_ice_charon": "表面水冰的吸收强度；水冰覆盖整个冥卫一，地图显示各处吸收的强弱",
 	"surface_map_hint_bouguer_gravity": "扣除山脉和盆地的引力后剩余的重力；地壳薄、岩石密度大的地方为正值",
 	"surface_map_hint_magnetic_field": "地壳磁场在地表上方150公里处的垂直分量；正值指向上方",
 	"surface_map_hint_hydrogen": "地面以下一米内的氢，多存在于冰和含水矿物中；氢越多，逸出的中子越少",
@@ -1415,6 +1416,8 @@
 	"surface_map_end_bright": "亮",
 	"surface_map_end_less": "少",
 	"surface_map_end_more": "多",
+	"surface_map_end_weaker": "较弱",
+	"surface_map_end_stronger": "较强",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

@@ -1538,6 +1538,7 @@
 	"surface_map_hint_nitrogen_ice": "Stärke der Absorption durch gefrorenen Stickstoff auf der Oberfläche; etwas beigemischtes Methan kann sie verdecken",
 	"surface_map_hint_carbon_monoxide_ice": "Stärke der Absorption durch gefrorenes Kohlenmonoxid auf der Oberfläche; das Signal ist sehr schwach, daher sind Teile der Karte unsicher und ein Teil des Eises fehlt",
 	"surface_map_hint_water_ice": "wie deutlich sich Wassereis auf der Oberfläche zeigt; niedrige Werte können auch von dunkelrotem Material stammen",
+	"surface_map_hint_water_ice_charon": "Stärke der Absorption durch Wassereis; das Eis bedeckt ganz Charon, und die Karte zeigt, wo die Absorption stärker oder schwächer ist",
 	"surface_map_hint_bouguer_gravity": "verbleibende Schwere, wenn die Anziehung von Bergen und Becken abgezogen ist; dünne Kruste und dichtes Gestein sind positiv",
 	"surface_map_hint_magnetic_field": "senkrechter Anteil des Magnetfelds der Kruste, 150 km über der Oberfläche; positive Werte zeigen nach oben",
 	"surface_map_hint_hydrogen": "Wasserstoff im obersten Meter des Bodens, meist in Eis und wasserhaltigen Mineralen; wo es mehr davon gibt, entweichen weniger Neutronen",
@@ -1558,6 +1559,8 @@
 	"surface_map_end_bright": "Hell",
 	"surface_map_end_less": "Weniger",
 	"surface_map_end_more": "Mehr",
+	"surface_map_end_weaker": "Schwächer",
+	"surface_map_end_stronger": "Stärker",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

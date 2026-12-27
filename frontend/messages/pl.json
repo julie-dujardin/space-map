@@ -1586,6 +1586,7 @@
 	"surface_map_hint_nitrogen_ice": "siła absorpcji przez zamarznięty azot na powierzchni; niewielka domieszka metanu może ją ukryć",
 	"surface_map_hint_carbon_monoxide_ice": "siła absorpcji przez zamarznięty tlenek węgla na powierzchni; sygnał jest bardzo słaby, więc części mapy są niepewne, a części lodu brakuje",
 	"surface_map_hint_water_ice": "jak wyraźnie widać lód wodny na powierzchni; niskie wartości mogą pochodzić od ciemnoczerwonego materiału",
+	"surface_map_hint_water_ice_charon": "siła absorpcji przez lód wodny; lód pokrywa całego Charona, a mapa pokazuje, gdzie absorpcja jest silniejsza lub słabsza",
 	"surface_map_hint_bouguer_gravity": "grawitacja, która pozostaje po odjęciu przyciągania gór i basenów; cienka skorupa i gęsta skała dają wartości dodatnie",
 	"surface_map_hint_magnetic_field": "pionowa składowa pola magnetycznego skorupy, 150 km nad powierzchnią; wartości dodatnie są skierowane w górę",
 	"surface_map_hint_hydrogen": "wodór w górnym metrze gruntu, głównie w lodzie i minerałach zawierających wodę; gdzie jest go więcej, ucieka mniej neutronów",
@@ -1606,6 +1607,8 @@
 	"surface_map_end_bright": "Jasne",
 	"surface_map_end_less": "Mniej",
 	"surface_map_end_more": "Więcej",
+	"surface_map_end_weaker": "Słabsza",
+	"surface_map_end_stronger": "Silniejsza",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

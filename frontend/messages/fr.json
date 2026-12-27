@@ -1760,6 +1760,7 @@
 	"surface_map_hint_nitrogen_ice": "intensité de l'absorption par l'azote gelé à la surface ; un peu de méthane mélangé peut la masquer",
 	"surface_map_hint_carbon_monoxide_ice": "intensité de l'absorption par le monoxyde de carbone gelé à la surface ; le signal est très faible, donc des parties de la carte sont incertaines et une partie de la glace manque",
 	"surface_map_hint_water_ice": "netteté avec laquelle la glace d'eau apparaît à la surface ; les valeurs basses peuvent venir d'un matériau rouge sombre",
+	"surface_map_hint_water_ice_charon": "intensité de l'absorption par la glace d'eau ; la glace couvre tout Charon, et la carte montre où l'absorption est plus forte ou plus faible",
 	"surface_map_hint_bouguer_gravity": "gravité qui reste une fois retirée l'attraction des montagnes et des bassins ; une croûte mince et une roche dense donnent des valeurs positives",
 	"surface_map_hint_magnetic_field": "composante verticale du champ magnétique de la croûte, à 150 km au-dessus de la surface ; les valeurs positives pointent vers le haut",
 	"surface_map_hint_hydrogen": "hydrogène dans le premier mètre du sol, surtout dans la glace et les minéraux qui contiennent de l'eau ; là où il y en a plus, moins de neutrons s'échappent",
@@ -1780,6 +1781,8 @@
 	"surface_map_end_bright": "Clair",
 	"surface_map_end_less": "Moins",
 	"surface_map_end_more": "Plus",
+	"surface_map_end_weaker": "Plus faible",
+	"surface_map_end_stronger": "Plus forte",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

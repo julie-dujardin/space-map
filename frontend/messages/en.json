@@ -1798,6 +1798,7 @@
 	"surface_map_hint_nitrogen_ice": "strength of the absorption by frozen nitrogen on the surface; a little methane mixed in can hide it",
 	"surface_map_hint_carbon_monoxide_ice": "strength of the absorption by frozen carbon monoxide on the surface; the signal is very weak, so parts of the map are uncertain and some ice is missing",
 	"surface_map_hint_water_ice": "how clearly water ice shows on the surface; low values can come from dark red material instead",
+	"surface_map_hint_water_ice_charon": "strength of the absorption by water ice; the ice covers all of Charon, and the map shows where its absorption is stronger or weaker",
 	"surface_map_hint_bouguer_gravity": "gravity left over once the pull of mountains and basins is taken out; thin crust and dense rock are positive",
 	"surface_map_hint_magnetic_field": "vertical part of the crust's magnetic field, 150 km above the surface; positive points up",
 	"surface_map_hint_hydrogen": "hydrogen in the top metre of the ground, mostly in ice and minerals that hold water; fewer neutrons escape where there is more of it",
@@ -1818,6 +1819,8 @@
 	"surface_map_end_bright": "Bright",
 	"surface_map_end_less": "Less",
 	"surface_map_end_more": "More",
+	"surface_map_end_weaker": "Weaker",
+	"surface_map_end_stronger": "Stronger",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

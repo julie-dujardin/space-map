@@ -1478,6 +1478,7 @@
 	"surface_map_hint_nitrogen_ice": "עוצמת הבליעה של חנקן קפוא על פני השטח; מעט מתאן מעורבב יכול להסתיר אותה",
 	"surface_map_hint_carbon_monoxide_ice": "עוצמת הבליעה של פחמן חד־חמצני קפוא על פני השטח; האות חלש מאוד, ולכן חלקים מהמפה אינם ודאיים וחלק מהקרח חסר בה",
 	"surface_map_hint_water_ice": "עד כמה קרח מים נראה בבירור על פני השטח; ערכים נמוכים יכולים לנבוע גם מחומר אדום כהה",
+	"surface_map_hint_water_ice_charon": "עוצמת הבליעה של קרח מים; הקרח מכסה את כל כארון, והמפה מראה היכן הבליעה חזקה יותר או חלשה יותר",
 	"surface_map_hint_bouguer_gravity": "הכבידה שנותרת אחרי הפחתת המשיכה של הרים ואגנים; קרום דק וסלע צפוף נותנים ערכים חיוביים",
 	"surface_map_hint_magnetic_field": "הרכיב האנכי של השדה המגנטי של הקרום, בגובה 150 ק״מ מעל פני השטח; ערכים חיוביים פונים כלפי מעלה",
 	"surface_map_hint_hydrogen": "מימן במטר העליון של הקרקע, רובו בקרח ובמינרלים שמכילים מים; במקום שיש ממנו יותר נפלטים פחות נייטרונים",
@@ -1498,6 +1499,8 @@
 	"surface_map_end_bright": "בהיר",
 	"surface_map_end_less": "פחות",
 	"surface_map_end_more": "יותר",
+	"surface_map_end_weaker": "חלשה יותר",
+	"surface_map_end_stronger": "חזקה יותר",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

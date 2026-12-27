@@ -1562,6 +1562,7 @@
 	"surface_map_hint_nitrogen_ice": "intensità dell'assorbimento da parte dell'azoto ghiacciato in superficie; un po' di metano mescolato può nasconderlo",
 	"surface_map_hint_carbon_monoxide_ice": "intensità dell'assorbimento da parte del monossido di carbonio ghiacciato in superficie; il segnale è molto debole, quindi parti della mappa sono incerte e manca una parte del ghiaccio",
 	"surface_map_hint_water_ice": "quanto è evidente il ghiaccio d'acqua in superficie; i valori bassi possono venire da un materiale rosso scuro",
+	"surface_map_hint_water_ice_charon": "intensità dell'assorbimento da parte del ghiaccio d'acqua; il ghiaccio ricopre tutto Caronte e la mappa mostra dove l'assorbimento è più forte o più debole",
 	"surface_map_hint_bouguer_gravity": "gravità che resta dopo aver tolto l'attrazione di montagne e bacini; la crosta sottile e la roccia densa danno valori positivi",
 	"surface_map_hint_magnetic_field": "componente verticale del campo magnetico della crosta, a 150 km sopra la superficie; i valori positivi puntano verso l'alto",
 	"surface_map_hint_hydrogen": "idrogeno nel primo metro del suolo, soprattutto nel ghiaccio e nei minerali che contengono acqua; dove ce n'è di più sfuggono meno neutroni",
@@ -1582,6 +1583,8 @@
 	"surface_map_end_bright": "Chiaro",
 	"surface_map_end_less": "Meno",
 	"surface_map_end_more": "Più",
+	"surface_map_end_weaker": "Più debole",
+	"surface_map_end_stronger": "Più forte",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

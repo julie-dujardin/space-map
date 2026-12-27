@@ -1598,6 +1598,7 @@
 	"surface_map_hint_nitrogen_ice": "表面の凍った窒素による吸収の強さ。メタンが少し混ざると隠れることがある",
 	"surface_map_hint_carbon_monoxide_ice": "表面の凍った一酸化炭素による吸収の強さ。信号がとても弱いため、不確かな部分や氷が写っていない部分がある",
 	"surface_map_hint_water_ice": "表面の水の氷がどれだけはっきり見えるか。低い値は暗赤色の物質によることもある",
+	"surface_map_hint_water_ice_charon": "表面の水の氷による吸収の強さ。氷はカロン全体を覆っており、地図は吸収が強い場所と弱い場所を示す",
 	"surface_map_hint_bouguer_gravity": "山や盆地の引力を取り除いた後に残る重力。地殻が薄い場所や岩石の密度が高い場所は正の値になる",
 	"surface_map_hint_magnetic_field": "地表から150 km上空での、地殻の磁場の鉛直成分。正の値は上向き",
 	"surface_map_hint_hydrogen": "地表から深さ1 mまでの水素。多くは氷や水を含む鉱物にある。水素が多い場所ほど、飛び出す中性子は少ない",
@@ -1618,6 +1619,8 @@
 	"surface_map_end_bright": "明るい",
 	"surface_map_end_less": "少ない",
 	"surface_map_end_more": "多い",
+	"surface_map_end_weaker": "弱い",
+	"surface_map_end_stronger": "強い",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

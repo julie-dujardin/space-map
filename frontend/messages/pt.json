@@ -1562,6 +1562,7 @@
 	"surface_map_hint_nitrogen_ice": "intensidade da absorção pelo azoto gelado à superfície; um pouco de metano misturado pode escondê-la",
 	"surface_map_hint_carbon_monoxide_ice": "intensidade da absorção pelo monóxido de carbono gelado à superfície; o sinal é muito fraco, por isso partes do mapa são incertas e falta algum gelo",
 	"surface_map_hint_water_ice": "clareza com que o gelo de água se mostra à superfície; os valores baixos podem vir de um material vermelho-escuro",
+	"surface_map_hint_water_ice_charon": "intensidade da absorção pelo gelo de água; o gelo cobre todo o Caronte, e o mapa mostra onde a absorção é mais forte ou mais fraca",
 	"surface_map_hint_bouguer_gravity": "gravidade que resta depois de retirada a atração das montanhas e das bacias; a crosta fina e a rocha densa dão valores positivos",
 	"surface_map_hint_magnetic_field": "componente vertical do campo magnético da crosta, 150 km acima da superfície; os valores positivos apontam para cima",
 	"surface_map_hint_hydrogen": "hidrogénio no primeiro metro do solo, sobretudo em gelo e em minerais que contêm água; onde há mais, escapam menos neutrões",
@@ -1582,6 +1583,8 @@
 	"surface_map_end_bright": "Claro",
 	"surface_map_end_less": "Menos",
 	"surface_map_end_more": "Mais",
+	"surface_map_end_weaker": "Mais fraca",
+	"surface_map_end_stronger": "Mais forte",
 	"surface_maps_worlds": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
