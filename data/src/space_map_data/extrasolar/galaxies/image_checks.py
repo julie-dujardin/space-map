@@ -10,9 +10,11 @@ brick), and nothing on M 51, NGC 3184, NGC 1300, NGC 4565 and NGC 253. On
 the sample they flag 11 galaxies (6 %): the holes and seams are real, a
 step under SEAM_STEP or a drop under DROP_MAG was not, by eye.
 
-The checks read the field's mosaic (`legacy.mosaic`), the map's metadata and
-the galaxy's field (`image_set.field`). The map's ellipse is the metadata's
-position angle and axis ratio on the sky, out to its half size.
+The checks read the field's mosaic (`legacy.mosaic`, or a fixed one such as
+an SGA-2020 group's), the map's metadata and the galaxy's field
+(`image_set.field`, with the galaxy's `centre`, ra and dec: a group mosaic is
+not centred on each member). The map's ellipse is the metadata's position
+angle and axis ratio on the sky about that centre, out to its half size.
 
 1. `missing-brick`: a brick of the field that no region covers; `mixed`: a
    field of north and south bricks, two calibrations with a risk of a seam.
@@ -39,7 +41,7 @@ position angle and axis ratio on the sky, out to its half size.
 """
 
 import warnings
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -94,18 +96,21 @@ class _Field:
     bits: np.ndarray
     radius: np.ndarray
     centre: np.ndarray
+    # The galaxy's pixel: row, column.
+    at: tuple[float, float]
     pixel_arcsec: float
 
 
-def _read(mosaic: Mapping[str, Path], meta: dict) -> _Field:
-    side = int(fits.getheader(mosaic["r"])["NAXIS1"])
+def _read(mosaic: Mapping[str, Path], meta: dict, centre: Sequence[float]) -> _Field:
+    with fits.open(mosaic["r"], memmap=True) as hdus:
+        side = max(images._image_hdu(hdus).shape)
     factor = max(1, int(np.ceil(side / READ_SIDE)))
     g = images.read_binned(mosaic["g"], factor)
     r = images.read_binned(mosaic["r"], factor)
     bits = images.read_binned(mosaic["maskbits"], factor, "any").data
     ny, nx = r.data.shape
-    # The mosaic is a gnomonic grid on the centre, north up and east left.
-    x0, y0 = r.wcs.wcs.crpix - 1
+    # The mosaic is a gnomonic grid, north up and east left.
+    x0, y0 = r.wcs.all_world2pix(centre[0], centre[1], 0)
     yy, xx = np.mgrid[0:ny, 0:nx]
     east = -(xx - x0) * r.pixel_arcsec
     north = (yy - y0) * r.pixel_arcsec
@@ -113,7 +118,14 @@ def _read(mosaic: Mapping[str, Path], meta: dict) -> _Field:
     radius = images.elliptical_radius(east, north, ratio, meta["position_angle"])
     data = {b: images.read_binned(mosaic[b], factor, "finite").data for b in ("g", "r")}
     return _Field(
-        g.data, r.data, data, bits, radius, np.hypot(east, north), r.pixel_arcsec
+        g.data,
+        r.data,
+        data,
+        bits,
+        radius,
+        np.hypot(east, north),
+        (float(y0), float(x0)),
+        r.pixel_arcsec,
     )
 
 
@@ -190,7 +202,7 @@ def seam(f: _Field, reach: float) -> list[Flag]:
         jump, where = _step(lines, wide, narrow)
         if jump > np.log1p(SEAM_STEP):
             # Lines run north and west from index 0.
-            offset = (where - f.r.shape[axis] / 2) * f.pixel_arcsec
+            offset = (where - f.at[axis]) * f.pixel_arcsec
             side = ("N", "S") if axis == 0 else ("W", "E")
             out.append(
                 Flag(
@@ -267,7 +279,7 @@ def check(
         flags.append(Flag("missing-brick", len(missing), ", ".join(missing)))
     if field["region"] == "mixed":
         flags.append(Flag("mixed", 1.0, "north and south bricks"))
-    f = _read(mosaic, meta)
+    f = _read(mosaic, meta, field["centre"])
     reach = float(meta["half_arcsec"][0])
     flags += holes(f, reach)
     flags += seam(f, reach / images.MAP_EDGE)

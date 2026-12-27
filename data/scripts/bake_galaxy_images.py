@@ -29,7 +29,11 @@ field (`images.FieldOutgrown`) is baked again in the field of its own R26
 fixed image (SDSS, FITS) fails. A field with a brick that DR11 covers and
 that lacks a file on disk (`legacy.BRICK_FILES`) leaves the galaxy
 NEEDS_BRICKS (`bake_state`): its bricks go to the state's NEEDED_BRICKS,
-which the brick fetch reads, and a later run bakes it. Otherwise
+which the brick fetch reads, and a later run bakes it. `survey: sga-2020`
+takes the group mosaic of SGA-2020, sky subtracted around the group: g and r
+in `images`, `maskbits` and `tractor`, with the checks and tier of the DR11
+route; a map that outgrows it is baked from the DR11 bricks of `field_arcsec`
+or of its own R26, whichever is larger. Otherwise
 `distribution` is the tier of the pixels, and `gaia_sources` lists the Gaia
 DR3 tables of the field, whose astrometry picks the stars. An entry with
 `frames` mosaics the SDSS frames under it with the sky fitted again
@@ -47,7 +51,8 @@ takes them (ra, dec, D26 in arcmin, axis ratio, position angle), out to
 `images.ROW_NEIGHBOUR_SHARE` of their R26; one at the centre is the galaxy
 (`images.row_neighbours`). An image that reaches past
 NEIGHBOUR_REACH_ARCSEC fails. A relative path in `frames`, `archive`,
-`images` (with no `archive`), `gaia_sources` or `ps1_sources` is under
+`images` (with no `archive`), `maskbits`, `tractor`, `gaia_sources` or
+`ps1_sources` is under
 `--structure`, the galaxy-structure downloads, as `image_set.fixed_images`
 names them. A galaxy that a table of tilted rings fits (`rings.TABLES`)
 deprojects through them (`images.Rings`), and one with a dust map carries
@@ -215,7 +220,7 @@ def _structure(
 def _rooted(entry: dict, root: Path) -> dict:
     """The entry with its relative file paths under `root`."""
     out = dict(entry)
-    for key in ("frames", "archive", "ps1_sources"):
+    for key in ("frames", "archive", "ps1_sources", "maskbits", "tractor"):
         if out.get(key) is not None:
             out[key] = str(root / out[key])
     if "images" in out and "archive" not in out:
@@ -259,8 +264,21 @@ def _galaxy(
             legacy_root, bricks, ra, dec, half, mosaics / str(entry["id"])
         )
         mosaic = dict(paths)
-        stars = legacy.sources(legacy_root, bricks, ra, dec, half)
+        stars = legacy.sources(
+            [legacy.brick_file(legacy_root, b, "tractor") for b in bricks],
+            ra,
+            dec,
+            half,
+        )
         maskbits = paths.pop("maskbits")
+    elif entry.get("survey") == "sga-2020":
+        # The group mosaic of SGA-2020, with its own sky: a fixed field.
+        paths = {band: Path(file) for band, file in entry["images"].items()}
+        maskbits = Path(entry["maskbits"])
+        mosaic = paths | {"maskbits": maskbits}
+        bricked = {"missing": [], "region": entry["region"]}
+        half = images.native_pixel_arcsec(paths["r"]) * _side(paths["r"]) / 2
+        stars = legacy.sources([Path(entry["tractor"])], ra, dec, half)
     else:
         if "frames" in entry:
             paths = sdss.mosaic(
@@ -331,7 +349,7 @@ def _galaxy(
         geometry=geometry,
         spheroid=spheroid,
         r26_arcsec=r26,
-        field_grows=mosaic is not None,
+        field_grows=entry.get("survey") in ("legacy-dr11", "sga-2020"),
         rings=given[0],
         dust=given[1],
     )
@@ -381,17 +399,22 @@ def bake_one(entry: dict, args: argparse.Namespace, tier: str) -> dict:
                 break
             except images.FieldOutgrown as outgrown:
                 half = round(image_set.field_half(outgrown.r26_arcsec), 2)
+                # An SGA-2020 group mosaic too small for the map gives way
+                # to the DR11 bricks of the entry's field, or of a grown one.
+                sga = entry.get("survey") == "sga-2020"
+                if sga:
+                    half = max(half, entry["field_arcsec"])
                 if (
-                    mosaic is None
+                    not galaxy.field_grows
                     or growths == FIELD_GROWTHS
-                    or half <= entry["field_arcsec"]
+                    or (half <= entry["field_arcsec"] and not sga)
                     or half > image_set.MAX_FIELD_ARCSEC
                 ):
                     raise
                 grown = image_set.field(
                     _brick_tables(args.legacy), entry["ra"], entry["dec"], half
                 )
-                entry = entry | grown | {"field_arcsec": half}
+                entry = entry | grown | image_set.SURVEY | {"field_arcsec": half}
                 growths += 1
         outer = baked.meta["outer_masked_share"]
         # A galaxy on the defect list keeps its card: its survey image, holes
@@ -407,6 +430,7 @@ def bake_one(entry: dict, args: argparse.Namespace, tier: str) -> dict:
             checked = {
                 "missing": bricked["missing"],
                 "region": bricked["region"],
+                "centre": (galaxy.ra, galaxy.dec),
                 "r26_arcsec": galaxy.r26_arcsec
                 or baked.meta["half_arcsec"][0] / images.MAP_EDGE,
             }
@@ -423,6 +447,7 @@ def bake_one(entry: dict, args: argparse.Namespace, tier: str) -> dict:
             "sources": len(stars),
             "neighbours": len(galaxy.neighbours),
             "field_growths": growths,
+            "survey": entry.get("survey"),
             "field_arcsec": entry.get("field_arcsec"),
             "bytes": {
                 kind: (args.out / path.format(id=galaxy.id)).stat().st_size

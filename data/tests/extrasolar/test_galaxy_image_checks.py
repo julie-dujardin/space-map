@@ -49,7 +49,7 @@ META = {
     "rest_gr": 0.6,
     "v_mag": 10.0,
 }
-FIELD = {"missing": [], "region": "south", "r26_arcsec": REACH}
+FIELD = {"missing": [], "region": "south", "r26_arcsec": REACH, "centre": (150.0, 20.0)}
 
 
 def _kinds(flags: list[dict]) -> list[str]:

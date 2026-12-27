@@ -328,14 +328,14 @@ def _columns(path: Path, names: Sequence[str]) -> dict[str, np.ndarray]:
 
 
 def sources(
-    root: Path, bricks: Sequence[str], ra: float, dec: float, half_arcsec: float
+    tractors: Sequence[Path], ra: float, dec: float, half_arcsec: float
 ) -> np.ndarray:
-    """The primary Tractor sources within the field as source rows of
-    `images.bake`: ra, dec (deg), magnitude and kind. Sources that are
-    neither a STAR nor a POINT are left out."""
+    """The primary sources of the Tractor catalogues `tractors` within the
+    field as source rows of `images.bake`: ra, dec (deg), magnitude and kind.
+    Sources that are neither a STAR nor a POINT are left out."""
     out = []
-    for brick in bricks:
-        cols = _columns(brick_file(root, brick, "tractor"), _TRACTOR_COLUMNS)
+    for tractor in tractors:
+        cols = _columns(tractor, _TRACTOR_COLUMNS)
         east, north = images.standard(cols["ra"], cols["dec"], ra, dec)
         near = cols["brick_primary"] & (np.abs(east) < half_arcsec)
         near &= np.abs(north) < half_arcsec

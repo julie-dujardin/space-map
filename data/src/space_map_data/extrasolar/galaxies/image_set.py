@@ -66,6 +66,7 @@ import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pyarrow as pa
@@ -113,7 +114,7 @@ SHAPE_ROW = "shape row"
 # The bytes of a shape row that the bake reads (`images.shape_geometry`).
 SHAPE_COLUMNS = ("normal_u", "normal_v", "thickness", "bulge", "type", "flags")
 # The pixels as the bake credits them: the `legacy-dr11` catalogue entry.
-SURVEY = {
+SURVEY: dict[str, Any] = {
     "survey": "legacy-dr11",
     "zero_points": dict.fromkeys(legacy.BANDS, legacy.ZERO_POINT),
     "source": "Legacy Surveys DR11",
@@ -125,7 +126,7 @@ SURVEY = {
 # <GROUP_RA, whole degrees, 3 digits>/<GROUP_NAME>/<GROUP_NAME>-largegalaxy-*.
 SGA_PRODUCTS = "sga-2020-products"
 # Its group mosaics are the Legacy Surveys DR9 images, in nanomaggies.
-SGA_SURVEY = {
+SGA_SURVEY: dict[str, Any] = {
     "survey": "sga-2020",
     "zero_points": dict.fromkeys(legacy.BANDS, legacy.ZERO_POINT),
     "source": "Siena Galaxy Atlas 2020 (Legacy Surveys DR9)",

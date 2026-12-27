@@ -220,7 +220,9 @@ def test_table_columns_from_the_raw_rows(tmp_path):
 
 def test_sources_by_kind(bricks):
     root, names = bricks
-    found = legacy.sources(root, names, RA, DEC, 60.0)
+    found = legacy.sources(
+        [legacy.brick_file(root, n, "tractor") for n in names], RA, DEC, 60.0
+    )
     # Per brick: the Gaia star by its parallax; the galaxy and the second
     # brick's copy are left out.
     assert found[:, 3].tolist() == [images.STAR, images.STAR]

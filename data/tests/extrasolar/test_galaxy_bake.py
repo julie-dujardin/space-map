@@ -366,29 +366,34 @@ def test_a_field_with_no_brick_list_takes_the_brick_tables(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("outgrown", "outcome", "fields"),
+    ("sga", "outgrown", "outcome", "fields"),
     [
         # R26 50″: the field grows to 92″, all on b02.
-        ([50.0], None, [36.8, 92.0]),
+        (None, [50.0], None, [36.8, 92.0]),
         # R26 300″: the field of 552″ reaches the bricks of the upper row.
-        ([300.0], bake_state.NEEDS_BRICKS, [36.8, 552.0]),
+        (None, [300.0], bake_state.NEEDS_BRICKS, [36.8, 552.0]),
         # A map that outgrows every field fails after FIELD_GROWTHS growths.
-        ([50.0, 60.0, 70.0], bake_state.FAILED, [36.8, 92.0, 110.4]),
+        (None, [50.0, 60.0, 70.0], bake_state.FAILED, [36.8, 92.0, 110.4]),
         # A field past MAX_FIELD_ARCSEC is not tried: the map fails.
-        ([3000.0], bake_state.FAILED, [36.8]),
+        (None, [3000.0], bake_state.FAILED, [36.8]),
+        # A DR11 field no larger than the last fails; an SGA-2020 mosaic
+        # gives way to the bricks of the entry's own field.
+        (None, [10.0], bake_state.FAILED, [36.8]),
+        (True, [10.0], None, [36.8, 36.8]),
     ],
 )
 def test_an_outgrown_field_grows_or_waits_for_its_bricks(
-    tmp_path, monkeypatch, outgrown, outcome, fields
+    tmp_path, monkeypatch, sga, outgrown, outcome, fields
 ):
     _bricks(tmp_path)
     _on_disk(tmp_path, "b02")
     survey = images.Survey("s", "c", "l", "u", "open")
     galaxy = images.Galaxy(1, "G", 0.7, 0.0, 0.0, 0.1, False, {}, {}, survey)
-    seen = []
+    seen, credits = [], []
 
     def fake_galaxy(entry, root, mosaics, tier, given):
         seen.append(entry["field_arcsec"])
+        credits.append(entry.get("credit"))
         return galaxy, np.zeros((0, 4)), {}, driver.field(root, entry)
 
     def fake_bake(galaxy, stars, token):
@@ -418,6 +423,8 @@ def test_an_outgrown_field_grows_or_waits_for_its_bricks(
     monkeypatch.setattr(driver.images, "write_images", lambda baked, out: {})
     entry = {"id": 1, "name": "G", "token": "t", "ra": 0.7, "dec": 0.0}
     entry["field_arcsec"] = round(image_set.field_half(20.0), 2)
+    if sga:
+        entry |= image_set.SGA_SURVEY
     args = argparse.Namespace(
         sga=None,
         legacy=tmp_path,
@@ -433,7 +440,10 @@ def test_an_outgrown_field_grows_or_waits_for_its_bricks(
     assert len(built) == 1
     assert record.get("outcome") == outcome
     if outcome is None:
-        assert (record["field_growths"], record["field_arcsec"]) == (1, 92.0)
+        assert (record["field_growths"], record["field_arcsec"]) == (1, fields[-1])
+        assert record["survey"] == "legacy-dr11"
+        # The DR11 bricks bake under DR11's credit.
+        assert credits[-1] == image_set.SURVEY["credit"]
     if outcome == bake_state.NEEDS_BRICKS:
         assert record["bricks"] == [["south", "b12"], ["south", "b13"]]
 
@@ -565,8 +575,14 @@ class TestFixedImageEntries:
             "images": {"g": "t/g.fit", "r": str(tmp_path / "r.fit")},
             "gaia_sources": ["gaia-x/a.csv"],
             "ps1_sources": None,
+            "maskbits": "sga/m.fits.fz",
+            "tractor": "sga/t.fits",
         }
         rooted = driver._rooted(entry, Path("/s"))
+        assert (rooted["maskbits"], rooted["tractor"]) == (
+            "/s/sga/m.fits.fz",
+            "/s/sga/t.fits",
+        )
         assert rooted["frames"] == "/s/sdss-x"
         assert rooted["images"] == {"g": "/s/t/g.fit", "r": str(tmp_path / "r.fit")}
         assert rooted["gaia_sources"] == ["/s/gaia-x/a.csv"]
