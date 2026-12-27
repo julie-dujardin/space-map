@@ -5,7 +5,8 @@ their direct link instead, so a fresh machine can rebuild the tile pyramids
 and a dropped connection resumes rather than restarts. A link may also be a zip
 archive that holds the file, as for the 3,960 quads of the Mars CTX mosaic, or
 a JPEG 2000 image that the builds cannot read in parts, made into a tiled
-GeoTIFF once.
+GeoTIFF once. Of a TIFF of values far larger than any map drawn from it, a
+`reduced` entry fetches some rows only.
 
 Writes to the entry's own source directory:
     sources/textures/<manifest dir>/<file>
@@ -15,6 +16,7 @@ Writes to the entry's own source directory:
 import io
 import json
 import logging
+import math
 import threading
 import time
 import uuid
@@ -22,7 +24,7 @@ import zipfile
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import BinaryIO
+from typing import Any, BinaryIO
 
 import glymur
 import httpx
@@ -39,6 +41,7 @@ from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import (
     Downloader,
     DownloadError,
+    transient_wait,
     user_agent_without_bot,
 )
 from space_map_data.download.providers.three_d.resumable import AS_STORED
@@ -70,6 +73,17 @@ GEOTIFF_TILE = 512
 # Opportunity mosaic takes about 3 GB.
 JPEG2000_BAND_ROWS = 2048
 JPEG2000_THREADS = 8
+
+# The connections for a reduced file, and the bytes a second of each: a map
+# takes thousands of requests from one public server.
+REDUCED_WORKERS = 2
+REDUCED_RATE = 2e6
+# A block of samples has a gap in it unless more than this share have a value.
+WHOLE_SHARE = 0.9
+# Rows between two flushes of a partial file to disk.
+REDUCED_SYNC_ROWS = 256
+# Enough of the start of a TIFF for the offsets of 50,000 rows.
+TIFF_HEAD_BYTES = 1 << 20
 
 
 def write_synced(chunks: Iterable[bytes], out: BinaryIO) -> int:
@@ -144,6 +158,37 @@ def jpeg2000_to_geotiff(src: Path, dst: Path) -> None:
         )
 
 
+def tiff_rows(head: bytes, name: str) -> tuple[tuple[int, ...], int, np.dtype]:
+    """Where each row of a TIFF is, its columns and its sample type, from the
+    first bytes of the file."""
+    with tifffile.TiffFile(io.BytesIO(head)) as tif:
+        page = tif.pages[0]
+        assert isinstance(page, tifffile.TiffPage)  # page 0 is always full
+        if (
+            page.dtype is None
+            or page.axes != "YX"
+            or page.compression != tifffile.COMPRESSION.NONE
+            or len(page.dataoffsets) != page.imagelength
+        ):
+            raise DownloadError(f"{name}: not one plain strip for each row")
+        dtype = page.dtype.newbyteorder(tif.byteorder)
+        return page.dataoffsets, page.imagewidth, dtype
+
+
+def average_columns(row: np.ndarray, spec: dict[str, Any]) -> np.ndarray:
+    """A row around the globe in blocks of `step` columns, each the mean of its
+    samples that have a value. A block with a gap in it is NaN, and so are the
+    two beside it, as samples next to a gap are often spoilt."""
+    low, high = spec.get("valid", (-math.inf, math.inf))
+    blocks = row.astype(np.float32).reshape(-1, spec["step"])
+    known = (blocks != np.float32(spec["nodata"])) & (blocks >= low) & (blocks <= high)
+    count = known.sum(1)
+    total = np.where(known, blocks, 0).sum(1, dtype=np.float64)
+    whole = count > WHOLE_SHARE * spec["step"]
+    whole = whole & np.roll(whole, 1) & np.roll(whole, -1)
+    return np.where(whole, total / np.maximum(count, 1), np.nan).astype("<f4")
+
+
 class TextureFilesDownloader(Downloader):
     name = PROVIDERS.TEXTURE_FILES
     # sources/textures/ also holds the hand-staged trees; keep clear of them.
@@ -158,18 +203,18 @@ class TextureFilesDownloader(Downloader):
         # states no size.
         self._headers = {**AS_STORED, "User-Agent": user_agent_without_bot(client)}
 
-    def _targets(self) -> list[tuple[str, Path]]:
+    def _targets(self) -> list[tuple[str, Path, dict | None]]:
         # Keyed on the file: two maps of a body can share a detail layer, and
         # two writers on one partial file corrupt it.
         targets = {
-            entry["_source_dir"] / name: url
+            entry["_source_dir"] / name: (url, layer.get("reduced"))
             for entry in load_entries(self.out_dir)
             if not entry.get("skip")
             for layer in source_layers(entry)
             for name, url in layer_files(layer)
             if url
         }
-        return [(url, path) for path, url in targets.items()]
+        return [(url, path, reduced) for path, (url, reduced) in targets.items()]
 
     def _key(self, path: Path) -> str:
         return str(path.relative_to(self.out_dir))
@@ -184,7 +229,7 @@ class TextureFilesDownloader(Downloader):
         # later is still fetched.
         sizes = self._recorded()
         return bool(sizes) and all(
-            self._key(path) in sizes and path.exists() for _, path in self._targets()
+            self._key(path) in sizes and path.exists() for _, path, _ in self._targets()
         )
 
     def download(self, limit: int | None = None, **kwargs: object) -> None:
@@ -193,14 +238,14 @@ class TextureFilesDownloader(Downloader):
         failed: list[str] = []
         lock = threading.Lock()
 
-        def fetch(target: tuple[str, Path]) -> None:
-            url, path = target
+        def fetch(target: tuple[str, Path, dict | None]) -> None:
+            url, path, reduced = target
             key = self._key(path)
             try:
                 # A file is only ever renamed into place whole, so one already
                 # recorded needs no request.
                 if not (key in sizes and path.exists()):
-                    size = self._fetch(url, path)
+                    size = self._fetch(url, path, reduced)
                     with lock:
                         sizes[key] = size
                         if len(sizes) % SAVE_EVERY == 0:
@@ -217,7 +262,11 @@ class TextureFilesDownloader(Downloader):
                     failed.append(path.name)
 
         with ThreadPoolExecutor(WORKERS) as pool:
-            list(pool.map(fetch, targets))
+            list(pool.map(fetch, [t for t in targets if not t[2]]))
+        # Each has connections of its own to one public server.
+        for target in targets:
+            if target[2]:
+                fetch(target)
         self._save(sizes)
         if failed:
             shown = ", ".join(failed[:10])
@@ -228,13 +277,110 @@ class TextureFilesDownloader(Downloader):
     def _save(self, sizes: dict[str, int]) -> None:
         self._save_metadata(str(MANIFESTS_DIR), len(sizes), files=dict(sizes))
 
-    def _fetch(self, url: str, path: Path) -> int:
+    def _fetch(self, url: str, path: Path, reduced: dict | None) -> int:
         """Bring ``path`` up to the remote file; return its size in bytes."""
+        if reduced:
+            return self._fetch_reduced(url, path, reduced)
         if url.endswith(".zip") and path.suffix != ".zip":
             return self._fetch_from_archive(url, path)
         if url.endswith(".jp2") and path.suffix == ".tif":
             return self._fetch_converted(url, path)
         return self._download(url, path)
+
+    def _fetch_reduced(self, url: str, path: Path, spec: dict[str, Any]) -> int:
+        """Write ``path`` as a small float TIFF of the one at ``url``: the middle
+        row of every `step`, with its columns averaged by as many."""
+        if path.exists():
+            return path.stat().st_size
+        head = self._head(url)
+        # Past the redirect, so that it is not followed for each row.
+        url = str(head.url)
+        validator = head.headers.get("ETag") or head.headers.get("Last-Modified")
+        first = self._read_range(url, 0, TIFF_HEAD_BYTES, validator)
+        offsets, width, dtype = tiff_rows(first, path.name)
+        step = spec["step"]
+        if width % step or len(offsets) % step:
+            raise DownloadError(
+                f"{path.name}: {width} x {len(offsets)} is no multiple of {step}"
+            )
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part, stamp = self._partial(path, validator and f"{validator} {spec}")
+
+        def fetch_row(offset: int) -> np.ndarray:
+            data = self._read_range(url, offset, width * dtype.itemsize, validator)
+            return average_columns(np.frombuffer(data, dtype), spec)
+
+        columns = width // step
+        middles = offsets[step // 2 :: step]
+        done = part.stat().st_size // (columns * 4) if part.exists() else 0
+        pool = ThreadPoolExecutor(REDUCED_WORKERS)
+        try:
+            with part.open("ab") as out:
+                # A stopped run can leave half a row.
+                out.truncate(done * columns * 4)
+                rows = pool.map(fetch_row, middles[done:])
+                for count, row in enumerate(rows, done + 1):
+                    out.write(row.tobytes())
+                    if count % REDUCED_SYNC_ROWS == 0:
+                        flush_to_disk(out)
+                        logger.info("%s: %d of %d rows", path.name, count, len(middles))
+        finally:
+            pool.shutdown(cancel_futures=True)
+        values = np.fromfile(part, "<f4").reshape(len(middles), columns)
+        whole = path.with_name(path.name + ".whole")
+        tifffile.imwrite(whole, values, compression="zlib", predictor=True)
+        whole.rename(path)
+        part.unlink()
+        stamp.unlink(missing_ok=True)
+        logger.info("Reduced %s (%.2f GiB)", path.name, path.stat().st_size / 2**30)
+        return path.stat().st_size
+
+    def _read_range(
+        self, url: str, start: int, size: int, validator: str | None
+    ) -> bytes:
+        """``size`` bytes of a file from ``start``, at `REDUCED_RATE` at most."""
+        headers = {**self._headers, "Range": f"bytes={start}-{start + size - 1}"}
+        if validator:
+            headers["If-Range"] = validator
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            begun = time.monotonic()
+            try:
+                with self.client.stream("GET", url, headers=headers) as resp:
+                    wait = transient_wait(resp, RETRY_DELAY_SECONDS)
+                    if wait is None or attempt == MAX_ATTEMPTS:
+                        resp.raise_for_status()
+                        # Any other answer is the whole file, not to be read.
+                        if resp.status_code != 206:
+                            raise DownloadError(f"{url}: no range, or a new version")
+                        sent = resp.headers.get("Content-Range", "no range")
+                        if not sent.startswith(f"bytes {start}-"):
+                            raise DownloadError(f"{url}: {sent}, not from {start}")
+                        data = resp.read()
+                        if len(data) != size:
+                            raise DownloadError(f"{url}: {len(data)} of {size} bytes")
+                        spent = time.monotonic() - begun
+                        time.sleep(max(0.0, size / REDUCED_RATE - spent))
+                        return data
+            except httpx.TransportError:
+                if attempt == MAX_ATTEMPTS:
+                    raise
+                wait = RETRY_DELAY_SECONDS
+            time.sleep(wait)
+        raise AssertionError("unreachable")
+
+    @staticmethod
+    def _partial(path: Path, validator: str | None) -> tuple[Path, Path]:
+        """The partial file of ``path``, and the stamp with the version it is of.
+        One of another version cannot be resumed, so it is dropped."""
+        part = path.with_name(path.name + ".part")
+        stamp = path.with_name(path.name + ".part.validator")
+        if part.exists() and (
+            not validator or not stamp.exists() or stamp.read_text() != validator
+        ):
+            part.unlink()
+        if validator:
+            stamp.write_text(validator)
+        return part, stamp
 
     def _fetch_converted(self, url: str, path: Path) -> int:
         """Convert ``path`` from the JPEG 2000 image at ``url``, then drop the
@@ -298,15 +444,7 @@ class TextureFilesDownloader(Downloader):
             return path.stat().st_size
 
         path.parent.mkdir(parents=True, exist_ok=True)
-        part = path.with_name(path.name + ".part")
-        stamp = path.with_name(path.name + ".part.validator")
-        # A partial file from another upstream version cannot be resumed.
-        if part.exists() and (
-            not validator or not stamp.exists() or stamp.read_text() != validator
-        ):
-            part.unlink()
-        if validator:
-            stamp.write_text(validator)
+        part, stamp = self._partial(path, validator)
 
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:

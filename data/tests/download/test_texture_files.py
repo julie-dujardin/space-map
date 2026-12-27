@@ -3,7 +3,9 @@
 import io
 import json
 import os
+import time
 import zipfile
+from typing import ClassVar
 
 import glymur
 import httpx
@@ -343,3 +345,144 @@ class TestJpeg2000:
         assert np.array_equal(tifffile.imread(target), pixels)
         assert list((tmp_path / "archives").iterdir()) == []
         assert [p.name for p in target.parent.iterdir()] == ["mosaic.tif"]
+
+
+class TestReduced:
+    """A small copy of a TIFF of values, from one row in every few."""
+
+    SPEC: ClassVar[dict] = {"step": 4, "nodata": 9.5, "valid": [1, 24]}
+
+    @pytest.fixture
+    def server(self, tmp_path, monkeypatch):
+        """A big-endian TIFF of 20 x 8 on a host behind a redirect."""
+        values = np.arange(160, dtype=">f4").reshape(8, 20) % 23 + 1
+        values[2, 5] = 99
+        values[6, 0] = 9.5
+        file = io.BytesIO()
+        tifffile.imwrite(file, values, byteorder=">", rowsperstrip=1, metadata=None)
+        body = file.getvalue().ljust(2000, b"\0")
+        requests: list[httpx.Request] = []
+        answers: list[httpx.Response] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            if request.url.host == "maps.test":
+                return httpx.Response(302, headers={"Location": "https://s3.test/a"})
+            if request.method == "HEAD":
+                return httpx.Response(200, headers={"ETag": ETAG})
+            if answers:
+                return answers.pop()
+            first, last = request.headers["Range"].removeprefix("bytes=").split("-")
+            return httpx.Response(
+                206,
+                content=body[int(first) : int(last) + 1],
+                headers={"Content-Range": f"bytes {first}-{last}/{len(body)}"},
+            )
+
+        monkeypatch.setattr(texture_files, "SOURCES_TEXTURES_DIR", tmp_path)
+        monkeypatch.setattr(texture_files, "TIFF_HEAD_BYTES", 1000)
+        monkeypatch.setattr(texture_files, "REDUCED_RATE", 1e12)
+        monkeypatch.setattr(texture_files, "RETRY_DELAY_SECONDS", 0.0)
+        entry = {
+            "file": "small.tif",
+            "download_url": "https://maps.test/large.tif",
+            "_source_dir": tmp_path / "surfaces",
+            "reduced": self.SPEC,
+        }
+        monkeypatch.setattr(texture_files, "load_entries", lambda _dir: [entry])
+        client = httpx.Client(
+            transport=httpx.MockTransport(handler), follow_redirects=True
+        )
+        return TextureFilesDownloader(client), requests, answers, values
+
+    def test_averages_the_samples_with_a_value(self, server, tmp_path):
+        """A block with a gap is one, and so are those beside it."""
+        downloader, requests, _, values = server
+        downloader.download()
+        small = tifffile.imread(tmp_path / "surfaces" / "small.tif")
+        assert small.dtype == np.float32
+        assert np.isnan(small).tolist() == [
+            [True, True, True, False, False],
+            [True, True, False, False, True],
+        ]
+        assert small[0, 3:].tolist() == [values[2, 12:16].mean(), values[2, 16:].mean()]
+        assert sum(r.method == "GET" for r in requests) == 3
+        assert sum(r.url.host == "maps.test" for r in requests) == 1
+        assert [p.name for p in (tmp_path / "surfaces").iterdir()] == ["small.tif"]
+        assert downloader.is_complete(None)
+
+    def test_resumes_after_the_whole_rows_on_disk(self, server, tmp_path):
+        downloader, requests, *_ = server
+        part = tmp_path / "surfaces" / "small.tif.part"
+        part.parent.mkdir()
+        part.write_bytes(np.arange(7, 13, dtype="<f4").tobytes()[:22])
+        part.with_name("small.tif.part.validator").write_text(f"{ETAG} {self.SPEC}")
+        downloader.download()
+        small = tifffile.imread(tmp_path / "surfaces" / "small.tif")
+        assert small[0].tolist() == [7, 8, 9, 10, 11]
+        assert sum(r.method == "GET" for r in requests) == 2
+
+    def test_a_busy_host_is_asked_again(self, server, tmp_path):
+        downloader, _, answers, _ = server
+        answers.append(httpx.Response(503))
+        downloader.download()
+        assert (tmp_path / "surfaces" / "small.tif").exists()
+
+    def test_an_answer_with_the_whole_file_is_refused(self, server, tmp_path):
+        """It would be tens of gigabytes."""
+        downloader, _, answers, _ = server
+        answers.append(httpx.Response(200, content=b"x"))
+        with pytest.raises(DownloadError, match="1 of 1 texture files not fetched"):
+            downloader.download()
+        assert not (tmp_path / "surfaces" / "small.tif").exists()
+
+    @pytest.mark.parametrize("headers", [{"Content-Range": "bytes 4-1003/2000"}, {}])
+    def test_an_answer_from_another_offset_is_refused(self, server, tmp_path, headers):
+        downloader, _, answers, _ = server
+        answers.append(httpx.Response(206, content=bytes(1000), headers=headers))
+        with pytest.raises(DownloadError, match="1 of 1 texture files not fetched"):
+            downloader.download()
+        assert not (tmp_path / "surfaces" / "small.tif").exists()
+
+    def test_the_rows_are_flushed_to_disk_on_the_way(self, server, monkeypatch):
+        downloader, *_ = server
+        sizes = []
+        monkeypatch.setattr(texture_files, "REDUCED_SYNC_ROWS", 1)
+        monkeypatch.setattr(
+            texture_files, "flush_to_disk", lambda out: sizes.append(out.tell())
+        )
+        downloader.download()
+        assert sizes == [20, 40]
+
+    def test_reduced_files_wait_for_the_others_and_go_one_by_one(
+        self, server, tmp_path, monkeypatch
+    ):
+        downloader, *_ = server
+        entries = [
+            {
+                "file": f"{name}.tif",
+                "download_url": f"https://maps.test/{name}.tif",
+                "_source_dir": tmp_path,
+            }
+            | ({"reduced": self.SPEC} if name in "ac" else {})
+            for name in "abcd"
+        ]
+        monkeypatch.setattr(texture_files, "load_entries", lambda _dir: entries)
+        events = []
+
+        def fetch(_url, path, _reduced):
+            events.append(path.stem)
+            time.sleep(0.02)
+            events.append(path.stem)
+            return 1
+
+        monkeypatch.setattr(downloader, "_fetch", fetch)
+        downloader.download()
+        assert sorted(events[:4]) == ["b", "b", "d", "d"]
+        assert events[4:] == ["a", "a", "c", "c"]
+
+    def test_a_file_with_other_strips_is_refused(self):
+        file = io.BytesIO()
+        tifffile.imwrite(file, np.zeros((8, 8), np.float32), rowsperstrip=8)
+        with pytest.raises(DownloadError, match="one plain strip for each row"):
+            texture_files.tiff_rows(file.getvalue(), "a.tif")
