@@ -116,6 +116,7 @@ import logging
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import yaml
@@ -1750,6 +1751,8 @@ def encode(baked: Baked) -> tuple[np.ndarray, dict]:
 IMAGE_TREE = "gximg"
 CARD_PATH = "card/{id}.webp"
 MAP_PATH = "map/{id}.webp"
+# The picture for its page (`hero.py`).
+HERO_PATH = "hero/{id}.webp"
 
 
 def write_images(baked: Baked, root: Path) -> dict[str, dict]:
@@ -1778,10 +1781,11 @@ def write_images(baked: Baked, root: Path) -> dict[str, dict]:
 
 
 def prune_images(root: Path, keep: Collection[int]) -> list[int]:
-    """Delete from the image tree `root` the card and map of each galaxy not
-    in `keep`, and every partial file; returns the IDs deleted."""
+    """Delete from the image tree `root` the card, map and hero picture of
+    each galaxy not in `keep`, and every partial file; returns the IDs
+    deleted."""
     gone = set()
-    for pattern in (CARD_PATH, MAP_PATH):
+    for pattern in (CARD_PATH, MAP_PATH, HERO_PATH):
         folder = root / Path(pattern).parent
         for path in folder.glob("*.part"):
             path.unlink()
@@ -1796,20 +1800,24 @@ def _write_webp(baked: Baked, path: Path) -> dict:
     rgb, meta = encode(baked)
     if meta["kind"] == "card" and "dust" in meta:
         meta["dust"] = meta["dust"] | {"view": dust_view(rgb, meta)}
+    # Method 4 keeps the encode a small part of each bake's time.
+    save_webp(rgb, meta, path, lossless=True, quality=100, method=4)
+    return meta
+
+
+def save_webp(rgb: np.ndarray, meta: dict, path: Path, **encoding: Any) -> None:
+    """Write 8-bit RGB as WebP (Pillow's `encoding` options) with `meta` in
+    its EXIF envelope (`META_SENTINEL`)."""
     body = json.dumps(meta, ensure_ascii=True, separators=(",", ":"))
     exif = Image.Exif()
     exif[0x010E] = f"{META_SENTINEL}{len(body)}:{body}"
     buffer = io.BytesIO()
-    # Method 4 keeps the encode a small part of each bake's time.
-    Image.fromarray(rgb, "RGB").save(
-        buffer, "WEBP", lossless=True, quality=100, method=4, exif=exif.tobytes()
-    )
+    Image.fromarray(rgb, "RGB").save(buffer, "WEBP", exif=exif.tobytes(), **encoding)
     path.parent.mkdir(parents=True, exist_ok=True)
     # A stopped bake leaves no partial file under the served name.
     part = path.with_name(path.name + ".part")
     part.write_bytes(buffer.getvalue())
     part.replace(path)
-    return meta
 
 
 def read_metadata(data: bytes) -> dict | None:

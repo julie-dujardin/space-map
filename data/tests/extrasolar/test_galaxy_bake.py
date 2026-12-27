@@ -86,6 +86,45 @@ def fake_bake(entry: dict, out: Path) -> dict:
     return head | {"seconds": 0.0, "bytes": {}, "flags": []}
 
 
+def fake_hero(entry: dict, out: Path) -> dict:
+    """A stand-in for `hero_one`: notes each call in `calls.txt` and writes
+    the hero picture, but for `dim`, which fails."""
+    with (out / "calls.txt").open("a") as calls:
+        calls.write(f"{entry['name']}\n")
+    assert entry["baked"]["name"] == entry["name"]
+    if entry["name"] == "dim":
+        return {"error": "ValueError: no sky"}
+    path = out / images.HERO_PATH.format(id=entry["id"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("hero")
+    return {}
+
+
+def test_each_baked_galaxy_gets_its_hero_picture_once(tmp_path):
+    out, state_dir = tmp_path / "out", tmp_path / "state"
+    manifest = _entries(["a", "dim", "faint"])
+    bake, heroes = partial(fake_bake, out=out), partial(fake_hero, out=out)
+    driver.run(manifest, bake, out, state_dir, workers=1, hero_task=heroes)
+    assert sorted(p.name for p in (out / "hero").iterdir()) == ["1.webp"]
+    # A failed hero picture leaves the map; the next run tries it again.
+    assert (out / images.CARD_PATH.format(id=2)).exists()
+    driver.run(manifest, bake, out, state_dir, workers=1, hero_task=heroes)
+    calls = (out / "calls.txt").read_text().split()
+    assert sorted(calls) == ["a", "dim", "dim"]
+    # `only` keeps the other galaxies' hero pictures for later.
+    (out / images.CARD_PATH.format(id=4)).parent.mkdir(exist_ok=True)
+    driver.run(manifest, bake, out, state_dir, workers=1, only={"a"}, hero_task=heroes)
+    assert (out / "calls.txt").read_text().split().count("dim") == 2
+
+
+def _touch_hero(galaxy, reach: float, root: Path) -> dict:
+    """A stand-in for `hero.write`."""
+    path = root / images.HERO_PATH.format(id=galaxy.id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch()
+    return {}
+
+
 def _entries(names: list[str], token: str = "new") -> list[dict]:
     return [
         {"id": k + 1, "name": name, "pgc": 0, "token": token}
@@ -166,6 +205,8 @@ def test_a_map_that_is_mostly_fill_writes_no_card(tmp_path, monkeypatch):
     # At the share itself the map is kept.
     baked.meta["outer_masked_share"] = share
     monkeypatch.setattr(images, "write_images", lambda *a: {})
+    monkeypatch.setattr(driver.hero, "write", _touch_hero)
+    baked.meta["half_arcsec"] = [1.0]
     baked.meta |= {
         k: 0
         for k in ("size", "texel_arcsec", "frame", "v_mag", "rest_gr", "masked_share")
@@ -429,6 +470,7 @@ def test_an_outgrown_field_grows_or_waits_for_its_bricks(
     monkeypatch.setattr(driver.images, "bake", fake_bake)
     monkeypatch.setattr(driver.image_checks, "check", lambda *a: [])
     monkeypatch.setattr(driver.images, "write_images", lambda baked, out: {})
+    monkeypatch.setattr(driver.hero, "write", _touch_hero)
     entry = {"id": 1, "name": "G", "token": "t", "ra": 0.7, "dec": 0.0}
     entry["field_arcsec"] = round(image_set.field_half(20.0), 2)
     if sga:

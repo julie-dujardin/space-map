@@ -89,6 +89,9 @@ whose card is there, is skipped, so running again resumes; so is one
 recorded NOT_DETECTED or MASKED. `--out` holds only the images of the baked: the
 driver deletes the others when it starts, and a galaxy's images when it
 ends unbaked. So bake into a tree of its own, never into the served one.
+A baked galaxy's hero picture (`hero.py`) goes beside its card; once the
+bake ends, each baked galaxy with none gets one from the images its map
+was baked from.
 
 A worker killed by the kernel (out of memory) breaks the pool. The
 galaxies it held then run again one at a time, and one that kills its
@@ -120,6 +123,7 @@ from space_map_data.constants.manifests.catalogues import load_catalogues
 from space_map_data.extrasolar.galaxies import (
     bake_state,
     dust_maps,
+    hero,
     image_checks,
     image_set,
     images,
@@ -412,10 +416,7 @@ def bake_one(entry: dict, args: argparse.Namespace, tier: str) -> dict:
                     or half > image_set.MAX_FIELD_ARCSEC
                 ):
                     raise
-                grown = image_set.field(
-                    _brick_tables(args.legacy), entry["ra"], entry["dec"], half
-                )
-                entry = entry | grown | image_set.SURVEY | {"field_arcsec": half}
+                entry = _grown(entry, half, args.legacy)
                 growths += 1
         outer = baked.meta["outer_masked_share"]
         # A galaxy on the defect list keeps its card: its survey image, holes
@@ -439,6 +440,7 @@ def bake_one(entry: dict, args: argparse.Namespace, tier: str) -> dict:
                 mosaic, baked.meta, checked, _atlas(entry.get("sga2020")), galaxy.z
             )
         written = images.write_images(baked, args.out)
+        hero.write(galaxy, max(baked.meta["half_arcsec"]), args.out)
         return {
             "name": galaxy.name,
             "id": galaxy.id,
@@ -452,8 +454,12 @@ def bake_one(entry: dict, args: argparse.Namespace, tier: str) -> dict:
             "field_arcsec": entry.get("field_arcsec"),
             "bytes": {
                 kind: (args.out / path.format(id=galaxy.id)).stat().st_size
-                for kind, path in (("card", images.CARD_PATH), ("map", images.MAP_PATH))
-                if kind in written
+                for kind, path in (
+                    ("card", images.CARD_PATH),
+                    ("map", images.MAP_PATH),
+                    ("hero", images.HERO_PATH),
+                )
+                if kind in written or kind == "hero"
             },
             "map": {
                 k: baked.meta[k]
@@ -486,6 +492,44 @@ def bake_one(entry: dict, args: argparse.Namespace, tier: str) -> dict:
             f"{type(exc).__name__}: {exc}",
             trace=traceback.format_exc(),
         )
+    finally:
+        if not args.keep_mosaics:
+            shutil.rmtree(args.mosaics / str(entry["id"]), ignore_errors=True)
+
+
+def _grown(entry: dict, half: float, legacy: Path) -> dict:
+    """`entry` on the DR11 bricks of a field of half side `half` (arcsec)."""
+    grown = image_set.field(_brick_tables(legacy), entry["ra"], entry["dec"], half)
+    return entry | grown | image_set.SURVEY | {"field_arcsec": half}
+
+
+def hero_one(entry: dict, args: argparse.Namespace, tier: str) -> dict:
+    """Write the hero picture of a baked galaxy from the images its map was
+    baked from (its entry's, or a grown field's as its `baked` record
+    says), to the reach of its card: empty, or its error."""
+    try:
+        _load_sga(args.sga)
+        record = entry.pop("baked")
+        if record["field_growths"]:
+            entry = _grown(entry, record["field_arcsec"], args.legacy)
+        galaxy, _, _, _ = _galaxy(
+            _rooted(entry, args.structure),
+            args.legacy,
+            args.mosaics,
+            tier,
+            (None, None),
+        )
+        # The map's reach, as `bake_one` gives it: a card's is padded.
+        path = args.out / images.MAP_PATH.format(id=entry["id"])
+        if not path.exists():
+            path = args.out / images.CARD_PATH.format(id=entry["id"])
+        meta = images.read_metadata(path.read_bytes())
+        if meta is None:
+            raise ValueError(f"{path.name} has no metadata")
+        hero.write(galaxy, max(meta["half_arcsec"]), args.out)
+        return {}
+    except Exception as exc:
+        return {"error": f"{type(exc).__name__}: {exc}"}
     finally:
         if not args.keep_mosaics:
             shutil.rmtree(args.mosaics / str(entry["id"]), ignore_errors=True)
@@ -561,11 +605,15 @@ def run(
     state_dir: Path,
     workers: int,
     only: Collection[str] = (),
+    hero_task: Callable[[dict], dict] | None = None,
 ) -> None:
     """Bake the galaxies of `manifest` (or its `only` names) that are not
     baked, NOT_DETECTED or MASKED with its token, record them in `state_dir` with
     the bricks that NEEDS_BRICKS galaxies wait for, and keep in the image
-    tree `out` the images of the baked galaxies of the manifest only."""
+    tree `out` the images of the baked galaxies of the manifest only. Then
+    `hero_task` writes the hero picture of each baked galaxy (of `only`)
+    that has none, such as one baked before the bake wrote them: a failed
+    one leaves the map, and the next run tries it again."""
     tokens = {e["token"] for e in manifest}
     if len(tokens) != 1:
         raise ValueError(f"a manifest has one token, not {sorted(tokens)}")
@@ -602,7 +650,7 @@ def run(
         for count, (entry, record) in enumerate(stream, 1):
             if "outcome" in record:
                 outcomes[record["outcome"]] += 1
-                for path in (images.CARD_PATH, images.MAP_PATH):
+                for path in (images.CARD_PATH, images.MAP_PATH, images.HERO_PATH):
                     (out / path.format(id=entry["id"])).unlink(missing_ok=True)
                 state.add(record)
                 logger.warning(
@@ -626,7 +674,12 @@ def run(
                 record["bytes"],
                 ", ".join(f["kind"] for f in record["flags"]) or "none",
             )
-    _, unbaked = state.latest(token)
+    baked, unbaked = state.latest(token)
+    if hero_task is not None:
+        scope = [
+            e for e in manifest if e["id"] in baked and (not only or e["name"] in only)
+        ]
+        _heroes(scope, baked, hero_task, out, workers)
     needed = sorted(
         {
             f"{region} {brick}"
@@ -644,6 +697,30 @@ def run(
         len(needed),
         bake_state.NEEDED_BRICKS,
     )
+
+
+def _heroes(
+    entries: list[dict],
+    baked: dict[int, dict],
+    task: Callable[[dict], dict],
+    out: Path,
+    workers: int,
+) -> None:
+    """`task` on each of the baked `entries` with a card under `out` and no
+    hero picture, given its record in `baked`."""
+    heroless = [
+        e | {"baked": baked[e["id"]]}
+        for e in entries
+        if (out / images.CARD_PATH.format(id=e["id"])).exists()
+        and not (out / images.HERO_PATH.format(id=e["id"])).exists()
+    ]
+    failed = 0
+    with closing(results(task, heroless, workers)) as stream:
+        for entry, result in stream:
+            if "error" in result:
+                failed += 1
+                logger.warning("%s hero picture: %s", entry["name"], result["error"])
+    logger.info("%d hero pictures written, %d failed", len(heroless) - failed, failed)
 
 
 def _read_manifest(path: Path) -> list[dict]:
@@ -689,6 +766,7 @@ def main() -> None:
         args.state,
         args.workers,
         args.only,
+        functools.partial(hero_one, args=args, tier=tier),
     )
 
 

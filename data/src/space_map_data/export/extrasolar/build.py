@@ -2210,6 +2210,7 @@ def _image_entry(maps: dict[str, np.ndarray]) -> dict:
             "tree": IMAGE_TREE,
             "card": images.CARD_PATH,
             "map": images.MAP_PATH,
+            "hero": images.HERO_PATH,
             "token": str(maps["token"][0]),
             # Clients that gate every card on one tier read this one.
             "distribution": combined(*maps["distribution"]),

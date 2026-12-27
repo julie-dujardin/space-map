@@ -869,6 +869,7 @@ class TestGalaxyMaps:
             "tree": "gximg",
             "card": "card/{id}.webp",
             "map": "map/{id}.webp",
+            "hero": "hero/{id}.webp",
             "token": "t",
             "distribution": "open",
             "tiers": {},

@@ -483,11 +483,16 @@ def test_files_round_trip(galaxy, tmp_path):
     )
     with pytest.raises(ValueError, match="tokens"):
         images.summaries(tmp_path)
-    # Pruning to the galaxies of one bake leaves one token, and no partial file.
+    # Pruning to the galaxies of one bake leaves one token, and no partial file;
+    # it takes the hero pictures of the others too.
     (tmp_path / images.CARD_PATH.format(id=5)).with_suffix(".webp.part").touch()
+    hero = tmp_path / images.HERO_PATH.format(id=g.id + 1)
+    hero.parent.mkdir()
+    hero.touch()
     assert images.prune_images(tmp_path, {g.id}) == [g.id + 1]
     assert images.summaries(tmp_path)["token"].tolist() == ["t"]
     assert sorted(p.name for p in (tmp_path / "card").iterdir()) == [card_path.name]
+    assert not hero.exists()
     # A bake with no map takes away the map of an earlier one.
     factor = int(np.ceil(max(baked.light.shape) / images.CARD_SIDE))
     assert set(images.write_images(images.reduced(baked, factor), tmp_path)) == {"card"}
