@@ -9,7 +9,8 @@ import {
 	MeshStandardMaterial,
 	type PerspectiveCamera,
 	Quaternion,
-	Vector3
+	Vector3,
+	type WebGLRenderer
 } from 'three';
 import { EARTH_ID } from '#lib/constants.ts';
 import { getAtmosphereParams } from '#lib/fetch/atmospheres.ts';
@@ -20,18 +21,25 @@ import {
 	type SiteFile,
 	type SitePatch,
 	type StructureTile,
+	distanceTo,
 	drawnTiles,
 	nearestSite,
 	planStructures,
 	structureRoots
 } from '#lib/scene/lod/structure-tiles.ts';
 import { MAP, chartColumns, chartPoint, chartRows } from '#lib/scene/lod/tile-window.ts';
-import { structureTriangles } from '#lib/scene/render-tier.ts';
+import { structureShadowSize, structureTriangles } from '#lib/scene/render-tier.ts';
+import { setDefine } from '#lib/scene/shaders/program-cache-key.ts';
 import type { BodyObjects } from '#lib/scene/types.ts';
 import { disposeGltf, modelLoader } from '../body/model';
-import { attachEclipseShadowToBody } from './eclipse-shadow';
+import { attachEclipseShadowToBody, getEclipseSceneUniforms } from './eclipse-shadow';
 import { attachSurfacePhotometry } from './photometry';
-import { attachSunTransmittanceToBody, type SunTransmittanceUniforms } from './sun-transmittance';
+import { SiteShadow, freeCasters, shadowCasters } from './site-shadow';
+import {
+	attachSunTransmittanceToBody,
+	skyInDirect,
+	type SunTransmittanceUniforms
+} from './sun-transmittance';
 import { type GroundPhoto, attachGroundPhoto, updateGroundPhoto } from './tile-overlay';
 
 /** Distance from the camera under which a site's list of tiles loads. */
@@ -48,9 +56,17 @@ const FETCH_TIMEOUT_MS = 30_000;
 /** Seconds a tile outlives the last frame that wanted it. */
 const IDLE_FREE_S = 5;
 const METRE = kmToScene(0.001);
+/** Samplers of a fragment shader that every device has. */
+const LEAST_SAMPLERS = 16;
+/** Meshes that cast no shadow, by the name of their material. The photo has the
+ *  shadows of trees (`photo`, with the roofs) and of steel frames. A roof needs none
+ *  of its own: the walls under it stop the same light. */
+const SHADED_IN_PHOTO = new Set(['photo', 'frames']);
 
 interface LoadedTile {
 	group: Group;
+	/** What of it casts a shadow. */
+	casters: Mesh[];
 	/** Those of this tile alone: its walls and models have pictures. */
 	materials: MeshStandardMaterial[];
 	tints: SunTransmittanceUniforms[];
@@ -113,8 +129,12 @@ export class SiteStructures {
 	readonly #eye = new Vector3();
 	readonly #turn = new Quaternion();
 	readonly #frame = new Frustum();
+	readonly #world = new Matrix4();
 	readonly #toFrame = new Matrix4();
 	readonly #box = new Box3();
+	readonly #shadow = new SiteShadow();
+	readonly #sun = new Vector3();
+	readonly #sky = new Vector3();
 
 	constructor(onLoad: () => void) {
 		this.#onLoad = onLoad;
@@ -122,8 +142,14 @@ export class SiteStructures {
 	}
 
 	/** Place the site and pick its tiles for this frame, after the bodies, the
-	 *  camera and the ground's photo tiles moved. `heightPx` is in device pixels. */
-	update(earth: BodyObjects | undefined, camera: PerspectiveCamera, heightPx: number): void {
+	 *  camera, the Sun and the ground's photo tiles moved, and draw the maps of
+	 *  its shadows. `heightPx` is in device pixels. */
+	update(
+		earth: BodyObjects | undefined,
+		camera: PerspectiveCamera,
+		heightPx: number,
+		renderer: WebGLRenderer
+	): void {
 		if (this.#disposed) return;
 		const budget = structureTriangles();
 		const drawn = budget && earth?.root.visible && groundDrawn(earth);
@@ -163,24 +189,63 @@ export class SiteStructures {
 			}
 		}
 
-		const shown = new Set<Group>();
+		const shown = new Map<Group, { casters: Mesh[]; box: number[] }>();
 		const top = want.filter((tile) => tile.level === file.top);
 		const has = (tile: StructureTile) => !tile.triangles || this.#tiles.has(tile);
 		for (const tile of drawnTiles(top, cut, has)) {
 			const loaded = this.#tiles.get(tile);
 			if (!loaded) continue;
 			loaded.used = now;
-			shown.add(loaded.group);
+			shown.set(loaded.group, { casters: loaded.casters, box: tile.box });
 		}
 		for (const child of [...this.#group.children]) {
 			if (!shown.has(child as Group)) this.#group.remove(child);
 		}
-		for (const group of shown) if (group.parent !== this.#group) this.#group.add(group);
+		for (const group of shown.keys()) if (group.parent !== this.#group) this.#group.add(group);
 		for (const [tile, { used }] of this.#tiles) {
 			if (now - used > IDLE_FREE_S * 1000) this.#free(tile, earth);
 		}
 		this.#publish(earth);
 		if (this.#photo) updateGroundPhoto(this.#photo.ground, earth, place);
+		this.#castShadows(earth, camera, renderer, [...shown.values()]);
+	}
+
+	#castShadows(
+		earth: BodyObjects,
+		camera: PerspectiveCamera,
+		renderer: WebGLRenderer,
+		tiles: { casters: Mesh[]; box: number[] }[]
+	): void {
+		const size = structureShadowSize();
+		if (!size || !earth.structures) {
+			this.#shadow.rest();
+			return;
+		}
+		const ground = earth.mesh!.material as MeshStandardMaterial;
+		const short = renderer.capabilities.maxTextures <= LEAST_SAMPLERS && !!earth.emissiveTiles;
+		setDefine(ground, 'SAMPLERS_SHORT', short);
+		const eye = this.#eye;
+		const sun = this.#sun.copy(getEclipseSceneUniforms().uSunDir.value).applyQuaternion(this.#turn);
+		const air = getAtmosphereParams(EARTH_ID);
+		if (air && earth.atmosphere) {
+			// Every patch of a body has the same flag.
+			const tinted = !!earth.sunTint?.[0]?.uAtmoTEnable.value;
+			skyInDirect(air, earth.atmosphere.surfaceRadiusKm, sun.y, tinted, this.#sky);
+		} else this.#sky.set(0, 0, 0);
+		this.#shadow.update(renderer, {
+			size,
+			site: this.#world,
+			sun,
+			eye,
+			sky: this.#sky,
+			camera,
+			nearest: tiles.reduce(
+				(least, { box }) => Math.min(least, distanceTo(box, eye)),
+				Math.max(eye.y, 0)
+			),
+			tiles,
+			materials: [ground, ...earth.structures.materials]
+		});
 	}
 
 	/** Turn to the site nearest to the camera, once it is near enough. */
@@ -209,9 +274,9 @@ export class SiteStructures {
 	/** Set the frame of the camera, in the site's metres. */
 	#aim(camera: PerspectiveCamera, earth: BodyObjects): void {
 		const { position, quaternion, scale } = this.#group;
+		this.#world.compose(this.#box.min.copy(position).add(earth.root.position), quaternion, scale);
 		this.#toFrame
-			.compose(this.#box.min.copy(position).add(earth.root.position), quaternion, scale)
-			.premultiply(camera.matrixWorldInverse)
+			.multiplyMatrices(camera.matrixWorldInverse, this.#world)
 			.premultiply(camera.projectionMatrix);
 		this.#frame.setFromProjectionMatrix(this.#toFrame);
 	}
@@ -312,6 +377,7 @@ export class SiteStructures {
 			if (!(node instanceof Mesh)) return;
 			const source = node.material as MeshStandardMaterial;
 			sources.add(source);
+			node.castShadow = !SHADED_IN_PHOTO.has(source.name);
 			if (source.name === 'photo') {
 				this.#placePhoto(node, tile);
 				if (!this.#photo) {
@@ -342,6 +408,7 @@ export class SiteStructures {
 		const lit = [...own.values()];
 		return {
 			group,
+			casters: shadowCasters(group),
 			materials: lit.map(({ material }) => material),
 			tints: lit.flatMap(({ tint }) => tint ?? []),
 			used: performance.now()
@@ -395,7 +462,8 @@ export class SiteStructures {
 	}
 
 	#free(tile: StructureTile, earth: BodyObjects | undefined): void {
-		const { group, materials, tints } = this.#tiles.get(tile)!;
+		const { group, casters, materials, tints } = this.#tiles.get(tile)!;
+		freeCasters(casters);
 		this.#tiles.delete(tile);
 		group.removeFromParent();
 		group.traverse((node) => {
@@ -425,8 +493,14 @@ export class SiteStructures {
 		);
 		for (const { material } of shared) material.dispose();
 		this.#photo = this.#plain = null;
+		this.#shadow.rest();
 		this.#group.removeFromParent();
 		if (earth) earth.structures = undefined;
+	}
+
+	/** The maps are empty in the new context; the next frame draws them. */
+	handleContextRestored(): void {
+		this.#shadow.rest();
 	}
 
 	dispose(earth: BodyObjects | undefined): void {

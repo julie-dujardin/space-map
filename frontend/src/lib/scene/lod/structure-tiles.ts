@@ -77,7 +77,8 @@ export function structureRoots(site: SiteFile): StructureTile[] {
 	return roots;
 }
 
-function distanceTo(box: number[], eye: { x: number; y: number; z: number }): number {
+/** Metres from `eye` to `box`, 0 inside it. */
+export function distanceTo(box: number[], eye: { x: number; y: number; z: number }): number {
 	const off = (at: number, k: number) => Math.max(box[k] - at, at - box[k + 3], 0);
 	return Math.hypot(off(eye.x, 0), off(eye.y, 1), off(eye.z, 2));
 }

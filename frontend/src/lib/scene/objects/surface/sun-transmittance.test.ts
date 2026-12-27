@@ -1,7 +1,14 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 import { Vector3 } from 'three';
 import type { AtmosphereParams } from './atmosphere';
-import { phaseAsymmetry, skyLightFraction, skyLightSplit, skySun } from './sun-transmittance';
+import {
+	phaseAsymmetry,
+	setAirVisible,
+	skyInDirect,
+	skyLightFraction,
+	skyLightSplit,
+	skySun
+} from './sun-transmittance';
 
 /**
  * Contract tests for the CPU ports of the GLSL `atmoTSkySun` and
@@ -125,6 +132,24 @@ describe('skySun', () => {
 			last = mu;
 		}
 		expect(skySun(-0.5, h)[0]).toBeLessThan(1e-12);
+	});
+});
+
+describe('skyInDirect', () => {
+	const at = (s: number, tinted = false) => skyInDirect(EARTH, EARTH_KM, s, tinted, new Vector3());
+	afterEach(() => setAirVisible(true));
+
+	it('is nothing where the ground has the light of the sky, or no air', () => {
+		expect(at(1, true).length()).toBe(0);
+		setAirVisible(false);
+		expect(at(1).length()).toBe(0);
+	});
+
+	it('is a small blue part at noon and most of it at sunset', () => {
+		expect(at(1).z).toBeGreaterThan(at(1).x);
+		expect(at(1).y).toBeGreaterThan(0.05);
+		expect(at(1).y).toBeLessThan(0.3);
+		expect(at(0.001).y).toBeGreaterThan(0.5);
 	});
 });
 

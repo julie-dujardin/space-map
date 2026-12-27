@@ -1722,7 +1722,8 @@ export class SceneRenderer {
 		this.siteStructures.update(
 			this.bodyObjects.get(EARTH_ID),
 			this.camera,
-			this.viewportH * this.renderer.getPixelRatio()
+			this.viewportH * this.renderer.getPixelRatio(),
+			this.renderer
 		);
 		// After updateSunShadowLight: may re-seat the shadow light around a
 		// focused mounted model with a model-tight frustum.
@@ -4032,6 +4033,7 @@ export class SceneRenderer {
 		// Its noise, weather map and target are empty now; the next frame builds it again.
 		this.cloudVolume?.dispose();
 		this.cloudVolume = null;
+		this.siteStructures.handleContextRestored();
 		for (const bo of this.bodyObjects.values()) if (bo.clouds) restoreCloudNode(bo.clouds);
 		this.resume();
 	}

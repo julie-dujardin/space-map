@@ -73,6 +73,19 @@ export function structureTriangles(): number {
 	return STRUCTURE_TRIANGLES[currentGraphics().structures];
 }
 
+const STRUCTURE_SHADOW_SIZE: Record<GraphicsOptions['structures'], number> = {
+	off: 0,
+	low: 0,
+	medium: 1024,
+	high: 2048
+};
+
+/** Edge of each of the four maps of the buildings' shadows: 20 MB in all at
+ *  1024, 80 MB at 2048. None: no shadows. */
+export function structureShadowSize(): number {
+	return STRUCTURE_SHADOW_SIZE[currentGraphics().structures];
+}
+
 /** `window.devicePixelRatio` clamped to the option's cap. The calibration bench
  *  keeps the fixed device cap instead, so its measurement never depends on
  *  its own result. */

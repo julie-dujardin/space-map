@@ -576,6 +576,33 @@ export function skyLightSplit(
 	}
 }
 
+const _direct = new Vector3();
+
+/**
+ * Write the part of the direct light on level ground that is the sky's by
+ * right, for a Sun at sine `s`: ground that is not `tinted` has all its light
+ * from the Sun. None on tinted ground, or with the air hidden.
+ */
+export function skyInDirect(
+	params: AtmosphereParams,
+	surfaceKm: number,
+	s: number,
+	tinted: boolean,
+	out: Vector3
+): Vector3 {
+	if (tinted || !AIR.value) return out.set(0, 0, 0);
+	const radiusKm = referenceRadiusKm(params, surfaceKm);
+	const hKm = Math.max(surfaceKm - radiusKm, 0);
+	skyLightSplit(params, hKm, radiusKm, _direct, out);
+	const sky = skyLightFraction(params, hKm, radiusKm, s);
+	for (let c = 0; c < 3; c++) {
+		const part = out.getComponent(c) * sky[c];
+		const all = part + _direct.getComponent(c) * Math.max(s, 0);
+		out.setComponent(c, all > 0 ? part / all : 0);
+	}
+	return out;
+}
+
 /** Make a view-tint uniform set: disabled until {@link bindViewTint} aims it
  *  at a shell (own enable — proximity-driven, not the scene toggle). */
 export function makeViewTintUniforms(): ViewTintUniforms {

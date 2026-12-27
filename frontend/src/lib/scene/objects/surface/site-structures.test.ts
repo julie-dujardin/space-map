@@ -1,20 +1,31 @@
-import { Group, PerspectiveCamera, Vector3 } from 'three';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+	BoxGeometry,
+	Group,
+	Mesh,
+	MeshStandardMaterial,
+	PerspectiveCamera,
+	Vector3,
+	type WebGLRenderer
+} from 'three';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { configureHost } from '#lib/host.ts';
 import { kmToScene } from '#lib/math/units.ts';
 import type { SiteFile } from '#lib/scene/lod/structure-tiles.ts';
 import { MAP, chartColumns, chartPoint, chartRows } from '#lib/scene/lod/tile-window.ts';
 import type { BodyObjects, TilePatch } from '#lib/scene/types.ts';
+import { getEclipseSceneUniforms } from './eclipse-shadow';
 import { SiteStructures } from './site-structures';
 
-const { budget, parseAsync, disposeGltf } = vi.hoisted(() => ({
+const { budget, shadowSize, parseAsync, disposeGltf } = vi.hoisted(() => ({
 	budget: vi.fn(),
+	shadowSize: vi.fn(),
 	parseAsync: vi.fn(),
 	disposeGltf: vi.fn()
 }));
 vi.mock('#lib/scene/render-tier.ts', async (original) => ({
 	...(await original<object>()),
-	structureTriangles: budget
+	structureTriangles: budget,
+	structureShadowSize: shadowSize
 }));
 vi.mock('../body/model', () => ({ modelLoader: { parseAsync }, disposeGltf }));
 
@@ -85,9 +96,17 @@ const flush = () => vi.advanceTimersByTimeAsync(0);
 describe('SiteStructures', () => {
 	const fetched = vi.fn<(url: string, init: { signal: AbortSignal }) => Promise<Response>>();
 	const asked = (part: string) => fetched.mock.calls.filter(([url]) => url.includes(part));
+	const capabilities = { maxTextures: 32 };
+	const renderer = {
+		capabilities,
+		getRenderTarget: () => null,
+		setRenderTarget: vi.fn(),
+		clear: vi.fn(),
+		render: vi.fn()
+	} as unknown as WebGLRenderer;
 	let earth: BodyObjects;
 	let structures: SiteStructures;
-	const look = (lon = 0) => structures.update(earth, cameraOver(lon), 1000);
+	const look = (lon = 0) => structures.update(earth, cameraOver(lon), 1000, renderer);
 	/** Frames until all is in. */
 	async function settle(lon = 0) {
 		for (let i = 0; i < 4; i++) {
@@ -102,6 +121,7 @@ describe('SiteStructures', () => {
 		vi.stubGlobal('fetch', fetched);
 		configureHost({ tilesUrl: 'https://tiles.example.org' });
 		budget.mockReturnValue(1e6);
+		shadowSize.mockReturnValue(0);
 		fetched.mockImplementation(async (url) => answer(url));
 		parseAsync.mockImplementation(async () => ({ scene: new Group() }));
 		earth = earthObjects();
@@ -180,6 +200,35 @@ describe('SiteStructures', () => {
 		earth.surfaceTiles!.distribution = 'site-only';
 		await settle();
 		expect(fetched).not.toHaveBeenCalled();
+	});
+
+	it('leaves the shader of the ground alone where the option has no shadows', async () => {
+		const walls = new Mesh(
+			new BoxGeometry(10, 10, 10),
+			new MeshStandardMaterial({ name: 'walls', vertexColors: true })
+		);
+		parseAsync.mockImplementation(async () => ({ scene: new Group().add(walls.clone()) }));
+		const ground = new MeshStandardMaterial();
+		(earth.mesh as unknown as Mesh).material = ground;
+		const sun = getEclipseSceneUniforms().uSunDir.value;
+		const before = sun.clone();
+		onTestFinished(() => void sun.copy(before));
+		sun.copy(toward(0.5));
+		await settle();
+		expect(ground.version).toBe(0);
+		expect(renderer.render).not.toHaveBeenCalled();
+		shadowSize.mockReturnValue(1024);
+		look();
+		expect(ground.version).toBe(1);
+		expect(renderer.render).toHaveBeenCalled();
+		expect(ground.defines).not.toHaveProperty('SAMPLERS_SHORT');
+
+		// The windows of the night lights take the last samplers of such a device.
+		capabilities.maxTextures = 16;
+		onTestFinished(() => void (capabilities.maxTextures = 32));
+		earth.emissiveTiles = {} as BodyObjects['emissiveTiles'];
+		look();
+		expect(ground.defines).toHaveProperty('SAMPLERS_SHORT');
 	});
 
 	it('leaves Earth as it was when it goes', async () => {
