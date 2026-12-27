@@ -14,23 +14,24 @@ import { glslFloat } from './cloud-volume-shape';
  *   march takes it as the optical depth above the point over the optical
  *   depth to the Sun: in a flat layer, exactly the sine of the Sun's height;
  *   on a side that faces the Sun, near 1. It is even through a skin under
- *   that face, then falls off as a sum of exponentials, fast for the form of
- *   the elements and slow deep in for the light at a thick base. The skin
- *   keeps the source near the face of an element apart at the face's own
- *   radiance, so a ray along a lit face sees no more than a white Lambert
- *   face. A deck has none: there the fall-off under the face shades its
- *   relief.
+ *   that face, then falls off as a sum of exponentials, steep enough that the
+ *   base of a thick cloud is dark within the little optical depth that the
+ *   map's opacity gives it. The skin keeps the source near the face of an
+ *   element apart close to the face's own radiance, so a ray along a lit face
+ *   sees little more than a white Lambert face. A deck has none: there the
+ *   fall-off under the face shades its relief.
  * - Its gain makes a flat layer of optical depth τ, under a Sun overhead,
  *   send (1 − e^−τ)/π of the light with the single scattering, seen from
  *   any height: a white Lambert surface of opacity 1 − e^−τ, as the flat
  *   shell draws it. The gain thus depends on the cosine of the view to the
  *   vertical, `muView`: a fall-off with depth alone would brighten a layer
  *   seen at a slant.
- * - Elements: those of a texel share the sunlight on it, so no face of one
- *   takes more than a flat top at its depth. Under a dense cover the diffuse
- *   light spreads through the deck, so the shadow side of a lump in it takes
- *   no less. A column whose elements do not resolve is such a deck
- *   ({@link sunDepths}).
+ * - Elements: under a high Sun those of a texel share the sunlight on it, so
+ *   no face of one takes more than a flat top at its depth. A low Sun shines
+ *   in between them onto their sides. Under a dense cover the diffuse light
+ *   spreads through the deck, so the shadow side of a lump in it takes no
+ *   less than a flat top. A column whose elements do not resolve is such a
+ *   deck ({@link sunDepths}).
  * - Sky and ground: the light of the sky from above and of the ground from
  *   below, each even through the skin and then falling off with the depth
  *   from its face. A thick flat layer sends 1/π of each, from any height.
@@ -46,12 +47,12 @@ const PHASE_FORWARD = 0.6;
 const PHASE_BACK = -0.3;
 const PHASE_BACK_SHARE = 0.3;
 /** The diffuse light's fall-off with the depth under the lit face: shares and rates. */
-const DIFFUSE_SHARES = [0.55, 0.3, 0.15];
-const DIFFUSE_RATES = [0.8, 0.12, 0.025];
+const DIFFUSE_SHARES = [0.65, 0.3, 0.05];
+const DIFFUSE_RATES = [2.4, 0.8, 0.15];
 /** The sky's and the ground's fall-off with the depth from the top and from the base. */
-const AMBIENT_RATE = 0.5;
+const AMBIENT_RATE = 0.8;
 /** Optical depth under a face through which its light is even. */
-const SKIN = 1.5;
+const SKIN = 1;
 /** Depth that smooths the face's cosine in thin cloud, where it is the Sun's height. */
 const FACE_DEPTH = 0.5;
 /** Least cosine of the view to the vertical: a ray along a layer sees it as a thick one. */
@@ -60,6 +61,13 @@ export const MIN_VIEW = 0.05;
 export const GROUND_ALBEDO = 0.1;
 /** Least sine of the Sun's height for the depth of a flat top under it. */
 const MIN_SUN = 0.1;
+/** Sines of the Sun's height over which the sides of elements apart go from
+ *  their own light to no more than a flat top's. */
+const SIDE_SUN = [0.3, 0.8];
+/** Weight of the optical depth to the Sun beyond a flat top's. The map's opacity
+ *  saturates, so a drawn cloud holds far less depth than a real one, and its
+ *  shadow side would stay as bright as its lit one. */
+const SHADE = 2;
 /** Vertical cosines of a view over which it goes from a column's top to its base. */
 const VIEW_TURN = 0.2;
 /** Two-stream rate of the diffuse transmittance, 0.75 (1 − g) for g = 0.85. */
@@ -78,6 +86,8 @@ export const LIGHT_CONSTANTS = {
 	DIFFUSE_TRANSMIT_RATE,
 	MIN_VIEW,
 	MIN_SUN,
+	SIDE_SUN,
+	SHADE,
 	VIEW_TURN
 };
 
@@ -167,9 +177,12 @@ export function ambientSource(depth: number, muView: number): number {
  * Optical depths to the Sun for the single and the diffuse light at a point
  * `tauAbove` under its element's top and `tauSun` from the Sun along the
  * march, with the Sun at sine `sunHeight`, as far in a deck as `deck` (0 to
- * 1: a dense cover, or a column whose elements do not resolve). Apart, an
- * element's face takes no more than a flat top: the depth is at least the
- * flat top's. In a deck the diffuse depth is at most the flat top's.
+ * 1: a dense cover, or a column whose elements do not resolve). Apart, the
+ * depth is at least a flat top's, and what is over it weighs `SHADE`. Only the
+ * diffuse light takes a side's own lesser depth, under a low Sun: the single
+ * scattering would make a cloud against the Sun glow through. In a deck the
+ * diffuse depth is at most the flat top's. In a flat layer both are `tauSun`,
+ * for a Sun over `MIN_SUN`.
  */
 export function sunDepths(
 	tauSun: number,
@@ -178,8 +191,11 @@ export function sunDepths(
 	deck: number
 ): [number, number] {
 	const level = tauAbove / Math.max(sunHeight, MIN_SUN);
-	const apart = Math.max(tauSun, level);
-	return [apart + (tauSun - apart) * deck, apart + (Math.min(tauSun, level) - apart) * deck];
+	const over = level + SHADE * Math.max(tauSun - level, 0);
+	const x = Math.min(Math.max((sunHeight - SIDE_SUN[0]) / (SIDE_SUN[1] - SIDE_SUN[0]), 0), 1);
+	const side = Math.min(tauSun, level);
+	const face = over + (side - level) * (1 - x * x * (3 - 2 * x));
+	return [over + (tauSun - over) * deck, face + (side - face) * deck];
 }
 
 /**
@@ -246,8 +262,10 @@ float ambientSource( float depth, float muView ) {
 
 vec2 sunDepths( float tauSun, float tauAbove, float sunHeight, float deck ) {
 	float level = tauAbove / max( sunHeight, ${f(MIN_SUN)} );
-	float apart = max( tauSun, level );
-	return vec2( mix( apart, tauSun, deck ), mix( apart, min( tauSun, level ), deck ) );
+	float over = level + ${f(SHADE)} * max( tauSun - level, 0.0 );
+	float side = min( tauSun, level );
+	float face = over + ( side - level ) * ( 1.0 - smoothstep( ${f(SIDE_SUN[0])}, ${f(SIDE_SUN[1])}, sunHeight ) );
+	return vec2( mix( over, tauSun, deck ), mix( face, side, deck ) );
 }
 
 float groundThrough( float tau, float rise ) {

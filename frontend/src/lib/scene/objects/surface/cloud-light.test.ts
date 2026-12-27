@@ -72,28 +72,50 @@ describe('cloud light', () => {
 		}
 	});
 
-	it('keeps a ray along a lit face within a fifth of a white Lambert face', () => {
+	it('keeps a ray along a lit face within two fifths of a white Lambert face', () => {
 		for (const muView of [1, 0.7, 0.4, 0.15]) {
 			for (const depth of [0, 0.5, 1, 2]) {
 				const source =
 					cloudPhase(-muView) * Math.exp(-depth) + diffuseSource(depth, 1, 40, muView, 0);
-				expect(source).toBeLessThan(1.2 / Math.PI);
+				expect(source).toBeLessThan(1.4 / Math.PI);
 			}
-			expect(ambientSource(0, muView)).toBeLessThan(1.1 / Math.PI);
+			expect(ambientSource(0, muView)).toBeLessThan(1.2 / Math.PI);
 		}
 	});
 
-	it('lights no face of an element apart more than a flat top at its depth', () => {
-		for (const mu0 of [1, 0.6, 0.2]) {
+	it('lights no face of an element apart more than a flat top at its depth, under a high Sun', () => {
+		for (const mu0 of [1, 0.8]) {
 			for (const above of [0, 0.5, 2]) {
 				for (const tauSun of [0, 0.3, above / mu0, 5]) {
 					const [single, diffuse] = sunDepths(tauSun, above, mu0, 0);
 					expect(single).toBeGreaterThanOrEqual(above / mu0 - 1e-12);
 					expect(faceCosine(diffuse, above, mu0)).toBeLessThanOrEqual(mu0 + 1e-12);
-					if (tauSun >= above / mu0) expect([single, diffuse]).toEqual([tauSun, tauSun]);
 				}
 			}
 		}
+	});
+
+	it('lights the side of an element apart that faces a low Sun, but not through it', () => {
+		const [single, diffuse] = sunDepths(0.3, 2, 0.1, 0);
+		expect(single).toBeCloseTo(20, 9);
+		expect(diffuse).toBeCloseTo(0.3, 9);
+		expect(faceCosine(diffuse, 2, 0.1)).toBe(1);
+	});
+
+	it('leaves the depths of a flat layer as they are', () => {
+		for (const mu0 of [1, 0.6, 0.2])
+			for (const deck of [0, 0.5, 1])
+				for (const depth of sunDepths(2 / mu0, 2, mu0, deck)) expect(depth).toBeCloseTo(2 / mu0, 9);
+	});
+
+	it('shades the far side of an element apart more than a flat top', () => {
+		for (const mu0 of [1, 0.5, 0.1])
+			for (const depth of sunDepths(25, 0.5, mu0, 0)) expect(depth).toBeGreaterThan(25);
+	});
+
+	it('leaves the base of a thick column under a fifth of the light of its top', () => {
+		const lit = (depth: number) => diffuseSource(depth, 1, 3.5, 1, 0);
+		expect(lit(3.5)).toBeLessThan(0.2 * lit(0));
 	});
 
 	it('lights the shadow side of a lump in a dense deck as a flat top, and keeps its own Sun', () => {

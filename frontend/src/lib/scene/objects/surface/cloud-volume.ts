@@ -145,13 +145,15 @@ export interface CloudVolumePlan {
 }
 
 /** The first step of a ray to the Sun, and the growth of each next one. The
- *  far steps reach the columns that a tall cloud shades from a low Sun. */
+ *  last steps cross the slab under a Sun a few degrees high, where a tall
+ *  cloud's shadow is over 100 km long. */
 const LIGHT_FIRST_KM = 0.3;
 const LIGHT_GROWTH = 3;
 /** Reads of the weather map along a ray, for where its cloud starts. */
 const PROBES = 16;
-/** Footprint of a ray to the Sun's later steps, over their length. */
-const LIGHT_FOOT = 4;
+/** Footprint of a ray to the Sun's later steps, over their length: the second
+ *  still finds the gaps between elements, so their sides are lit and shaded. */
+const LIGHT_FOOT = 0.5;
 /** Tiles of the cover field's octaves, and of the detail's that erode the rims,
  *  coarse to fine: the sizes of Earth's cloud elements. The coarsest is two
  *  tiles of no common period, and each octave is turned off the others' axes,
