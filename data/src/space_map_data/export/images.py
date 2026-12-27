@@ -52,6 +52,7 @@ from space_map_data.utils.commons_images import (
     image_depicts,
     is_excluded,
     is_servable_on_disk,
+    is_survey_cutout,
     read_download_metadata,
     sdc_statements,
     source_path,
@@ -405,6 +406,8 @@ def _build_entry(filename: str, kind: str) -> dict | None:
     if bundle.get("width") and bundle.get("height"):
         entry["width"] = bundle["width"]
         entry["height"] = bundle["height"]
+    if is_survey_cutout(filename, read_download_metadata(filename)):
+        entry["survey"] = True
     return entry
 
 

@@ -126,6 +126,30 @@ def image_categories(metadata: dict | None) -> list[str]:
     return [c.strip() for c in raw.split("|") if c.strip()]
 
 
+# A sky survey or a cutout service of one, as a file's name, categories,
+# artist or credit name it. Not an object the survey named (SDSS J1004+4112,
+# 2MASS J0746+2000, PS1-10jh), nor the word "pans".
+_SURVEY = re.compile(
+    r"\b(?:(?-i:PanS)|(?:sdss|ps1|2mass|galex)(?!\s*[-_]?\s*J?\d)"
+    r"|sloan digital sky survey|skyserver|pan-?starrs|ps1images|dss2?"
+    r"|digiti[sz]ed sky survey|eso-dss|poss|legacy surveys?|legacysurvey"
+    r"|desi legacy|decals|decam|unwise|aladin)\b",
+    re.IGNORECASE,
+)
+
+
+def is_survey_cutout(filename: str, metadata: dict | None) -> bool:
+    """Whether a picture is a cutout of a sky survey (SDSS, Pan-STARRS, DSS,
+    the Legacy Surveys, …) rather than a photograph of its subject."""
+    em = ((metadata or {}).get("imageinfo") or {}).get("extmetadata") or {}
+    texts = [filename.replace("_", " "), *image_categories(metadata)]
+    for key in ("Artist", "Credit"):
+        value = (em.get(key) or {}).get("value")
+        if isinstance(value, str):
+            texts.append(re.sub(r"<[^>]+>", " ", value))
+    return any(_SURVEY.search(t) for t in texts)
+
+
 def sdc_statements(metadata: dict | None, pid: str) -> list[dict]:
     """The structured-data statements of a downloaded image for one property."""
     sdc = (metadata or {}).get("sdc") or {}

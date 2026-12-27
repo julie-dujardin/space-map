@@ -253,6 +253,11 @@ class TestCollectObjectImages:
         assert result[0]["width"] == 4
         assert result[0]["height"] == 4
 
+    def test_a_survey_cutout_says_so(self, tmp_path, layout):
+        _stage_download(tmp_path, "NGC_1_SDSS.jpg")
+        result = _collect("NGC_1_SDSS.jpg")
+        assert result is not None and result[0]["survey"] is True
+
     def test_excluded_prefix_silently_dropped(self, tmp_path, layout, caplog):
         # Defensive: an excluded-prefix filename that leaks into the cache
         # is filtered silently.

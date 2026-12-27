@@ -399,3 +399,47 @@ class TestIsRadarRender:
 
     def test_no_metadata(self):
         assert not ci.is_radar_render(None)
+
+
+class TestIsSurveyCutout:
+    """is_survey_cutout — a sky survey's cutout, by name, category or credit."""
+
+    @pytest.mark.parametrize(
+        "filename, meta",
+        [
+            ("NGC_1392_DSS.jpg", None),
+            ("NGC_4764_PanS.jpg", None),
+            ("IC3095_-_SDSS_DR14.jpg", None),
+            ("IC_56_imaged_by_Legacy_Surveys.jpg", None),
+            ("NGC_343.jpg", _meta_with_categories("Images by Pan-STARRS")),
+            (
+                "PGC_1.jpg",
+                {
+                    "imageinfo": {
+                        "extmetadata": {
+                            "Artist": {
+                                "value": "<a href='x'>Sloan Digital Sky Survey</a>"
+                            }
+                        }
+                    }
+                },
+            ),
+        ],
+    )
+    def test_survey_cutouts(self, filename, meta):
+        assert ci.is_survey_cutout(filename, meta)
+
+    @pytest.mark.parametrize(
+        "filename, categories",
+        [
+            ("NGC_7217_Hubble.jpg", ["Hubble images of galaxies"]),
+            ("IC_588_imaged_by_the_Vera_C._Rubin_Observatory.png", []),
+            ("Ngc4030-hst-R814GB450.jpg", ["NGC 4030"]),
+            ("SDSS_J1004+4112_Hubble.jpg", ["Gravitational lenses"]),
+            ("Artist's_impression_of_2MASS_J0746+2000.jpg", []),
+            ("PS1-10jh_tidal_disruption.jpg", []),
+            ("Gold_pans.jpg", []),
+        ],
+    )
+    def test_photographs(self, filename, categories):
+        assert not ci.is_survey_cutout(filename, _meta_with_categories(*categories))

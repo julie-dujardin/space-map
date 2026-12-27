@@ -44,6 +44,10 @@ Each entry carries an `attr` tier derived from the Commons `LicenseShortName`, s
 
 NC/ND/fair-use never appear — they're dropped at download. The credit string (artist + license) lives only in the per-image metadata, so a `credit` consumer resolves it for the single image it actually uses.
 
+## Survey cutouts (`ObjectImage.survey`)
+
+`survey: true` marks a picture that is a cutout of a sky survey (SDSS, Pan-STARRS, DSS, the Legacy Surveys, DECam, 2MASS, GALEX, an Aladin view) rather than a photograph of its subject, by its file name, its Commons categories, artist or credit (`commons_images.is_survey_cutout`). A galaxy's own survey picture (`hero`, Extrasolar, Images) goes before such pictures and after the others.
+
 ## Per-image metadata
 
 Embedded in every raster variant as an EXIF ImageDescription with the envelope `SPACEMAP-META:v1:<byte-len>:<json>`. The JSON is ASCII-escaped, so clients byte-scan for the sentinel and slice out `<byte-len>` bytes — no EXIF parser and no extra request (the variant is usually already in the HTTP cache from display). Verbatim-copied JPEGs get the segment spliced in losslessly; SVG/WebM passthrough can't embed, and oversize payloads (JPEG APP1 caps a segment at 64 KiB) aren't embedded, so those bundles ship a deployed `v1/images/{filename}/sidecar.json.gz` fallback with the same payload.
