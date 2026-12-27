@@ -3,7 +3,7 @@
 import datetime
 from enum import StrEnum
 
-from sqlalchemy import ForeignKey, Integer, String, cast
+from sqlalchemy import JSON, ForeignKey, Integer, String, case, cast
 from sqlalchemy.orm import Mapped, mapped_column
 
 from space_map_data.constants.nomenclature.continents import Continent
@@ -15,6 +15,7 @@ class FeatureSource(StrEnum):
 
     iau = "iau"  # Gazetteer of Planetary Nomenclature
     gcat = "gcat"  # launch sites and pads of the General Catalog
+    telescopes = "telescopes"  # constants/nomenclature/observatories.yaml
 
 
 class Feature(Base):
@@ -56,6 +57,18 @@ class Feature(Base):
     has_label: Mapped[bool] = mapped_column(default=True)
     # Distinct launches from a launch site or pad.
     launches: Mapped[int | None] = mapped_column(default=None)
+    # Of a telescope, as `constants.nomenclature.observatories` defines them.
+    kind: Mapped[str | None] = mapped_column(default=None)
+    aperture_m: Mapped[float | None] = mapped_column(default=None)
+    first_light: Mapped[str | None] = mapped_column(default=None)  # partial ISO date
+    ended: Mapped[str | None] = mapped_column(default=None)  # partial ISO date
+    under_construction: Mapped[bool | None] = mapped_column(default=None)
+    # Credits key ("openstreetmap" | "mpc-observatories") of a position not from the item.
+    position_source: Mapped[str | None] = mapped_column(default=None)
+    mpc_code: Mapped[str | None] = mapped_column(default=None)
+    operator_qids: Mapped[list[str] | None] = mapped_column(
+        JSON(none_as_null=True), default=None
+    )
     center_lon: Mapped[float | None] = mapped_column(
         default=None
     )  # center longitude [deg]
@@ -86,12 +99,17 @@ class Feature(Base):
         return int(self.feature_id) if self.feature_id.isdigit() else self.feature_id
 
 
-# The order of the features of a body: those of the IAU by number, the others by
-# launches. Of two labels of one size that collide on the map, the later one
-# shows, so the most launched pad does.
+# Of two labels of one size that collide on the map, the later one shows: the most
+# launched pad, the largest telescope, an observatory (it has no `kind`) over a
+# telescope beside it.
 FEATURE_ORDER = (
-    cast(Feature.feature_id, Integer),
+    case(
+        (Feature.source == FeatureSource.iau, cast(Feature.feature_id, Integer)),
+        else_=0,
+    ),
     Feature.launches,
+    Feature.kind.is_(None),
+    Feature.aperture_m,
     Feature.feature_id,
 )
 

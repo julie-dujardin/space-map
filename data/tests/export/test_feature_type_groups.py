@@ -1,6 +1,8 @@
 """Tests for the feature-type (``ft-``) group tier."""
 
 import datetime
+import inspect
+from typing import Any
 
 import pytest
 from sqlalchemy.orm import Session
@@ -15,6 +17,7 @@ from space_map_data.constants.nomenclature.feature_types import (
     LAUNCH_PAD,
 )
 from space_map_data.export import notable
+from space_map_data.export.groups.bundles import _build_global
 from space_map_data.export.groups.feature_type import (
     FeatureTypeGroups,
     build_feature_type_groups,
@@ -421,3 +424,20 @@ class TestNotableFeatureEntries:
 
     def test_member_key_is_body_and_feature(self):
         assert feature_member_key("naif-301", 7) == "naif-301:7"
+
+
+class TestDates:
+    @pytest.mark.parametrize(
+        ("slug", "dated"), [("org-nasa", True), ("ft-crater", False)]
+    )
+    def test_a_type_of_feature_was_not_founded(self, slug, dated):
+        args: dict[str, Any] = {
+            **dict.fromkeys(inspect.signature(_build_global).parameters),
+            **dict.fromkeys(
+                ("member_count", "sitelinks_count", "pha_count", "named_count"), 0
+            ),
+            "group": GROUP_BY_SLUG[slug],
+            "extracted": {"inception": "1958-07-29", "dissolved": "2000"},
+        }
+        data = _build_global(**args)
+        assert ("inception" in data, "dissolved" in data) == (dated, dated)

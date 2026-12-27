@@ -6,14 +6,17 @@ from pathlib import Path
 
 from sqlalchemy import func
 
+from space_map_data.export.groups.launch_site import load_gcat_places
 from space_map_data.ingest.checks import assert_no_namespace_collision
 from space_map_data.ingest.providers import (
+    earth_places,
     iau_nomenclature,
     image_selection,
     launch_places,
     planet_discovery,
     sitelinks,
     small_body_discovery,
+    telescopes,
     wikipedia,
 )
 from space_map_data.ingest.providers.objects import (
@@ -39,6 +42,7 @@ from space_map_data.ingest.providers.wikidata import (
     objects,
     objects_conflicts,
 )
+from space_map_data.models.feature import FeatureSource
 from space_map_data.models.object import Object
 from space_map_data.utils.db import get_session
 
@@ -86,7 +90,13 @@ def ingest_features(download_dir: Path) -> None:
     """Ingest surface features. The launch sites come from the site, pad and
     launchlog tables, so the objects come first."""
     iau_nomenclature.ingest(download_dir)
-    launch_places.ingest()
+    gcat = load_gcat_places(get_session())
+    earth_places.replace_places(
+        {
+            FeatureSource.gcat: launch_places.build_launch_features(gcat),
+            FeatureSource.telescopes: telescopes.build_telescope_features(),
+        }
+    )
 
 
 def ingest_wikidata(download_dir: Path) -> None:

@@ -6,10 +6,13 @@ stays cheap. `source` in the detail tier tells who lists a feature:
 - `iau`: the IAU's gazetteer of planetary nomenclature (craters, maria, valles, …).
 - `gcat`: the launch sites and pads of the General Catalog of Artificial Space
   Objects, on Earth (`ingest/providers/launch_places.py`).
+- `telescopes`: the observatories, ground stations and telescopes on Earth, from
+  the hand-made list `constants/nomenclature/observatories.yaml`.
 
 A feature id is the IAU's number, or a slug (`[a-z0-9-]+`, never digits only)
 for a feature of another source. Slugs are in URLs, so they do not depend on
-row order or on launch counts, and two features with one slug stop the ingest.
+row order or on launch counts. Two features with one slug stop the ingest,
+whatever their sources.
 
 A feature has a page of its own (`/b/<body>/f/<id>/<name>`) unless its detail
 entry has `group`: that group page stands in for it. Such a feature is on the
@@ -21,9 +24,11 @@ and its entry has no Wikidata item, article or pictures.
 Loaded when a body's surface comes into view. Two or three files per body that
 has any feature, joined **by index**: line *i* of a labels or slugs file belongs
 to record *i* of the positions binary (all are written from one ordered feature
-list: by IAU number, then the other features by launches, fewest first, and id).
-Where two labels collide, the smaller feature keeps its label, and of two with the
-same size the later record. So the most launched pad wins.
+list: by IAU number, then the other features by launches, fewest first, then
+telescopes by aperture, smallest first, then the sites, and by id). Where two
+labels collide, the smaller feature keeps its label, and of two with the same size
+the later record. So the most launched pad wins, the largest telescope, and an
+observatory over a telescope beside it that is no part of it.
 
 - `nomenclature/positions/{body_id}.bin.gz` — **SMNF** binary
   (`feature_id` + center lat/lon + diameter + 2-character type code + flags per
@@ -43,7 +48,9 @@ same size the later record. So the most launched pad wins.
   full-width "（…）") where it is in the script of that language, Latin
   letters included ("メスティングA", "Liberalia 山"), else the IAU name. A
   feature of another source has its Wikidata label in each language, else the
-  name in its source. That is the GCAT code for a launch pad ("LC39A").
+  name in its source. That is the GCAT code for a launch pad ("LC39A"). A
+  feature of `telescopes` has the name of the list in English and in each language
+  that its Wikidata item has no label in.
 
 Features missing `object_id`, `center_lat`/`center_lon`, or `feature_type_code`
 are dropped at build time (with a single aggregate log line per cause). The
@@ -64,21 +71,29 @@ the bucket from a URL.
 
   ```typescript
   interface FeatureGlobalData {
-    source: 'iau' | 'gcat';
+    source: 'iau' | 'gcat' | 'telescopes';
     group?: string;                // slug of the group page that stands in for the feature's own ("site-cape-canaveral"); a feature without it has a page
     approval_date?: string;        // ISO date the IAU approved the name
     origin?: string;               // IAU "Named for ..." prose (trailing period stripped)
     wikidata_qid?: string;
     sitelinks_count?: number;      // Wikidata prominence; ranks features in search + ft- member lists
     launches?: number;             // launch sites and pads: distinct launches, absent for none; ranks launch sites in lists
-    parent_feature?: EntityRef;    // same body: parent of an IAU satellite feature, or what holds a launch place or pad
-    satellite_features?: EntityRef[]; // inverse of parent_feature, without those that have `group`
+    // The next seven are of `telescopes`, where known. A site has only the last two.
+    kind?: 'optical' | 'radio' | 'solar' | 'radar' | 'gamma-ray' | 'cosmic-ray' | 'neutrino' | 'gravitational-wave';
+    aperture_m?: number;           // diameter of the main mirror, lens or dish; of an array, that of one of its largest elements
+    first_light?: string;          // partial ISO date: "1973", "1973-02" or "1973-02-27"
+    ended?: string;                // partial ISO date of the last observation; absent for one that still works, and where the date is not known
+    under_construction?: true;     // it does not observe yet; no `first_light` or `ended`
+    mpc_code?: string;             // observatory code of the Minor Planet Center
+    position_source?: 'openstreetmap' | 'mpc-observatories'; // who to credit for the position, if not the Wikidata item; OpenStreetMap's licence (ODbL) requires it. Absent for the item's position and for one set by hand
+    parent_feature?: EntityRef;    // same body: parent of an IAU satellite feature, or what holds a launch place, a pad or a telescope
+    satellite_features?: EntityRef[]; // inverse of parent_feature, without those that have `group`; largest telescope first, else by name
     contains?: EntityRef[];        // inverse of the localized `inside_of`
     // The three lists above name each feature by the global name of its page
     // (`export/names.py`: the IAU spelling, "Aśvaghoṣa"); `feature_names` of
     // the localized entry has the other languages.
     images?: ObjectImage[];        // P18 → 'photo', P242 → 'locator'; the feature's Images tab
-    wikidata?: {
+    wikidata?: {                   // of an observatory, a ground station or a telescope: only `elevation`
       length?: QuantityWithUnit;
       width?: QuantityWithUnit;
       height?: QuantityWithUnit;
@@ -97,6 +112,7 @@ the bucket from a URL.
   interface FeatureLocalizedData {
     description?: string;
     aliases?: string[];            // the Wikidata label in `lang` that the IAU name replaces (en, de, es, fr, it, pl, pt; not the IAU name without case or a trailing "(…)"), then the Wikidata aliases, each without a trailing "(…)"; never the name in the labels file, and never an alias that contains that name as whole words, case-insensitive ("Cratere Tycho" for "Tycho"). With `group`: only the longer name of the source ("Launch Complex 39A")
+    operators?: EntityRef[];       // who runs a site or a telescope: a link to the `org-` page, else to the feature's page if it is a feature itself (an observatory), else to the Wikipedia article; one without a page or a label in this language is left out
     instance_of?: EntityRef[];     // resolved P31 refs
     named_after?: EntityRef[];     // resolved P138 refs
     part_of?: EntityRef[];         // resolved P361 refs
@@ -132,6 +148,19 @@ pads' articles ([groups.md](groups.md)).
 - The size of a pad is 2 km. Of the pads on one point, only the most launched
   has a label, and a pad with no launch and a stated error above 0.01° has none.
 - Svobodny is left out: it is the same GCAT place as Vostochny.
+
+## Observatories, ground stations and telescopes
+
+Two levels on Earth, linked by `parent_feature`. Each has a page of its own.
+
+- A **site**: an observatory (type `O1`) or a ground station (`O2`).
+- A **telescope** (`O3`): also a dish, an array, a radar or a particle detector.
+  One with no other telescope around it has no parent: it is its own site.
+
+The label of a site, or of a telescope without a parent, is 20 km, and that of a
+telescope in a site 1 km. A fact without a source in the list is from the Wikidata
+item. Many places have no item, so a page credits Wikidata only with
+`wikidata_qid`, and the source of the position only with `position_source`.
 
 ## Quadrangle index
 

@@ -71,6 +71,10 @@ from space_map_data.export.nomenclature.wikidata_claims import (
     FEATURE_GLOBAL_CLAIMS,
     extract_feature_claims,
 )
+from space_map_data.export.objects.celestrak import (
+    resolve_manufacturer_refs,
+    resolve_operator_refs,
+)
 from space_map_data.export.objects.wikidata_claims import (
     EntityRef,
     FocusResolver,
@@ -88,6 +92,7 @@ from space_map_data.export.wikidata import WikidataEntity, WikidataEntityCache
 from space_map_data.models.feature import (
     FEATURE_ORDER,
     Feature,
+    FeatureSource,
     feature_id_order,
 )
 from space_map_data.models.object import Object
@@ -143,6 +148,17 @@ _NON_CONTAINER_TYPES: frozenset[str] = frozenset(
 # overlapping features. Needs a Wikidata-claim radius fallback at ingest
 # time, or per-feature size overrides for known-bad entries. Re-export
 # afterwards.
+
+# The columns that go into the global entry as they are.
+TELESCOPE_FACTS = (
+    "kind",
+    "aperture_m",
+    "first_light",
+    "ended",
+    "under_construction",
+    "mpc_code",
+    "position_source",
+)
 
 logger = logging.getLogger(__name__)
 
@@ -512,8 +528,13 @@ def build_feature_details(
                     lang_entry["image_titles"] = titles
                 out.localized_data[lang][bucket_key] = lang_entry
 
-    _attach_inverse_lists(out, "satellite_features", sat_index, name_lookup_per_body)
-    _attach_inverse_lists(out, "contains", contains_index, name_lookup_per_body)
+    apertures = {f.feature_id: f.aperture_m for f in rows if f.aperture_m}
+    _attach_inverse_lists(
+        out, "satellite_features", sat_index, name_lookup_per_body, apertures
+    )
+    _attach_inverse_lists(
+        out, "contains", contains_index, name_lookup_per_body, apertures
+    )
     _attach_feature_names(out, name_lookup_per_body)
     return out
 
@@ -563,13 +584,19 @@ def _attach_inverse_lists(
     field: str,
     index: dict[tuple[str, str], set[str]],
     name_lookup_per_body: dict[str, dict[str, Names]],
+    apertures: dict[str, float],
 ) -> None:
-    """Attach a sorted EntityRef[] list under ``field`` to each parent's global entry."""
+    """Attach an EntityRef[] list under ``field`` to each parent's global entry:
+    the largest telescope first, any other feature by name."""
     for (body_id, parent_fid), child_set in index.items():
         names = name_lookup_per_body.get(body_id, {})
         sorted_children = sorted(
             (cid for cid in child_set if cid in names),
-            key=lambda cid: (names[cid].name, feature_id_order(cid)),
+            key=lambda cid: (
+                -apertures.get(cid, 0),
+                names[cid].name,
+                feature_id_order(cid),
+            ),
         )
         if not sorted_children:
             continue
@@ -819,6 +846,9 @@ def _build_detail_global(
         data["sitelinks_count"] = sitelinks
     if feature.launches:
         data["launches"] = feature.launches
+    for key in TELESCOPE_FACTS:
+        if (value := getattr(feature, key)) is not None:
+            data[key] = value
     if feature.parent_feature_id is not None:
         assert feature.object_id is not None
         parent = name_lookup_per_body.get(feature.object_id, {}).get(
@@ -835,6 +865,10 @@ def _build_detail_global(
         for claim in FEATURE_GLOBAL_CLAIMS:
             if claim.key not in extracted:
                 continue
+            # The area of a telescope is that of its mirror in one item, that of
+            # its site in another. Its length and height vary likewise.
+            if feature.source == FeatureSource.telescopes and claim.key != "elevation":
+                continue
             val = extracted[claim.key]
             if isinstance(val, dict) and "unit" in val:
                 converted = units.convert(float(val["value"]), val["unit"])
@@ -849,6 +883,30 @@ def _build_detail_global(
         if wikidata_section:
             data["wikidata"] = wikidata_section
     return data
+
+
+def _operator_ref(
+    qid: str,
+    body_id: str | None,
+    lang: str,
+    wikidata_entities: WikidataEntityCache,
+    focus_resolver: FocusResolver,
+) -> dict | None:
+    """Who runs a telescope: a link to its organization page, else to its own
+    page on the body (an observatory can run another), else to its article."""
+    if paged := (
+        resolve_operator_refs([qid], lang, wikidata_entities)
+        or resolve_manufacturer_refs([qid], lang, wikidata_entities)
+    ):
+        return paged[0]
+    ref = resolve_entity_ref(
+        qid,
+        lang,
+        wikidata_entities,
+        focus_resolver=focus_resolver,
+        focus_body_id=body_id,
+    )
+    return ref.to_dict() if ref else None
 
 
 def _build_detail_localized(
@@ -874,6 +932,17 @@ def _build_detail_localized(
     )
     if aliases:
         data["aliases"] = aliases
+    operators = [
+        ref
+        for qid in feature.operator_qids or ()
+        if (
+            ref := _operator_ref(
+                qid, feature.object_id, lang, wikidata_entities, focus_resolver
+            )
+        )
+    ]
+    if operators:
+        data["operators"] = operators
     if wd is not None:
         desc = wd["descriptions"].get(lang)
         if desc:

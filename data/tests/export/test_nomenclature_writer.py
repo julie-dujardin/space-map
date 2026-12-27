@@ -15,6 +15,7 @@ from space_map_data.export.nomenclature.format import (
     RECORD_SIZE,
 )
 from space_map_data.export.nomenclature.writer import (
+    TELESCOPE_FACTS,
     FeatureDetailData,
     _attach_feature_names,
     _build_detail_localized,
@@ -243,23 +244,30 @@ class TestBuildNomenclature:
         assert [f.feature_id for f in by_body["naif-301"]] == ["1", "2"]
         assert [f.feature_id for f in by_body["naif-499"]] == ["3"]
 
-    def test_iau_features_are_by_number_and_the_others_by_launches(
+    def test_iau_features_are_by_number_and_the_others_by_importance(
         self, session: Session
     ):
         """The later of two labels of one size covers the other on the map."""
         session.add(Object(id="naif-399", object_type=ObjectType.planet))
-        launches = {"busy": 9, "idle": 0, "also-idle": 0, "site": 4}
-        for feature_id in ("10", "9", *launches):
-            session.add(
-                _feat(
-                    feature_id=feature_id,
-                    object_id="naif-399",
-                    launches=launches.get(feature_id),
-                )
-            )
+        for feature_id, facts in {
+            "10": {},
+            "9": {},
+            "busy": {"source": "gcat", "launches": 9},
+            "idle": {"source": "gcat", "launches": 0},
+            "also-idle": {"source": "gcat", "launches": 0},
+            "a-site": {"source": "telescopes"},
+            "large": {"source": "telescopes", "kind": "radio", "aperture_m": 10.0},
+            "small": {"source": "telescopes", "kind": "radio", "aperture_m": 4.0},
+            "unknown": {"source": "telescopes", "kind": "radio"},
+        }.items():
+            session.add(_feat(feature_id=feature_id, object_id="naif-399", **facts))
         session.flush()
         order = [f.feature_id for f in build_nomenclature(session)["naif-399"]]
-        assert order == ["also-idle", "idle", "site", "busy", "9", "10"]
+        assert order == [
+            *("unknown", "small", "large", "a-site"),
+            *("also-idle", "idle", "busy"),
+            *("9", "10"),
+        ]
 
 
 class TestWriteFiles:
@@ -511,6 +519,112 @@ class TestFeaturesWithSlugs:
         assert dome["wikidata_qid"] == "Q2"
         assert [r["secondary_id"] for r in dome["satellite_features"]] == ["dome-one"]
         assert details.localized_data["en"]["naif-399:dome"]["description"] == "A place"
+
+
+class TestTelescopes:
+    """The details of an observatory and of its telescopes."""
+
+    @pytest.fixture
+    def details(self, session, monkeypatch) -> FeatureDetailData:
+        writer = "space_map_data.export.nomenclature.writer"
+        monkeypatch.setattr(f"{writer}.collect_feature_images", lambda _: None)
+        monkeypatch.setattr(f"{writer}.load_wikipedia_summaries_for_qid", lambda _: {})
+        session.add(Object(id="naif-399", name="Earth", object_type=ObjectType.planet))
+        facts = {
+            "kind": "optical",
+            "aperture_m": 4.0,
+            "first_light": "1973-02-27",
+            "ended": "2020",
+            "under_construction": True,
+            "mpc_code": "695",
+            "position_source": "openstreetmap",
+        }
+        for feature_id, fields in {
+            "peak": {"wikidata_qid": "Q6"},
+            "a-small": {"aperture_m": 0.9, "kind": "solar"},
+            "b-unknown": {"kind": "radio"},
+            "c-large": facts
+            | {
+                "wikidata_qid": "Q5",
+                "operator_qids": ["Q1", "Q23548", "Q189325", "Q6", "Q404"],
+            },
+        }.items():
+            session.add(
+                _feat(
+                    feature_id=feature_id,
+                    object_id="naif-399",
+                    source=FeatureSource.telescopes,
+                    name=feature_id,
+                    diameter=None,
+                    parent_feature_id=None if feature_id == "peak" else "peak",
+                    **fields,
+                )
+            )
+        session.commit()
+        claims = {
+            pid: [
+                {
+                    "rank": "normal",
+                    "mainsnak": {
+                        "snaktype": "value",
+                        "datavalue": {
+                            "type": "quantity",
+                            "value": {"amount": amount, "unit": "http://x/entity/Q7"},
+                        },
+                    },
+                }
+            ]
+            for pid, amount in (("P2044", "+2120"), ("P2046", "+11.4"))
+        }
+        entities = EntityStub(
+            {
+                "Q1": labelled({"en": "AURA"}),
+                "Q5": labelled({"en": "Mayall"}) | {"claims": claims},
+                "Q6": labelled({"en": "Peak"}),
+                "Q23548": labelled({"en": "NASA"}),
+                "Q189325": labelled({"en": "JPL"}),
+            }
+        )
+        units = MagicMock(convert=lambda value, unit: {"value": value, "unit": unit})
+        return build_feature_details(session, ObjectNames(entities, session), units)
+
+    def test_a_telescope_has_its_facts(self, details):
+        entry = details.global_data["naif-399:c-large"]
+        assert {key: entry[key] for key in TELESCOPE_FACTS} == {
+            "kind": "optical",
+            "aperture_m": 4.0,
+            "first_light": "1973-02-27",
+            "ended": "2020",
+            "under_construction": True,
+            "mpc_code": "695",
+            "position_source": "openstreetmap",
+        }
+        assert "aperture_m" not in details.global_data["naif-399:b-unknown"]
+
+    def test_the_elevation_is_the_only_quantity_of_its_item(self, details):
+        assert details.global_data["naif-399:c-large"]["wikidata"] == {
+            "elevation": {"value": 2120, "unit": "Q7"}
+        }
+
+    def test_the_largest_telescope_of_a_site_is_first(self, details):
+        held = details.global_data["naif-399:peak"]["satellite_features"]
+        assert [r["secondary_id"] for r in held] == ["c-large", "a-small", "b-unknown"]
+
+    def test_an_operator_with_a_page_links_to_it(self, details):
+        """An agency, a manufacturer, or another place of the list."""
+        operators = details.localized_data["en"]["naif-399:c-large"]["operators"]
+        assert operators == [
+            {"name": "AURA"},
+            {"name": "NASA", "primary_type": "group", "primary_id": "org-nasa"},
+            {"name": "JPL", "primary_type": "group", "primary_id": "org-jpl"},
+            {
+                "name": "peak",
+                "primary_type": "naif",
+                "primary_id": "399",
+                "secondary_type": "feature",
+                "secondary_id": "peak",
+            },
+        ]
 
 
 class TestFocusResolver:

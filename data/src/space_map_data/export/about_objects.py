@@ -516,8 +516,12 @@ def _scan_positions(position_dir: Path, tally: _Tally) -> None:
                 tally.position_bytes[kind] += size
 
 
-# The provider keys of the credits, by the source of a feature.
-_FEATURE_PROVIDERS = {FeatureSource.iau: "iau-naming", FeatureSource.gcat: "jonathan"}
+# The provider keys of the credits, by the source of a feature. A telescope's
+# entry says where its own facts are from.
+_FEATURE_PROVIDERS = {
+    FeatureSource.iau: "iau-naming",
+    FeatureSource.gcat: "jonathan",
+}
 
 
 def _scan_features(nomenclature_dir: Path, tally: _Tally) -> None:
@@ -539,11 +543,16 @@ def _scan_features(nomenclature_dir: Path, tally: _Tally) -> None:
     sources = tally.sources[kind]
     for path in _buckets(nomenclature_dir / "details" / _GLOBAL):
         for entry in _bundle(path)[1].values():
-            sources[_FEATURE_PROVIDERS[entry["source"]]] += 1
+            credited = (
+                _FEATURE_PROVIDERS.get(entry["source"]),
+                entry.get("position_source"),
+            )
+            providers = {key for key in credited if key}
             if entry.get("wikidata_qid"):
-                sources["wikidata"] += 1
+                providers.add("wikidata")
             if entry.get("images"):
-                sources["commons"] += 1
+                providers.add("commons")
+            sources.update(providers)
     for lang in LANGUAGES:
         for path in _buckets(nomenclature_dir / "details" / lang):
             for feature_id, entry in _bundle(path)[1].items():

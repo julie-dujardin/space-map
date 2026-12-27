@@ -411,9 +411,9 @@ interface GlobalGroupData {
   // over the same features the map and search index carry (matched to a body,
   // with a position and a type code), so member_count is the feature tally. A
   // type the IAU defines but the current gazetteer doesn't use still gets a
-  // page, with these fields absent. ft-launch-site has no size and no approval
-  // dates.
-  source?: 'iau' | 'gcat';                    // Who lists the features of the type (nomenclature.md)
+  // page, with these fields absent. The types on Earth have no size and no
+  // approval dates.
+  source?: 'iau' | 'gcat' | 'telescopes';     // Who lists the features of the type (nomenclature.md)
   body_count?: number;                        // Distinct bodies carrying this feature type
   feature_bodies?: {                          // Bar-chart rows, most features first — every body the type appears on (paginated)
     name: string;                             // the body's global name (`export/names.py`); per-language overrides in LocalizedGroupData.body_names
@@ -865,7 +865,7 @@ interface GlobalGroupData {
   // bundle's `radiation.sources`.
   radiation_sources?: Array<{ title: string; url: string; note?: string }>;
 
-  inception?: string;               // Wikidata P571 — programme/operator inception (ISO date)
+  inception?: string;               // Wikidata P571 — programme/operator inception (ISO date); like `dissolved`, not on ft- pages, whose items date the first of a kind
   dissolved?: string;               // Wikidata P576 — programme dissolution (ISO date)
   images?: ObjectImage[];           // Same pipeline / layout as GlobalObjectData.images
   galleries?: ImageGallery[];       // one shelf per member, keyed by its Object.id

@@ -318,6 +318,19 @@ class TestPlaceNames:
         assert {names.get(lang) for lang in ("en", "fr", "ja")} == {"LC39A"}
         assert names.aliases["fr"] == ("Launch Complex 39A",)
 
+    def test_a_telescope_keeps_its_english_name(self):
+        entity = labelled({"en": "MMT (telescope)", "fr": "télescope MMT (Arizona)"})
+        place = _feature(
+            source=FeatureSource.telescopes,
+            name="MMT Telescope",
+            unicode_name=None,
+            wikidata_qid="Q1",
+        )
+        names = feature_names(place, EntityStub({"Q1": entity}))
+        assert (names.name, names.get("fr")) == ("MMT Telescope", "Télescope MMT")
+        assert names.aliases == {"en": ("MMT",)}
+        assert names.get("ja") == "MMT Telescope"
+
 
 class TestFeatureAliases:
     """The aliases of a feature: no disambiguator, and none that contains its

@@ -396,16 +396,31 @@ def feature_names(feature: Feature, entities: WikidataEntityCache) -> Names:
 
 def _place_names(feature: Feature, item: WikidataEntity | None) -> Names:
     """The names of a place on Earth: the labels of its Wikidata item, else the
-    name in its source, with the longer name there as an alias."""
+    name in its source, with the longer name there as an alias. A telescope has
+    its name of the manifest in English, where the label is an alias, and in a
+    language with no label."""
     if item is None:
         longer = (feature.full_name,) if feature.full_name else ()
         return Names(feature.name, aliases=dict.fromkeys(LANGUAGES, longer))
-    # French labels are common nouns: "centre spatial guyanais".
-    labels = entity_names(item, feature.name)
+    if feature.source == FeatureSource.telescopes:
+        labels = {
+            lang: _capitalized(without_disambiguator(label))
+            for lang in LANGUAGES
+            if (label := item["labels"].get(lang))
+        }
+        english = labels.pop(BASE_LOCALE, None)
+        aliases = {BASE_LOCALE: (english,)} if english else {}
+        return Names(feature.name, labels, aliases)
+    names = entity_names(item, feature.name)
     return Names(
-        labels.name[:1].upper() + labels.name[1:],
-        {lang: name[:1].upper() + name[1:] for lang, name in labels.langs.items()},
+        _capitalized(names.name),
+        {lang: _capitalized(name) for lang, name in names.langs.items()},
     )
+
+
+def _capitalized(label: str) -> str:
+    """French labels are common nouns: "centre spatial guyanais"."""
+    return label[:1].upper() + label[1:]
 
 
 def feature_aliases(names: Names, lang: str, others: Iterable[str] = ()) -> list[str]:

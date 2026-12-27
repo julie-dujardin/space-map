@@ -49,9 +49,10 @@ _DISPLAY_ALLOWLIST: set[str] = {
     "Q3674704",  # kilometre per second
 }
 
-# Astronomical units that Wikidata gives some values in. They are read, never
-# written: the frontend shows every mass and size in SI units.
+# Units that Wikidata gives some values in. They are read, never written: the
+# frontend shows every mass and size in SI units.
 _READ_ONLY_UNITS: set[str] = {
+    "Q3710",  # foot: elevations in the United States
     "Q180892",  # solar mass
     "Q651336",  # Jupiter mass
     "Q681996",  # Earth mass

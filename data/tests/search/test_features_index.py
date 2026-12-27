@@ -92,6 +92,7 @@ class TestFeaturesWithSlugs:
                 place("cape-ksc", "Kennedy", "L1"),
                 place("cape-lc1", "LC1", "L2"),
                 place("dome", "Dome", "L1"),
+                place("dome-one", "One", "O3"),
             ]
         }
         out = tmp_path / "v1"
@@ -105,6 +106,10 @@ class TestFeaturesWithSlugs:
             "naif-399:cape-lc1": cape
             | {"parent_feature": {"secondary_id": "cape-ksc"}, "launches": 7},
             "naif-399:dome": {"source": "gcat"},
+            "naif-399:dome-one": {
+                "source": "telescopes",
+                "parent_feature": {"secondary_id": "dome"},
+            },
         }
         write_feature_detail_bundles(out, details)
         return {doc["id"]: doc for doc in build_feature_documents(tmp_path, of_groups)}
@@ -118,6 +123,7 @@ class TestFeaturesWithSlugs:
             "b-399-f-cape-ksc": ("cape-ksc", "site-cape"),
             "b-399-f-cape-lc1": ("cape-lc1", "site-cape"),
             "b-399-f-dome": ("dome", None),
+            "b-399-f-dome-one": ("dome-one", None),
         }
 
     def test_a_site_shares_the_document_of_its_group(self, docs, of_groups):
@@ -134,5 +140,6 @@ class TestFeaturesWithSlugs:
     def test_a_label_extent_is_no_diameter(self, docs):
         assert not any("diameter_km" in doc for doc in docs.values())
 
-    def test_a_pad_is_described_by_what_holds_it(self, docs):
+    def test_a_place_is_described_by_what_holds_it(self, docs):
         assert docs["b-399-f-cape-lc1"]["description_en"] == "Kennedy, Cape"
+        assert docs["b-399-f-dome-one"]["description_en"] == "Dome"

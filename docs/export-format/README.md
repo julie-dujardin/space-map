@@ -95,7 +95,7 @@ v1/
 | [labels.md](labels.md) | `labels/{lang}.gz` pre-interaction promoted-set labels; `labels/x/{lang}.gz` names of the extrasolar objects by language. |
 | [objects.md](objects.md) | Object detail bundles: global + localized hash-bucketed JSON schemas. |
 | [groups.md](groups.md) | Group (`/g/<slug>`) detail bundles, the index, orbit-sample scatter sets, and the membership index. |
-| [nomenclature.md](nomenclature.md) | Surface features (IAU names, launch sites and pads): markers (eager) + feature detail bundles (lazy). |
+| [nomenclature.md](nomenclature.md) | Surface features (IAU names, launch sites and pads, telescopes): markers (eager) + feature detail bundles (lazy). |
 | [images.md](images.md) | Per-image thumbnail bundles, size variants, and image metadata. |
 | [textures.md](textures.md) | Surface/cloud/specular/skybox textures, tiers, and metadata. |
 | [tiles.md](tiles.md) | Surface tile pyramids of all layers: grid, colour and height tiles, sources, descriptor. |

@@ -1,4 +1,4 @@
-"""Ingest the launch ranges, their places and their pads as features of Earth.
+"""The launch ranges, their places and their pads as features of Earth.
 
 Three levels, each the parent of the next: a range of `LAUNCH_SITES`, the
 places in it that are not the range itself under another name, and the pads.
@@ -20,13 +20,8 @@ show.
 
 import logging
 import math
-import re
-from collections import defaultdict
 from collections.abc import Collection
 
-from sqlalchemy import delete, insert
-
-from space_map_data.constants.earth_sats.featured import EARTH_ID
 from space_map_data.constants.earth_sats.gcat_qids import GCAT_SITE_QIDS
 from space_map_data.constants.earth_sats.launch_sites import (
     LAUNCH_SITE_SLUG_PREFIX,
@@ -38,12 +33,11 @@ from space_map_data.constants.earth_sats.launch_sites import (
 from space_map_data.constants.nomenclature.feature_types import LAUNCH_PAD, LAUNCH_SITE
 from space_map_data.export.groups.launch_site import (
     GcatPlaces,
-    load_gcat_places,
     pad_labels,
 )
-from space_map_data.models.feature import Feature, FeatureSource
+from space_map_data.ingest.providers.earth_places import place_row
+from space_map_data.models.feature import FeatureSource
 from space_map_data.models.object import LaunchPad
-from space_map_data.utils.db import get_session
 
 logger = logging.getLogger(__name__)
 
@@ -138,17 +132,11 @@ def _range_rows(spec: LaunchSiteSpec, places: GcatPlaces) -> list[dict]:
 
     def row(feature_id: str, name: str, point: Point, **fields: object) -> dict:
         return {
-            "feature_id": feature_id,
-            "source": FeatureSource.gcat,
-            "object_id": EARTH_ID,
+            **place_row(FeatureSource.gcat, feature_id, name, *point),
             "parent_feature_id": None,
             "group_slug": group_slug,
             "wikidata_qid": None,
-            "name": name,
             "full_name": None,
-            "target": "earth",
-            "center_lat": round(point[0], 5),
-            "center_lon": round(point[1], 5),
             "has_label": True,
             **fields,
         }
@@ -224,24 +212,6 @@ def _range_rows(spec: LaunchSiteSpec, places: GcatPlaces) -> list[dict]:
     return rows
 
 
-def _check_ids(rows: list[dict]) -> None:
-    """Raise if an id is no slug, or if two features have the same one."""
-    names: dict[str, list[str]] = defaultdict(list)
-    for row in rows:
-        names[row["feature_id"]].append(row["name"])
-    malformed = [
-        i
-        for i in names
-        if i.isdigit() or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", i)
-    ]
-    shared = [f"{i} ({', '.join(n)})" for i, n in names.items() if len(n) > 1]
-    if malformed or shared:
-        raise RuntimeError(
-            f"Launch feature ids: malformed {malformed}, shared {shared}. An id is"
-            " in URLs, so give one of the pads another code in PAD_ID_CODES."
-        )
-
-
 def build_launch_features(places: GcatPlaces) -> list[dict]:
     """The rows of every range with a position."""
     rows: list[dict] = []
@@ -253,7 +223,6 @@ def build_launch_features(places: GcatPlaces) -> list[dict]:
         rows += found
         if not found:
             unplaced.append(spec.slug)
-    _check_ids(rows)
     pads = [row for row in rows if row["feature_type_code"] == LAUNCH_PAD]
     logger.info(
         "Launch features: %d, %d of them pads (%d with a label); no position for %s",
@@ -263,13 +232,3 @@ def build_launch_features(places: GcatPlaces) -> list[dict]:
         ", ".join(unplaced) or "none",
     )
     return rows
-
-
-def ingest() -> None:
-    """Replace the features of GCAT."""
-    session = get_session()
-    rows = build_launch_features(load_gcat_places(session))
-    session.execute(delete(Feature).where(Feature.source == FeatureSource.gcat))
-    if rows:
-        session.execute(insert(Feature), rows)
-    session.commit()

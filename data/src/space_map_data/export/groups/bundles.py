@@ -440,10 +440,12 @@ def _build_global(
         websites = extracted.get("website")
         if websites:
             data["website"] = websites[0]
-        if inception := extracted.get("inception"):
-            data["inception"] = inception
-        if dissolved := extracted.get("dissolved"):
-            data["dissolved"] = dissolved
+        # The item of a feature type dates the first of its kind, not a founding.
+        if group.type is not GroupType.FEATURE_TYPE:
+            if inception := extracted.get("inception"):
+                data["inception"] = inception
+            if dissolved := extracted.get("dissolved"):
+                data["dissolved"] = dissolved
     if images:
         data["images"] = images
     # One shelf per member, beside the collection's own pictures.

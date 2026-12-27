@@ -1,22 +1,17 @@
 """Tests for the launch ranges, places and pads as features of Earth."""
 
 import re
-from collections.abc import Iterator
 
 import pytest
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 from space_map_data.constants.earth_sats.launch_sites import LAUNCH_SITES
 from space_map_data.export.groups.launch_site import GcatPlaces
-from space_map_data.ingest.providers import launch_places
 from space_map_data.ingest.providers.launch_places import (
     MIN_RANGE_EXTENT_M,
     PAD_EXTENT_M,
     build_launch_features,
     span,
 )
-from space_map_data.models.feature import Feature, FeatureSource
 from space_map_data.models.object import LaunchPad, LaunchSite
 
 
@@ -139,11 +134,6 @@ class TestIds:
             (row["feature_id"], row["name"]) for row in other
         }
 
-    def test_two_pads_with_one_slug_stop_the_ingest(self):
-        pads = [_pad("GIK-5", "LC1/2", 46.0, 63.0), _pad("GIK-5", "LC1-2", 46.1, 63.0)]
-        with pytest.raises(RuntimeError, match=r"baikonur-lc1-2 \(LC1/2, LC1-2\)"):
-            build_launch_features(_places(pads))
-
     def test_the_two_owners_of_plesetsk_have_their_own_ids(self):
         pads = [_pad("GIK-1", "LC158", 62.9, 40.8), _pad("GNIIP", "LC158", 62.8, 40.7)]
         ids = [row["feature_id"] for row in build_launch_features(_places(pads))]
@@ -153,36 +143,6 @@ class TestIds:
         for spec in LAUNCH_SITES:
             assert re.fullmatch(r"[a-z0-9-]+", spec.slug), spec.slug
             assert not spec.slug.isdigit()
-
-
-class TestIngest:
-    @pytest.fixture
-    def session(self, monkeypatch, engine) -> Iterator[Session]:
-        """Fresh in-memory SQLite installed as the global session."""
-        with Session(engine) as sess:
-            monkeypatch.setattr("space_map_data.utils.db._session", sess)
-            yield sess
-
-    def test_replaces_only_its_own_rows(self, session: Session, monkeypatch):
-        for feature_id, source in (("1", "iau"), ("old-site", "gcat")):
-            session.add(
-                Feature(
-                    feature_id=feature_id,
-                    source=FeatureSource(source),
-                    name=feature_id,
-                    target="x",
-                )
-            )
-        session.commit()
-        places = _places([_pad("GIK-5", "LC1", 45.92, 63.34)])
-        monkeypatch.setattr(launch_places, "load_gcat_places", lambda _: places)
-        launch_places.ingest()
-        launch_places.ingest()
-        assert sorted(session.scalars(select(Feature.feature_id))) == [
-            "1",
-            "baikonur",
-            "baikonur-lc1",
-        ]
 
 
 class TestCuration:

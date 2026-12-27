@@ -371,8 +371,11 @@ def _export(out) -> None:
         _satcat_elements([ObjectType.spacecraft]),
     )
     nomenclature = out / "nomenclature"
-    _gzip(nomenclature / "labels" / "en" / "naif-499.txt.gz", b"Olympus Mons\nLC39A")
-    _gzip(nomenclature / "positions" / "naif-499.bin.gz", bytes(40))
+    _gzip(
+        nomenclature / "labels" / "en" / "naif-499.txt.gz",
+        b"Olympus Mons\nLC39A\nVLT\nTiRA",
+    )
+    _gzip(nomenclature / "positions" / "naif-499.bin.gz", bytes(64))
     _gzip(
         nomenclature / "details" / "__global__" / "0.json.gz",
         orjson.dumps(
@@ -383,6 +386,11 @@ def _export(out) -> None:
                     "images": [{}],
                 },
                 "naif-499:pad": {"source": "gcat"},
+                "naif-499:vlt": {"source": "telescopes", "wikidata_qid": "Q3"},
+                "naif-499:tira": {
+                    "source": "telescopes",
+                    "position_source": "openstreetmap",
+                },
             }
         ),
     )
@@ -430,7 +438,7 @@ class TestObjectRows:
         assert rows["planet"]["count"] == 3
         assert rows["ring_system"]["count"] == 2
         assert rows["ring_system"]["systems"] == 1
-        assert rows["surface_feature"]["count"] == 2
+        assert rows["surface_feature"]["count"] == 4
 
     def test_bytes_add_up_to_the_files(self, rows):
         assert sum(row["size_bytes"] for row in rows.values()) == pytest.approx(
@@ -478,7 +486,8 @@ class TestObjectRows:
         assert features == {
             "iau-naming": 1,
             "jonathan": 1,
-            "wikidata": 1,
+            "wikidata": 2,
+            "openstreetmap": 1,
             "commons": 1,
         }
 

@@ -67,7 +67,7 @@ FEATURE_FAMILY_CODES: dict[str, tuple[str, ...]] = {
     ),
     "albedo": ("AL", "FA", "MA", "VI"),
     "human": ("LF", "ST"),
-    "built": ("L1",),
+    "built": ("L1", "O1", "O2", "O3"),
 }
 
 FAMILY_BY_CODE: dict[str, str] = {

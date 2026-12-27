@@ -24,6 +24,10 @@ from space_map_data.constants.galaxies.literature import galaxy_qids
 from space_map_data.constants.minor_planet_moons import minor_planet_moon_qids
 from space_map_data.constants.nebulae.families import NEBULA_FAMILY_PAGES
 from space_map_data.constants.nomenclature.feature_types import FEATURE_TYPES
+from space_map_data.constants.nomenclature.observatories import (
+    ground_places,
+    operator_qids,
+)
 from space_map_data.constants.nomenclature.quadrangles import quadrangle_qids
 from space_map_data.constants.object_names import NAME_ENTITIES
 from space_map_data.constants.planets.families import PLANET_FAMILY_PAGES
@@ -119,7 +123,9 @@ class WikidataDownloader(Downloader):
             object_qids, objects_dir, limit=limit, fetch_desc="objects"
         )
 
-        nomenclature_qids = resolver.resolve([ID_TYPES.IAU_FEATURE_ID])
+        nomenclature_qids = resolver.resolve([ID_TYPES.IAU_FEATURE_ID]) | {
+            place.qid for place in ground_places() if place.qid
+        }
         nomenclature_dir = self.out_dir / "nomenclature"
         nomenclature_dir.mkdir(exist_ok=True)
         self._fetch_entities(
@@ -171,6 +177,12 @@ class WikidataDownloader(Downloader):
             referenced_dir,
             limit=None,
             fetch_desc="earth-sat catalogs",
+        )
+        self._fetch_entities(
+            operator_qids(),
+            referenced_dir,
+            limit=None,
+            fetch_desc="telescope operators",
         )
         # The sky-culture export names the constellation pages from these.
         self._fetch_entities(

@@ -212,10 +212,13 @@ def build_feature_documents(
                 doc["feature"]["quad"] = quad
             if dia_m and detail_global.get("source") == FeatureSource.iau:
                 doc["diameter_km"] = round(dia_m / 1000.0, 3)
-            parents: list[dict[str, Any]] = []
             if group:
                 doc["feature"]["group"] = group
-                parents = _ancestors(body_id, detail_global, global_details)
+            parents = (
+                []
+                if detail_global.get("source") == FeatureSource.iau
+                else _ancestors(body_id, detail_global, global_details)
+            )
             thumb = pick_thumbnail(detail_global.get("images"))
             if thumb:
                 doc["thumbnail"] = thumb
@@ -242,7 +245,7 @@ def build_feature_documents(
                 if desc := detail.get("description"):
                     doc[f"description_{lang}"] = desc
                 elif parents:
-                    # Many sites have a pad of the same code.
+                    # Many launch sites have a pad of the same code.
                     doc[f"description_{lang}"] = ", ".join(
                         labels_by_lang[lang][index_of[parent["secondary_id"]]]
                         for parent in parents

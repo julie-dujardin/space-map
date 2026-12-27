@@ -228,10 +228,32 @@ FEATURE_TYPES: dict[str, FeatureType] = {
         None,
         has_page=False,
     ),
+    "O1": FeatureType(
+        "Observatory",
+        "observatories",
+        "Place with instruments that observe the sky",
+        "Q62832",
+    ),
+    "O2": FeatureType(
+        "Ground Station",
+        "ground stations",
+        "Place with antennas that talk to spacecraft",
+        "Q1349167",
+        name_message="ground_station",
+    ),
+    "O3": FeatureType(
+        "Telescope",
+        "telescopes",
+        "Instrument that observes the sky",
+        "Q4213",
+    ),
 }
 
 LAUNCH_SITE = "L1"
 LAUNCH_PAD = "L2"
+OBSERVATORY = "O1"
+GROUND_STATION = "O2"
+TELESCOPE = "O3"
 
 
 FEATURE_TYPE_SLUG_PREFIX = "ft-"
