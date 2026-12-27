@@ -35,6 +35,7 @@ from space_map_data.ingest.providers.textures import (
     save_webp,
 )
 from space_map_data.ingest.providers.textures.harmonics import (
+    _synthesise,
     gravity_anomaly,
     magnetic_field,
 )
@@ -1626,6 +1627,66 @@ class TestColourFromScale:
         self._gravity_model(path, normalised=0)
         with pytest.raises(ValueError, match="normalised"):
             gravity_anomaly(path, (4, 8), max_degree=2)
+
+    def test_an_anomaly_can_be_against_the_pull_of_the_ellipsoid(self, tmp_path):
+        """The published coefficients of GRS80 leave nothing. With the sphere,
+        J2 is an anomaly of about 1 Gal."""
+        path = tmp_path / "a.gfc"
+        zonals = {2: -0.484166774985e-3, 4: 0.790303733511e-6, 6: -0.168724961151e-8}
+        lines = [
+            f"gfc {degree} {order} {zonals.get(degree, 0) if order == 0 else 0} 0 0 0"
+            for degree in range(7)
+            for order in range(degree + 1)
+        ]
+        head = "earth_gravity_constant 3.986005e14\nradius 6378137.0\nend_of_head =\n"
+        path.write_text(head + "\n".join(lines))
+        anomaly = gravity_anomaly(path, (8, 16), max_degree=6, ellipsoid="GRS80")
+        assert np.abs(anomaly).max() < 1e-5
+        assert np.abs(gravity_anomaly(path, (8, 16), max_degree=6)).max() > 0.9
+
+        path.write_text("norm unnormalized\nend_of_head\ngfc 2 0 1 0 0 0")
+        with pytest.raises(ValueError, match="normalised"):
+            gravity_anomaly(path, (8, 16), max_degree=2)
+
+    def test_a_term_of_high_degree_keeps_its_size(self):
+        """At the pole a zonal function has the square n + 1/2. On the equator
+        the last order has a mean square of 1/2 over the globe."""
+        degree = 1500
+        weights = np.zeros((degree + 1, degree + 1), complex)
+        weights[degree, 0] = 1
+        top = _synthesise(weights, 4, np.radians([89.99999, -89.99999]))
+        assert np.allclose(top, np.sqrt(degree + 0.5), rtol=1e-4)
+        weights[degree] = 0
+        weights[degree, degree] = 1
+        lats = np.radians(np.arange(-89.95, 90, 0.1))
+        sectoral = _synthesise(weights, 4, lats)[:, 2].astype(float)
+        wave = np.cos(np.radians(45 * degree))
+        mean = np.average((sectoral / wave) ** 2, weights=np.cos(lats))
+        assert np.isclose(mean, 1 / 2, rtol=1e-3)
+
+    def test_draws_one_epoch_of_the_igrf(self, tmp_path):
+        path = tmp_path / "igrf.txt"
+        path.write_text(
+            "# comment\ng/h n m 2020.0 2025.0 2025-30\n"
+            "g 1 0 1.0 3.0 0\ng 1 1 1.0 0.0 0\nh 1 1 1.0 0.0 0\n"
+        )
+        lat = np.radians([67.5, 22.5, -22.5, -67.5])
+        field = magnetic_field(path, (4, 8), 100, 0, epoch=2025)
+        assert np.allclose(field, (6 * np.sin(lat))[:, None])
+        with pytest.raises(ValueError, match="no epoch 2030"):
+            magnetic_field(path, (4, 8), 100, 0, epoch=2030)
+
+    def test_adds_up_the_layers_of_a_netcdf_file(self, tmp_path):
+        path = tmp_path / "a.nc"
+        with h5py.File(path, "w") as file:
+            file["top"] = [[100.0, 0], [50, 200]]
+            file["base"] = [[100.0, 0], [150, 200]]
+        layout = {"shape": [2, 2], "sum_of": ["top", "base"], "south_first": True}
+        scale = {"stops": [[0, "#000000"], [400, "#c86428"]]}
+        assert np.asarray(colour_values(path, scale, layout)).tolist() == [
+            [[100, 50, 20], [200, 100, 40]],
+            [[100, 50, 20], [0, 0, 0]],
+        ]
 
     def test_a_cell_is_the_mean_of_the_corners_in_a_netcdf_file(self, tmp_path):
         path = tmp_path / "a.nc"

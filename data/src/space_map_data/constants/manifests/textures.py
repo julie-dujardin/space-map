@@ -125,6 +125,7 @@ _VALUE_FORMS = (
     "sample",
     "column",
     "dataset",
+    "sum_of",
     "label",
     "facets",
     "harmonics",
@@ -146,14 +147,17 @@ def _check_values(layout: object, where: str) -> None:
     """Check how a file that is not a GeoTIFF stores its values: `shape` as
     rows and columns, with the numpy type of a `sample`, or the `column` of a
     text that has a line for each cell, with commas or spaces, or the `dataset`
-    of a netCDF-4 file with a value on each corner of its cells, or `label: pds3`
-    for a file whose label says it, or the `facets` of a shape model: the column
-    of a FITS table that also has their LATITUDE and LONGITUDE. Or, for a model
-    of spherical harmonics, the `harmonics` of a magnetic field: the `radius_km`
-    of its sphere, and the `altitude_km` over it where the radial field is drawn,
-    or the strength of the whole field with `strength: true`. Or the `gravity` of
-    a PDS SHADR file: the `max_degree` that is drawn, as a free-air anomaly in
-    Gal.
+    of a netCDF-4 file with a value on each corner of its cells, or `sum_of`: the
+    datasets of such a file with a value for each cell, which are added up. Or
+    `label: pds3` for a file whose label says it, or the `facets` of a shape
+    model: the column of a FITS table that also has their LATITUDE and LONGITUDE.
+    Or, for a model of spherical harmonics, the `harmonics` of a magnetic field:
+    the `radius_km` of its sphere, and the `altitude_km` over it where the radial
+    field is drawn, or the strength of the whole field with `strength: true`. An
+    `epoch` is the year to draw of the International Geomagnetic Reference Field.
+    Or the `gravity` of a PDS SHADR file or of a `.gfc` file: the `max_degree`
+    that is drawn, as a free-air anomaly in Gal, against the pull of a sphere or
+    of the `ellipsoid` that it names.
 
     Optional are `scale`, `nodata`, the `max` above which a stored value is no
     data, the `header_bytes` before the samples, `south_first` for rows that
@@ -180,13 +184,18 @@ def _check_values(layout: object, where: str) -> None:
         )
     if any(south >= north for south, north in layout.get("blank_lats", [])):
         raise ValueError(f"{where}: `blank_lats` are pairs of [south, north]")
-    if "harmonics" in layout and set(layout["harmonics"]) - {"strength"} != {
+    if "harmonics" in layout and set(layout["harmonics"]) - {"strength", "epoch"} != {
         "radius_km",
         "altitude_km",
     }:
         raise ValueError(f"{where}: `harmonics` has a `radius_km` and `altitude_km`")
-    if "gravity" in layout and set(layout["gravity"]) != {"max_degree"}:
-        raise ValueError(f"{where}: `gravity` has a `max_degree`")
+    if "gravity" in layout and (
+        set(layout["gravity"]) - {"ellipsoid"} != {"max_degree"}
+        or layout["gravity"].get("ellipsoid", "GRS80") != "GRS80"
+    ):
+        raise ValueError(
+            f"{where}: `gravity` has a `max_degree`, and maybe `ellipsoid: GRS80`"
+        )
     if "ends" in layout and (
         len(layout["ends"]) != 2 or layout["ends"][0] == layout["ends"][1]
     ):

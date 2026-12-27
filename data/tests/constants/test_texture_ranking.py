@@ -142,6 +142,15 @@ class TestCheckLayer:
             ({"values": {"shape": [2, 4], "sample": "<f4"}}, "`values` needs"),
             ({"values": {"shape": [2, 4], "harmonics": {}}}, "a `radius_km`"),
             ({"values": {"shape": [2, 4], "gravity": {}}}, "a `max_degree`"),
+            (
+                {
+                    "values": {
+                        "shape": [2, 4],
+                        "gravity": {"max_degree": 9, "ellipsoid": "WGS84"},
+                    }
+                },
+                "maybe `ellipsoid: GRS80`",
+            ),
             ({"values": {"shape": [2, 4], "label": "fits"}}, "is `pds3`"),
             (
                 {"values": {"shape": [2, 4], "label": "pds3", "corners": True}},

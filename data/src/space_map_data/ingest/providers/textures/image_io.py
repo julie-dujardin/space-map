@@ -311,6 +311,14 @@ def _open_values(
             samples = gravity_anomaly(path, (rows, columns), **layout["gravity"])
         elif "dataset" in layout:
             samples = _open_dataset(path, layout["dataset"], (rows, columns))
+        elif "sum_of" in layout:
+            samples = np.sum(
+                [
+                    _open_dataset(path, name, (rows, columns))
+                    for name in layout["sum_of"]
+                ],
+                axis=0,
+            )
         elif "facets" in layout:
             samples = _open_facets(path, layout["facets"], (rows, columns))
         elif "label" in layout:

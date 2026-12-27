@@ -73,7 +73,9 @@ _ALWAYS_INCLUDE_UNITS: set[str] = {
     "bar",  # surface pressure readout (formatPressure)
     "parts_per_million",  # scale of the Moon's thorium map
     "percent",  # scale of the Moon's rock abundance map
-    "nanotesla",  # scales of the magnetic field maps of the Moon and Mars
+    "nanotesla",  # scales of the magnetic maps of the Moon, Mars and Earth
+    "microtesla",  # scale of the map of the field of Earth's core
+    "megaannum",  # scale of the map of the age of the sea floor
     # scale of Mars's thermal inertia map
     "joule_per_kelvin_square_metre_square_root_second",
 }
@@ -86,6 +88,8 @@ SEEDED_UNIT_QIDS: set[str] = {
     "Q21006887",  # parts per million
     "Q11229",  # percent
     "Q95976921",  # nanotesla
+    "Q94417598",  # microtesla
+    "Q20764",  # megaannum
     # joule per kelvin square metre square root second: thermal inertia
     "Q107313937",
 }
