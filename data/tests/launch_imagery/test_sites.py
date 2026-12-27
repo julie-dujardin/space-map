@@ -66,6 +66,40 @@ class TestLaunchSites:
             "vandenberg",
         }
 
+    def test_a_test_site_goes_with_its_host(self, found):
+        assert "masseys" not in found
+
+
+class TestTestSites:
+    @pytest.fixture
+    def found(self, tmp_path, monkeypatch) -> dict[str, sites.ImagerySite]:
+        pads = [("LP1A", -97.1570, 25.9972), ("LX1", -97.1552, 25.9972)]
+        rows = [
+            "\t".join(["BCB", code, *"-" * 8, str(lon), str(lat), "0.0002"])
+            for code, lon, lat in pads
+        ]
+        (tmp_path / "gcat").mkdir()
+        (tmp_path / "gcat" / "lp.tsv").write_text("\n".join(rows))
+        monkeypatch.setattr(sites, "SOURCES_POSITION_DIR", tmp_path)
+        return {site.slug: site for site in sites.launch_sites()}
+
+    def test_has_the_ground_of_its_host_and_one_patch(self, found):
+        host, guest = found["starbase"], found["masseys"]
+        assert host.ids == ["starbase-10m", "starbase"]
+        assert guest.ids == ["masseys"]
+        assert sites.Plan(guest).wide == sites.Plan(host).wide
+
+    def test_shares_no_tile_with_its_host(self, found):
+        def tiles(site: sites.ImagerySite) -> set[tuple[int, int]]:
+            plan = sites.Plan(site)
+            may, _ = plan.footprint(np.zeros(plan.wide.at(9).shape, bool))
+            up = sites.BLOCK_LEVEL - sites.HOSTED_LEVEL
+            return {(x >> up, y >> up) for x, y in plan.blocks(may).all}
+
+        host, guest = tiles(found["starbase"]), tiles(found["masseys"])
+        assert host and guest and len(guest) < len(host)
+        assert not host & guest
+
 
 class TestPlan:
     def test_the_wide_box_is_whole_tiles_past_every_pad(self, plan):

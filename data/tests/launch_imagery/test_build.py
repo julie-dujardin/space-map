@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import ClassVar
 
 import pytest
@@ -86,6 +86,14 @@ class TestVersion:
         }
         assert _builder(site).version == signature_version(signature)
 
+    def test_what_only_some_sites_have_is_signed_only_there(self):
+        said = asdict(CAPE_CANAVERAL, dict_factory=build._said)
+        assert "rebuilt" not in said and "heights" not in said
+        for flight in CAPE_CANAVERAL.flights:
+            assert "leans" not in asdict(flight, dict_factory=build._said)
+        other = replace(CAPE_CANAVERAL, rebuilt=True)
+        assert asdict(other, dict_factory=build._said)["rebuilt"]
+
     def test_structures_are_made_again_on_other_heights(self, tmp_path, monkeypatch):
         heights = tmp_path / "heights.tif"
         monkeypatch.setattr(sources, "SOURCES_TEXTURES_DIR", tmp_path)
@@ -119,6 +127,24 @@ class TestRefresh:
             "pictured",
             ".directory",
         }
+
+    @pytest.mark.parametrize(
+        ("host", "installed"), [("absent", []), ("new", ["hosted"])]
+    )
+    def test_a_hosted_site_waits_for_its_host(
+        self, served, monkeypatch, host, installed
+    ):
+        served.descriptor.touch()
+        hosted = ImagerySite("hosted", "", (), host=host)
+        monkeypatch.setattr(served, "sites", lambda _: [*SITES, hosted])
+        shown = served.version
+        monkeypatch.setattr(
+            served,
+            "version",
+            lambda self, site: None if site.slug == "absent" else shown(self, site),
+        )
+        build.refresh()
+        assert served.installed[1:] == installed
 
     def test_does_nothing_without_a_map_of_earth(self, served):
         build.refresh()

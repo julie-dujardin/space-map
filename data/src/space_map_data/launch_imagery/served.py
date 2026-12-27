@@ -139,7 +139,7 @@ class Served:
     def version(self, site: ImagerySite) -> str | None:
         """The version of the patches of ``site`` that are served."""
         versions = {patch["id"]: patch["version"] for patch in self._patches()}
-        return versions.get(site.wide_id)
+        return versions.get(site.ids[0])
 
     def _patches(self) -> list[dict]:
         return self.info.get("patches") or []
@@ -152,14 +152,14 @@ class Served:
                 f"{built} was made from pyramid {build['pyramid']}, and "
                 f"{self.info['version']} is served: build it again"
             )
-        self._replace([site.wide_id, site.slug], build["patches"], built)
+        self._replace(site.ids, build["patches"], built)
         shutil.rmtree(built)
 
     def keep(self, sites: Iterable[ImagerySite]) -> None:
         """Take out the patches of every other site, and what a stopped
         install left."""
         self._settle()
-        wanted = {name for site in sites for name in (site.wide_id, site.slug)}
+        wanted = {name for site in sites for name in site.ids}
         if gone := [p["id"] for p in self._patches() if p["id"] not in wanted]:
             self._replace(gone, [], None)
         # A new pyramid lists no patch, but the meshes are not in it.

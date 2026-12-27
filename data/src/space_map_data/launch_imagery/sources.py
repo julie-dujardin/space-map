@@ -13,7 +13,8 @@ On disk, under ``sources/textures/launch-sites/<site>/``::
         for a photo that has it
 
 A site with structures has the photo of other years too, only at its buildings,
-and the files of ``structures.files``.
+and the files of ``structures.files``. The newest of them is on all blocks for a
+photo without near infrared.
 
 Sentinel-2 comes from the quarterly mosaics that the pyramid is made from, at
 their full 10 m. The photos come from the hosts that ``aerial`` reads.
@@ -123,23 +124,24 @@ class Sources:
             return True
         if not self.structures.complete(self.surveyed):
             return False
-        built = self.built
         return not any(
-            self.flight(year)._missing_blocks(built) for year in self._other_years
+            photo._missing_blocks(self._blocks_of(photo))
+            for photo in self._other_photos
         )
 
     def download(self, client: httpx.Client, *, force: bool) -> None:
         """Fetch what is missing, or everything."""
         self._download_sentinel(
-            client, self._mosaics if force else self._missing_sentinel()
+            client,
+            # Those of a host come with it.
+            self._mosaics if force and not self.site.host else self._missing_sentinel(),
         )
         if self.site.photo:
             self._download_photo(client, self.blocks.all, force=force)
         if self.site.structures:
             self.structures.download(client, self.surveyed, force=force)
-            built = self.built
-            for year in self._other_years:
-                self.flight(year)._download_photo(client, built, force=force)
+            for photo in self._other_photos:
+                photo._download_photo(client, self._blocks_of(photo), force=force)
 
     @property
     def _mosaics(self) -> list[tuple[str, tuple[str, ...]]]:
@@ -183,15 +185,31 @@ class Sources:
         return self.structures.built(self.surveyed)
 
     @property
-    def _other_years(self) -> list[int]:
+    def _other_photos(self) -> list[Sources]:
+        """The photos of the other years."""
         flights = self.structures.structures.flights
-        return [flight.year for flight in flights if flight.year != self.photo.year]
+        return [self.flight(f.year) for f in flights if f.year != self.photo.year]
+
+    def _blocks_of(self, photo: Sources) -> list[tuple[int, int]]:
+        """Those that the ``photo`` of another year has."""
+        return self.blocks.all if photo == self.shore else self.built
 
     def flight(self, year: int) -> Sources:
         """The photo as it was taken in a year. That of another year is only on
-        ``built``."""
-        photo = replace(self.photo, year=year)
+        ``built``, but the one that `read_infrared` takes is on all blocks."""
+        photo = self.photo
+        if year != photo.year:
+            photo = replace(self.site.others or photo, year=year)
         return Sources(replace(self.site, photo=photo))
+
+    @property
+    def shore(self) -> Sources:
+        """The photo that says where the edge of the water is: the newest with
+        near infrared, if there is one."""
+        others = self.site.others
+        if self.photo.has_infrared or not (others and others.has_infrared):
+            return self
+        return self.flight(others.year)
 
     def _block_path(self, kind: str, column: int, row: int) -> Path:
         photo = self.photo
@@ -199,7 +217,7 @@ class Sources:
         return self._folder / name / kind / f"{column}_{row}.tif"
 
     @property
-    def _photo_levels(self) -> dict[str, int]:
+    def photo_levels(self) -> dict[str, int]:
         """The level of each kind of file of a block, the last written last."""
         levels = {"colour": self.photo.level}
         if self.photo.has_infrared:
@@ -210,10 +228,11 @@ class Sources:
         return np.load(self._sentinel_path(quarter, bands), mmap_mode="r")
 
     def _sentinel_path(self, quarter: str, bands: tuple[str, ...]) -> Path:
+        folder = self._folder.with_name(self.site.host or self.site.slug)
         chart = f"{self.wide.chart}-" if self.wide.chart else ""
         tiles = chart + "-".join(map(str, self.wide.tiles()))
         name = f"{quarter}-{'-'.join(bands)}.npy"
-        return self._folder / f"sentinel2-{tiles}" / name
+        return folder / f"sentinel2-{tiles}" / name
 
     def signature(self) -> list:
         """What tells the files of the site from any other download of them."""
@@ -221,8 +240,8 @@ class Sources:
         if self.site.photo:
             files += self._photo_files()
         if self.site.structures:
-            for year in self._other_years:
-                files += self.flight(year)._photo_files()
+            for photo in self._other_photos:
+                files += photo._photo_files()
             files += self.structures.all()
         return [
             [
@@ -245,12 +264,12 @@ class Sources:
     def _photo_files(self) -> list[Path]:
         return [
             path
-            for kind in self._photo_levels
+            for kind in self.photo_levels
             for path in sorted(self._block_path(kind, 0, 0).parent.glob("*.tif"))
         ]
 
     def _missing_blocks(self, blocks: list[tuple[int, int]]) -> list[tuple[int, int]]:
-        last = list(self._photo_levels)[-1]
+        last = list(self.photo_levels)[-1]
         return [
             block for block in blocks if not self._block_path(last, *block).exists()
         ]
@@ -271,8 +290,11 @@ class Sources:
         return bands[..., :3], bands[..., 3] > 0
 
     def read_infrared(self, box: Box) -> tuple[np.ndarray, np.ndarray]:
-        """The near infrared on ``box``, and where it has data. Of a photo
-        without, red over blue: it too is less over water than beside it."""
+        """The near infrared on ``box``, and where it has data. A photo without
+        takes that of another year, or else red over blue: it too is less over
+        water than beside it."""
+        if self.shore != self:
+            return self.shore.read_infrared(box)
         if not self.photo.has_infrared:
             colours, seen = self.read_photo(box)
             red, _, blue = np.moveaxis(colours.astype(np.float32), -1, 0)
@@ -406,7 +428,7 @@ class Sources:
 
         def fetch(block: tuple[int, int]) -> None:
             tile = Box.of_tiles(BLOCK_LEVEL, *block, *block)
-            kinds = self._photo_levels.items()
+            kinds = self.photo_levels.items()
             for (kind, level), bands in zip(kinds, read(tile), strict=True):
                 write_block(self._block_path(kind, *block), bands, tile.at(level))
 

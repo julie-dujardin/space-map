@@ -31,7 +31,6 @@ from .served import STRUCTURES, Served, frame, save_tile
 from .sites import (
     BLOCK_LEVEL,
     MAP_LEVELS,
-    PHOTO_LEVEL,
     WIDE_LEVELS,
     WORK_LEVEL,
     ImagerySite,
@@ -54,12 +53,28 @@ KEPT_DIR = CACHE_DIR / "launch-site-blocks"
 _RECIPE = 2
 # The same for the sites with structures alone.
 _STRUCTURES_RECIPE = 6
+# The same for the sites whose photo has another under it.
+_GAPS_RECIPE = 1
 # Processes that cut tiles, of 2.2 GB each.
 _WORKERS = 3
 # Windows of structures at a time, of 3.5 GB each.
 _WINDOWS = 2
 _SENTINEL_M = 10
 _EQUATOR_M = 40_075_017
+# What a configuration has said since the first sites were built. Where one says
+# nothing of it, its site keeps its version.
+_LATER = {
+    "structures",
+    "others",
+    "host",
+    "ground",
+    "near_km",
+    "older_lidar",
+    "day",
+    "leans",
+    "heights",
+    "rebuilt",
+}
 
 
 def refresh() -> None:
@@ -74,12 +89,16 @@ def refresh() -> None:
         log.warning("no launch sites without GCAT's pads: %s", error)
         return
     served.keep(sites)
+    hosts = {site.slug: site for site in sites}
     pictured = {site.slug for site in sites if site.photo}
     for folder in KEPT_DIR.glob("*"):
         if folder.is_dir() and folder.name not in pictured:
             discard(folder)
     for site in sites:
         try:
+            if site.host and not served.version(hosts[site.host]):
+                log.warning("%s: not built, as %s is not", site.slug, site.host)
+                continue
             builder = SiteBuilder(site, served)
             if served.version(site) != builder.version:
                 if not builder.sources.complete:
@@ -103,14 +122,13 @@ class SiteBuilder:
         signature = {
             "recipe": _RECIPE,
             "pyramid": served.info["version"],
-            "site": asdict(site),
+            "site": asdict(site, dict_factory=_said),
             "files": self.sources.signature(),
         }
         if site.structures:
             signature["structures"] = _STRUCTURES_RECIPE
-        else:
-            # A key more would build every site again.
-            del signature["site"]["structures"]
+        if site.others:
+            signature["gaps"] = _GAPS_RECIPE
         self.version = signature_version(signature)
         self.out = BUILD_DIR / site.slug / self.version
         self.store = Store(BUILD_DIR / site.slug / f"{self.version}.work")
@@ -131,10 +149,10 @@ class SiteBuilder:
             # before the hours of work.
             pack.check()
             buildings.check(self.standing)
-            files, picture = self.sources.structures, self.sources.photo
+            files = self.sources.structures
             extra = {
-                "attribution": photo_attribution(files, picture),
-                STRUCTURES: {"credits": structure_credits(files, picture)},
+                "attribution": photo_attribution(files, self.site),
+                STRUCTURES: {"credits": structure_credits(files, self.site)},
             }
         self.store.folder.mkdir(parents=True, exist_ok=True)
         for quarter in QUARTERS:
@@ -153,7 +171,8 @@ class SiteBuilder:
         if self.site.photo:
             fine += self._cut_photo(workers)
         for quarter in QUARTERS:
-            wide += self._cut_wide(quarter)
+            if not self.site.host:
+                wide += self._cut_wide(quarter)
             log.info("%s %s: cut", self.site.slug, quarter)
         site = {
             "pyramid": self.served.info["version"],
@@ -198,13 +217,27 @@ class SiteBuilder:
         return self.store.made("loose", make)
 
     def _overview(self) -> None:
-        """The photo at the work level, moved onto Sentinel-2."""
-        if self.store.path("photo").exists():
+        """The photo at the work level, moved onto Sentinel-2, and under it the
+        one that fills its gaps."""
+        if self._has_gaps:
+            self._moved_photo(self.sources.shore, "older-")
+        self._moved_photo(self.sources, "")
+        name = "older-shift" if self._has_gaps else "shift"
+        self.store.keep("shore-shift", self.store.get(name))
+
+    @property
+    def _has_gaps(self) -> bool:
+        """Whether another photo shows where the first has no data."""
+        return self.sources.shore != self.sources
+
+    def _moved_photo(self, sources: Sources, kind: str) -> None:
+        """Keep the photo of ``sources`` under names that start with ``kind``."""
+        if self.store.path(f"{kind}photo").exists():
             return
         box = self.sources.blocks.box
         # The photo as it was taken says how far: a changed building must not
         # move the whole photo.
-        colours, seen = _shrunk_photo(replace(self.sources, upright=None))
+        colours, seen = _shrunk_photo(replace(sources, upright=None))
         moves = []
         for quarter in QUARTERS:
             base = enlarged(self._ground(quarter), self.wide, box)
@@ -219,15 +252,19 @@ class SiteBuilder:
         # One move for the year, in whole pixels of the photo.
         scale = self._scale(box.level)
         shift = np.rint(np.median(moves, 0) * scale).astype(np.int32)
-        self.store.keep("shift", shift)
+        self.store.keep(f"{kind}shift", shift)
         east, south = (float(v) / scale for v in shift)
-        if self.sources.upright:
+        if sources.upright:
             del colours
-            colours, _ = _shrunk_photo(self.sources)
+            colours, _ = _shrunk_photo(sources)
         colours = moved(colours, east, south, cv2.INTER_CUBIC)
         seen = moved(seen, east, south, cv2.INTER_NEAREST)
-        self.store.keep("seen", cv2.erode(seen, np.ones((5, 5))) > 0)
-        self.store.keep("photo", np.clip(colours, 0, 255).astype(np.float16))
+        if self._has_gaps:
+            # One pixel without data is no gap, but the photo would soften over
+            # hundreds of metres around it.
+            seen = cv2.morphologyEx(seen, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+        self.store.keep(f"{kind}seen", cv2.erode(seen, np.ones((5, 5))) > 0)
+        self.store.keep(f"{kind}photo", np.clip(colours, 0, 255).astype(np.float16))
 
     def _scale(self, level: int) -> int:
         """Pixels of the photo for one of ``level``."""
@@ -239,12 +276,33 @@ class SiteBuilder:
             return
         box = self.sources.blocks.box
         base = enlarged(self._ground(quarter), self.wide, box)
-        seen = np.asarray(self.store.get("seen"))
-        loose = enlarged(self._loose(), self.wide, box).clip(0, 1)
-        picture = np.asarray(self.store.get("photo"), np.float32)
-        colours = photo.match(picture, seen, base, loose, box)
-        del picture, loose
+        colours, seen = self._matched("", base)
+        if self._has_gaps:
+            older, has = self._matched("older-", base)
+            # Not by a seam: around it a photo softens into Sentinel-2, and these
+            # two are as sharp.
+            sharp = np.ones(box.shape, np.float32)
+            colours, seen = photo.join(colours, older, seen, sharp, box), seen | has
         self.store.keep(f"matched-{quarter}", colours.astype(np.float16))
+        joined, depth = self._joined(quarter, colours, seen, base)
+        self.store.keep(f"joined-{quarter}", joined.astype(np.float16))
+        self.store.keep(f"depth-{quarter}", depth.astype(np.float16))
+        log.info("%s %s: photo matched and joined", self.site.slug, quarter)
+
+    def _matched(self, kind: str, base: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """A photo of `_moved_photo` in the colours of ``base``, and where it has
+        data."""
+        box = self.sources.blocks.box
+        seen = np.asarray(self.store.get(f"{kind}seen"))
+        loose = enlarged(self._loose(), self.wide, box).clip(0, 1)
+        picture = np.asarray(self.store.get(f"{kind}photo"), np.float32)
+        return photo.match(picture, seen, base, loose, box), seen
+
+    def _joined(
+        self, quarter: str, colours: np.ndarray, seen: np.ndarray, base: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """``colours`` over ``base``, and how deep in them each pixel is."""
+        box = self.sources.blocks.box
         coarse = self.wide.at(9)
         may, must = (
             enlarged(mask.astype(np.float32), coarse, box) > 0.5
@@ -255,10 +313,7 @@ class SiteBuilder:
         )
         wet = enlarged(wet.astype(np.float32), self.wide, box) > 0.5
         shown, depth = photo.seam(colours, base, must, may & seen, wet, box)
-        joined = photo.join(colours, base, shown, depth, box)
-        self.store.keep(f"joined-{quarter}", joined.astype(np.float16))
-        self.store.keep(f"depth-{quarter}", depth.astype(np.float16))
-        log.info("%s %s: photo matched and joined", self.site.slug, quarter)
+        return photo.join(colours, base, shown, depth, box), depth
 
     def _water(self) -> None:
         if not all(self.store.path(f"water-{q}").exists() for q in QUARTERS):
@@ -284,7 +339,7 @@ class SiteBuilder:
         box = blocks.box.at(self.wide.level)
         infrared = np.zeros(box.shape, np.float32)
         seen = np.zeros(box.shape, bool)
-        east, south = self.store.get("shift")
+        east, south = self.store.get("shore-shift")
         for column, row in blocks.all:
             tile = Box.of_tiles(BLOCK_LEVEL, column, row, column, row)
             part = tile.at(box.level)
@@ -296,7 +351,7 @@ class SiteBuilder:
         masks = [
             self.store.get(f"water-{quarter}")[box.within(self.wide)]
             for quarter in QUARTERS
-            if quarter.endswith(sources.photo.seasons)
+            if quarter.endswith(sources.shore.photo.seasons)
         ]
         mask = np.mean(masks, 0)
         return water.infrared_levels(infrared, seen, mask / 255, box).astype(np.float16)
@@ -349,7 +404,7 @@ class SiteBuilder:
         )
         counts: Counter[tuple[int, str]] = Counter()
         spans = self.sources.blocks.spans
-        for level in range(WORK_LEVEL, PHOTO_LEVEL - 1, -1):
+        for level in range(WORK_LEVEL, self.site.first_level - 1, -1):
             spans = coarser(spans)
             own = box.at(level)
             for y, (first, last) in spans.items():
@@ -414,19 +469,21 @@ class SiteBuilder:
 
         info = self.served.info
         years = sorted({quarter[:4] for quarter in QUARTERS})
-        patches = [
-            {
-                "id": self.site.wide_id,
-                "name": self.site.name,
-                "source": info["source"],
-                "organisation": info["organisation"],
-                "attribution": "Contains modified Copernicus Sentinel data "
-                f"{'–'.join(years)}.",
-                "map_levels": MAP_LEVELS,
-                **({"cap": self.wide.chart} if self.wide.chart else {}),
-                **patch(self.wide, WIDE_LEVELS[1], wide, _SENTINEL_M),
-            }
-        ]
+        patches = []
+        if not self.site.host:
+            patches.append(
+                {
+                    "id": self.site.wide_id,
+                    "name": self.site.name,
+                    "source": info["source"],
+                    "organisation": info["organisation"],
+                    "attribution": "Contains modified Copernicus Sentinel data "
+                    f"{'–'.join(years)}.",
+                    "map_levels": MAP_LEVELS,
+                    **({"cap": self.wide.chart} if self.wide.chart else {}),
+                    **patch(self.wide, WIDE_LEVELS[1], wide, _SENTINEL_M),
+                }
+            )
         picture = self.site.photo
         if picture:
             spans = self.sources.blocks.spans
@@ -442,7 +499,7 @@ class SiteBuilder:
                     "organisation": picture.organisation,
                     "license": picture.license,
                     "attribution": picture.attribution,
-                    "min_level": PHOTO_LEVEL,
+                    "min_level": self.site.first_level,
                     **patch(box, picture.level, fine, picture.metres),
                     "rows": {
                         "level": BLOCK_LEVEL,
@@ -452,6 +509,12 @@ class SiteBuilder:
                 }
             )
         return patches
+
+
+def _said(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """The fields of a configuration, without those of ``_LATER`` that are
+    empty."""
+    return {name: value for name, value in pairs if value or name not in _LATER}
 
 
 def _shrunk_photo(sources: Sources) -> tuple[np.ndarray, np.ndarray]:

@@ -15,7 +15,12 @@ from PIL import Image
 from rasterio.transform import from_origin
 
 from space_map_data.launch_imagery.grid import Box
-from space_map_data.launch_imagery.sites import _naip
+from space_map_data.launch_imagery.sites import (
+    _NGS_2026,
+    ImagerySite,
+    Photo,
+    _naip,
+)
 from space_map_data.launch_imagery.store import Store
 from space_map_data.launch_imagery.structures import pack, terrain, tiles
 from space_map_data.launch_imagery.structures.buildings import (
@@ -25,6 +30,7 @@ from space_map_data.launch_imagery.structures.buildings import (
 )
 from space_map_data.launch_imagery.structures.config import (
     Deck,
+    Flight,
     Model,
     Ramp,
     Structures,
@@ -102,6 +108,7 @@ class _Site(SimpleNamespace):
             raised=np.zeros(len(buildings)),
             empty=np.zeros(len(buildings), bool),
             newer=np.zeros(len(buildings), bool),
+            renewed=np.zeros(len(buildings), bool),
             shaded=np.zeros(len(buildings), bool),
             sources=SimpleNamespace(structures=files),
             surveyed={BLOCK},
@@ -149,6 +156,7 @@ class _Survey(SimpleNamespace):
         )
         super().__init__(
             site=site,
+            sources=sight.sources,
             block=BLOCK,
             area=CELLS.at(16),
             box=CELLS,
@@ -174,11 +182,11 @@ class _Survey(SimpleNamespace):
         return np.full((*box.shape, 3), GREEN, np.uint8), np.ones(box.shape, bool)
 
     @staticmethod
-    def photo() -> tuple[np.ndarray, np.ndarray]:
+    def plants(_photo: object) -> np.ndarray:
         # Nothing grows in the north west.
-        near = np.full(CELLS.shape, 255, np.float32)
-        near[:300, :300] = 0
-        return np.full(CELLS.shape, GREEN[0], np.float32), near
+        there = np.ones(CELLS.shape, bool)
+        there[:300, :300] = False
+        return there
 
 
 @pytest.fixture(autouse=True)
@@ -285,6 +293,12 @@ class TestBuildings:
         level = land.placed(spot, foot)[0, 1]
         assert thing.draped[0].points[:, 1].mean() - level == pytest.approx(20, abs=0.3)
         assert min(part.points[:, 1].min() for part in thing.painted) < level - 5
+
+    def test_one_in_the_place_of_another_has_not_its_height(self, land):
+        survey = _Survey([_row(_square(200, 200, 60), num_floors=2)])
+        survey.heights[200:260, 200:260] = 20
+        survey.site.renewed[:] = True
+        assert [thing.height for thing in self._things(survey, land)] == [7.6]
 
     def test_a_house_with_two_heights_has_two_roofs(self, land):
         survey = _Survey([_row(_square(200, 200, 60))])
@@ -431,6 +445,7 @@ class TestCheck:
         "water_towers": (WaterTower("id", 88),),
         "bare": ("id",),
     }
+    BY_EYE = Flight(2026, day="2026-01-14", leans=(("Gantry", 0, 1), ("id", 0, 1)))
     GANTRY = _row(_square(0, 0, 20), names={"primary": "Gantry"}, height=100)
     PAD = _row(_square(0, 0, 90), names={"primary": "Pad"})
 
@@ -453,6 +468,14 @@ class TestCheck:
     def test_names_what_is_not(self, buildings, works, fault):
         with pytest.raises(ValueError, match=fault):
             self._check(_Site(buildings, works, **self.SETTINGS))
+
+    def test_names_a_lean_of_no_building(self):
+        site = _Site([self.GANTRY])
+        site.structures = replace(site.structures, flights=(self.BY_EYE,))
+        self._check(site)
+        site.buildings = [self.GANTRY | {"names": None}]
+        with pytest.raises(ValueError, match="no building Gantry"):
+            self._check(site)
 
     def test_names_the_seams_that_do_not_fit_the_clock(self, tmp_path, monkeypatch):
         site = _Site([self.GANTRY], [self.PAD], **self.SETTINGS)
@@ -806,10 +829,14 @@ class TestCredits:
         monkeypatch.setattr(StructureFiles, "outlines", lambda _self, _kind: [row])
         return StructureFiles(settings, Path())
 
+    @staticmethod
+    def _site(photo: Photo, others: Photo | None = None) -> ImagerySite:
+        return ImagerySite("cape", "Cape", ((0, 0),), photo, others=others)
+
     def test_names_every_work(self, files_of):
         photo = _naip(2025, 16, 0.3, ("Q2",))
         files = files_of("OpenStreetMap", "Microsoft ML Buildings")
-        credits = structure_credits(files, photo)
+        credits = structure_credits(files, self._site(photo))
         assert all(
             set(work) == {"organisation", "source", "license", "attribution"}
             for work in credits
@@ -831,16 +858,24 @@ class TestCredits:
     def test_a_source_has_the_licence_of_the_outlines(self, files_of, licence):
         photo = _naip(2025, 16, 0.3, ("Q2",))
         files = files_of("OpenStreetMap", "Other", licence=licence)
-        credits = structure_credits(files, photo)
+        credits = structure_credits(files, self._site(photo))
         assert [work["license"] for work in credits[:2]] == ["ODbL 1.0", "ODbL 1.0"]
 
     def test_names_no_other_source_where_there_is_none(self, files_of):
         photo = _naip(2025, 16, 0.3, ("Q2",))
-        credits = structure_credits(files_of("OpenStreetMap"), photo)
+        credits = structure_credits(files_of("OpenStreetMap"), self._site(photo))
         assert "Overture Maps Foundation" not in [w["organisation"] for w in credits]
 
     def test_the_photo_names_what_made_its_buildings_upright(self, files_of):
         photo = _naip(2025, 16, 0.3, ("Q2",))
-        line = photo_attribution(files_of("OpenStreetMap"), photo)
+        line = photo_attribution(files_of("OpenStreetMap"), self._site(photo))
         for work in ("NAIP 2017 and 2025", "© OpenStreetMap", "USGS"):
             assert work in line
+
+    def test_a_photo_of_another_collection_has_its_own_years(self, files_of):
+        photo = replace(_NGS_2026, year=2025, attribution="NGS, 2025.")
+        site = self._site(photo, _naip(2017, 16, 1, ("Q4",)))
+        credits = structure_credits(files_of("OpenStreetMap"), site)
+        lines = {work["organisation"]: work["attribution"] for work in credits}
+        assert "2025" in lines["NOAA"] and "2017" not in lines["NOAA"]
+        assert lines["USDA"].endswith("NAIP 2017.")

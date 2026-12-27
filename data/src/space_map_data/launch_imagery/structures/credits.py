@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 
-from ..sites import Photo
+from ..sites import ImagerySite, Photo
 from .config import Structures
 from .files import StructureFiles
 
@@ -12,7 +12,7 @@ _ODBL = "ODbL 1.0"
 _LIDAR = "https://www.usgs.gov/3d-elevation-program"
 
 
-def structure_credits(files: StructureFiles, photo: Photo) -> list[dict]:
+def structure_credits(files: StructureFiles, site: ImagerySite) -> list[dict]:
     """The credits of the meshes: ``organisation``, ``source``, ``license`` and
     ``attribution`` of each."""
     others = _other_sources(files)
@@ -31,12 +31,15 @@ def structure_credits(files: StructureFiles, photo: Photo) -> list[dict]:
             "attribution": "Heights and trees: U.S. Geological Survey, "
             "3D Elevation Program lidar.",
         },
-        {
-            "organisation": photo.organisation,
-            "source": photo.source,
-            "license": photo.license,
-            "attribution": _of_every_year(files.structures, photo),
-        },
+        *(
+            {
+                "organisation": photo.organisation,
+                "source": photo.source,
+                "license": photo.license,
+                "attribution": line,
+            }
+            for photo, line in _pictures(files.structures, site)
+        ),
     ]
     if others:
         credits.insert(
@@ -65,21 +68,33 @@ def structure_credits(files: StructureFiles, photo: Photo) -> list[dict]:
     return credits
 
 
-def photo_attribution(files: StructureFiles, photo: Photo) -> str:
+def photo_attribution(files: StructureFiles, site: ImagerySite) -> str:
     """The credit line of a photo whose buildings are put upright."""
     outlines = ["© OpenStreetMap contributors (ODbL)", *_other_sources(files)]
+    lines = " ".join(line for _, line in _pictures(files.structures, site))
     return (
-        f"{_of_every_year(files.structures, photo)} Buildings put upright with "
+        f"{lines} Buildings put upright with "
         f"outlines of {', '.join(outlines)}, through Overture Maps, and with "
         "lidar of the USGS 3D Elevation Program."
     )
 
 
-def _of_every_year(structures: Structures, photo: Photo) -> str:
-    """The credit line of ``photo`` with the years of all flights."""
-    years = sorted(str(flight.year) for flight in structures.flights)
-    named = " and ".join(filter(None, (", ".join(years[:-1]), years[-1])))
-    return photo.attribution.replace(str(photo.year), named)
+def _pictures(structures: Structures, site: ImagerySite) -> list[tuple[Photo, str]]:
+    """The photo of ``site`` and that of the other years, if it is of another
+    collection, each with its credit line for all of its flights."""
+    out = []
+    if not site.photo:
+        return out
+    first = site.photo.year
+    for photo in filter(None, (site.photo, site.others)):
+        years = sorted(
+            str(flight.year)
+            for flight in structures.flights
+            if not site.others or (flight.year == first) == (photo is site.photo)
+        )
+        named = " and ".join(filter(None, (", ".join(years[:-1]), years[-1])))
+        out.append((photo, photo.attribution.replace(str(photo.year), named)))
+    return out
 
 
 def _other_sources(files: StructureFiles) -> dict[str, set[str]]:

@@ -27,6 +27,7 @@ from .findings import Finding
 from .forest import Forest, Tone
 from .frames import Frames
 from .shade import LEAST_M, covered, is_free, log_light, lying, righted
+from .unseamed import Unseamed
 
 if TYPE_CHECKING:
     from ..sources import Sources
@@ -56,7 +57,7 @@ class Sight:
     flight: Flight
     # Its pictures, with every roof where the flight saw it.
     sources: Sources
-    frames: Frames
+    frames: Frames | Unseamed
     found: Finding
     # Metres over the ground of the buildings of the lidar that it shows.
     solid: np.ndarray
@@ -224,14 +225,18 @@ class Survey:
 
     @cached_property
     def leaves(self) -> np.ndarray:
-        """Where the photo has plants."""
+        """Where the photo, as it was taken, has plants."""
+        photo = self.sources.flight(self.site.structures.flights[0].year)
+        return self.store.made("leaves", lambda: self.plants(photo))
 
-        def make() -> np.ndarray:
-            photo = self.sources.flight(self.site.structures.flights[0].year)
-            red = shrunk(photo.read_photo(self.area)[0], self.box.shape)[..., 0]
-            return blur(self._infrared(photo), 4) > blur(red, 4)
-
-        return self.store.made("leaves", make)
+    def plants(self, photo: Sources) -> np.ndarray:
+        """Where ``photo`` has some: leaves are brighter in the near infrared
+        than in red. Without any, green says it, and misses many in winter."""
+        photo = photo.shore
+        colours = shrunk(photo.read_photo(self.area)[0], self.box.shape)
+        infrared = photo.photo.has_infrared
+        bright = self._infrared(photo) if infrared else colours[..., 1]
+        return blur(bright, 4) > blur(colours[..., 0], 4)
 
     @cached_property
     def forest(self) -> Forest:
@@ -275,12 +280,6 @@ class Survey:
         """``upright`` on ``box``, 0..1, its channels last."""
         values = shrunk(self.upright(view, kind), self.box.shape) / 255
         return values.reshape(*self.box.shape, -1)
-
-    def photo(self) -> tuple[np.ndarray, np.ndarray]:
-        """The red and the near infrared of the photo on ``box``, 0..255, its
-        buildings upright."""
-        red = shrunk(self.sources.read_photo(self.area)[0], self.box.shape)[..., 0]
-        return red, self._infrared(self.sources)
 
     def _infrared(self, sources: Sources) -> np.ndarray:
         coarse = self.box.at(min(self.box.level, sources.photo.edge_level))
@@ -327,7 +326,7 @@ class Survey:
         there, seen, lit = (flag > 0 for flag in flags)
         return View(**vars(sight), there=there, seen=seen, lit=lit, dark=dark)
 
-    def frame(self, frames: Frames) -> np.ndarray:
+    def frame(self, frames: Frames | Unseamed) -> np.ndarray:
         """The frame that shows each cell."""
         coarse = self.box.at(self.box.level - _FRAME_LEVELS)
         west, _, _, north = coarse.bounds

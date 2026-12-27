@@ -1,8 +1,15 @@
+from itertools import count
+
 import numpy as np
 import pytest
 
 from space_map_data.launch_imagery.grid import Box, blur
-from space_map_data.launch_imagery.structures.leans import Edges, sure_leans
+from space_map_data.launch_imagery.structures.leans import (
+    _ANY,
+    _NEAR,
+    Edges,
+    sure_leans,
+)
 
 BOX = Box.of_tiles(15, 18084, 11178, 18084, 11178)
 CELL_M = BOX.metres * BOX.shrink
@@ -51,6 +58,27 @@ class TestRefined:
             assert abs(lean[number, 0] - self.LEAN) * height < 1.3
         assert np.array_equal(lean[:, 1], self._expected(expected)[:, 1])
         assert np.array_equal(trace, [1, 1, 0, 0])
+
+    def test_can_be_off_to_the_north_too(self, edges, light):
+        expected = self._expected(0.4) + np.array((0, 0.1), np.float32)
+        lean, clear, _ = edges.fitted(light, light > 0, expected, both=True)
+        assert clear[0] and np.abs(lean[0] - (self.LEAN, 0)).max() * 40 < 1.5
+
+    def test_one_that_is_not_clear_in_the_end_takes_the_expected(
+        self, edges, light, monkeypatch
+    ):
+        """Its edges fit in the first of the ways, and in none after it."""
+        expected = self._expected(0.42)
+        fits, fit = count(), Edges._fit
+
+        def fading(self, slopes, moved):
+            first = next(fits) < (len(_ANY) + len(_NEAR)) * 9
+            return fit(self, slopes, moved) if first else np.ones(len(self.count))
+
+        monkeypatch.setattr(Edges, "_fit", fading)
+        lean, clear, _ = edges.fitted(light, light > 0, expected, both=True)
+        assert not clear.any()
+        assert np.array_equal(lean, expected)
 
     def test_the_edge_of_the_data_is_no_edge_of_a_roof(self, edges, light):
         """There is data only where the first roof would be."""

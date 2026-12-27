@@ -70,7 +70,8 @@ def check(site: Site) -> None:
     or where the seams do not fit it: each download has the newest ones."""
     structures, rows = site.structures, site.buildings
     for flight in structures.flights:
-        site.frames(flight)
+        if flight.seams:
+            site.frames(flight)
     towers = {
         tower.building: [row for row in rows if tower.has(row)]
         for tower in structures.towers
@@ -91,8 +92,15 @@ def check(site: Site) -> None:
         ),
         *(
             f"no outline {outline}"
-            for outline in structures.bare
+            for outline in (*structures.bare, *dict(structures.heights))
             if outline not in {row["id"] for row in rows}
+        ),
+        *(
+            f"no building {name}"
+            for flight in structures.flights
+            for name in {name for name, *_ in flight.leans}
+            - {row["id"] for row in rows}
+            - {_name(row) for row in rows}
         ),
         *(
             f"no height of {tower.building}"
@@ -238,7 +246,7 @@ class Buildings:
             flat = self.terrain.flat(outline)
             foot = self._foot(flat.representative_point())
             # What the lidar has on such a one was there before.
-            before = empty or site.raised[number]
+            before = empty or site.raised[number] or site.renewed[number]
             roofs = [] if before else self._roofs(outline)
             if not roofs:
                 height, how = _usual(row, flat.area, float(site.raised[number]))

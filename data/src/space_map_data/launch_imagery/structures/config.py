@@ -1,10 +1,10 @@
 """The sites with surveyed structures, and what was measured for each one."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..grid import Box
 
-_FLORIDA = "America/New_York"
+_FLORIDA, _TEXAS = "America/New_York", "America/Chicago"
 
 
 @dataclass(frozen=True)
@@ -23,11 +23,14 @@ class Flight:
     """The photo of a year."""
 
     year: int
-    seams: Seams
+    # None where nobody publishes them: the pictures then say how things lean.
+    seams: Seams | None = None
+    # The day of one without seams, as good as it is known.
+    day: str = ""
     # How high it flew, and how far east of the middle of its strips what
     # stands up does not lean. The edges of the lidar's roofs gave both, over
     # 9 km from east to west: a narrow area cannot tell them.
-    height_km: float
+    height_km: float = 0
     off_km: float = 0
     # Whether each part of its mosaic is one exposure, not lines of a scanner.
     exposures: bool = False
@@ -35,6 +38,16 @@ class Flight:
     cost: float = 0
     # Ground size of its pixels, for a flight whose pictures show the walls.
     walls_m: float = 0
+    # Without seams: buildings by their id or name, with the metres east and north
+    # that the top lies from the foot for a metre of height. For those that the
+    # pictures do not tell: the beams of a tower are too thin, and a seam can be
+    # between neighbours.
+    leans: tuple[tuple[str, float, float], ...] = ()
+
+    def __post_init__(self) -> None:
+        said = bool(self.seams), bool(self.height_km), not self.day
+        if len(set(said)) > 1:
+            raise ValueError(f"{self.year} needs seams and a height, or a day")
 
 
 @dataclass(frozen=True)
@@ -131,6 +144,12 @@ class Structures:
     # its edges: launch tables, ledges, slabs, yards.
     bare: tuple[str, ...] = ()
     models: tuple[Model, ...] = ()
+    # The point cloud for the ground that ``lidar`` lacks.
+    older_lidar: str | None = None
+    # Metres of buildings in the photo, by id, where the map has another height.
+    heights: tuple[tuple[str, float], ...] = ()
+    # Whether much was built in the place of what the lidar has.
+    rebuilt: bool = False
 
 
 CAPE_CANAVERAL = Structures(
@@ -272,5 +291,91 @@ CAPE_CANAVERAL = Structures(
             heading=0,
             scale=48.8,
         ),
+    ),
+)
+
+_RIO_GRANDE = "TX_LowerRioGrande_2_D22"
+_SOUTH_TEXAS = "USGS_LPC_TX_South_B8_2018_LAS_2019"
+_TEXAS_2024 = Flight(
+    2024,
+    Seams("2024_Texas_Image_Dates", _TEXAS),
+    height_km=5.8,
+    off_km=0.7,
+    walls_m=0.6,
+)
+_TEXAS_2022 = Flight(
+    2022,
+    Seams("Texas_2022_Image_Dates", _TEXAS, layer=1),
+    height_km=8,
+    off_km=-1.2,
+    cost=0.5,
+    walls_m=0.6,
+)
+# Few buildings of the lidar stood yet: its height is a usual one.
+_TEXAS_2020 = Flight(2020, Seams("Seamlines_tx48_2020", _TEXAS), height_km=6, cost=0.7)
+
+STARBASE = Structures(
+    lidar=_RIO_GRANDE,
+    older_lidar=_SOUTH_TEXAS,
+    area=None,
+    mapped=Box.of_tiles(14, 7534, 5822, 7543, 5829),
+    flights=(
+        # Nobody says the day: the sun stood so high on it.
+        Flight(
+            2026,
+            day="2026-01-14",
+            walls_m=0.3,
+            leans=(
+                ("Starbase Integration Tower 1", -0.085, 0.45),
+                ("Starbase Integration Tower 2", -0.27, 0.51),
+                # A seam of the photo is between it and Mega Bay 2.
+                ("Mega Bay", -0.15, 0.10),
+                # Two rockets that the map has 4 m too far west.
+                ("B12", 0.07, 0.12),
+                ("S20", 0.07, 0.14),
+                # The apartments by the river, that nothing has the height of: from
+                # the corners of their neighbours and those of their shadows.
+                *(
+                    (building, -0.1, -0.6)
+                    for building in (
+                        "1835342d-4368-4b61-8446-58d681cb7c8d",
+                        "8853e230-b1ea-4e14-b8d6-5aae0c3f7968",
+                        "e57025a7-0b4a-46c9-975e-ea242a69b877",
+                    )
+                ),
+            ),
+        ),
+        replace(_TEXAS_2024, cost=0.3),
+        _TEXAS_2022,
+        _TEXAS_2020,
+    ),
+    towers=(
+        # The height of the lidar.
+        Tower("Starbase Integration Tower 1", height=149, since=2021),
+        Tower("Starbase Integration Tower 2", since=2024),
+    ),
+    bare=(
+        # The flame trench of Pad 1, which the map has 146 m high.
+        "3f196048-ef79-4ff0-a266-de1c5259a3e7",
+        # Apartments by the river, that the map has 12 m too far north-west.
+        "26431d37-0971-4d74-93ed-cb5846dfb20f",
+    ),
+    heights=(
+        # Gigabay: the decks of its frame of steel, which is to be 116 m high.
+        ("98cd8a79-81b2-4b7c-961e-178b5794792c", 20),
+    ),
+    rebuilt=True,
+)
+
+MASSEYS = Structures(
+    lidar=_RIO_GRANDE,
+    older_lidar=_SOUTH_TEXAS,
+    area=None,
+    mapped=Box.of_tiles(14, 7529, 5827, 7534, 5832),
+    flights=(_TEXAS_2024, _TEXAS_2022, _TEXAS_2020),
+    towers=(
+        # Open frames, as high as their shadows of 2024 are long.
+        Tower("Crush Test Stand", height=28, since=2023),
+        Tower("Nosecone Testing Cage", height=20, since=2023),
     ),
 )

@@ -71,6 +71,7 @@ def builder(tmp_path, monkeypatch) -> SiteBuilder:
     store = builder.store
     store.folder.mkdir(parents=True)
     store.keep("shift", np.array([1, 9], np.int32))
+    store.keep("shore-shift", np.array([1, 9], np.int32))
     for name in ("joined", "matched"):
         colours = noise.uniform(60, 200, (*WORK.shape, 3)).astype(np.float16)
         store.keep(f"{name}-{QUARTER}", colours)
@@ -215,6 +216,7 @@ class TestName:
         names = _names(builder)
         names += _names(builder, recipe=2)
         builder.store.keep("shift", np.array([1, 8], np.int32))
+        builder.store.keep("shore-shift", np.array([1, 8], np.int32))
         names += _names(builder)
         assert len(set(names)) == len(names)
 
@@ -242,3 +244,83 @@ class TestInfraredLevels:
         dark = np.zeros((2, *box.shape), np.uint8)
         write_block(tmp_path / "upright" / "infrared" / path.name, dark, box)
         assert (builder._infrared_levels() == before).all()
+
+
+class TestGaps:
+    """A photo with an older one under it, as sharp, where it has no data."""
+
+    @pytest.fixture
+    def gappy(self, builder) -> SiteBuilder:
+        assert SITE.photo
+        photo = replace(SITE.photo, collection=sites.NGS, year=2026)
+        site = replace(SITE, photo=photo, others=SITE.photo)
+        for column in COLUMNS:
+            _write_photo(Sources(site), column, 50 + column)
+        builder.site, builder.sources = site, Sources(site)
+        return builder
+
+    def test_a_photo_that_ends_on_another_stays_sharp(self, gappy, monkeypatch):
+        noise = np.random.default_rng(3)
+        first, older = noise.uniform(40, 210, (2, *WORK.shape, 3)).astype(np.float32)
+        everywhere = np.ones(WORK.shape, bool)
+        seen = everywhere.copy()
+        seen[:, 600:] = False
+        pictures = {"": (first, seen), "older-": (older, everywhere)}
+        coarse = WIDE.at(9).shape
+        must = np.zeros(coarse, bool)
+        must[tuple(np.s_[side // 16 : -side // 16] for side in coarse)] = True
+        for name, value in (
+            ("_ground", lambda *_: np.full((*WIDE.shape, 3), 120, np.float32)),
+            ("_matched", lambda _, kind, _base: pictures[kind]),
+        ):
+            monkeypatch.setattr(SiteBuilder, name, value)
+        monkeypatch.setattr(sites.Plan, "footprint", lambda *_: (must | True, must))
+        monkeypatch.setattr(Sources, "sea", None)
+        monkeypatch.setattr(Sources, "sentinel", lambda *_: None)
+        monkeypatch.setattr(
+            build.ground, "is_water", lambda *_: np.zeros(WIDE.shape, bool)
+        )
+        gappy.store.path(f"depth-{QUARTER}").unlink()
+        gappy._photo(QUARTER)
+        joined = np.asarray(gappy.store.get(f"joined-{QUARTER}"), np.float32)
+        inner = joined[256:768, 256:768, 0].reshape(16, 32, 16, 32)
+        assert inner.std((1, 3)).min() > 0.7 * first.std()
+        # Away from the edge each is as it was.
+        near = np.s_[300:700, 300:580]
+        assert np.allclose(joined[near], first[near], atol=1)
+        past = np.s_[300:700, 640:700]
+        assert np.allclose(joined[past], older[past], atol=1)
+
+    def test_one_pixel_without_data_is_no_gap(self, gappy, monkeypatch):
+        for name in ("photo", "older-photo"):
+            assert not gappy.store.path(name).exists()
+        monkeypatch.setattr(build.photo, "offset", lambda *_: (0, 0))
+        ground = np.full((*WIDE.shape, 3), 120, np.float32)
+        monkeypatch.setattr(SiteBuilder, "_ground", lambda *_: ground)
+        path = gappy.sources._block_path("colour", COLUMNS[1], ROW)
+        tile = Box.of_tiles(14, COLUMNS[1], ROW, COLUMNS[1], ROW)
+        bands = gappy.sources.block(COLUMNS[1], ROW).copy()
+        bands[300, 300] = 0
+        bands[600:660, 600:660] = 0
+        write_block(path, bands.transpose(2, 0, 1), tile)
+        gappy._overview()
+        rows, columns = tile.at(WORK.level).within(WORK)
+        seen = gappy.store.get("seen")[rows, columns]
+        assert seen[140:160, 140:160].all()
+        assert not seen[300:330, 300:330].any()
+
+    def test_the_tiles_have_the_detail_of_the_older_photo_there(self, gappy):
+        tile = Box.of_tiles(14, COLUMNS[1], ROW, COLUMNS[1], ROW)
+        seen = np.ones(WORK.shape, bool)
+        rows, columns = tile.at(WORK.level).within(WORK)
+        middle = (columns.start + columns.stop) // 2
+        seen[rows, middle:] = False
+        gappy.store.keep("seen", seen)
+        picture = _cutter(gappy)._picture(tile, tile)
+        shore, half = gappy.sources.shore, tile.shape[1] // 2
+        moved = Box(tile.level, tile.x0 - 1, tile.y0 - 9, tile.x1 - 1, tile.y1 - 9)
+        for files, part in (
+            (gappy.sources, np.s_[:, : half - 4]),
+            (shore, np.s_[:, half + 4 :]),
+        ):
+            assert (picture.colours[part] == files.read_photo(moved)[0][part]).all()

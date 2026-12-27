@@ -80,6 +80,8 @@ class Frames:
     @classmethod
     def read(cls, path: Path, flight: Flight) -> Self:
         """The frames in a file of ``fetch``."""
+        if not flight.seams:
+            raise ValueError(f"nobody publishes the seams of {flight.year}")
         rows = json.loads(path.read_text())["features"]
         parts = shapely.from_geojson([json.dumps(row["geometry"]) for row in rows])
         clock = ZoneInfo(flight.seams.clock)

@@ -100,7 +100,10 @@ def _measured(
     light = grey(shrunk(sources.read_photo(survey.area)[0], box.shape))
     _, there = sources.read_photo(box)
     lean, clear, steep = edges.fitted(
-        light, there, frames.lean(*places).astype(np.float32)
+        light,
+        there,
+        frames.lean(*places).astype(np.float32),
+        both=flight.seams is None,
     )
     out = {
         "lean": lean * own[:, None],
@@ -211,10 +214,14 @@ def _found(
 
     frames = site.frames(flight)
     frame = frames.number(*site.places)
+    clear = of("clear") > 0
+    if not flight.seams:
+        # The pictures do not tell those of frames of steel.
+        clear[[*site.towers, *site.by_eye(flight)]] = False
     lean, trace = sure_leans(
         frames.lean(*site.places).astype(np.float32),
         of("lean"),
-        of("clear") > 0,
+        clear,
         of("steep"),
     )
     heading = np.zeros(len(frames.days))

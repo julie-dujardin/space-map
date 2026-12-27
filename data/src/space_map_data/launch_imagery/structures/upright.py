@@ -39,6 +39,9 @@ _FEW, _CELLS = 0.02, 500
 # The share of the usual darkness that a shadow has at least, and how much
 # lighter than the ground around it can get, as a log of light.
 _DARK, _LIGHTER = 0.6, 0.05
+# How much darker a shadow is, as a log of light, from which it is black, and the
+# most that one cell of another says.
+_BLACK, _MOST = 1.1, 1.5
 
 
 @dataclass(frozen=True)
@@ -47,11 +50,11 @@ class _Layer:
 
     view: View
     grade: Grade
-    infrared: Grade
     # What goes on top for its forest, and the share of each cell that takes it.
     crowns: Tone
-    infrared_crowns: Tone
     forest: np.ndarray
+    # The two for the near infrared, if the photo has it.
+    infrared: tuple[Grade, Tone] | None
     # The gain of each colour that takes a shadow out.
     lift: np.ndarray
     share: np.ndarray
@@ -75,7 +78,7 @@ def _paths(site: Site, block: Block) -> list[Path]:
     folder = site.sources.upright
     assert folder is not None
     return [
-        folder / kind / "{}_{}.tif".format(*block) for kind in ("colour", "infrared")
+        folder / kind / "{}_{}.tif".format(*block) for kind in site.sources.photo_levels
     ]
 
 
@@ -88,7 +91,8 @@ def _straighten(survey: Survey) -> None:
     block = block_box(survey.block, survey.area.level)
     coarse = block.at(photo.photo.edge_level)
     colours = photo.block(*survey.block)
-    infrared, _ = photo.read_infrared(coarse)
+    has_infrared = photo.photo.has_infrared
+    infrared = photo.read_infrared(coarse)[0] if has_infrared else None
     if changed[survey.inner].any():
         layers = _layers(survey, pick)
         x0, y0, x1, y1 = block.tiles()
@@ -102,17 +106,20 @@ def _straighten(survey: Survey) -> None:
             part = colours[box.within(block)]
             fine = np.repeat(np.repeat(new, 2, 0), 2, 1)
             part[fine, :3] = _filled(survey, layers, box)[fine]
+            if infrared is None:
+                continue
             # The infrared can be coarser than the cells.
             there = box.at(coarse.level)
             part = infrared[there.within(coarse)]
             near = shrunk(_filled_infrared(survey, layers, cells), there.shape)
             touched = shrunk(new.astype(np.float32), there.shape) > 0
             part[touched] = near[touched]
-    green = shrunk(colours[..., 1], coarse.shape)
-    bands = np.rint(np.stack([green, infrared])).clip(0, 255).astype(np.uint8)
-    path, infrared_path = _paths(survey.site, survey.block)
+    path, *infrared_path = _paths(survey.site, survey.block)
     write_block(path, colours.transpose(2, 0, 1), block)
-    write_block(infrared_path, bands, coarse)
+    if infrared is not None:
+        green = shrunk(colours[..., 1], coarse.shape)
+        bands = np.rint(np.stack([green, infrared])).clip(0, 255).astype(np.uint8)
+        write_block(infrared_path[0], bands, coarse)
 
 
 def _best(survey: Survey) -> np.ndarray:
@@ -169,15 +176,17 @@ def _layers(survey: Survey, pick: np.ndarray) -> list[_Layer]:
     for index, view in enumerate(survey.views):
         grade = survey.grade(view, "colour")
         crowns, forest = survey.crowns(view, "colour")
-        infrared_crowns, _ = survey.crowns(view, "infrared")
+        infrared = None
+        if survey.sources.photo.has_infrared:
+            tone, _ = survey.crowns(view, "infrared")
+            infrared = survey.grade(view, "infrared"), tone
         layers.append(
             _Layer(
                 view,
                 grade,
-                survey.grade(view, "infrared"),
                 crowns,
-                infrared_crowns,
                 forest,
+                infrared,
                 _lift(grade.of(survey.light(view, "colour"), survey.box), view, survey),
                 (blur((pick == index).astype(np.float32), 1.2) * view.there).astype(
                     np.float16
@@ -206,13 +215,18 @@ def _lift(colours: np.ndarray, view: View, survey: Survey) -> np.ndarray:
     darker = of_sun(light * sunny) / np.maximum(of_sun(sunny), 1e-4) - light
     known = ground & ~view.lit & ~survey.forest.there
     known &= around(sunny, _BESIDE_M)[..., 0] > _FEW
+    # Red goes the darkest in a black shadow, so a limit would leave it blue, and
+    # the light cells around it would make it look less dark than it is.
+    black = view.dark > _BLACK
+    known &= ~black | (darker.mean(-1) > _DARK * view.dark)
+    most = np.where(black, np.inf, _MOST).astype(np.float32)[..., None]
     usual = np.repeat(view.dark[..., None], 3, -1)
     if known.sum() > _CELLS:
         usual = np.maximum(np.median(darker[known], 0), 0)
     # The sun comes through a frame of steel: those cells say nothing.
     in_it = darker.mean(-1) > _DARK * usual.mean(-1)
     weight = (known & in_it).astype(np.float32)[..., None]
-    by = around(darker.clip(0, 1.5) * weight, _SAME_M) + _FEW * usual
+    by = around(darker.clip(0, most) * weight, _SAME_M) + _FEW * usual
     by /= around(weight, _SAME_M) + _FEW
     # No lighter than the ground around.
     by = np.minimum(by, np.maximum(darker + _LIGHTER, 0))
@@ -252,11 +266,12 @@ def _filled_infrared(survey: Survey, layers: list[_Layer], box: Box) -> np.ndarr
     total = np.zeros(box.shape, np.float32)
     for layer in layers:
         share = layer.share[part]
-        if not share.any():
+        if not share.any() or not layer.infrared:
             continue
+        grade, tone = layer.infrared
         near = survey.upright(layer.view, "infrared")[part].astype(np.float32) / 255
-        near = layer.infrared.of(near[..., None], box)
-        crowns = layer.infrared_crowns.of(near, box)[..., 0]
+        near = grade.of(near[..., None], box)
+        crowns = tone.of(near, box)[..., 0]
         near = _lighter(near[..., 0], layer.lift[part].mean(-1))
         near += (crowns - near) * layer.forest[part]
         out += near.clip(0, 1) * share

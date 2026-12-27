@@ -1,5 +1,6 @@
 import io
 import math
+from types import SimpleNamespace
 
 import httpx
 import numpy as np
@@ -121,6 +122,49 @@ class TestFromFiles:
         assert (infrared[:, rows, columns * 3 // 2] == (100, 30)).all()
 
 
+def test_a_photo_without_infrared_has_its_alpha_last(tmp_path, monkeypatch):
+    monkeypatch.setattr(aerial, "GDAL", {})
+    west, _, _, north = MAHIA.bounds
+    path = str(tmp_path / "ngs.tif")
+    bands = np.full((4, 100, 100), 90, np.uint8)
+    bands[3] = 255
+    bands[:, :, 50:] = 0
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=100,
+        height=100,
+        count=4,
+        dtype="uint8",
+        crs="EPSG:4326",
+        transform=from_origin(west, north, MAHIA.degrees * 2, MAHIA.degrees * 2),
+        photometric="RGB",
+        alpha="yes",
+    ) as file:
+        file.write(bands)
+    opened = rasterio.open
+    monkeypatch.setattr(
+        rasterio, "open", lambda path: opened(path.removeprefix("/vsicurl/"))
+    )
+    (colour,) = aerial._from_files(
+        sites._NGS_2026, "agent", lambda tile: iter([path]), MAHIA
+    )
+    seen = 100 * MAHIA.at(sites._NGS_2026.level).shape[1] // MAHIA.shape[1]
+    assert (colour[:3, seen // 2, seen // 2] == 90).all()
+    assert colour[3, seen // 2, seen // 2] and not colour[3, seen // 2, -1]
+
+
+def test_a_square_of_the_ngs_has_the_name_of_its_north_west_corner():
+    # Two files that the host has, side by side.
+    side = 1 / aerial._NGS_SIDE
+    west, north = -97.175, 26.0
+    box = SimpleNamespace(
+        bounds=(west + side / 4, north - side / 2, west + side * 1.5, north - side / 4)
+    )
+    assert aerial.ngs_squares(box) == ["0971030w260000n", "0970945w260000n"]  # ty: ignore[invalid-argument-type] -- only its bounds are read
+
+
 def test_an_infrared_that_says_it_is_alpha_is_a_band(tmp_path):
     path = str(tmp_path / "naip.tif")
     with rasterio.open(
@@ -139,7 +183,7 @@ def test_an_infrared_that_says_it_is_alpha_is_a_band(tmp_path):
         file.write(np.full((4, 8, 8), 40, np.uint8))
     box = Box(0, 1030, 480, 1060, 510)
     with (
-        aerial._opened(path) as source,
+        aerial._opened(path, has_infrared=True) as source,
         aerial.warped(source, box, Resampling.nearest, True) as view,
     ):
         assert view.read([4, 5]).max((1, 2)).tolist() == [40, 255]

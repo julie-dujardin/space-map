@@ -33,6 +33,8 @@ _CHUNK = 4_000_000
 _LEAST_NODE_M, _BESIDE_DEG = 100, 3e-4
 # Cells from a point past which the height is not known, as over water.
 _REACH = 6
+# Cells from a point past which a survey ends.
+_GAP = 25
 
 
 def node_url(dataset: str, node: str) -> str:
@@ -125,6 +127,16 @@ def cells(files: Iterable[Path], box: Box) -> np.ndarray:
                 ground = kind[keep] == _GROUND
                 np.minimum.at(low, tuple(at[ground] for at in cell), height[ground])
     return np.stack([top, low])
+
+
+def patched(cells: np.ndarray, older: np.ndarray) -> np.ndarray:
+    """``cells`` with those of an ``older`` cloud where they have no point near:
+    past the edge of the survey, or over water."""
+    there = np.isfinite(cells[0])
+    if not there.any():
+        return older
+    gap = ndimage.distance_transform_edt(~there) > _GAP
+    return np.where(gap, older, cells)
 
 
 def heights(top: np.ndarray, low: np.ndarray) -> np.ndarray:

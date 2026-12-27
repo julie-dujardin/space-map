@@ -145,14 +145,28 @@ class Cutter:
         return _Ground(part, joined, matched, depth, mask_box, mask, levels_box, levels)
 
     def _picture(self, box: Box, edge: Box) -> _Picture:
-        east, south = (int(v) for v in self.store.get("shift"))
-        there = Box(
-            box.level, box.x0 - east, box.y0 - south, box.x1 - east, box.y1 - south
-        )
-        return _Picture(
-            *self.sources.read_photo(there),
-            *self.sources.read_moved_infrared(edge, east, south),
-        )
+        # The near infrared can be that of another photo.
+        shore = tuple(int(v) for v in self.store.get("shore-shift"))
+        colours, seen = self.sources.read_photo(_before(box, self.store.get("shift")))
+        if self.sources.shore != self.sources:
+            colours, seen = self._filled(colours, seen, box, shore)
+        return _Picture(colours, seen, *self.sources.read_moved_infrared(edge, *shore))
+
+    def _filled(
+        self,
+        colours: np.ndarray,
+        seen: np.ndarray,
+        box: Box,
+        shift: Iterable[int],
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """The photo on ``box``, and the older one where the work level has that."""
+        part, around = needed(self.store.get("seen"), self.sources.blocks.box, box)
+        gap = enlarged(part.astype(np.float32), around, box) < 0.5
+        if not gap.any():
+            return colours, seen
+        older, has = self.sources.shore.read_photo(_before(box, shift))
+        gap &= has
+        return np.where(gap[..., None], older, colours), seen | gap
 
     def _place(self, folder: Path, quarter: str, tile: Box) -> Counter[tuple[int, str]]:
         """Put the tiles of ``folder`` in the build."""
@@ -173,6 +187,12 @@ class Cutter:
         )
         whole.flush()
         return counts
+
+
+def _before(box: Box, shift: Iterable[int]) -> Box:
+    """Where ``box`` was before a photo moved."""
+    east, south = (int(v) for v in shift)
+    return Box(box.level, box.x0 - east, box.y0 - south, box.x1 - east, box.y1 - south)
 
 
 def _drawn(

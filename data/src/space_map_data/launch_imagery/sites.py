@@ -6,7 +6,7 @@ import math
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 
 import cv2
@@ -21,7 +21,7 @@ from space_map_data.utils.paths import SOURCES_POSITION_DIR
 
 from .cap import CapBox
 from .grid import CAP_LAT, DEGREE_M, TILE, Box, shrunk
-from .structures.config import CAPE_CANAVERAL, Structures
+from .structures.config import CAPE_CANAVERAL, MASSEYS, STARBASE, Structures
 
 log = logging.getLogger(__name__)
 
@@ -30,6 +30,9 @@ log = logging.getLogger(__name__)
 WIDE_LEVELS = (10, 11)
 PHOTO_LEVEL = 12
 MAP_LEVELS = 3
+# The first level of a photo on the ground of another site. It must not share a
+# tile with the photo there.
+HOSTED_LEVEL = 13
 # The level the photo is matched and cut at.
 WORK_LEVEL = 13
 # The photo is cut to tiles in blocks of one tile of this level.
@@ -46,8 +49,9 @@ _MAX_TILES = 64
 # Pads that GCAT places worse than this are left out.
 _PAD_ERROR_DEG = 0.01
 
-# Collections of photos: LINZ's of a region, and the GSI's yearly tiles.
-LINZ, GSI = "hawkes-bay", "nendophoto"
+# Collections of photos: LINZ's of a region, the GSI's yearly tiles, and the
+# part of the NGS's survey of the coasts that has the south of Texas.
+LINZ, GSI, NGS = "hawkes-bay", "nendophoto", "GC2601a"
 # The finest level that the edge of the water is read at.
 _EDGE_LEVEL = 15
 
@@ -72,7 +76,7 @@ class Photo:
 
     @property
     def has_infrared(self) -> bool:
-        return self.collection != GSI
+        return self.collection not in (GSI, NGS)
 
     @property
     def edge_level(self) -> int:
@@ -87,13 +91,31 @@ class ImagerySite:
     # Its pads, and what else it shows: longitude, latitude.
     places: tuple[tuple[float, float], ...]
     photo: Photo | None = None
-    # Only on ground that the photo shows, and for one with infrared.
+    # Only on ground that the photo shows.
     structures: Structures | None = None
+    # The photo of the other years, where that is of another collection.
+    others: Photo | None = None
+    # The slug and the places of the site whose 10 m patch has its ground: it has
+    # none itself.
+    host: str | None = None
+    ground: tuple[tuple[float, float], ...] = ()
+    # How far the photo goes from a place, where that is less than usual.
+    near_km: float | None = None
 
     @property
     def wide_id(self) -> str:
         """The id of its 10 m patch. That of its photo is its slug."""
         return f"{self.slug}-10m"
+
+    @property
+    def ids(self) -> list[str]:
+        """Those of its patches."""
+        return [self.slug] if self.host else [self.wide_id, self.slug]
+
+    @property
+    def first_level(self) -> int:
+        """The first level of its photo."""
+        return HOSTED_LEVEL if self.host else PHOTO_LEVEL
 
 
 def _naip(year: int, level: int, metres: float, seasons: tuple[str, ...]) -> Photo:
@@ -126,6 +148,20 @@ def _gsi(year: int, seasons: tuple[str, ...]) -> Photo:
     )
 
 
+_NGS_2026 = Photo(
+    collection=NGS,
+    # The host gives no day. The files are of 26 February.
+    year=2026,
+    level=16,
+    metres=0.3,
+    seasons=("Q1",),
+    source="https://storms.ngs.noaa.gov/",
+    organisation="NOAA",
+    license="Public domain",
+    attribution="Imagery: NOAA National Geodetic Survey, 2026. Edited by Space Map.",
+)
+
+
 @dataclass(frozen=True)
 class _Pictured:
     """What the launch range alone does not say of a site with a photo."""
@@ -134,6 +170,7 @@ class _Pictured:
     photo: Photo
     also: tuple[tuple[float, float], ...] = ()
     structures: Structures | None = None
+    others: Photo | None = None
 
 
 _PICTURED = {
@@ -147,9 +184,11 @@ _PICTURED = {
     "wallops": _Pictured("Wallops Island", _naip(2025, 16, 0.3, ("Q2",))),
     "starbase": _Pictured(
         "Starbase",
-        _naip(2024, 15, 0.6, ("Q4",)),
+        _NGS_2026,
         # The factory, down the road from the pads.
         also=((-97.187, 25.988),),
+        structures=STARBASE,
+        others=_naip(2024, 16, 0.6, ("Q4",)),
     ),
     "mahia": _Pictured(
         "Rocket Lab Launch Base",
@@ -171,6 +210,19 @@ _PICTURED = {
     "uchinoura": _Pictured("Uchinoura Space Center", _gsi(2020, ("Q4",))),
     # Not Space Port Kii: the last photo of it is from before it was built.
 }
+
+# Places without a pad, where rockets are tested, beside the site of their host.
+_TEST_SITES = (
+    ImagerySite(
+        "masseys",
+        "Massey's Test Site",
+        ((-97.249, 25.9515),),
+        _naip(2024, 16, 0.6, ("Q4",)),
+        MASSEYS,
+        host="starbase",
+        near_km=1.8,
+    ),
+)
 
 
 @dataclass(frozen=True)
@@ -204,8 +256,9 @@ def _pads() -> list[_Pad]:
 
 
 def launch_sites() -> list[ImagerySite]:
-    """Every launch range with a pad that GCAT places well. Pads whose ground
-    is on the same tiles are one site, and a range can have several."""
+    """Every launch range with a pad that GCAT places well, and the test sites.
+    Pads whose ground is on the same tiles are one site, and a range can have
+    several."""
     groups: list[tuple[Box, list[int]]] = []
     pads = _pads()
     for number, pad in enumerate(pads):
@@ -238,8 +291,15 @@ def launch_sites() -> list[ImagerySite]:
                 tuple(sorted(places | set(own.also if own else ()))),
                 own.photo if own else None,
                 own.structures if own else None,
+                own.others if own else None,
             )
         )
+    hosts = {site.slug: site for site in sites}
+    for site in _TEST_SITES:
+        if host := hosts.get(site.host or ""):
+            sites.append(replace(site, ground=host.places))
+        else:
+            log.warning("%s is left out: no site %s", site.slug, site.host)
     return sites
 
 
@@ -296,7 +356,7 @@ class Plan:
     def wide(self) -> Box:
         """The ground of the Sentinel-2 patch, at its finest level: whole
         tiles of its first."""
-        return _ground(self.site.places).at(WIDE_LEVELS[1])
+        return _ground(self.site.ground or self.site.places).at(WIDE_LEVELS[1])
 
     def near(self, box: Box) -> np.ndarray:
         """How far each pixel of ``box`` is from the nearest place, in km."""
@@ -312,6 +372,7 @@ class Plan:
         box = self.wide.at(9)
         pixel_km = box.metres / 1000
         near = self.near(box)
+        reach = self.site.near_km or _NEAR_KM
 
         def joined(km: float) -> np.ndarray:
             around = near < km
@@ -319,8 +380,8 @@ class Plan:
                 around
             )
 
-        may = joined(_NEAR_KM)
-        must = joined(_MUST_KM) & may
+        may = joined(reach)
+        must = joined(_MUST_KM * reach / _NEAR_KM) & may
         may &= ndimage.distance_transform_edt(sea) * pixel_km < _SEA_KM
         return may, must & may
 

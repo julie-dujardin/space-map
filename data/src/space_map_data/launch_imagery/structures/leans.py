@@ -71,40 +71,47 @@ class Edges:
         )
 
     def fitted(
-        self, light: np.ndarray, there: np.ndarray, expected: np.ndarray
+        self,
+        light: np.ndarray,
+        there: np.ndarray,
+        expected: np.ndarray,
+        *,
+        both: bool = False,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """The lean, metres east and north for a metre of height, of each
         building in the picture ``light``, which has data ``there``:
-        ``expected`` where its edges are not clear. Then whether they are, and how steep the picture is there: 0 for
-        a building with few edges."""
+        ``expected`` where its edges are not clear. Then whether they are, and
+        how steep the picture is there: 0 for a building with few edges. Only
+        the lean to the east can be off, or ``both``."""
         picture = blur(np.log1p(light), 0.7)
         # The edge of the data is none of a roof.
         sure = ndimage.binary_erosion(there, iterations=5, border_value=1)
         slopes = ndimage.sobel(picture, 1) * sure, ndimage.sobel(picture, 0) * sure
         count = np.maximum(self.count, 1)
-
-        def fit(east: np.ndarray) -> np.ndarray:
-            """How well the edges fit when the buildings lean so."""
-            lean = np.column_stack([east, expected[:, 1]])[self.owner]
-            fits = [
-                self._fit(slopes, lean * self.height[:, None] + (x, y))
-                for x in _OFF_M
-                for y in _OFF_M
-            ]
-            return np.max(fits, 0) / count
-
-        chance = np.median([fit(np.full(len(count), lean)) for lean in _ANY], 0)
-        fits = np.array([fit(expected[:, 0] + off) for off in _NEAR])
         many = (self.count >= _CELLS) & (self.tall > _LEAST_M)
-        steep = np.where(many, np.maximum(fits.max(0), 1e-6), 0)
-        fits /= np.maximum(chance, 1e-6)
-        cost = _COST * np.clip(_COST_CELLS / count, _COST_LEAST, 1)
-        worth = fits - cost * (_NEAR[:, None] / _COST_AT) ** 2
-        clear = np.take_along_axis(fits, worth.argmax(0)[None], 0)[0] > _CLEAR
-        clear &= many
         out = expected.copy()
-        out[clear, 0] += _peak(worth)[clear]
-        return out, clear, steep
+        for axis in (0, 1, 0) if both else (0,):
+
+            def fit(along: np.ndarray, axis: int = axis) -> np.ndarray:
+                """How well the edges fit when the buildings lean so."""
+                across = out[:, 1 - axis]
+                lean = np.column_stack([across, along] if axis else [along, across])
+                moved = lean[self.owner] * self.height[:, None]
+                fits = [
+                    self._fit(slopes, moved + (x, y)) for x in _OFF_M for y in _OFF_M
+                ]
+                return np.max(fits, 0) / count
+
+            chance = np.median([fit(np.full(len(count), lean)) for lean in _ANY], 0)
+            fits = np.array([fit(out[:, axis] + off) for off in _NEAR])
+            steep = np.where(many, np.maximum(fits.max(0), 1e-6), 0)
+            fits /= np.maximum(chance, 1e-6)
+            cost = _COST * np.clip(_COST_CELLS / count, _COST_LEAST, 1)
+            worth = fits - cost * (_NEAR[:, None] / _COST_AT) ** 2
+            clear = np.take_along_axis(fits, worth.argmax(0)[None], 0)[0] > _CLEAR
+            clear &= many
+            out[clear, axis] += _peak(worth)[clear]
+        return np.where(clear[:, None], out, expected), clear, steep
 
     def _fit(
         self, slopes: tuple[np.ndarray, np.ndarray], moved: np.ndarray

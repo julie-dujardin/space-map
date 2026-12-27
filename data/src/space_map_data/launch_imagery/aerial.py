@@ -3,10 +3,13 @@
 - NAIP is in the Planetary Computer, which signs its links with a token.
 - LINZ has a file for each 1:5000 sheet of New Zealand in a public bucket.
 - The GSI has the tiles of a web map, and no near infrared.
+- The NGS photographs the coasts of the United States before the storms, without
+  near infrared: a public bucket has a file for each 45 seconds of arc.
 """
 
 import io
 import math
+import re
 import threading
 import time
 from collections.abc import Callable, Generator, Iterator
@@ -29,7 +32,7 @@ from rasterio.warp import reproject, transform_bounds
 from space_map_data.download.downloader import DownloadError, transient_wait
 
 from .grid import Box
-from .sites import GSI, LINZ, Photo
+from .sites import GSI, LINZ, NGS, Photo
 
 # The photo hosts get two connections at most.
 WORKERS = 2
@@ -58,6 +61,10 @@ _NZ_GRID = "EPSG:2193"
 _NZ_WIDTH, _NZ_HEIGHT = 2400, 3600
 _NZ_WEST, _NZ_NORTH = 988_000, 6_810_000
 _NZ_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+
+_NGS = "https://noaa-eri-pds.s3.amazonaws.com"
+# Files along a degree.
+_NGS_SIDE = 80
 
 _GSI = "https://cyberjapandata.gsi.go.jp/xyz"
 _GSI_ZOOM, _GSI_SIDE = 18, 256
@@ -92,7 +99,7 @@ def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], B
     """What fetches a block of ``photo``, which is a tile on ``ground``."""
     if photo.collection == GSI:
         return _Tiles(photo, client)
-    files = _sheets if photo.collection == LINZ else _items
+    files = {LINZ: _sheets, NGS: _squares}.get(photo.collection, _items)
     return partial(
         _from_files, photo, client.headers["User-Agent"], files(photo, client, ground)
     )
@@ -101,8 +108,8 @@ def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], B
 def _from_files(
     photo: Photo, agent: str, files: Callable[[Box], Iterator[str]], tile: Box
 ) -> Block:
-    """Files of red, green, blue and near infrared: where they overlap the
-    first one with data shows."""
+    """Files of red, green, blue and near infrared if the photo has it: where
+    they overlap the first one with data shows."""
     box, coarse = tile.at(photo.level), tile.at(photo.edge_level)
     colour = np.zeros((4, *box.shape), np.uint8)
     infrared = np.zeros((2, *coarse.shape), np.uint8)
@@ -115,30 +122,37 @@ def _from_files(
                 # Each of the workers has its own.
                 **{**GDAL, "GDAL_HTTP_MAX_TOTAL_CONNECTIONS": 1},
             ),
-            _opened(f"/vsicurl/{link}") as source,
+            _opened(f"/vsicurl/{link}", photo.has_infrared) as source,
         ):
-            # LINZ's have a fifth band, of alpha, and NAIP's have not.
-            with warped(source, box, Resampling.cubic, source.count == 4) as view:
-                values = view.read([1, 2, 3, 5])
+            # NAIP's have no alpha. That of the others is their last band.
+            alpha = photo.has_infrared and source.count == 4
+            with warped(source, box, Resampling.cubic, alpha) as view:
+                values = view.read([1, 2, 3, view.count])
             take = (values[3] >= 128) & (colour[3] == 0)
             if not take.any():
                 continue
             colour[:3, take] = values[:3, take]
             colour[3, take] = number
+            if not photo.has_infrared:
+                continue
             with warped(source, coarse, Resampling.average, False) as view:
                 values = view.read([2, 4])
             take = colour[3, ::step, ::step] == number
             infrared[:, take] = values[:, take]
         if colour[3].all():
             break
-    return [colour, infrared]
+    return [colour, infrared] if photo.has_infrared else [colour]
 
 
 @contextmanager
-def _opened(path: str) -> Generator[rasterio.DatasetReader]:
+def _opened(path: str, has_infrared: bool) -> Generator[rasterio.DatasetReader]:
     """A photo. NAIP has years whose near infrared says that it is alpha."""
     with rasterio.open(path) as source:
-        if source.count != 4 or source.colorinterp[3] != ColorInterp.alpha:
+        if (
+            not has_infrared
+            or source.count != 4
+            or source.colorinterp[3] != ColorInterp.alpha
+        ):
             yield source
             return
         with MemoryFile(ext="vrt") as said:
@@ -243,6 +257,53 @@ def nz_sheets(box: Box) -> list[str]:
             for column in columns
         ]
     return names
+
+
+def _squares(
+    photo: Photo, client: httpx.Client, ground: Box
+) -> Callable[[Box], Iterator[str]]:
+    """The links of the NGS's files on a tile."""
+    name = f"{photo.collection}_OB_N"
+    folder = f"{photo.year}_Pre_Event/{name}_RGB/{name}_C"
+    squares = ngs_squares(ground)
+    there: set[str] = set()
+    # The first part of a name is its column, which has under a thousand files.
+    for column in sorted({square.partition("w")[0] for square in squares}):
+        query = {"list-type": 2, "prefix": f"{folder}{column}w"}
+        response = client.get(f"{_NGS}/", params=query, timeout=120)
+        response.raise_for_status()
+        there.update(re.findall(r"_C(\w+)\.tif</Key>", response.text))
+    if not there.intersection(squares):
+        raise DownloadError(f"no file of {folder} on {ground}")
+
+    def files(tile: Box) -> Iterator[str]:
+        for square in ngs_squares(tile):
+            if square in there:
+                yield f"{_NGS}/{folder}{square}.tif"
+
+    return files
+
+
+def ngs_squares(box: Box) -> list[str]:
+    """The names of the NGS's files that ``box`` touches, each that of its
+    corner to the north-west, in degrees, minutes and seconds."""
+    west, south, east, north = box.bounds
+
+    def named(squares: int, digits: int) -> str:
+        minutes, seconds = divmod(squares * 3600 // _NGS_SIDE, 60)
+        return "{:0{}d}{:02d}{:02d}".format(
+            minutes // 60, digits, minutes % 60, seconds
+        )
+
+    return [
+        f"{named(column, 3)}w{named(row, 2)}n"
+        for row in range(
+            math.ceil(north * _NGS_SIDE), math.floor(south * _NGS_SIDE), -1
+        )
+        for column in range(
+            math.ceil(-west * _NGS_SIDE), math.floor(-east * _NGS_SIDE), -1
+        )
+    ]
 
 
 class _Tiles:

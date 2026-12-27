@@ -16,6 +16,7 @@ from .frames import Frames
 from .shapes import Draped
 from .survey import Survey
 from .terrain import Terrain
+from .unseamed import Unseamed
 
 # Metres of height of a tree, and the least area of a group of them.
 _LEAST_M, _MOST_M, _LEAST_M2 = 1.8, 25, 25
@@ -52,9 +53,7 @@ class Trees:
         trees = (heights > _LEAST_M) & (built == 0)
         if not trees.any():
             return np.zeros(box.shape, np.float32)
-        # Leaves are brighter in the near infrared than in red.
-        red, near = self.survey.photo()
-        trees &= blur(near, 4) > blur(red, 4)
+        trees &= self.survey.plants(self.survey.sources)
         trees = ndimage.binary_closing(ndimage.binary_opening(trees), iterations=2)
         groups, _ = ndimage.label(trees)
         area = np.bincount(groups.ravel()) * box.metres**2 * box.shrink
@@ -62,7 +61,7 @@ class Trees:
         return np.where(trees, np.maximum(blur(heights, 0.6), 1), 0).astype(np.float32)
 
     @cached_property
-    def _frames(self) -> Frames:
+    def _frames(self) -> Frames | Unseamed:
         """Those of the photo."""
         site = self.survey.site
         return site.frames(site.structures.flights[0])

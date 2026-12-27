@@ -67,6 +67,22 @@ class TestComplete:
         assert Sources(replace(site, photo=None)).complete
 
 
+class TestDownload:
+    @pytest.mark.parametrize(("host", "fetched"), [(None, True), ("cape", False)])
+    def test_the_satellite_of_a_host_is_fetched_once(
+        self, site, monkeypatch, host, fetched
+    ):
+        asked = []
+        monkeypatch.setattr(
+            Sources,
+            "_download_sentinel",
+            lambda _self, _client, todo: asked.extend(todo),
+        )
+        guest = Sources(replace(site, photo=None, host=host))
+        guest.download(None, force=True)  # ty: ignore[invalid-argument-type]
+        assert bool(asked) == fetched
+
+
 class TestStructures:
     @pytest.fixture
     def built(self, site, tmp_path, monkeypatch) -> ImagerySite:
@@ -74,10 +90,10 @@ class TestStructures:
         monkeypatch.setattr(structures_files, "HEIGHTS", tmp_path / "heights.tif")
         built = replace(site, structures=CAPE_CANAVERAL)
         files = Sources(built)
-        for year in files._other_years:
+        for photo in files._other_photos:
             for block in files.surveyed:
-                _touch(files.flight(year)._block_path("colour", *block))
-                _touch(files.flight(year)._block_path("infrared", *block))
+                _touch(photo._block_path("colour", *block))
+                _touch(photo._block_path("infrared", *block))
         return built
 
     def test_needs_its_own_files_and_every_flight(self, built, monkeypatch):

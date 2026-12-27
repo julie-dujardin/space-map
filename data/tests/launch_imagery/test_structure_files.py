@@ -215,6 +215,26 @@ class TestLidar:
         assert not lidar.heights(*lidar.cells([], box)).any()
 
 
+def test_an_older_cloud_is_for_the_ground_that_the_new_one_lacks():
+    cells, older = np.full((2, 1, 200), np.nan), np.ones((2, 1, 200))
+    assert (lidar.patched(cells, older) == 1).all()
+    cells[:, :, :100] = 5
+    # A hole in the survey, not an end of it.
+    cells[:, :, 40:50] = np.nan
+    found = lidar.patched(cells, older)
+    assert np.isnan(found[:, :, 40:50]).all()
+    assert np.isnan(found[:, :, 100 + lidar._GAP - 2]).all()
+    assert (found[:, :, 100 + lidar._GAP :] == 1).all()
+
+
+def test_a_height_of_the_photo_is_before_that_of_the_map(tmp_path, monkeypatch):
+    rows = [{"id": "frame", "height": 116.0}, {"id": "other", "height": 7.0}]
+    monkeypatch.setattr(outlines, "read", lambda _path: rows)
+    structures = replace(CAPE_CANAVERAL, towers=(), heights=(("frame", 20),))
+    found = StructureFiles(structures, tmp_path).outlines("building")
+    assert [row["height"] for row in found] == [20, 7]
+
+
 def test_a_tower_that_the_map_lacks_is_an_outline(tmp_path, monkeypatch):
     monkeypatch.setattr(outlines, "read", lambda _path: [])
     tower = Tower("Mast", height=90, foot=(-80.6, 28.6, 10))
@@ -235,6 +255,9 @@ def test_a_tower_that_the_map_lacks_is_an_outline(tmp_path, monkeypatch):
     assert files._asked(BLOCKS) != without._asked(BLOCKS)
 
 
+LIDAR = CAPE_CANAVERAL.lidar
+
+
 class TestStructureFiles:
     @pytest.fixture
     def files(self, tmp_path, monkeypatch) -> StructureFiles:
@@ -244,12 +267,12 @@ class TestStructureFiles:
         paths = [files._outline(kind) for kind in outlines.KINDS]
         paths += [files.model(model) for model in structures.models]
         paths += map(files.seams, structures.flights)
-        paths += [files._node("0-0-0-0"), files._node("1-0-0-0")]
+        paths += [files._node(LIDAR, node) for node in ("0-0-0-0", "1-0-0-0")]
         for path in paths:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
         listed = {"bounds": [0] * 6, "nodes": ["0-0-0-0", "1-0-0-0"]}
-        files._list.write_text(json.dumps(listed | files._asked(BLOCKS)))
+        files._list(LIDAR).write_text(json.dumps(listed | files._asked(BLOCKS)))
         rows = [{"geometry": shapely.box(*AREA.bounds).centroid.buffer(1e-4)}]
         monkeypatch.setattr(StructureFiles, "outlines", lambda _self, _kind: rows)
         monkeypatch.setattr(structures_files, "HEIGHTS", tmp_path / "heights.tif")
@@ -320,14 +343,14 @@ class TestStructureFiles:
         assert tower["id"] == "0.1" and tower["height"] == 88
 
     def test_a_missing_node_or_list_is_seen(self, files):
-        files._node("1-0-0-0").unlink()
+        files._node(LIDAR, "1-0-0-0").unlink()
         assert not files.complete(BLOCKS)
-        files._node("1-0-0-0").touch()
-        files._list.unlink()
+        files._node(LIDAR, "1-0-0-0").touch()
+        files._list(LIDAR).unlink()
         assert not files.complete(BLOCKS)
 
     def test_a_stopped_download_leaves_no_file(self, files):
-        files._node("0-0-0-0").unlink()
+        files._node(LIDAR, "0-0-0-0").unlink()
 
         def answer(request: httpx.Request) -> httpx.Response:
             raise httpx.ReadError("cut")
@@ -336,4 +359,4 @@ class TestStructureFiles:
             patch.setattr(fetch.time, "sleep", lambda _: None)
             with pytest.raises(DownloadError):
                 files.download(client, BLOCKS, force=False)
-        assert files._missing_nodes(BLOCKS) == ["0-0-0-0"]
+        assert files._missing_nodes(LIDAR, BLOCKS) == ["0-0-0-0"]

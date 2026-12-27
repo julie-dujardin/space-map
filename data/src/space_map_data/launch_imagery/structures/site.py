@@ -31,12 +31,15 @@ from .frames import Frames, days_of
 from .outlines import measured
 from .survey import Survey
 from .terrain import Terrain
+from .unseamed import Unseamed, scored
 
 if TYPE_CHECKING:
     from ..sources import Sources
 
 # Threads of OpenCV in each process with windows: more take more memory.
 _THREADS = 3
+# The names of what is kept of a flight without seams, as `Unseamed` takes it.
+_UNSEAMED = "seen-leans", "seen-slope", "seen-shadows"
 
 
 @dataclass(frozen=True)
@@ -113,8 +116,23 @@ class Site:
         off = np.maximum(np.maximum(first - at, at - first - 1), 0)
         return np.hypot(*np.moveaxis(off, -1, 0)).argmin(0)
 
-    def frames(self, flight: Flight) -> Frames:
-        return Frames.read(self.sources.structures.seams(flight), flight)
+    def frames(self, flight: Flight) -> Frames | Unseamed:
+        """How ``flight`` sees what stands; ``found`` first makes that of one
+        without seams."""
+        if flight.seams:
+            return Frames.read(self.sources.structures.seams(flight), flight)
+        kept = [self.store.get(f"{name}-{flight.year}") for name in _UNSEAMED]
+        return Unseamed(flight, *kept)
+
+    def by_eye(self, flight: Flight) -> dict[int, tuple[float, float]]:
+        """The leans that the configuration has of ``flight``, by the index of
+        the building."""
+        return {
+            number: (east, north)
+            for name, east, north in flight.leans
+            for number, row in enumerate(self.buildings)
+            if name in (row["id"], (row["names"] or {}).get("primary"))
+        }
 
     @cached_property
     def terrain(self) -> Terrain:
@@ -127,8 +145,42 @@ class Site:
         self.each(_read_cells, self._without("lidar", self.surveyed))
         if not any(np.isfinite(self.cells(block)[1]).any() for block in self.surveyed):
             raise ValueError(f"{self.structures.lidar} has no points of the ground")
+        self._see_unseamed()
         self.each(_measure, self._without("evidence-tall", self.built))
         return settled(self, self._evidence) if self.built else {}
+
+    def _see_unseamed(self) -> None:
+        """Keep what ``frames`` needs of each flight without seams."""
+        side = 360 / (2 << BLOCK_LEVEL)
+        middles = (np.array(self.built).reshape(-1, 2) + 0.5) * side
+        for flight in self.structures.flights:
+            year = flight.year
+            if flight.seams or self.store.path(f"{_UNSEAMED[-1]}-{year}").exists():
+                continue
+            self.each(
+                partial(_score, flight=flight),
+                self._without(f"shadows-{year}", self.built),
+            )
+            leans, shadows = (
+                [self.store.get(name_of(f"{name}-{year}", at)) for at in self.built]
+                for name in ("leans", "shadows")
+            )
+            by_eye = self.by_eye(flight)
+            own = [self.places[:, self.homes == at] for at in range(len(self.built))]
+            seen = Unseamed.settled(
+                flight,
+                np.concatenate(own, 1).T,
+                np.concatenate(leans),
+                np.stack([middles[:, 0] - 180, 90 - middles[:, 1]], -1),
+                np.stack(shadows),
+                np.hstack([self.places[:, list(by_eye)].T, [*by_eye.values()]])
+                if by_eye
+                else np.zeros((0, 4)),
+            )
+            for name, values in zip(
+                _UNSEAMED, (seen.leans, seen.slope, seen.shadows), strict=True
+            ):
+                self.store.keep(f"{name}-{year}", values)
 
     @cached_property
     def raised(self) -> np.ndarray:
@@ -153,23 +205,36 @@ class Site:
         return out
 
     @cached_property
+    def renewed(self) -> np.ndarray:
+        """The buildings that stand in the place of one that the lidar has."""
+        if not self.structures.rebuilt or not self.found:
+            return np.zeros(len(self.buildings), bool)
+        return self.found[self.structures.flights[0].year].gone & ~self.empty
+
+    @cached_property
     def shaded(self) -> np.ndarray:
         """The buildings whose shadow stays in the photo: it shows them, and
         `straighten` does not know them."""
         stands = np.zeros(len(self.buildings), bool)
         if self.found:
             stands = self._evidence("high") > 0
-        return ~stands & ~self.empty
+        return (~stands | self.renewed) & ~self.empty
 
     @cached_property
     def newer(self) -> np.ndarray:
-        """The buildings that the map has with a height from after the photo."""
+        """The buildings that the map has with a height from after the photo. What
+        is ``bare`` is none, whatever the map says."""
         flight = self.structures.flights[0]
         frames = self.frames(flight)
         taken = frames.days[frames.number(*self.places), 1]
         return np.array(
             [
-                bool(row["height"] and (time := measured(row)) and days_of(time) > day)
+                bool(
+                    row["height"]
+                    and row["id"] not in self.structures.bare
+                    and (time := measured(row))
+                    and days_of(time) > day
+                )
                 for row, day in zip(self.buildings, taken, strict=True)
             ],
             bool,
@@ -180,7 +245,11 @@ class Site:
 
         def make() -> np.ndarray:
             box = block_box(block, self.sources.photo.level - 1)
-            return lidar.cells(self.sources.structures.lidar(box), box)
+            first, *others = self.sources.structures.lidar(box)
+            found = lidar.cells(first, box)
+            for older in others:
+                found = lidar.patched(found, lidar.cells(older, box))
+            return found
 
         return self.store.made(name_of("lidar", block), make)
 
@@ -246,6 +315,12 @@ def _on_window(work: Callable[[Survey], None], site: Site, block: Block) -> None
     folder.mkdir(exist_ok=True)
     work(Survey(site, block, Store(folder)))
     shutil.rmtree(folder)
+
+
+def _score(survey: Survey, flight: Flight) -> None:
+    kinds = f"leans-{flight.year}", f"shadows-{flight.year}"
+    for kind, values in zip(kinds, scored(survey, flight), strict=True):
+        survey.site.store.keep(name_of(kind, survey.block), values)
 
 
 def _read_cells(survey: Survey) -> None:

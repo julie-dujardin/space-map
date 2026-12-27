@@ -31,7 +31,7 @@ from space_map_data.launch_imagery.structures import (
 from space_map_data.launch_imagery.structures import (
     site as structure_site,
 )
-from space_map_data.launch_imagery.structures.config import Structures, Tower
+from space_map_data.launch_imagery.structures.config import Flight, Structures, Tower
 from space_map_data.launch_imagery.structures.files import StructureFiles
 from space_map_data.launch_imagery.structures.forest import Forest
 from space_map_data.launch_imagery.structures.frames import Frames
@@ -109,7 +109,7 @@ def made(tmp_path, monkeypatch) -> Callable[..., Site]:
     for module in (survey, structure_files):
         monkeypatch.setattr(module, "MARGIN_M", 50)
     monkeypatch.setattr(sources, "SOURCES_TEXTURES_DIR", tmp_path)
-    monkeypatch.setattr(StructureFiles, "lidar", lambda self, box: [])
+    monkeypatch.setattr(StructureFiles, "lidar", lambda self, box: [[]])
 
     def make(
         area: Box, *houses: tuple[slice, slice], trees: tuple[slice, slice]
@@ -241,6 +241,67 @@ class TestStraighten:
         path.with_suffix(".partial").touch()
         straighten(site)
         assert np.array_equal(files.block(*BLOCK), whole)
+
+
+class TestWithoutSeams:
+    """The newest flight says nothing of its frames, nor has it infrared."""
+
+    @pytest.fixture
+    def site(self, standing) -> Site:
+        site = standing.site
+        files = site.sources
+        photo = replace(files.photo, collection=sites.NGS)
+        flights = Flight(2025, day="2025-06-21"), FLIGHTS[1]
+        structures = replace(files.site.structures, flights=flights)
+        others = replace(files.photo, year=2023)
+        spec = replace(files.site, photo=photo, others=others)
+        fresh = Sources(replace(spec, structures=structures), upright=files.upright)
+        picture = _seen_by(2025, AREA.shape, (ROWS, COLUMNS))
+        # A shadow to the north that no other flight has.
+        reach = 2 * round(1.2 * HEIGHT / CELLS.metres)
+        north = np.s_[2 * ROWS.start - reach : 2 * ROWS.start]
+        picture[north, 2 * COLUMNS.start : 2 * COLUMNS.stop] //= 2
+        bands = np.dstack([picture, np.ones(picture.shape[:2], np.uint8)])
+        path = fresh.flight(2025)._block_path("colour", *BLOCK)
+        write_block(path, bands.transpose(2, 0, 1), AREA)
+        return Site(fresh, site.store)
+
+    def test_the_pictures_say_what_they_would(self, site):
+        found = site.found[2025]
+        assert np.allclose(found.lean, [(LEANS[2025], 0)], atol=0.05)
+        assert np.allclose(found.shadow, [(0, 1.2)], atol=0.15)
+
+    def test_the_roof_is_put_back(self, site):
+        straighten(site)
+        colours, _ = site.sources.read_photo(AREA)
+        roof = colours[2 * ROWS.start + 8 : 2 * ROWS.stop - 8]
+        roof = roof[:, 2 * COLUMNS.start + 8 : 2 * COLUMNS.stop - 8]
+        assert np.abs(np.median(roof, (0, 1)) - ROOF).max() < 4
+        assert not (site.sources.upright / "infrared").exists()
+
+    def test_a_lean_known_by_eye_holds(self, site):
+        first, *others = site.structures.flights
+        first = replace(first, leans=(("0", 0.4, 0.3),))
+        structures = replace(site.structures, flights=(first, *others))
+        spec = replace(site.sources.site, structures=structures)
+        site = replace(site, sources=Sources(spec, upright=site.sources.upright))
+        assert np.allclose(site.found[2025].lean, [(0.4, 0.3)])
+        assert np.allclose(site.frames(first).lean(*site.places), [(0.4, 0.3)])
+
+    def test_what_replaced_a_building_keeps_the_shadow_of_the_photo(
+        self, site, monkeypatch
+    ):
+        found = site.found[2025]
+        monkeypatch.setitem(
+            vars(site), "found", {2025: replace(found, gone=np.ones(1, bool))}
+        )
+        monkeypatch.setitem(vars(site), "empty", np.zeros(1, bool))
+        assert not site.shaded.any()
+        structures = replace(site.structures, rebuilt=True)
+        spec = replace(site.sources.site, structures=structures)
+        rebuilt = replace(site, sources=Sources(spec))
+        vars(rebuilt).update(found=site.found, empty=site.empty)
+        assert rebuilt.shaded.all()
 
 
 class TestWindows:
@@ -764,6 +825,27 @@ class TestRaised:
         site.buildings[0] |= {"height": None, "sources": [source]}
         assert not replace(site).newer.any()
 
+    def test_a_bare_outline_has_no_newer_height(self, standing, monkeypatch):
+        source = {"property": "", "update_time": "2025-12-01T00:00:00.000Z"}
+        standing.site.buildings[0] |= {"height": 146, "sources": [source]}
+        bare = replace(standing.site.structures, bare=("0",))
+        monkeypatch.setattr(Site, "structures", bare)
+        assert not replace(standing.site).newer.any()
+
+    @pytest.mark.parametrize("rebuilt", [False, True])
+    def test_one_in_the_place_of_another_is_not_as_high(
+        self, standing, monkeypatch, rebuilt
+    ):
+        site = standing.site
+        structures = replace(site.structures, rebuilt=rebuilt)
+        monkeypatch.setattr(Site, "structures", structures)
+        gone = SimpleNamespace(gone=np.array([True]))
+        for empty in (False, True):
+            other = replace(site)
+            monkeypatch.setitem(vars(other), "found", {2025: gone})
+            monkeypatch.setitem(vars(other), "empty", np.array([empty]))
+            assert other.renewed[0] == (rebuilt and not empty)
+
     def test_a_known_tower_is_as_high_as_it_is_known_to_be(self, standing, monkeypatch):
         """The lidar has it too, but lower."""
         tower = Tower("0", height=40)
@@ -842,6 +924,27 @@ class TestLift:
     def test_leaves_what_is_in_the_sun(self, lifted):
         assert np.abs(lifted[self.GAP] - GRASS)[1:-1, 3:-3].max() < 12
         assert np.abs(lifted[450:] - GRASS).max() < 1
+
+    def test_a_black_shadow_gets_the_colour_of_the_ground(self, standing):
+        """The sky alone lights it, so red is the darkest. Most of what is known
+        as shadow is hardly dark."""
+        view = standing.views[0]
+        shape = CELLS.shape
+        lit = np.ones(shape, bool)
+        lit[300:400, 300:500] = False
+        colours = np.full((*shape, 3), 0.55, np.float32)
+        colours[300:400, 300:500] = 0.42
+        colours[300:400, 300:340] = 0.06, 0.13, 0.25
+        view = replace(
+            view,
+            lit=lit,
+            seen=np.ones(shape, bool),
+            solid=np.zeros(shape, np.float32),
+            dark=np.full(shape, 1.2, np.float32),
+        )
+        lift = upright._lift(colours, view, standing)
+        shown = upright._lighter(colours, lift)[320:380, 306:334]
+        assert np.abs(shown - 0.55).max() < 0.05
 
 
 class TestCrowns:
