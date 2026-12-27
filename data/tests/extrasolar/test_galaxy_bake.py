@@ -2,6 +2,7 @@
 `scripts/bake_galaxy_images.py`, `scripts/galaxy_image_sheets.py`)."""
 
 import argparse
+import dataclasses
 import importlib.util
 import json
 import logging
@@ -394,7 +395,14 @@ def test_an_outgrown_field_grows_or_waits_for_its_bricks(
     def fake_galaxy(entry, root, mosaics, tier, given):
         seen.append(entry["field_arcsec"])
         credits.append(entry.get("credit"))
-        return galaxy, np.zeros((0, 4)), {}, driver.field(root, entry)
+        # An SGA-2020 mosaic is a fixed image.
+        fixed = entry.get("survey") == "sga-2020"
+        return (
+            dataclasses.replace(galaxy, field_grows=not fixed),
+            np.zeros((0, 4)),
+            {},
+            driver.field(root, entry),
+        )
 
     def fake_bake(galaxy, stars, token):
         if len(seen) <= len(outgrown):
@@ -514,6 +522,21 @@ def no_sga(monkeypatch):
 
 class TestFixedImageEntries:
     """A fixed image's entry names its files, stars and neighbours."""
+
+    @pytest.mark.usefixtures("no_sga")
+    def test_an_sga_2020_mosaic_is_a_fixed_image(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(driver.legacy, "sources", lambda *a: np.zeros((0, 4)))
+        entry = _fixed_entry(tmp_path) | {
+            "survey": "sga-2020",
+            "maskbits": str(tmp_path / "m.fits"),
+            "tractor": str(tmp_path / "t.fits"),
+            "region": "south",
+        }
+        galaxy, _, mosaic, _ = driver._galaxy(
+            entry, tmp_path, tmp_path, "open", (None, None)
+        )
+        assert not galaxy.field_grows
+        assert mosaic is not None and set(mosaic) == {"g", "r", "maskbits"}
 
     @pytest.mark.usefixtures("no_sga")
     def test_it_masks_its_neighbours_on_the_image(self, tmp_path):

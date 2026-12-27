@@ -32,8 +32,9 @@ NEEDS_BRICKS (`bake_state`): its bricks go to the state's NEEDED_BRICKS,
 which the brick fetch reads, and a later run bakes it. `survey: sga-2020`
 takes the group mosaic of SGA-2020, sky subtracted around the group: g and r
 in `images`, `maskbits` and `tractor`, with the checks and tier of the DR11
-route; a map that outgrows it is baked from the DR11 bricks of `field_arcsec`
-or of its own R26, whichever is larger. Otherwise
+route. It is a fixed image, whose edge may clip the sky region: SGA-2020 cut
+some mosaics close about the group. A map that runs off it is baked from the
+DR11 bricks of `field_arcsec` or of its own R26, whichever is larger. Otherwise
 `distribution` is the tier of the pixels, and `gaia_sources` lists the Gaia
 DR3 tables of the field, whose astrometry picks the stars. An entry with
 `frames` mosaics the SDSS frames under it with the sky fitted again
@@ -349,7 +350,7 @@ def _galaxy(
         geometry=geometry,
         spheroid=spheroid,
         r26_arcsec=r26,
-        field_grows=entry.get("survey") in ("legacy-dr11", "sga-2020"),
+        field_grows=entry.get("survey") == "legacy-dr11",
         rings=given[0],
         dust=given[1],
     )
@@ -399,13 +400,13 @@ def bake_one(entry: dict, args: argparse.Namespace, tier: str) -> dict:
                 break
             except images.FieldOutgrown as outgrown:
                 half = round(image_set.field_half(outgrown.r26_arcsec), 2)
-                # An SGA-2020 group mosaic too small for the map gives way
+                # An SGA-2020 group mosaic that the map runs off gives way
                 # to the DR11 bricks of the entry's field, or of a grown one.
                 sga = entry.get("survey") == "sga-2020"
                 if sga:
                     half = max(half, entry["field_arcsec"])
                 if (
-                    not galaxy.field_grows
+                    (not galaxy.field_grows and not sga)
                     or growths == FIELD_GROWTHS
                     or (half <= entry["field_arcsec"] and not sga)
                     or half > image_set.MAX_FIELD_ARCSEC
