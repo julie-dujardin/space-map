@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
 	import Link from './kit/Link.svelte';
+	import { EARTH_FEATURE_CREDITS, FEATURE_LIST_CREDITS } from '#lib/credits/feature-sources.ts';
 	import { PROVIDERS, type ProviderKey } from '#lib/credits/providers.ts';
 	import { archiveLabel, archiveRole, archiveUrl } from '#lib/credits/archive-labels.ts';
 	import {
@@ -14,7 +15,6 @@
 	import { catalogueSizeCredit } from '#lib/credits/size-sources.ts';
 	import { TAXONOMY_SOURCES } from '#lib/credits/taxonomy-sources.ts';
 	import { EARTH_ID } from '#lib/constants.ts';
-	import type { FeatureSource } from '#lib/fetch/nomenclature/details.ts';
 	import type { CitedWork, GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 
 	export interface Source {
@@ -31,8 +31,8 @@
 		global: GlobalObjectData | null;
 		/** True for earth satellites and earth-satellite group pages — credits CelesTrak SATCAT + GCAT. */
 		earthSat?: boolean;
-		/** Who lists the surface features that the page shows. */
-		featureSources?: readonly FeatureSource[];
+		/** Who the surface features that the page shows are from. */
+		featureCredits?: readonly ProviderKey[];
 		/** Show the CC BY-SA notice when the description text is drawn from Wikipedia. */
 		wikipediaLicensed?: boolean;
 		/** Collection-page lineup draws radii/pole from SPICE PCK → credit IAU WGCCRE + NAIF. */
@@ -64,7 +64,7 @@
 	let {
 		global,
 		earthSat = false,
-		featureSources = [],
+		featureCredits = [],
 		wikipediaLicensed = false,
 		pck = false,
 		lightcurvePole = false,
@@ -217,10 +217,11 @@
 			else console.warn(`Missing taxonomy source: ${id}`);
 		}
 
-		// The IAU names nothing on Earth, whose features are launch sites.
-		const labelled: FeatureSource = global?.id === EARTH_ID ? 'gcat' : 'iau';
-		for (const source of [...featureSources, ...(global?.has_nomenclature ? [labelled] : [])])
-			addProvider(source === 'iau' ? 'iau-naming' : 'jonathan');
+		featureCredits.forEach(addProvider);
+		if (global?.has_nomenclature)
+			(global.id === EARTH_ID ? EARTH_FEATURE_CREDITS : FEATURE_LIST_CREDITS.iau).forEach(
+				addProvider
+			);
 
 		if (earthSat) {
 			addProvider('celestrak');

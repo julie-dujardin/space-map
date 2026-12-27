@@ -8,14 +8,18 @@
 	import { formatEarthCoordinates } from '#lib/format/coordinates.ts';
 	import { formatDegrees, formatQuantity } from '#lib/format/quantities.ts';
 	import { diameterReading, type Reading } from '#lib/format/readings.ts';
-	import { formatApprovalDate } from '#lib/format/date.ts';
+	import { formatApprovalDate, formatIsoDate } from '#lib/format/date.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import Section from './kit/Section.svelte';
 	import Row from './kit/Row.svelte';
 	import EntityLinks from './kit/EntityLinks.svelte';
 	import { featureTypeSlug } from '#lib/fetch/groups/registry.ts';
-	import { featureTypeDescription, featureTypeLabel } from '#lib/format/feature-type.ts';
+	import {
+		featureTypeDescription,
+		featureTypeLabel,
+		telescopeKindLabel
+	} from '#lib/format/feature-type.ts';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import { applyFocus, serializeUrl, urlTypeFromId } from '#lib/state/url.ts';
 	import { groupClick, groupHref } from '#lib/state/focus-link.ts';
@@ -40,6 +44,7 @@
 		glb?.parent_feature ? localizeFeatures([glb.parent_feature], loc) : []
 	);
 	let contains = $derived(localizeFeatures(glb?.contains ?? [], loc));
+	let isGroundPlace = $derived(glb?.source === 'telescopes');
 	let satelliteFeatures = $derived(localizeFeatures(glb?.satellite_features ?? [], loc));
 
 	// IAU diameters span small craters in metres to maria of thousands of km.
@@ -160,6 +165,29 @@
 			{/if}
 		</Row>
 	{/if}
+	{#if glb?.under_construction}
+		<Row label={m.ops_status()} value={m.telescope_under_construction()} />
+	{/if}
+	{#if glb?.kind}
+		<Row label={m.telescope_kind()} value={telescopeKindLabel(glb.kind)} />
+	{/if}
+	{#if glb?.aperture_m}
+		<Row
+			label={m.telescope_aperture()}
+			value={formatQuantity({ value: glb.aperture_m, unit: 'metre' })}
+		/>
+	{/if}
+	{#if glb?.first_light}
+		<Row label={m.telescope_first_light()} value={formatIsoDate(glb.first_light)} />
+	{/if}
+	{#if glb?.ended}
+		<Row label={m.telescope_ended()} value={formatIsoDate(glb.ended)} />
+	{/if}
+	{#if loc?.operators?.length}
+		<Row label={m.group_label_operators({ count: loc.operators.length })}>
+			<EntityLinks entities={loc.operators} />
+		</Row>
+	{/if}
 	<Row label={m.coordinates()} value={coordsText} />
 	{#if sizeRow}
 		<Row label={sizeRow.label} value={sizeRow.value} valueTooltip={sizeRow.tooltip} />
@@ -193,7 +221,7 @@
 		</Row>
 	{/if}
 	{#if parentFeature.length}
-		<Row label={m.feature_parent_feature()}>
+		<Row label={isGroundPlace ? m.telescope_site() : m.feature_parent_feature()}>
 			<EntityLinks entities={parentFeature} />
 		</Row>
 	{/if}
@@ -224,7 +252,7 @@
 		</Row>
 	{/if}
 	{#if satelliteFeatures.length}
-		<Row label={m.feature_satellite_features()}>
+		<Row label={isGroundPlace ? m.site_telescopes() : m.feature_satellite_features()}>
 			<EntityLinks entities={satelliteFeatures} />
 		</Row>
 	{/if}

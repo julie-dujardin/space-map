@@ -6,7 +6,12 @@
 
 import { describe, expect, it } from 'vitest';
 import * as m from '#lib/paraglide/messages.js';
-import { featureTypeLabel, featureTypeDescription, featureTypeLabelOfCode } from './feature-type';
+import {
+	featureTypeLabel,
+	featureTypeDescription,
+	featureTypeLabelOfCode,
+	telescopeKindLabel
+} from './feature-type';
 
 describe('featureTypeLabel', () => {
 	it('resolves the slug stem to its generated message', () => {
@@ -36,6 +41,13 @@ describe('featureTypeLabelOfCode', () => {
 		expect(featureTypeLabelOfCode('AA', slugs)).toBe(m.feature_type_label_crater());
 		expect(featureTypeLabelOfCode('L2', slugs)).toBe(m.travel_launch_pad());
 		expect(featureTypeLabelOfCode('ZZ', slugs)).toBe('ZZ');
+	});
+});
+
+describe('telescopeKindLabel', () => {
+	it('names what a telescope of the kind observes', () => {
+		expect(telescopeKindLabel('radio')).toBe(m.telescope_kind_radio());
+		expect(telescopeKindLabel('gravitational-wave')).toBe(m.telescope_kind_gravitational_wave());
 	});
 });
 

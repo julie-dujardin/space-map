@@ -22,6 +22,8 @@ export type ProviderKey =
 	| 'jpl-satellite-discovery'
 	| 'jpl-satellite-physical'
 	| 'mpc'
+	| 'mpc-observatories'
+	| 'openstreetmap'
 	| 'sbdb'
 	| 'ssodnet'
 	| 'truecolortools'
@@ -67,6 +69,16 @@ export const PROVIDERS: Record<ProviderKey, Provider> = {
 		url: 'https://www.minorplanetcenter.net/',
 		name: m.source_mpc_name,
 		role: m.source_mpc_role
+	},
+	'mpc-observatories': {
+		url: 'https://www.minorplanetcenter.net/iau/lists/ObsCodesF.html',
+		name: m.source_mpc_name,
+		role: m.source_observatory_positions_role
+	},
+	openstreetmap: {
+		url: 'https://www.openstreetmap.org/copyright',
+		name: m.source_openstreetmap_name,
+		role: m.source_observatory_positions_role
 	},
 	'iau-naming': {
 		url: 'https://planetarynames.wr.usgs.gov/',

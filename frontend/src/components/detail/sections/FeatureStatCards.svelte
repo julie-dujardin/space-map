@@ -33,7 +33,8 @@
 
 		const wd = detail?.global?.wikidata;
 		const depth = wd?.vertical_depth;
-		const height = wd?.height ?? wd?.elevation;
+		// The elevation of a place on Earth is a row, not a height.
+		const height = wd?.height ?? (isIauFeature(feature.featureId) ? wd?.elevation : undefined);
 		const length = wd?.length;
 		if (depth) out.push({ label: m.feature_depth(), value: formatQuantity(depth) });
 		else if (height) out.push({ label: m.feature_height(), value: formatQuantity(height) });

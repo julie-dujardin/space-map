@@ -21,8 +21,20 @@ import type {
 	QuantityWithUnit
 } from '#lib/fetch/objects/object-data.ts';
 
-/** Who lists a feature: the IAU's gazetteer, or GCAT for launch sites. */
-export type FeatureSource = 'iau' | 'gcat';
+/** Who lists a feature: the IAU's gazetteer, GCAT for launch sites, or our own
+ *  list of observatories, ground stations and telescopes. */
+export type FeatureSource = 'iau' | 'gcat' | 'telescopes';
+
+/** What a telescope detects, or for `solar` and `radar` what it is for. */
+export type TelescopeKind =
+	| 'optical'
+	| 'radio'
+	| 'solar'
+	| 'radar'
+	| 'gamma-ray'
+	| 'cosmic-ray'
+	| 'neutrino'
+	| 'gravitational-wave';
 
 /** Global per-feature payload. Mirrors `_build_detail_global` on the writer. */
 export interface FeatureGlobalData {
@@ -37,10 +49,26 @@ export interface FeatureGlobalData {
 	wikidata_qid?: string;
 	/** Photo (P18) and locator (P242) image manifest. `kind` distinguishes. */
 	images?: ObjectImage[];
+	kind?: TelescopeKind;
+	/** Diameter of the main mirror, lens or dish; of an array, that of one of
+	 *  its largest elements. */
+	aperture_m?: number;
+	/** Partial ISO date: "1973", "1973-02" or "1973-02-27". */
+	first_light?: string;
+	/** Partial ISO date of the last observation. */
+	ended?: string;
+	/** It does not observe yet. */
+	under_construction?: true;
+	/** Observatory code of the Minor Planet Center. */
+	mpc_code?: string;
+	/** Who the position of an observatory or a telescope is from, if not the
+	 *  Wikidata item. Absent for one set by hand. */
+	position_source?: 'openstreetmap' | 'mpc-observatories';
 	/** What the feature belongs to: "Abel" for the IAU's "Abel A", a launch
-	 *  site for a pad. */
+	 *  site for a pad, an observatory for a telescope. */
 	parent_feature?: EntityRef;
-	/** Inverse of `parent_feature`, of the features that have a page. */
+	/** Inverse of `parent_feature`, of the features that have a page: telescopes
+	 *  by aperture, largest first, the others by name. */
 	satellite_features?: EntityRef[];
 	/** Spatial children — features physically inside this one
 	 *  (Wikidata P706 + bbox/radius derivation, minus SF children). */
@@ -64,6 +92,8 @@ export interface FeatureGlobalData {
 export interface FeatureLocalizedData {
 	description?: string;
 	aliases?: string[];
+	/** Who runs an observatory, a ground station or a telescope. */
+	operators?: EntityRef[];
 	instance_of?: EntityRef[];
 	named_after?: EntityRef[];
 	/** Spatial parents — features/bodies this one is inside (Wikidata P706 +

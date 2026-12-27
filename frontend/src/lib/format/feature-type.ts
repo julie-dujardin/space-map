@@ -7,6 +7,7 @@
 
 import * as m from '#lib/paraglide/messages.js';
 import { FEATURE_TYPE_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
+import type { TelescopeKind } from '#lib/fetch/nomenclature/details.ts';
 
 // Generated keys, looked up dynamically.
 const messages = m as unknown as Record<string, (() => string) | undefined>;
@@ -32,6 +33,22 @@ export const PAGELESS_FEATURE_TYPES: Record<string, { label: () => string; after
 /** Localized name of a type code. `slugs` has the page of each code that has one. */
 export function featureTypeLabelOfCode(code: string, slugs: Record<string, string>): string {
 	return featureTypeLabel(slugs[code]) ?? PAGELESS_FEATURE_TYPES[code]?.label() ?? code;
+}
+
+const TELESCOPE_KINDS: Record<TelescopeKind, () => string> = {
+	optical: m.telescope_kind_optical,
+	radio: m.telescope_kind_radio,
+	solar: m.telescope_kind_solar,
+	radar: m.telescope_kind_radar,
+	'gamma-ray': m.telescope_kind_gamma_ray,
+	'cosmic-ray': m.telescope_kind_cosmic_ray,
+	neutrino: m.telescope_kind_neutrino,
+	'gravitational-wave': m.telescope_kind_gravitational_wave
+};
+
+/** What a telescope of `kind` observes: "Radio waves", "The Sun". */
+export function telescopeKindLabel(kind: TelescopeKind): string {
+	return TELESCOPE_KINDS[kind]();
 }
 
 function stem(slug: string): string {

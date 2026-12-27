@@ -7,10 +7,15 @@
 	import FeatureStatCards from '../sections/FeatureStatCards.svelte';
 	import ObjectStats from '../sections/ObjectStats.svelte';
 	import ObjectDescription from '../sections/ObjectDescription.svelte';
-	import type { FeatureSource } from '#lib/fetch/nomenclature/details.ts';
 	import FeatureProperties from '../sections/FeatureProperties.svelte';
 	import ObjectLinks from '../sections/ObjectLinks.svelte';
 	import SourcesFooter, { type Source as CitedSource } from '../sections/SourcesFooter.svelte';
+	import type { ProviderKey } from '#lib/credits/providers.ts';
+	import {
+		EARTH_FEATURE_CREDITS,
+		FEATURE_LIST_CREDITS,
+		featureCredits
+	} from '#lib/credits/feature-sources.ts';
 	import { cultureSource } from '../sections/culture-credits';
 	import MemberStrip from '../members/MemberStrip.svelte';
 	import BodyCrossRefs from './overview/BodyCrossRefs.svelte';
@@ -495,14 +500,15 @@
 			: data?.global?.cross_refs?.norad_cat_id != null
 	);
 	// The Surface Features page (`feature_type_count` marks it) counts them all.
-	let featureSources = $derived.by((): FeatureSource[] => {
+	let shownFeatureCredits = $derived.by((): readonly ProviderKey[] => {
 		if (feature) {
-			const source = load.featureDetail?.global?.source;
-			return source ? [source] : [];
+			const detail = load.featureDetail?.global;
+			return detail ? featureCredits(detail) : [];
 		}
 		const group = groupDetail?.global;
-		if (group?.feature_type_count != null) return ['iau', 'gcat'];
-		return group?.source ? [group.source] : [];
+		if (group?.feature_type_count != null)
+			return [...FEATURE_LIST_CREDITS.iau, ...EARTH_FEATURE_CREDITS];
+		return group?.source ? FEATURE_LIST_CREDITS[group.source] : [];
 	});
 	// The figures of a small-body collection are SBDB's, also where the lineup has
 	// too few spheres to claim SBDB itself.
@@ -754,7 +760,7 @@
 			global={data?.global ?? null}
 			works={groupWorkCredits}
 			earthSat={earthSatCredit}
-			{featureSources}
+			featureCredits={shownFeatureCredits}
 			wikipediaLicensed={!!data?.localized?.wikipedia?.extract}
 			pck={lineup.overviewCredits.pck}
 			lightcurvePole={lineup.overviewCredits.lightcurvePole}

@@ -330,7 +330,15 @@
 						m.source_mpc_name(),
 						m.source_mpc_role()
 					)}
-					{@render counted(['mpc'])}
+					{@render counted(['mpc', 'mpc-observatories'])}
+				</li>
+				<li>
+					{@render link(
+						'https://www.openstreetmap.org/copyright',
+						m.source_openstreetmap_name(),
+						m.source_observatory_positions_role()
+					)}
+					{@render counted(['openstreetmap'])}
 				</li>
 				<li>
 					{@render link(

@@ -3,6 +3,8 @@
 	import FeatureTypeFilter from '../sections/FeatureTypeFilter.svelte';
 	import PaginatedMemberList from '../members/PaginatedMemberList.svelte';
 	import SourcesFooter from '../sections/SourcesFooter.svelte';
+	import { EARTH_FEATURE_CREDITS, FEATURE_LIST_CREDITS } from '#lib/credits/feature-sources.ts';
+	import { EARTH_ID } from '#lib/constants.ts';
 	import type { SurfaceState } from '../state/surface-state.svelte';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import type { PositionedBody } from '#lib/types/objects.ts';
@@ -50,7 +52,7 @@
 	     different article from the one the overview tab covers. -->
 	<SourcesFooter
 		global={null}
-		featureSources={['iau']}
+		featureCredits={body?.data.id === EARTH_ID ? EARTH_FEATURE_CREDITS : FEATURE_LIST_CREDITS.iau}
 		wikipediaLicensed={!!surface.quadText?.extract}
 	/>
 </div>
