@@ -6,10 +6,6 @@
  */
 export const DRAWER_TOP_GAP_PX = 16;
 
-/** Where the drawer stops being a sidebar and becomes a bottom sheet. Shared
- *  so the placeholder frame and the drawer it stands in for can't disagree. */
-export const DRAWER_MQ = '(max-width: 768px)';
-
 /** The width of the desktop sidebar, px. Read from `--detail-panel`, the one
  *  place that sets it. */
 export function detailPanelPx(style = getComputedStyle(document.documentElement)): number {

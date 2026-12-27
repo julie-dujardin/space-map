@@ -4,6 +4,7 @@
 	import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 	import { attributionChips, type OrbitArchiveLabels } from '#lib/scene/state/attribution.ts';
 	import { GITHUB_REPO_URL } from '#lib/constants.ts';
+	import { dotted } from '#lib/format/bidi.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import AttributionPopover, { type CreditSection } from './AttributionPopover.svelte';
@@ -96,7 +97,7 @@
 						class={chip.whole ? 'shrink-0' : 'min-w-0 truncate last:min-w-28 last:shrink-[100000]'}
 					>
 						<span class={ink.dim}>{chip.label}:</span>
-						{chip.names.join(' · ')}
+						{dotted(chip.names)}
 					</span>
 				{/if}
 			{/each}

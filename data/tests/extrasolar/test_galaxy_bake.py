@@ -23,6 +23,13 @@ from tests.extrasolar.test_galaxy_images import DEC, RA, _wcs
 SCRIPTS = Path(__file__).parents[2] / "scripts"
 
 
+@pytest.fixture(autouse=True)
+def _no_tables(monkeypatch):
+    """A test starts as a process does, with no table loaded."""
+    for tables in ("_sga", "_sga_rows", "_bricks"):
+        monkeypatch.setattr(driver, tables, {})
+
+
 def _script(name: str):
     spec = importlib.util.spec_from_file_location(name, SCRIPTS / f"{name}.py")
     assert spec is not None and spec.loader is not None

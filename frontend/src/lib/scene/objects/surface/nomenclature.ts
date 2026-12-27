@@ -82,7 +82,7 @@ const FEATURE_LINE_H = 16;
  *  IAU descriptor codes — see `FEATURE_TYPES` in the data package. */
 const NON_CIRCULAR_TYPE_CODES = new Set([
 	'CA', // catena — crater chains
-	'CH', // chasma — deep elongated depressions
+	'CM', // chasma — deep elongated depressions
 	'DO', // dorsum — ridges
 	'FL', // fluctus — flow terrain
 	'FO', // fossa — long narrow depressions
@@ -91,6 +91,18 @@ const NON_CIRCULAR_TYPE_CODES = new Set([
 	'RU', // rupes — scarps
 	'VA' // vallis — valleys
 ]);
+
+/** The diameter a feature's label is sized and ranked by. 0 for a non-circular
+ *  feature: it fails every size check, which leaves only the selected-feature
+ *  exemption. */
+export function labelDiameterM(
+	feature: { typeCode: string; diameterM: number },
+	hostRadiusKm: number
+): number {
+	return NON_CIRCULAR_TYPE_CODES.has(feature.typeCode)
+		? 0
+		: featureDiameterM(feature.diameterM, hostRadiusKm);
+}
 
 /** Click on a feature label: the feature's id, the lat/lon to fly to, and its
  *  IAU diameter (0 when unknown) for the zoom. */
@@ -136,7 +148,7 @@ export async function attachNomenclatureLabels(
 			name: f.name,
 			lat: f.lat,
 			lon: f.lon,
-			drawnM: NON_CIRCULAR_TYPE_CODES.has(f.typeCode) ? 0 : featureDiameterM(f.diameterM, radiusKm),
+			drawnM: labelDiameterM(f, radiusKm),
 			featureId: f.featureId,
 			onTap: () => onFeatureSelect?.(f.featureId, f.lat, f.lon, f.diameterM)
 		})),

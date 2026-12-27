@@ -53,7 +53,7 @@
 			<img
 				src={smallestVariantUrl(image)}
 				srcset={imageSrcset(image)}
-				sizes="(min-width: 768px) 180px, 45vw"
+				sizes="(min-width: 48rem) 180px, 45vw"
 				width={image.width}
 				height={image.height}
 				loading="lazy"

@@ -10,7 +10,7 @@ vi.mock('$app/paths', () => ({
 			.replace('/[[name]]', params.name ? `/${params.name}` : '')
 }));
 
-import { bodyHref, planetHref, searchHitHref } from './page-href';
+import { bodyHref, groupHref, planetHref, searchHitHref } from './page-href';
 import { toHit } from '#lib/search/client.ts';
 
 vi.mock('$app/env/public', () => ({
@@ -35,5 +35,11 @@ describe('the page of a planet', () => {
 			planet: { host_id: 'x-20657986', number: 1 }
 		});
 		expect(searchHitHref(hit, 'Kepler-16 b')).toBe('/x/20657986/b/1/Kepler-16%20b');
+	});
+});
+
+describe('the name in an address', () => {
+	it('leaves out the direction marks of the message', () => {
+		expect(groupHref('const-ses', '\u200fSES')).toMatch(/\/SES$/);
 	});
 });

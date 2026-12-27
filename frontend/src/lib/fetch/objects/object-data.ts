@@ -600,6 +600,9 @@ export interface GlobalObjectData extends BodyMassFields {
 	/** The eight planets only: their most specific planet families, as the
 	 *  exoplanet rules give them. */
 	planet_families?: string[];
+	/** The eight planets only: the published sidereal period. Osculating
+	 *  elements of an outer planet swing with the pull of the others. */
+	orbital_period_days?: number;
 	/** True when this body has IAU planetary nomenclature features exported.
 	 *  Gates the per-body fetch of `v1/nomenclature/{positions,__global__}/{id}.*`. */
 	has_nomenclature?: true;

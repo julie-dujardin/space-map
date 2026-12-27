@@ -73,14 +73,14 @@
 								href={targetHref(appState, entityTarget(entity), entity.name)}
 								onclick={targetClick(nav, entityTarget(entity), entity.name)}
 								class="inline-flex max-w-full items-center gap-1 align-bottom"
-								><span class="truncate">{display}</span></Link
+								><span dir="auto" class="truncate">{display}</span></Link
 							>
 						{:else if entity.wikipedia}
 							<Link href={entity.wikipedia} external class="max-w-full align-bottom"
-								><span class="truncate">{display}</span></Link
+								><span dir="auto" class="truncate">{display}</span></Link
 							>
 						{:else}
-							<span class="truncate block">{display}</span>
+							<span dir="auto" class="truncate block">{display}</span>
 						{/if}
 					</span>
 				{/snippet}

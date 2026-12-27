@@ -100,7 +100,11 @@
 {#snippet row(e: CountPerBodyEntry)}
 	{@const tip = tooltip?.(e)}
 	{@const figure = text ? text(e) : formatNumber(e.n)}
-	<div class="text-muted-foreground truncate text-sm" title={e.hint ? undefined : label(e)}>
+	<div
+		dir="auto"
+		class="text-muted-foreground truncate text-sm"
+		title={e.hint ? undefined : label(e)}
+	>
 		{#if e.hint}
 			<Hinted text={label(e)} hint={e.hint} inLink={!!(appState && e.primary_id)} />
 		{:else}

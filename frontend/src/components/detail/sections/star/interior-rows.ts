@@ -61,7 +61,7 @@ function fractionText(block: InteriorBlock, material: string): string | null {
 }
 
 function densityText(gcm3: number | [number, number]): string {
-	const parts = (v: number) => quantityParts({ value: v, unit: DENSITY_UNIT }, true);
+	const parts = (v: number) => quantityParts({ value: v, unit: DENSITY_UNIT });
 	if (typeof gcm3 === 'number') return ltrIsolate(joinParts(parts(gcm3)));
 	return ltrIsolate(formatSpan(parts(gcm3[0]), parts(gcm3[1])));
 }

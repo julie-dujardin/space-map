@@ -44,7 +44,7 @@ export function blockedText(state: TravelPanelState, route: Route): Blocked | nu
 	if (result.status === 'over-payload' && result.payloadKg !== undefined) {
 		return out(
 			m.travel_lifts({
-				value: formatQuantity({ value: result.payloadKg, unit: 'kilogram' }, true)
+				value: formatQuantity({ value: result.payloadKg, unit: 'kilogram' })
 			})
 		);
 	}

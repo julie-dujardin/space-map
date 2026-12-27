@@ -54,12 +54,12 @@
 					variant="heading"
 					class="flex min-w-0 items-baseline gap-2"
 				>
-					<span class="truncate">{title}</span>
+					<span dir="auto" class="truncate">{title}</span>
 					{#if titleMeta}{@render titleCount()}{/if}
 				</Link>
 			{:else}
 				<span class="flex min-w-0 items-baseline gap-2">
-					<span class="truncate">{title}</span>
+					<span dir="auto" class="truncate">{title}</span>
 					{#if titleMeta}{@render titleCount()}{/if}
 				</span>
 			{/if}

@@ -2,23 +2,19 @@
 	import { getContext } from 'svelte';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import LayersIcon from '@lucide/svelte/icons/layers';
+	import type { TextLine } from '#lib/format/bidi.ts';
 	import { formatCompactNumber } from '#lib/format/quantities.ts';
 	import { groupHitPage, type SearchHit } from '#lib/search/client.ts';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
-	import {
-		applyFeature,
-		applyFocus,
-		applyGroup,
-		serializeUrl,
-		urlTypeFromId
-	} from '#lib/state/url.ts';
+	import { applyFeature, applyFocus, serializeUrl, urlTypeFromId } from '#lib/state/url.ts';
+	import { groupHref } from '#lib/state/focus-link.ts';
 	import { searchHitHref } from '#lib/state/page-href.ts';
 	import { isModifiedClick } from '#lib/modified-click.ts';
 
 	type Props = {
 		hit: SearchHit;
 		name: string;
-		secondary: string;
+		secondary: TextLine;
 		thumbnail?: string;
 		/** DOM id referenced by the combobox input's aria-activedescendant. */
 		id: string;
@@ -45,10 +41,9 @@
 			return serializeUrl(
 				applyFeature(view, { bodyId: hit.body_id, featureId: hit.feature_id, featureName: name })
 			);
-		// The click flies to the group's anchor, so the href lands there too.
 		if (hit.kind === 'group') {
 			const { slug, figure } = groupHitPage(hit);
-			return serializeUrl(applyGroup(view, slug, name, { frame: true, figure }));
+			return groupHref(appState, slug, name, { figure, framed: true });
 		}
 		return serializeUrl(applyFocus(view, { type: urlTypeFromId(hit.id), id: hit.id, name }));
 	});
@@ -107,8 +102,10 @@
 
 	<span class="flex flex-col gap-0.5 min-w-0 flex-1">
 		<span dir="auto" class="text-sm text-foreground truncate">{name}</span>
-		{#if secondary}
-			<span dir="auto" class="text-xs text-muted-foreground truncate">{secondary}</span>
+		{#if secondary.text}
+			<span dir={secondary.dir} class="text-xs text-muted-foreground truncate"
+				>{secondary.text}</span
+			>
 		{/if}
 	</span>
 

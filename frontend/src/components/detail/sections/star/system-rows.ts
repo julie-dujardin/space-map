@@ -50,7 +50,12 @@ import {
 	powerOfTen,
 	sigFigures
 } from '#lib/format/quantities.ts';
-import { massReading, solarMassReading, starTemperatureReading } from '#lib/format/readings.ts';
+import {
+	lengthReading,
+	massReading,
+	solarMassReading,
+	starTemperatureReading
+} from '#lib/format/readings.ts';
 import { systemRows, type StarSystem, type SystemRow } from '#lib/state/star-system.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import { formatJulianDay } from '../planet/planet-rows';
@@ -64,7 +69,6 @@ import {
 	withUlxSections
 } from './compact-rows';
 import {
-	PC_LY,
 	diameterRow,
 	diameterStat,
 	distanceStat,
@@ -83,7 +87,6 @@ import {
 	distanceReason,
 	sharedUncertainty,
 	surfaceReason,
-	units,
 	withAccuracy,
 	type DistanceCard,
 	type StarRowEntry,
@@ -259,7 +262,7 @@ function orbitElements(orbit: PairOrbit): {
 			label: m.semi_major_axis(),
 			value: joinParts({
 				value: sigFigures(orbit.semiMajorAxis, digits('semi_major_axis', AXIS)),
-				unit: formatUnit('astronomical_unit', true)
+				unit: formatUnit('astronomical_unit')
 			}),
 			note: note('semi_major_axis'),
 			tooltip: angular === null ? undefined : arcseconds(angular)
@@ -341,7 +344,7 @@ function placeRows(node: SystemNode, system: StarSystem | null): StarRowEntry[] 
 		distance !== null
 			? {
 					label: m.star_row_distance(),
-					value: joinParts({ value: sigFigures(distance.pc * PC_LY), unit: units().ly }),
+					...lengthReading(distance.pc),
 					note: distanceNote(node),
 					tooltip: distance.reason ?? distance.uncertainty
 				}
@@ -477,7 +480,7 @@ function heldMassRow(
 			lower * scale,
 			upper * scale,
 			errorDecimals(((upper - lower) * scale) / 2, true),
-			{ unit: formatUnit('kilogram', true) },
+			{ unit: formatUnit('kilogram') },
 			power
 		),
 		tooltip: earthRatioSpan(lower, upper, { words: SUN_WORDS }),

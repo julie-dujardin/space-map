@@ -7,8 +7,10 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+	buildLineup,
 	craftGeometryFromMember,
 	geometryFromMember,
+	oneCraftPerModel,
 	renderableCount,
 	starGeometryFromMember
 } from './lineup';
@@ -113,5 +115,16 @@ describe('starGeometryFromMember', () => {
 		const sun = { name: 'Sun', id: 'naif-10', radii: { a: 695700, b: 695700, c: 695700 } };
 		expect(starGeometryFromMember(sun)?.photosphere).toEqual({ teff: 5772 });
 		expect(geometryFromMember(sun)?.photosphere).toEqual({ teff: 5772 });
+	});
+});
+
+describe('oneCraftPerModel', () => {
+	it('keeps the first craft of each model', () => {
+		const craft = (id: string, model: string) => ({ id, name: id, model, length_m: 4 });
+		const row = buildLineup(
+			[craft('a', 'starlink-v1'), craft('b', 'starlink-v1'), craft('c', 'dragon-2')],
+			craftGeometryFromMember
+		);
+		expect(oneCraftPerModel(row).map((b) => b.id)).toEqual(['a', 'c']);
 	});
 });

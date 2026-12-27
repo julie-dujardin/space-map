@@ -254,8 +254,7 @@ export const KIND_PLOTS: Record<string, KindPlotConfig> = {
 			flag: 'semi_major_axis_flag',
 			label: m.scatter_axis_a,
 			tip: m.semi_major_axis,
-			format: (v) =>
-				joinParts({ value: sigFigures(v), unit: formatUnit('astronomical_unit', true) })
+			format: (v) => joinParts({ value: sigFigures(v), unit: formatUnit('astronomical_unit') })
 		},
 		y: PLANET_MASS,
 		named: { from: 'solar', labelled: () => true, r: 3.5, legend: m.tab_solar_system },

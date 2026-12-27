@@ -51,7 +51,7 @@
 		if (fit.status === 'over-payload') {
 			return {
 				text: m.travel_over_hold({
-					value: formatQuantity({ value: fit.capacityKg, unit: 'kilogram' }, true)
+					value: formatQuantity({ value: fit.capacityKg, unit: 'kilogram' })
 				}),
 				warn: true
 			};
@@ -115,7 +115,7 @@
 				class={INPUT}
 				oninput={(e) => onPayloadChange(parseAmount(e.currentTarget.value))}
 			/>
-			<span class="text-muted-foreground shrink-0 text-xs">{formatUnit('kilogram', true)}</span>
+			<span class="text-muted-foreground shrink-0 text-xs">{formatUnit('kilogram')}</span>
 			<button
 				type="button"
 				class={STEP}

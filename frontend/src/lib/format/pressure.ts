@@ -58,9 +58,9 @@ export function formatPressure(pa: number): string {
  *  there is no pressure to quote — the shared `PartsOf` has no such case. */
 function pressureParts(pa: number): Parts | null {
 	if (!Number.isFinite(pa) || pa <= 0) return null;
-	if (pa >= 1e3) return { value: sigFigures(pa / 1e5, 3), unit: formatUnit('bar', true) };
+	if (pa >= 1e3) return { value: sigFigures(pa / 1e5, 3), unit: formatUnit('bar') };
 	const value = pa >= 1e-2 ? sigFigures(pa, 3) : scientificNotation(pa);
-	return { value, unit: formatUnit('pascal', true) };
+	return { value, unit: formatUnit('pascal') };
 }
 
 /**

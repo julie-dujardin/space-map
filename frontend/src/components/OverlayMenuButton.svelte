@@ -2,6 +2,8 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import { Dialog } from 'bits-ui';
 	import { getContext, hasContext, type Component, type Snippet } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { MD_UP } from '#lib/breakpoint.ts';
 	import type { MapCover } from '#lib/state/map-cover.svelte.ts';
 	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import * as m from '#lib/paraglide/messages.js';
@@ -20,15 +22,8 @@
 	let { title, Icon, triggerClass, children }: Props = $props();
 
 	let open = $state(false);
-	let isMobile = $state(false);
-
-	$effect(() => {
-		const mq = window.matchMedia('(max-width: 767px)');
-		isMobile = mq.matches;
-		const onChange = (e: MediaQueryListEvent) => (isMobile = e.matches);
-		mq.addEventListener('change', onChange);
-		return () => mq.removeEventListener('change', onChange);
-	});
+	const desktop = new MediaQuery(MD_UP);
+	const isMobile = $derived(!desktop.current);
 
 	// A fullscreen panel can pause the map it covers.
 	const mapCover = hasContext('mapCover') ? getContext<MapCover>('mapCover') : null;

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { calendarFields, FRENCH_REPUBLICAN } from '#lib/time/calendars/index.ts';
 import { dateToJdn } from '#lib/time/calendars/day-number.ts';
 import { dateToJD } from '#lib/time/jd.ts';
-import { axisTicks } from './axis';
+import { axisTicks, nearestEntryIndex } from './axis';
 
 const jd = (y: number, m: number, d: number) => dateToJD(new Date(y, m - 1, d));
 
@@ -84,5 +84,24 @@ describe('axisTicks round years across an era', () => {
 		expect(ticks.length).toBeGreaterThan(0);
 		// Astronomical −499 is 500 BC.
 		for (const tick of ticks) expect((1 - tick.date.getFullYear()) % 50).toBe(0);
+	});
+});
+
+describe('nearestEntryIndex', () => {
+	const at = (...jds: number[]) => jds.map((jd) => ({ startJd: jd, endJd: jd }));
+
+	it('takes the closest entry on either side', () => {
+		const entries = at(10, 20, 40);
+		expect([0, 14, 16, 29, 31, 99].map((jd) => nearestEntryIndex(entries, jd))).toEqual([
+			0, 0, 1, 1, 2, 2
+		]);
+	});
+
+	it('takes the first of entries at the same moment', () => {
+		expect(nearestEntryIndex(at(10, 20, 20), 20)).toBe(1);
+	});
+
+	it('has none in an empty run', () => {
+		expect(nearestEntryIndex([], 5)).toBe(-1);
 	});
 });

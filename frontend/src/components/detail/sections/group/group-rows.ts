@@ -7,12 +7,11 @@
 import * as m from '#lib/paraglide/messages.js';
 import type { GroupMass, GroupRow } from '#lib/fetch/extrasolar/groups.ts';
 import { formatNumber } from '#lib/format/quantities.ts';
-import { solarMassReading } from '#lib/format/readings.ts';
+import { lengthReading, solarMassReading } from '#lib/format/readings.ts';
 import type { Stat } from '../kit/StatCard.svelte';
 import {
 	distanceCard,
 	distanceRows,
-	lengthReading,
 	magnitudeValue,
 	measuredValue,
 	positionRows
@@ -80,7 +79,7 @@ export function groupSections(group: GroupRow | null): StarSection[] {
 				group.r500 && {
 					label: m.galaxy_group_row_r500(),
 					definition: m.tooltip_r500(),
-					...lengthReading(group.r500.value, group.r500.error)
+					...lengthReading(group.r500.value, { error: group.r500.error })
 				},
 				richness && {
 					label: m.galaxy_group_row_richness(),

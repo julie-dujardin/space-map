@@ -326,7 +326,7 @@
 			<ChevronRightIcon class="text-muted-foreground size-3 self-center rtl:rotate-180" />
 		{/if}
 		{#if caption}
-			<span class="truncate font-medium">{caption.name}</span>
+			<span dir="auto" class="truncate font-medium">{caption.name}</span>
 			<span class="text-muted-foreground tabular-nums">
 				{m.feature_quadrangle_count({ count: formatCompactNumber(caption.n) })}
 			</span>

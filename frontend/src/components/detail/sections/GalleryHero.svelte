@@ -69,7 +69,7 @@
 		<img
 			src={variantUrl(image, 's')}
 			{srcset}
-			sizes="(min-width: 768px) 350px, 90vw"
+			sizes="(min-width: 48rem) 350px, 90vw"
 			width={image.width}
 			height={image.height}
 			{alt}

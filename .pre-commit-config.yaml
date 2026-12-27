@@ -67,11 +67,3 @@ repos:
         language: system
         pass_filenames: false
         files: ^frontend/
-
-      - id: build-frontend
-        name: build (frontend)
-        entry: bash -c 'cd frontend && pnpm build'
-        language: system
-        pass_filenames: false
-        files: ^frontend/
-        stages: [manual]

@@ -142,6 +142,8 @@ export class ContextManager {
 	/** The slug the filter is installed for, or being installed for. Undefined
 	 *  after an install that failed: the scene then matches no slug. */
 	private currentGroupSlug: string | null | undefined = null;
+	/** The slug whose filter is in place, members and all. */
+	private installedGroupSlug: string | null = null;
 	/** The install of {@link currentGroupSlug}. */
 	private groupFilterJob: Promise<void> = Promise.resolve();
 	/** Notified after `earthSatFilter` is set. Ramps emphasis / bulk-promotes
@@ -194,20 +196,18 @@ export class ContextManager {
 		return this.currentGroupSlug === CAT_PROBES ? ALL_PROBES : this.missionMemberIds;
 	}
 
-	/** True when an /g/<slug> view is active and the body belongs to it — keeps
-	 *  the group view sticky when a member is clicked. */
-	isMemberOfActiveGroup(bodyId: string): boolean {
+	/** Whether the body belongs to the active /g/<slug> view, which a click on a
+	 *  member keeps open. Undefined while the members are not known: they are
+	 *  loading, or did not load. */
+	isMemberOfActiveGroup({ data }: PositionedBody): boolean | undefined {
+		const bodyId = data.id;
 		if (this.missionMemberIds?.has(bodyId) === true) return true;
 		if (this.earthSatFilter?.has(bodyId) === true) return true;
 		const types = this.earthTypeFilter;
-		if (types) {
-			const type = this.bodies.getBody(bodyId)?.data.objectType;
-			if (type !== undefined && types.has(type)) return true;
-		}
+		if (types?.has(data.objectType)) return true;
 		const f = this.smallBodyFilter;
-		// No small-body group active: nothing is a member through this path.
-		if (f === null) return false;
-		return matchesSmallBodyFilter(this.bodies, bodyId, f);
+		if (f !== null && matchesSmallBodyFilter(this.bodies, bodyId, f)) return true;
+		return this.installedGroupSlug === this.currentGroupSlug ? false : undefined;
 	}
 
 	async load(date: Date, targetId?: string): Promise<void> {
@@ -288,9 +288,14 @@ export class ContextManager {
 		this.currentGroupSlug = slug;
 		const job = this.installGroupFilter(slug);
 		this.groupFilterJob = job;
-		job.catch(() => {
-			if (this.groupFilterJob === job) this.currentGroupSlug = undefined;
-		});
+		job.then(
+			() => {
+				if (this.groupFilterJob === job) this.installedGroupSlug = slug;
+			},
+			() => {
+				if (this.groupFilterJob === job) this.currentGroupSlug = undefined;
+			}
+		);
 		return job;
 	}
 

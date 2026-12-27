@@ -673,7 +673,7 @@
 	function width(slug: string): string | null {
 		const feature = rows.get(slug)!.feature;
 		if (feature.width_km === undefined) return null;
-		return formatQuantity({ value: feature.width_km, unit: 'kilometre' }, true);
+		return formatQuantity({ value: feature.width_km, unit: 'kilometre' });
 	}
 
 	/** What a row owes its own width mark, the flex gaps beside it included.

@@ -1,6 +1,7 @@
 import * as m from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { classNameFromSlug, orbitClassLabel } from '#lib/charts/orbit-zones.ts';
+import { dotted, type TextLine } from '#lib/format/bidi.ts';
 import { featureTypeLabel } from '#lib/format/feature-type.ts';
 import { categoryLabel, groupNameMessage, isCategoryPage } from '#lib/format/group.ts';
 import {
@@ -8,6 +9,7 @@ import {
 	localizedName,
 	planetHostName,
 	type GroupHit,
+	type PadHit,
 	type SearchHit
 } from '#lib/search/client.ts';
 
@@ -97,15 +99,22 @@ function systemFact(hit: SearchHit): string | null {
 
 /** The line under a result's name: its own description when it has one, else
  *  what it is and what it belongs to. A star system's facts lead the line. */
-export function secondaryText(hit: SearchHit, resolve: HitLabelResolvers): string {
+export function secondaryLine(hit: SearchHit, resolve: HitLabelResolvers): TextLine {
 	// Its description only calls a satellite system a barycenter.
 	if (hit.kind === 'object' && hit.moon_count !== undefined) {
-		return m.moons_count_moon({ count: hit.moon_count });
+		return { text: m.moons_count_moon({ count: hit.moon_count }) };
 	}
+	// The description can be the English one, for want of the reader's.
 	const desc = localizedDescription(hit, getLocale());
 	const fact = systemFact(hit);
-	if (desc) return fact ? `${fact} · ${desc}` : desc;
-	if (fact) return fact;
+	if (desc) return fact ? { text: dotted([fact, desc]) } : { text: desc, dir: 'auto' };
+	// A pad says where it is; its own name is only ever a complex number.
+	if (hit.kind === 'pad') return { text: hit.site_name, dir: 'auto' };
+	return { text: fact ?? kindAndHost(hit, resolve) };
+}
+
+/** What a hit is, and what it belongs to. */
+function kindAndHost(hit: Exclude<SearchHit, PadHit>, resolve: HitLabelResolvers): string {
 	if (hit.kind === 'feature') {
 		return m.search_secondary_feature_on({
 			type: resolve.featureTypeLabel(hit.feature_type),
@@ -113,8 +122,6 @@ export function secondaryText(hit: SearchHit, resolve: HitLabelResolvers): strin
 		});
 	}
 	if (hit.kind === 'group') return '';
-	// A pad says where it is; its own name is only ever a complex number.
-	if (hit.kind === 'pad') return hit.site_name;
 	// A planet of another system names its star, a star of one its planets.
 	if (hit.kind === 'planet') {
 		return m.search_secondary_orbiting({

@@ -33,7 +33,7 @@ export interface CraftSpec {
 }
 
 function kilograms(kg: number): string {
-	return formatQuantity({ value: Math.round(kg), unit: 'kilogram' }, true);
+	return formatQuantity({ value: Math.round(kg), unit: 'kilogram' });
 }
 
 /**

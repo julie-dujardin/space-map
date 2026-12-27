@@ -144,8 +144,16 @@ def _isolated_panorama_digests(tmp_path, monkeypatch):
     )
 
 
-@pytest.fixture(autouse=True)
-def _isolated_export_removals(tmp_path, monkeypatch):
+@pytest.fixture(scope="session")
+def _session_monkeypatch() -> Iterator[pytest.MonkeyPatch]:
+    """For what keeps an export off the machine: a module's fixture may export,
+    and it runs before any patch of a test."""
+    with pytest.MonkeyPatch.context() as patch:
+        yield patch
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _isolated_export_removals(tmp_path_factory, _session_monkeypatch):
     """Keep an export off the machine it is tested on: a replaced tree is
     removed by a detached child and never by a unit in the systemd of the
     user, and the scratch of an export into a patched TILES_DIR is not the
@@ -153,8 +161,10 @@ def _isolated_export_removals(tmp_path, monkeypatch):
     from space_map_data.export import swap
     from space_map_data.export.extrasolar import build
 
-    monkeypatch.setattr(swap, "_unit", lambda trash: None)
-    monkeypatch.setattr(build, "EXTRASOLAR_SCRATCH_DIR", tmp_path / "local-scratch")
+    _session_monkeypatch.setattr(swap, "_unit", lambda trash: None)
+    _session_monkeypatch.setattr(
+        build, "EXTRASOLAR_SCRATCH_DIR", tmp_path_factory.mktemp("local") / "scratch"
+    )
 
 
 def removals_done(directory: Path, pattern: str = "*old-*") -> None:
@@ -179,22 +189,24 @@ def _empty_stellar_grid(tmp_path_factory):
     return out
 
 
-@pytest.fixture(autouse=True)
-def _no_nebula_shapes(monkeypatch):
+@pytest.fixture(scope="session", autouse=True)
+def _no_nebula_shapes(_session_monkeypatch):
     """Keep the export off the shape sources in the downloads, whose fits take
     minutes. A test that needs shapes gives its own."""
     from space_map_data.extrasolar.nebulae.shapes import build
 
-    monkeypatch.setattr(build, "fitted", lambda **_: iter(()))
+    _session_monkeypatch.setattr(build, "fitted", lambda **_: iter(()))
 
 
-@pytest.fixture(autouse=True)
-def _no_stellar_tracks(_empty_stellar_grid, monkeypatch):
+@pytest.fixture(scope="session", autouse=True)
+def _no_stellar_tracks(_empty_stellar_grid, _session_monkeypatch):
     """Keep the export's Interior table off the real MIST tracks and tables,
     which take minutes to build. A test that needs a grid gives its own."""
     from space_map_data.extrasolar.interiors import grid
 
-    monkeypatch.setattr(grid, "ready", lambda tracks_dir, root: _empty_stellar_grid)
+    _session_monkeypatch.setattr(
+        grid, "ready", lambda tracks_dir, root: _empty_stellar_grid
+    )
 
 
 @pytest.fixture

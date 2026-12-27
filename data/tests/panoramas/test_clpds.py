@@ -230,8 +230,8 @@ def test_the_moon_spells_the_same_label_differently():
 
 
 def test_every_release_names_a_body_the_export_knows():
-    from space_map_data.panoramas.missions import body_id, probe_id
+    from space_map_data.panoramas.missions import body_id, page_id
 
     for release in clpds.RELEASES.values():
         assert body_id(release.slug) == release.body_id
-        assert probe_id(release.slug)
+        assert page_id(release.slug)

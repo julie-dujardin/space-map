@@ -1,5 +1,7 @@
 /** The parts both credit lines are built from. */
 
+import { dotted } from '#lib/format/bidi.ts';
+
 export const HOME_URL = 'https://spacemap.co';
 export const CREDITS_URL = 'https://spacemap.co/credits';
 
@@ -32,5 +34,5 @@ export function fillGroup(el: HTMLElement, label: string, names: readonly string
 	const tag = document.createElement('span');
 	tag.className = 'sm-attribution__label';
 	tag.textContent = `${label}:`;
-	el.replaceChildren(tag, ` ${names.join(' · ')}`);
+	el.replaceChildren(tag, ` ${dotted(names)}`);
 }

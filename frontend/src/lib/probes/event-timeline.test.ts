@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 // the test is that the right one is picked.
 
 import { coverageGaps, eventStripItems } from './event-timeline';
+import { dotted } from '#lib/format/bidi.ts';
 import type { ProbeEvent } from '#lib/fetch/objects/object-data.ts';
 
 const LAUNCH: ProbeEvent = {
@@ -43,7 +44,7 @@ describe('eventStripItems', () => {
 	it('names the event and hangs its place and purpose underneath', () => {
 		const [flyby] = eventStripItems([FLYBY]);
 		expect(flyby.label).toBe('Flyby');
-		expect(flyby.detail).toBe('Venus · gravity assist');
+		expect(flyby.detail).toBe(dotted(['Venus', 'gravity assist']));
 	});
 
 	it('calls an arrival that destroyed the craft an impact', () => {

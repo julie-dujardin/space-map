@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onDestroy, onMount, setContext, tick, untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { MD_UP } from '#lib/breakpoint.ts';
 	import { toast } from 'svelte-sonner';
 	import Scene from './Scene.svelte';
 	import { lockPageZoom } from '#lib/page-zoom.ts';
@@ -131,13 +133,18 @@
 	import { coverageOf } from '#lib/fetch/coverage.ts';
 	import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
 	import { watchDataVersion } from '#lib/fetch/version-check.ts';
-	import { fetchGroupDetail } from '#lib/fetch/groups/details.ts';
+	import { fetchGroupDetail, leadMemberId } from '#lib/fetch/groups/details.ts';
 	import { localName } from '#lib/format/name.ts';
 	import { fetchLaunchRange, PAD_DIAMETER_M } from '#lib/fetch/groups/launch-labels.ts';
 	import { isLaunchSiteSlug } from '#lib/travel/launch-pad.ts';
-	import { MISSION_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
 	import { isModelBearing } from '#lib/scene/objects/body/model.ts';
-	import { pageSkyOf, urlTypeFromId } from '#lib/state/url.ts';
+	import {
+		groupAnchor,
+		isCameraFree,
+		isSkyPage,
+		pageSkyOf,
+		urlTypeFromId
+	} from '#lib/state/url.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { loadProgress } from '#lib/scene/state/load-progress.svelte.ts';
@@ -207,7 +214,9 @@
 	/** Say what a navigation did that the reader did not ask for: it changed
 	 *  the date, the object has no place, or its data did not load. */
 	async function reportArrival(arrival: Arrival, id: string, name?: string): Promise<void> {
-		if (arrival.outcome === 'superseded') return;
+		const superseded = arrival.outcome === 'superseded';
+		if (superseded && !arrival.clockMoved) return;
+		const { jumps } = clock;
 		// A bare `/e/<id>` link carries no name; the view has the export's once
 		// the page has read it, and the catalogue and the localized bundle do.
 		// Under a page over the view, the view's name is the page's.
@@ -221,6 +230,9 @@
 		// a timed toast before it paints. The next one replaces it.
 		const sticky = { duration: Number.POSITIVE_INFINITY, closeButton: true };
 		if (arrival.clockMoved) {
+			// A later navigation moved the clock while the name loaded.
+			if (clock.jumps !== jumps)
+				return reportArrival({ ...arrival, clockMoved: undefined }, id, label);
 			toast.info(m.clock_moved_title(), {
 				id: 'clock-moved',
 				description: m.clock_moved_body({
@@ -231,6 +243,8 @@
 				...sticky
 			});
 		}
+		// What replaced it says the rest.
+		if (superseded) return;
 		const noPosition =
 			arrival.outcome === 'failed'
 				? m.object_load_failed({ name: label })
@@ -347,22 +361,6 @@
 
 	type LaunchGround = { lat: number; lon: number; diameterM: number };
 
-	/** Open the page of a launch range over its ground, or over `place` on it. */
-	async function openLaunchSite(slug: string, name: string, place?: LaunchGround) {
-		appState.setGroup(slug, name, { frame: true });
-		// The `goTo` starts first: started after the reads, it would cancel that of
-		// an object picked during them.
-		const [arrival, ground] = await Promise.all([
-			map.goTo(EARTH_ID, { camera: 'none' }),
-			place ?? rangeGround(slug),
-			loadRadii(EARTH_ID)
-		]);
-		void reportArrival(arrival, EARTH_ID);
-		if (!arrival.body || !onLaunchSite(slug)) return;
-		if (ground) frameLaunch(slug, ground, 'turn');
-		else map.focusOnBody(EARTH_ID, appState.view.zoom, DEFAULT_FRAMING_LAT, DEFAULT_FRAMING_LON);
-	}
-
 	async function rangeGround(slug: string): Promise<LaunchGround | null> {
 		const range = await fetchLaunchRange(slug);
 		return range && { lat: range.lat, lon: range.lon, diameterM: range.diameter_m };
@@ -372,18 +370,16 @@
 	const onLaunchSite = (slug: string) =>
 		appState.view.groupSlug === slug && appState.view.id === EARTH_ID;
 
-	// Open a /g/<slug> group view, framing its camera anchor at the default angle.
-	function openGroup(slug: string, name: string, figure?: string) {
-		if (isLaunchSiteSlug(slug)) {
-			void openLaunchSite(slug, name);
-			return;
-		}
-		appState.setGroup(slug, name, { frame: true, figure });
-		// setGroup parked view.id/zoom on the group anchor; the default framing
-		// angle lands the camera there instead of the prior angle. A camera on a
-		// feature has no anchor to go to: it stays.
-		if (appState.view.featureId !== null) return;
-		map.focusOnBody(appState.view.id, appState.view.zoom, DEFAULT_FRAMING_LAT, DEFAULT_FRAMING_LON);
+	// Open a /g/<slug> group view and take the camera to it, or to `place` on
+	// the ground of a launch range.
+	function openGroup(
+		slug: string,
+		name: string,
+		{ figure, place }: { figure?: string; place?: LaunchGround } = {}
+	) {
+		flownSlug = slug;
+		appState.setGroup(slug, name, { figure });
+		void flyToGroup(slug, { orAnchor: true, place });
 	}
 
 	// `.raw`: see SpaceMap's `focusedBody` (avoids deep proxying of
@@ -474,14 +470,8 @@
 	let searchBar = $state<SearchBar>();
 	// The search overlay is fullscreen-modal on mobile but a non-modal side panel
 	// on desktop, so only mobile inerts the background behind it.
-	let isMobileViewport = $state(false);
-	$effect(() => {
-		const mq = window.matchMedia('(max-width: 767px)');
-		isMobileViewport = mq.matches;
-		const onChange = (e: MediaQueryListEvent) => (isMobileViewport = e.matches);
-		mq.addEventListener('change', onChange);
-		return () => mq.removeEventListener('change', onChange);
-	});
+	const desktop = new MediaQuery(MD_UP);
+	const isMobileViewport = $derived(!desktop.current);
 	const bgInert = $derived(searchExpanded && isMobileViewport);
 	// False when the time bar would run into the bottom-end buttons.
 	let timeBarFits = $state(true);
@@ -1128,8 +1118,9 @@
 		};
 	});
 
+	let openingView = Promise.resolve();
 	onMount(() => {
-		void openInitialView()
+		openingView = openInitialView()
 			.catch((e) => {
 				// Before the scene is up, a failure here is the page's: with no error
 				// to show, the loading bar would stay for good.
@@ -1152,18 +1143,25 @@
 		// URL camera framing, restored onto the real target once it loads: the
 		// renderer settles its initial focus on the parent while the target's
 		// chunk is still streaming.
-		const { latitude, longitude, zoom, pitch, bearing } = appState.view;
+		const {
+			latitude,
+			longitude,
+			zoom,
+			pitch,
+			bearing,
+			framed,
+			groupSlug: siteSlug
+		} = appState.view;
 		// Pre-load the filter so the first earth-zone pass lands filtered: no
 		// flash of full SATCAT before the reload kicks in.
 		if (appState.view.type === UrlType.Group && appState.view.groupSlug) {
 			await ctx.applyGroupFilter(appState.view.groupSlug);
 		}
-		const { groupSlug } = appState.view;
 		const openingSite =
-			groupSlug && isLaunchSiteSlug(groupSlug) && initialId === EARTH_ID && !appState.view.framed
+			siteSlug && isLaunchSiteSlug(siteSlug) && initialId === EARTH_ID && !framed
 				? {
-						slug: groupSlug,
-						ground: Promise.all([rangeGround(groupSlug), loadRadii(EARTH_ID)]).then(([at]) => at)
+						slug: siteSlug,
+						ground: Promise.all([rangeGround(siteSlug), loadRadii(EARTH_ID)]).then(([at]) => at)
 					}
 				: null;
 		// Home faces the Sun, which needs no spin and nothing more loaded: it
@@ -1172,7 +1170,7 @@
 			!isNav &&
 			!openingSite &&
 			initialId === EARTH_ID &&
-			!appState.view.framed &&
+			!framed &&
 			appState.view.featureId === null;
 		const homeShown = home
 			? map.open().then(
@@ -1197,15 +1195,16 @@
 		const arrival = await map.goTo(initialId, { camera: 'none', clock: isNav ? 'keep' : 'snap' });
 		// Error screen already shown: no toast over it. A later navigation (the
 		// trip's own, a mission's) owns the camera from here.
-		if (ctx.error || arrival.outcome === 'superseded') return;
+		if (ctx.error) return;
 		if (!isNav) void reportArrival(arrival, initialId);
+		if (arrival.outcome === 'superseded') return;
 		const placed = arrival.outcome === 'placed' ? arrival.body : undefined;
 		if (placed && appState.view.featureId !== null) {
 			// Feature deep-link: the featureId→activeFeature effect frames the
 			// camera on the feature seat. Skip host framing here, it runs after
 			// that effect and would clobber the feature focus.
 		} else if (placed) {
-			const trip = isNav && !appState.view.framed;
+			const trip = isNav && !framed;
 			// The vantage needs the place of both ends, and the planner can move an
 			// end while the page opens.
 			if (trip && framedWhole(navFrom, navTo)) await latestTripEnds();
@@ -1224,13 +1223,13 @@
 			} else if (view) {
 				// A trip opens with the whole of it on screen.
 				reportFailed(await map.goTo(target, { clock: 'keep', camera: 'fly', view }), target);
-			} else if (initialId === EARTH_ID && !appState.view.framed) {
+			} else if (initialId === EARTH_ID && !framed) {
 				// Home view (`/` redirects here): Earth looking sunward, tilted above the
 				// ecliptic. Once on screen it is the reader's to turn: placed again only
 				// for a clock that moved since.
 				if (!(await homeShown) || arrival.clockMoved)
 					map.snapToBodyFacing(initialId, SUN_ID, DEFAULT_VIEW_ELEVATION_DEG, DEFAULT_VIEW.zoom);
-			} else if (isExtrasolarObjectId(initialId) && !appState.view.framed) {
+			} else if (isExtrasolarObjectId(initialId) && !framed) {
 				// A planetary system or a galaxy from above its plane. A star without
 				// planets from the Sun's side: behind it, the sky it is seen against from home.
 				const framing = starSystemView(placed);
@@ -1239,7 +1238,7 @@
 				} else {
 					map.snapToBodyFrom(initialId, SUN_ID, framing.distance);
 				}
-			} else if (!appState.view.framed) {
+			} else if (!framed) {
 				// No URL camera: frame by the target's size/model, same as search. The
 				// target's own type, since on a group page the view's is the group's.
 				const distance = framingDistanceFor(urlTypeFromId(initialId), placed);
@@ -1329,46 +1328,110 @@
 		});
 	}
 
-	// Opening a mission flies the camera to its primary probe, unless already
-	// focused on one of its craft, in which case the mission page just opens
-	// over the current view.
-	let missionFlownSlug: string | null = null;
+	// A page opened by a link, in the map or to it, moves the camera to the lead
+	// member only, and one that came with its camera does not move it.
+	let flownSlug: string | null = null;
 	$effect(() => {
-		// Read renderer/loading synchronously so a direct /g/mission-… load retries
-		// once the renderer mounts (the effect first runs while ctx.loading).
-		const ready = !ctx.loading && map.renderer !== null;
-		const slug =
-			appState.view.type === UrlType.Group && appState.view.groupSlug
-				? appState.view.groupSlug
-				: null;
-		if (!slug?.startsWith(MISSION_SLUG_PREFIX)) {
-			missionFlownSlug = null;
-			return;
-		}
-		if (!ready || slug === missionFlownSlug) return;
-		missionFlownSlug = slug;
-		const fromId = untrack(() => cameraFocus?.data.id);
-		void (async () => {
-			const detail = await fetchGroupDetail(slug);
-			if (appState.view.groupSlug !== slug) return;
-			const primary = detail.global?.primary;
-			if (!primary) return;
-			const memberIds = new Set(
-				(detail.global?.notable_members ?? []).map((mm) => mm.id).filter(Boolean)
-			);
-			// Already on a craft (or deep-linked onto one): keep the camera.
-			const heldId = untrack(() => appState.view.id);
-			if (memberIds.has(heldId) || (fromId && memberIds.has(fromId))) return;
-			// EVENTS-DB primaries have no ephemeris: nothing to fly to. The
-			// mission page still opens; camera stays put.
-			if ((await coverageOf(primary.primary_id)).length === 0) return;
-			if (appState.view.groupSlug !== slug) return;
-			const arrival = await map.goTo(primary.primary_id, {
-				view: (body) => ({ distance: framingZoom(body) })
-			});
-			void reportArrival(arrival, primary.primary_id);
-		})();
+		const slug = groupSlug;
+		const ready = cameraPlaced && map.renderer !== null;
+		if (!slug) flownSlug = null;
+		if (!slug || !ready || slug === flownSlug) return;
+		flownSlug = slug;
+		untrack(() => {
+			if (isCameraFree(appState.view)) void flyToGroup(slug);
+		});
 	});
+
+	/** Whether the camera can be on an object: it has a place at some date. */
+	async function hasPlace(id: string): Promise<boolean> {
+		const windows = await coverageOf(id).catch((e) => {
+			console.warn(`[map] no place read for ${id}:`, e);
+			return [];
+		});
+		return windows.length > 0;
+	}
+
+	/** Fly to the lead member of the open group: a mission's primary probe, the
+	 *  best known of a kind of star or galaxy. A camera already on a member
+	 *  stays, as does one among the stars when the lead is there too: a page
+	 *  lists only its best-known members. Without a lead to fly to, `orAnchor`
+	 *  frames the group's anchor: for a launch range its ground, or `place` on it. */
+	async function flyToGroup(
+		slug: string,
+		{ orAnchor = false, place }: { orAnchor?: boolean; place?: LaunchGround } = {}
+	): Promise<void> {
+		// The opening view places the camera first.
+		await openingView;
+		if (appState.view.groupSlug !== slug) return;
+		if (orAnchor && isLaunchSiteSlug(slug)) await moveToLaunchSite(slug, place);
+		else await moveToGroup(slug, orAnchor);
+		if (appState.view.groupSlug === slug) appState.settleCamera();
+	}
+
+	async function moveToLaunchSite(slug: string, place?: LaunchGround): Promise<void> {
+		const viewId = appState.view.id;
+		// The `goTo` starts first: started after the reads, it would cancel that of
+		// an object picked during them.
+		const flight = map.goTo(EARTH_ID, {
+			camera: 'none',
+			cancelled: () => appState.view.groupSlug !== slug || appState.view.id !== viewId,
+			commit: () => appState.setPageFocus(EARTH_ID)
+		});
+		const { navigationId } = map;
+		const [arrival, ground] = await Promise.all([
+			flight,
+			place ?? rangeGround(slug),
+			loadRadii(EARTH_ID)
+		]);
+		void reportArrival(arrival, EARTH_ID);
+		if (!arrival.body || !onLaunchSite(slug) || map.navigationId !== navigationId) return;
+		if (ground) frameLaunch(slug, ground, 'turn');
+		else frameAnchor(slug);
+	}
+
+	function frameAnchor(slug: string): void {
+		const anchor = groupAnchor(slug);
+		appState.setPageFocus(anchor.id);
+		map.focusOnBody(anchor.id, anchor.zoom, DEFAULT_FRAMING_LAT, DEFAULT_FRAMING_LON);
+	}
+
+	async function moveToGroup(slug: string, orAnchor: boolean): Promise<void> {
+		const { navigationId } = map;
+		const viewId = appState.view.id;
+		const heldIds = [viewId, cameraFocus?.data.id].filter((id) => id !== undefined);
+		// The reads take time, and the reader can leave the page or pick an object.
+		const left = () => appState.view.groupSlug !== slug || appState.view.id !== viewId;
+		const overtaken = () => left() || map.navigationId !== navigationId;
+		// The panel reports a page that does not load.
+		const detail = await fetchGroupDetail(slug).catch(() => null);
+		const lead = leadMemberId(detail?.global);
+		if (lead) {
+			const memberIds = new Set((detail?.global?.notable_members ?? []).map((mm) => mm.id));
+			for (const id of heldIds) {
+				const stays = isExtrasolarObjectId(id)
+					? isExtrasolarObjectId(lead) && (await hasPlace(id))
+					: memberIds.has(id);
+				if (stays) return;
+			}
+			if (await hasPlace(lead)) {
+				if (overtaken()) return;
+				const arrival = await map.goTo(lead, {
+					cancelled: left,
+					view: (body) =>
+						isExtrasolarObjectId(body.data.id)
+							? starSystemView(body)
+							: { distance: framingZoom(body) },
+					// The page stays: the scene opens the page of a body the URL does not name.
+					commit: (body) => appState.setPageFocus(body.data.id)
+				});
+				void reportArrival(arrival, lead);
+				return;
+			}
+		}
+		// The sky is in view from anywhere, so the camera stays on its body.
+		if (overtaken() || !orAnchor || isSkyPage(slug)) return;
+		frameAnchor(slug);
+	}
 </script>
 
 <!-- The phone's site menu rides in the search pill: -my-2 -me-2 fills the
@@ -1463,7 +1526,7 @@
 						// An open page has its name from the export already.
 						const open = appState.view.groupSlug === slug ? appState.view.name : '';
 						const range = await fetchLaunchRange(slug);
-						void openLaunchSite(slug, open || (range ? localName(range) : place.name), place);
+						openGroup(slug, open || (range ? localName(range) : place.name), { place });
 					}}
 					onConstellationSelect={(slug, figure, name) => appState.setGroup(slug, name, { figure })}
 					onUserPromotedChange={(count) => (userPromotedCount = count)}
@@ -1512,17 +1575,15 @@
 						}
 						if (hit.kind === 'group') {
 							const { slug, figure } = groupHitPage(hit);
-							openGroup(slug, name, figure);
+							openGroup(slug, name, { figure });
 							return;
 						}
 						// A pad has no page of its own — the range holding it is what
 						// there is to read, and the planner is where a pad is a place.
 						if (hit.kind === 'pad') {
 							const { lat, lon } = hit;
-							void openLaunchSite(hit.site_slug, hit.site_name, {
-								lat,
-								lon,
-								diameterM: PAD_DIAMETER_M
+							openGroup(hit.site_slug, hit.site_name, {
+								place: { lat, lon, diameterM: PAD_DIAMETER_M }
 							});
 							return;
 						}
