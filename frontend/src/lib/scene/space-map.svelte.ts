@@ -58,7 +58,8 @@ import { GestureHandler, gestureStart } from '#lib/interaction/gesture.ts';
 import { CooperativeGestures } from '#lib/interaction/cooperative.ts';
 import { dateToJD, jdToDate } from '#lib/time/jd.ts';
 import { coverageOf, nearestCoveredJd, type CoverageWindow } from '#lib/fetch/coverage.ts';
-import { host, pickTexture } from '#lib/host.ts';
+import { host } from '#lib/host.ts';
+import { pickSurface } from './objects/body/surface-choice';
 import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
 import type { LabelledPath, PathStep } from '#lib/travel/labelled-path.ts';
 import type { LabelledHazard } from '#lib/travel/hazards.ts';
@@ -369,6 +370,10 @@ const SETTING_SINKS: ReadonlyArray<(r: SceneRenderer, s: SceneSettings) => void>
 		void s.clearSky;
 		r.invalidate();
 	},
+	(r, s) => {
+		void s.surfaceMaps;
+		untrack(() => r.syncSurfaceMaps());
+	},
 	(r, s) => r.setFrameLimit(s.frameLimit ?? 0),
 	// The options come from the preset, which a recalibration can move.
 	(r, s) => {
@@ -645,8 +650,9 @@ export class SpaceMap {
 		const global = (await fetchObjectDetail(id, false).catch(() => null))?.global;
 		if (!global?.map_texture_available || shapeModelSkipReason(global) === null) return false;
 		const best = global.texture && { ...global.texture, id };
-		const surface = pickTexture([best, ...(global.alternates ?? [])]);
-		return tilesDrawable(surface?.tiles) && !this.renderer?.tilesFailed(id);
+		const surface = pickSurface(id, [best, ...(global.alternates ?? [])], global.layers);
+		const tiles = surface?.from ? global.displacement?.tiles : surface?.tiles;
+		return tilesDrawable(tiles) && !this.renderer?.tilesFailed(id);
 	}
 
 	/** @internal Fetch the scene's data for the clock's date. Resolves when all of it is

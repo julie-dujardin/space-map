@@ -5,6 +5,7 @@
  */
 
 import * as m from '#lib/paraglide/messages.js';
+import type { LayerFields } from '#lib/fetch/surface-maps.ts';
 import type { CreditFields } from './imagery-layers';
 
 /** One credited work behind a body's imagery. The layer it belongs to is the
@@ -22,6 +23,8 @@ export interface BodyCredit {
 	tiles?: CreditFields;
 	/** An artist's picture of a body no camera has resolved. */
 	artist_impression?: boolean;
+	/** The map it is, where the reader can choose it in place of the body's own. */
+	layer?: Pick<LayerFields, 'kind' | 'name'>;
 }
 
 /**
@@ -37,6 +40,8 @@ export interface SystemGroup {
 	textures?: BodyCredit[];
 	/** Surface maps drawn where the host may not show the body's own. */
 	alternates?: BodyCredit[];
+	/** Maps that instruments made; each has its `layer`. */
+	layers?: BodyCredit[];
 	rings?: BodyCredit[];
 	clouds?: BodyCredit[];
 	night?: BodyCredit[];

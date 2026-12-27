@@ -3,7 +3,8 @@
   traverse on the focused body drawn on its ground as a thick blue line, with
   the nearest panorama shown as a card when the pointer rests on the line and
   opened by a click on it. A layer setting and immersive view take the lines
-  off the map.
+  off the map. On a map with names of its own, only the line of the craft in
+  focus stays.
   Standing on the body counts as focusing it — a landed rover, a
   crater — so the way in stays open from the ground; an orbiter's body is
   not the one it flies over. Bodies with no panoramas get neither.
@@ -16,7 +17,7 @@
 		isViewable,
 		type PanoramaEntry
 	} from '#lib/fetch/objects/object-data.ts';
-	import { panoramaPreviewUrl } from '#lib/fetch/panoramas.ts';
+	import { fetchPanoramaIndex, panoramaPreviewUrl } from '#lib/fetch/panoramas.ts';
 	import { dotted } from '#lib/format/bidi.ts';
 	import { formatIsoDate } from '#lib/format/date.ts';
 	import { capitalize } from '#lib/search/format.ts';
@@ -37,10 +38,11 @@
 
 	let { map, focused }: Props = $props();
 
-	/** Whether the focused probe stands on its parent. Read off the renderer,
-	 *  which only learns it once the probe's ephemeris has streamed in, so it
-	 *  is polled rather than read once at focus. */
+	/** Whether the focused probe stands on its parent, and whether the map on the
+	 *  ground has names of its own. The renderer learns both late, from the
+	 *  ephemeris and from the picture, so they are polled. */
 	let landed = $state(false);
+	let ownNames = $state(false);
 
 	$effect(() => {
 		const probe = focused?.data.orbitalSource === OrbitalSource.SPICE_PROBE ? focused : null;
@@ -59,6 +61,16 @@
 		if (!focused) return null;
 		if (landed) return focused.data.parentId;
 		return focused.data.id;
+	});
+
+	$effect(() => {
+		const id = bodyId;
+		const renderer = map.renderer;
+		if (!id || !renderer) return;
+		const poll = () => (ownNames = renderer.hasOwnNames(id));
+		poll();
+		const timer = setInterval(poll, 250);
+		return () => clearInterval(timer);
 	});
 
 	const ctx = getContext<ContextManager>('ctx');
@@ -90,10 +102,32 @@
 		};
 	});
 
+	/** The mission that the focused craft drove, where it drove one. Read only
+	 *  for a map with names of its own. */
+	let ownMission = $state<string>();
+	$effect(() => {
+		const id = ownNames && landed ? focused?.data.id : undefined;
+		let cancelled = false;
+		ownMission = undefined;
+		if (!id) return;
+		fetchPanoramaIndex().then(
+			(bodies) => {
+				if (cancelled) return;
+				ownMission = bodies.flatMap((b) => b.missions).find((mm) => mm.probe === id)?.mission;
+			},
+			(error) => console.warn('Panorama traces:', error)
+		);
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	const drawn = $derived(
+		ownNames ? entries.filter((e) => !!ownMission && e.mission === ownMission) : entries
+	);
 	const byMission = $derived.by(() => {
 		const groups = new Map<string, PanoramaEntry[]>();
-		for (const e of entries)
-			groups.set(e.mission ?? '', [...(groups.get(e.mission ?? '') ?? []), e]);
+		for (const e of drawn) groups.set(e.mission ?? '', [...(groups.get(e.mission ?? '') ?? []), e]);
 		return [...groups.values()];
 	});
 
@@ -137,7 +171,7 @@
 		const renderer = map.renderer;
 		const data = body ? ctx.getBody(body)?.data : undefined;
 		if (!settings.showPanoramaTraces || settings.viewMode === 'immersive') return;
-		if (!body || !renderer || !data || !entries.length) return;
+		if (!body || !renderer || !data || !byMission.length) return;
 		const radiusKm = effectiveRadiusKm(data);
 
 		/** Height of the drawn ground under a panorama, above the mean radius;

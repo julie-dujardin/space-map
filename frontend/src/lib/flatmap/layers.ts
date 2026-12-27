@@ -11,6 +11,7 @@ import { fetchBodyNomenclature } from '#lib/fetch/nomenclature/fetch.ts';
 import { graticule, pathFor, worldOutline } from './geometry';
 import type { BundleMeta } from './sources';
 import type { Viewport } from './view';
+import type { ReliefColours } from './relief-picture';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -47,6 +48,8 @@ export interface RasterLayer {
 	/** Whether its picture at `jd` is a cloud tier with heights: drawn as white
 	 *  with its opacity as the alpha. */
 	cover?(jd: number): boolean;
+	/** The colours of a picture that holds heights. */
+	relief?: ReliefColours;
 }
 
 export interface VectorLayer {

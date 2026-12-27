@@ -694,6 +694,15 @@ export function disposeChain(chain: TileChain): void {
 	chain.uniforms.mask.value = null;
 }
 
+/** Free the windows of a chain that takes another pyramid, and forget what the
+ *  host could not serve of the last one. */
+export function reviveChain(chain: TileChain): void {
+	disposeChain(chain);
+	chain.failures = 0;
+	chain.failed.clear();
+	chain.dead = false;
+}
+
 /** Whether every tile of the windows the chain draws is in, or will not come.
  *  A chain that draws no window has nothing to wait for. */
 export function chainSettled(chain: TileChain, tiles: TilesBlock): boolean {

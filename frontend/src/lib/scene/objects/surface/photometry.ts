@@ -15,10 +15,14 @@
  * camera keeps its brightness. Ground that the camera sees at a lower angle
  * than the Sun does would go above that brightness. There the lunar part
  * holds its value for equal angles.
+ *
+ * A map that a reader chose shows data, so its light is another one: see
+ * {@link MAP_LIGHT}.
  */
 
 import type { MeshStandardMaterial, Vector3 } from 'three';
 import { getAtmosphereParams } from '#lib/fetch/atmospheres.ts';
+import { BLOOM_THRESHOLD } from '#lib/scene/lighting.ts';
 import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
 import { getEclipseSceneUniforms } from './eclipse-shadow';
 
@@ -28,6 +32,35 @@ const WEIGHT_POLY = [-0.019, 0.000242, -0.00000146] as const;
 /** Floor of the sum of the two cosines. It bounds the gain where the Sun and
  *  the camera are both at the horizon of a facet. */
 const GRAZE_FLOOR = 0.05;
+
+/** The light on the map that a body draws. */
+export const MAP_LIGHT = {
+	/** That of the Sun and of all else that shines on the ground. */
+	sun: 0,
+	/** The same at the level of the fixed lights, held under the luma that blooms. */
+	held: 1,
+	/** The colours of the map alone, the same on the day and the night side. */
+	even: 2
+} as const;
+
+/** Most luma of a map with a light other than `sun`: white shows as white
+ *  paper, and does not bloom. */
+const MAP_LUMA = 0.9 * BLOOM_THRESHOLD;
+
+/**
+ * GLSL of {@link MAP_LIGHT}. A light other than `sun` does not change with the
+ * exposure, so it writes alpha 0, which keeps it out of the meter.
+ */
+const MAP_LIGHT_GLSL = /* glsl */ `
+	if (uMapLight == ${MAP_LIGHT.even}) {
+		outgoingLight = diffuseColor.rgb * ${MAP_LUMA.toFixed(3)};
+	} else if (uMapLight == ${MAP_LIGHT.held}) {
+		outgoingLight *= uHeldGain;
+		outgoingLight *= min(1.0, ${MAP_LUMA.toFixed(3)} / max(luminance(outgoingLight), 1e-6));
+	}
+	#include <opaque_fragment>
+	if (uMapLight != ${MAP_LIGHT.sun}) gl_FragColor.a = 0.0;
+`;
 
 /**
  * GLSL of the lunar-Lambert law. Mirrored on the CPU by
@@ -51,12 +84,21 @@ export interface PhotometryUniforms {
 	uLunarWeightScale: { value: number };
 	/** Factor on the material colour, from `mapAlbedoScale`. */
 	uAlbedoScale: { value: number };
+	/** One of {@link MAP_LIGHT}. */
+	uMapLight: { value: number };
+	/** Factor from the light of the frame to the fixed lights, for `held`. */
+	uHeldGain: { value: number };
 }
 
 /** Uniforms for a body with this `lunar_weight_scale`. With none, the body
  *  keeps the weight of the Moon. */
 export function makePhotometryUniforms(scale: number | undefined): PhotometryUniforms {
-	return { uLunarWeightScale: { value: scale ?? 1 }, uAlbedoScale: { value: 1 } };
+	return {
+		uLunarWeightScale: { value: scale ?? 1 },
+		uAlbedoScale: { value: 1 },
+		uMapLight: { value: MAP_LIGHT.sun },
+		uHeldGain: { value: 1 }
+	};
 }
 
 /** Weight of the lunar part: `scale` times that of the Moon, at most 1. It is
@@ -121,7 +163,7 @@ export function attachSurfacePhotometry(
 	const airless = !getAtmosphereParams(bodyId);
 	chainShaderHook(material, airless ? 'photometryAirless' : 'photometry', (shader) => {
 		Object.assign(shader.uniforms, uniforms);
-		let pars = 'uniform float uAlbedoScale;';
+		let pars = 'uniform float uAlbedoScale;\nuniform int uMapLight;\nuniform float uHeldGain;';
 		let light = DRY_GROUND;
 		if (airless) {
 			// The chained eclipse shader declares `uSunDir`, so this one has its own name.
@@ -135,6 +177,7 @@ export function attachSurfacePhotometry(
 				'#include <color_fragment>',
 				'#include <color_fragment>\ndiffuseColor.rgb *= uAlbedoScale;'
 			)
-			.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${light}`);
+			.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${light}`)
+			.replace('#include <opaque_fragment>', MAP_LIGHT_GLSL);
 	});
 }

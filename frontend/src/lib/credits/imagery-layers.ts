@@ -6,6 +6,8 @@
  * Mirrors the sibling-bundle shape in `data/src/space_map_data/export/credits.py`.
  */
 import * as m from '#lib/paraglide/messages.js';
+import type { LayerFields } from '#lib/fetch/surface-maps.ts';
+import { layerMapName } from '#lib/format/surface-map.ts';
 import type { TextureDistribution } from '#lib/host.ts';
 
 export type ImageryLayer =
@@ -43,13 +45,18 @@ export function layerLabel(layer: ImageryLayer): string {
 	return LAYER_LABELS[layer]();
 }
 
-/** The note on a credit row: the layer, where the body has several, and the
- *  mark of an artist's impression. Undefined for neither. */
+/** The note on a credit row: the layer, where the body has several, or the name
+ *  of the map that `map` states, and the mark of an artist's impression.
+ *  Undefined for none. */
 export function rowQualifier(
 	layer: ImageryLayer | undefined,
-	artistImpression: boolean | undefined
+	artistImpression: boolean | undefined,
+	map?: Pick<LayerFields, 'kind' | 'name'>
 ): string | undefined {
-	const parts = [layer && layerLabel(layer), artistImpression && m.artist_impression_qualifier()];
+	const parts = [
+		map ? layerMapName(map) : layer && layerLabel(layer),
+		artistImpression && m.artist_impression_qualifier()
+	];
 	return parts.filter(Boolean).join(', ') || undefined;
 }
 

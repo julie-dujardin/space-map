@@ -58,6 +58,7 @@ interface SettingValues {
 	showHaloDebug: boolean;
 	showLightingTuner: boolean;
 	showClouds: boolean;
+	surfaceMaps: Readonly<Record<string, string>>;
 	showConstellations: boolean;
 	constellationCulture: string;
 	pageSky: PageSky | null;
@@ -114,6 +115,7 @@ const SETTING_SPEC = {
 	showHaloDebug: { default: false, persist: true },
 	showLightingTuner: { default: false, persist: true },
 	showClouds: { default: true, persist: true },
+	surfaceMaps: { default: {}, persist: true },
 	showConstellations: { default: false, persist: true },
 	constellationCulture: { default: DEFAULT_SKY_CULTURE, persist: true },
 	pageSky: { default: null, persist: false },
@@ -199,6 +201,8 @@ class SettingsState implements SceneSettings, SettingValues {
 	showHaloDebug = $state<boolean>(SETTING_SPEC.showHaloDebug.default);
 	showLightingTuner = $state<boolean>(SETTING_SPEC.showLightingTuner.default);
 	showClouds = $state<boolean>(SETTING_SPEC.showClouds.default);
+	/** Body id to map id, for the bodies that do not draw their default map. */
+	surfaceMaps = $state.raw<Readonly<Record<string, string>>>(SETTING_SPEC.surfaceMaps.default);
 	showConstellations = $state<boolean>(SETTING_SPEC.showConstellations.default);
 	/** Kept while the layer is off. */
 	constellationCulture = $state<string>(SETTING_SPEC.constellationCulture.default);
@@ -323,6 +327,19 @@ class SettingsState implements SceneSettings, SettingValues {
 
 	setShowClouds(v: boolean) {
 		this.set('showClouds', v);
+	}
+
+	/** Put a map on a body; null goes back to its default. */
+	setSurfaceMap(bodyId: string, mapId: string | null) {
+		const maps = { ...this.surfaceMaps };
+		if (mapId === null) delete maps[bodyId];
+		else maps[bodyId] = mapId;
+		this.set('surfaceMaps', maps);
+	}
+
+	/** Put every body back on its default map. */
+	resetSurfaceMaps() {
+		this.set('surfaceMaps', {});
 	}
 
 	setShowConstellations(v: boolean) {

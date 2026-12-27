@@ -3,6 +3,7 @@
  * Mirror of `data/src/space_map_data/export/about_data.py`.
  */
 
+import type { LayerFields } from '#lib/fetch/surface-maps.ts';
 import { dataBase } from '#lib/fetch/data-base.ts';
 import { LITERATURE, STAR_SYSTEMS } from '#lib/fetch/extrasolar/lookup.ts';
 
@@ -84,6 +85,9 @@ export interface WorldMap extends MapCredit {
 	layer: MapLayer;
 	/** A map ranked below the best map of its body. */
 	alternate?: true;
+	/** The map it is, where an instrument made it to be chosen in place of the
+	 *  body's own. */
+	instrument?: Pick<LayerFields, 'kind' | 'name'>;
 	/** Present for a map of more than one frame. */
 	frames?: number;
 	/** Coarsest first. */

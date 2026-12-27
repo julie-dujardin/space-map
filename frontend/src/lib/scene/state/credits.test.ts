@@ -2,23 +2,30 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { configureHost } from '#lib/host.ts';
 import { CreditsStore } from './credits.svelte';
 
-const map = { source: 'https://example.org/map', organisation: 'USGS' };
+const map = { id: 'naif-499', source: 'https://example.org/map', organisation: 'USGS' };
 const mosaic = { source: 'https://example.org/mosaic', organisation: 'NASA' };
+const layer = {
+	id: 'naif-499_layer-thermal-inertia',
+	kind: 'fields',
+	name: 'thermal-inertia',
+	source: 'https://example.org/layer',
+	organisation: 'MIT'
+};
 
-describe('CreditsStore.registerImagery', () => {
+describe('CreditsStore imagery', () => {
 	afterEach(() => configureHost({}));
 
 	it('credits a surface map and the other work in its tile pyramid', () => {
 		configureHost({ tilesUrl: 'https://tiles.example.org' });
 		const credits = new CreditsStore();
-		credits.registerImagery('surface', 'naif-499', 'naif-4', { ...map, tiles: mosaic });
+		credits.setSurface('naif-499', 'naif-4', { ...map, tiles: mosaic });
 		const organisations = credits.imageryOf('surface').map((credit) => credit.organisation);
 		expect(organisations).toEqual(['USGS', 'NASA']);
 	});
 
 	it('credits the map alone where the host draws no tiles', () => {
 		const credits = new CreditsStore();
-		credits.registerImagery('surface', 'naif-499', 'naif-4', { ...map, tiles: mosaic });
+		credits.setSurface('naif-499', 'naif-4', { ...map, tiles: mosaic });
 		expect(credits.imageryOf('surface')).toHaveLength(1);
 	});
 
@@ -30,11 +37,40 @@ describe('CreditsStore.registerImagery', () => {
 		expect(organisations).toEqual(['USGS', 'NASA']);
 	});
 
-	it('keeps the first surface map a body registers', () => {
+	it('credits only the last surface map of a body', () => {
+		configureHost({ tilesUrl: 'https://tiles.example.org' });
 		const credits = new CreditsStore();
-		credits.registerImagery('surface', 'naif-499', 'naif-4', map);
-		credits.registerImagery('surface', 'naif-499', 'naif-4', mosaic);
+		credits.setSurface('naif-499', 'naif-4', { ...map, tiles: mosaic });
+		credits.setSurface('naif-499', 'naif-4', layer);
+		expect(credits.imageryOf('surface').map((credit) => credit.source)).toEqual([layer.source]);
+		expect(credits.imageryOf('surface')[0].map).toEqual({
+			kind: 'fields',
+			name: 'thermal-inertia'
+		});
+	});
+
+	it('credits the new map alone where it shares the source of the one before', () => {
+		configureHost({ tilesUrl: 'https://tiles.example.org' });
+		const credits = new CreditsStore();
+		credits.setSurface('naif-499', 'naif-4', { ...map, tiles: mosaic });
+		credits.setSurface('naif-499', 'naif-4', { ...map, id: layer.id });
 		expect(credits.imageryOf('surface').map((credit) => credit.source)).toEqual([map.source]);
+	});
+
+	it('credits no surface map on bare ground', () => {
+		const credits = new CreditsStore();
+		credits.setSurface('naif-499', 'naif-4', map);
+		credits.setSurface('naif-499', 'naif-4', undefined);
+		expect(credits.imageryOf('surface')).toEqual([]);
+		credits.setSurface('naif-499', 'naif-4', map);
+		expect(credits.imageryOf('surface')).toHaveLength(1);
+	});
+
+	it('keeps the first height map a body registers', () => {
+		const credits = new CreditsStore();
+		credits.registerImagery('topography', 'naif-499', 'naif-4', map);
+		credits.registerImagery('topography', 'naif-499', 'naif-4', mosaic);
+		expect(credits.imageryOf('topography').map((credit) => credit.source)).toEqual([map.source]);
 	});
 
 	it('keeps every work of a ring bundle', () => {

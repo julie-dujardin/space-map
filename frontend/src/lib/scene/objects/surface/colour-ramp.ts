@@ -1,0 +1,50 @@
+/** The colours of a relief layer: heights through the stops of its scale. */
+
+import type { MapScale, NumericScale } from '#lib/fetch/surface-maps.ts';
+
+/** Colours in a baked ramp. */
+export const RAMP_SIZE = 1024;
+
+export function isNumeric(scale: MapScale | undefined): scale is NumericScale {
+	return !!scale && 'stops' in scale;
+}
+
+/** The value of each end of a scale. */
+export function rampRange({ stops }: NumericScale): [low: number, high: number] {
+	return [stops[0][0], stops[stops.length - 1][0]];
+}
+
+function bytesOf(hex: string): [number, number, number] {
+	const n = parseInt(hex.slice(1), 16);
+	return [n >> 16, (n >> 8) & 255, n & 255];
+}
+
+/** The sRGB bytes of `value`: linear between two stops, flat past the ends. */
+export function rampColour({ stops }: NumericScale, value: number): [number, number, number] {
+	const above = stops.findIndex(([at]) => at >= value);
+	if (above === 0) return bytesOf(stops[0][1]);
+	if (above < 0) return bytesOf(stops[stops.length - 1][1]);
+	const [from, low] = stops[above - 1];
+	const [to, high] = stops[above];
+	const part = (value - from) / (to - from);
+	const a = bytesOf(low);
+	const b = bytesOf(high);
+	return [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * part)) as [number, number, number];
+}
+
+const baked = new WeakMap<NumericScale, Uint8Array<ArrayBuffer>>();
+
+/** RGBA bytes of the ramp, its first and last colours on the ends of the
+ *  scale. All readers of one scale share them. */
+export function bakeRamp(scale: NumericScale): Uint8Array<ArrayBuffer> {
+	const held = baked.get(scale);
+	if (held) return held;
+	const [low, high] = rampRange(scale);
+	const out = new Uint8Array(RAMP_SIZE * 4);
+	for (let i = 0; i < RAMP_SIZE; i++) {
+		out.set(rampColour(scale, low + ((high - low) * i) / (RAMP_SIZE - 1)), i * 4);
+		out[i * 4 + 3] = 255;
+	}
+	baked.set(scale, out);
+	return out;
+}

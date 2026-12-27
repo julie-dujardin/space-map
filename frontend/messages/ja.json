@@ -1509,6 +1509,61 @@
 	"nebula_colour_narrowband_desc": "ハッブルの画像のように、輝線ごとに決まった色を使います。[S II] と [N II] は赤、H-alpha と H-beta は緑、[O III] は青です。天の川の光は本当の色のままです。",
 	"nebula_colour_true": "本当の色",
 	"nebula_colour_true_desc": "各輝線を、その波長で目に見える色で表示します。",
+	"surface_maps_title": "表面の地図",
+	"surface_maps_short": "地図",
+	"surface_maps_shown": "表示中",
+	"surface_maps_search": "天体を検索",
+	"surface_maps_inner_planets": "内惑星系",
+	"surface_maps_small_worlds": "準惑星と小惑星",
+	"surface_maps_default": "標準",
+	"surface_maps_alternative": "別バージョン",
+	"surface_map_kind_visible": "可視光",
+	"surface_map_kind_infrared": "赤外線",
+	"surface_map_kind_radar": "レーダー",
+	"surface_map_kind_composition": "組成",
+	"surface_map_kind_relief": "地形",
+	"surface_map_kind_fields": "物理量",
+	"surface_map_kind_historical": "歴史的な地図",
+	"surface_map_kind_geology": "地質",
+	"surface_map_name_elevation": "標高",
+	"surface_map_name_emissivity": "放射率",
+	"surface_map_name_enhanced_colour": "強調カラー",
+	"surface_map_name_gravity": "重力",
+	"surface_map_name_thorium": "トリウム",
+	"surface_map_name_rock_abundance": "岩石の割合",
+	"surface_map_name_radar": "レーダー",
+	"surface_map_name_colour_ratio": "色の比率",
+	"surface_map_name_night_infrared": "夜間赤外線",
+	"surface_map_name_day_infrared": "昼間赤外線",
+	"surface_map_name_thermal_inertia": "熱慣性",
+	"surface_map_name_viking_colour": "バイキングのカラー",
+	"surface_map_name_geologic_map": "地質図",
+	"surface_map_name_usaf_chart_1962": "アメリカ空軍の地図 (1962年)",
+	"surface_map_name_lunar_charts_lmp": "月面図 LMP (1970–1976年)",
+	"surface_map_name_methane_ice": "メタンの氷",
+	"surface_map_name_methane_band": "メタン吸収帯",
+	"surface_map_end_dark": "暗い",
+	"surface_map_end_bright": "明るい",
+	"surface_maps_worlds": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count}個の天体",
+				"countPlural=other": "{count}個の天体"
+			}
+		}
+	],
+	"surface_maps_changed": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count}件変更",
+				"countPlural=other": "{count}件変更"
+			}
+		}
+	],
 	"layers_sky_culture": "星の文化",
 	"layers_sky_culture_intro": "文化ごとに独自の星座があります",
 	"layers_sky_culture_search": "星の文化を検索",

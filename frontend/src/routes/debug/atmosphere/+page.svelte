@@ -76,7 +76,7 @@
 		attachSunTransmittanceToBody,
 		attachViewTintToMaterial,
 		bindViewTint,
-		setSunTransmittanceEnabled,
+		setSunTransmittance,
 		sunPathTransmittance,
 		syncSunTransmittanceUniforms,
 		type SunTransmittanceUniforms,
@@ -715,7 +715,7 @@
 		eclipse.uSunDir.value.copy(sd);
 		eclipse.uSunAngularRadius.value = 0;
 		eclipse.uOccluderCount.value = 0;
-		setSunTransmittanceEnabled(true, quality.sunTint);
+		if (sunTUniforms) setSunTransmittance(sunTUniforms, quality.sunTint);
 		if (discTintUniforms) discTintUniforms.uAtmoTEnable.value = quality.sunTint ? 1 : 0;
 
 		pointLight.position.copy(sd).multiplyScalar(50);

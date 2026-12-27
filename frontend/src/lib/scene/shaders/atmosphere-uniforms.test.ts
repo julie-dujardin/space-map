@@ -85,6 +85,16 @@ function update(bodyObjects: Map<string, BodyObjects>, camera: Vector3) {
 }
 
 describe('updateAtmosphereShaders', () => {
+	it('takes the air off a body with a map that the reader chose', () => {
+		const { bodyObjects, planet } = scene();
+		planet.surfaceMap = { id: 'map' } as BodyObjects['surfaceMap'];
+		update(bodyObjects, new Vector3());
+		expect(planet.atmosphere!.mesh.visible).toBe(true);
+		planet.surfaceMap!.chosen = true;
+		update(bodyObjects, new Vector3());
+		expect(planet.atmosphere!.mesh.visible).toBe(false);
+	});
+
 	it('keeps a far shell outside-view when the camera is near the focus', () => {
 		const { bodyObjects, planet } = scene();
 		// Closer to the origin than one shell radius, 49.5 from the planet.

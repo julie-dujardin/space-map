@@ -1,8 +1,13 @@
 import { MeshStandardMaterial, type Scene, type Texture, type TextureLoader } from 'three';
 import { kmToScene } from '#lib/math/units.ts';
-import { isExoplanet, isExtrasolar, type PositionedBody } from '#lib/types/objects.ts';
+import {
+	effectiveRadiusKm,
+	isExoplanet,
+	isExtrasolar,
+	type PositionedBody
+} from '#lib/types/objects.ts';
 import { versionedUrl } from '#lib/fetch/data-base.ts';
-import { getLocale, host, pickTexture } from '#lib/host.ts';
+import { getLocale, host } from '#lib/host.ts';
 import { starPageName } from '#lib/fetch/extrasolar/star-name.ts';
 import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
 import { sceneSettings } from '#lib/scene/settings.svelte.ts';
@@ -11,13 +16,16 @@ import { getLabelVariant, hasLargeLabel, setLabelName } from '../../label/factor
 import { syncAtmosphereEllipsoid } from '../surface/atmosphere';
 import { attachRingBundles } from '../surface/ring-attach';
 import { syncSunTransmittanceUniforms } from '../surface/sun-transmittance';
-import { disposeChain } from '../surface/tile-chain';
+import { syncReliefRamp } from '../surface/relief-ramp';
+import { disposeChain, reviveChain } from '../surface/tile-chain';
 import { setShapeModelMap, setSurfaceMap } from './model-texture';
 import { untexturedSurfaceColour } from './surface-albedo';
 import { isModelBearing } from './model';
 import type { BodyObjects } from '../../types';
 import { applyBodyOrientation } from './orientation-apply';
 import { loadSiblingLayer, unloadSiblingLayer } from './sibling-layers';
+import { type PickFields, showsTerrain } from './surface-choice';
+import { type PickedSurface, surfaceOf } from './system';
 import { jdToDate } from '#lib/time/jd.ts';
 
 /** Ordered tier names: lower → higher resolution. Index = rank. */
@@ -41,6 +49,19 @@ export function highestAvailableTier(maxRank: number, available: string[]): Tier
 		if (available.includes(name)) return name;
 	}
 	return undefined;
+}
+
+/**
+ * Tier to load after `current` on the way to `desiredRank`. A map starts from
+ * its low tier: a body whose tiers are not listed can lack the higher ones.
+ */
+export function nextTier(
+	current: string | undefined,
+	desiredRank: number,
+	available: string[]
+): TierName | undefined {
+	const first = current ? undefined : highestAvailableTier(tierRank('low'), available);
+	return first ?? highestAvailableTier(desiredRank, available);
 }
 
 /**
@@ -92,13 +113,21 @@ async function swapBodyTexture(
 		setSurfaceMap(material, texture, data.color);
 		// A loaded shape model samples the same map (equirect-projected).
 		if (bo.model) setShapeModelMap(bo.model, texture, untexturedSurfaceColour(data), data.color);
+		bo.pictureMap = bo.surfaceMap;
 		bo.textureTier = tier;
 		bo.textureFrame = frame;
 	} catch (err) {
 		console.warn(`Failed to load ${tier} texture for ${fileId}:`, err);
 	} finally {
-		bo.textureLoading = false;
+		if (bo.textureLoadGen === gen) bo.textureLoading = false;
 	}
+}
+
+/** Drop the load in flight, and let the next one start. */
+function forgetPicture(bo: BodyObjects): void {
+	bo.textureLoadGen = (bo.textureLoadGen ?? 0) + 1;
+	bo.textureLoading = false;
+	bo.textureTier = undefined;
 }
 
 /**
@@ -147,6 +176,68 @@ export function applyRadiiToMesh(
 }
 
 /**
+ * Give `bo` the shape under its relief: the ellipsoid of `radii`, or the plain
+ * sphere where a height map of whole radii (Vesta, Ceres) carries the shape
+ * and `surface` shows it.
+ */
+export function syncShape(
+	bo: BodyObjects,
+	radii: { a: number; b: number; c: number } | undefined,
+	heights: { absolute_radius: boolean } | undefined,
+	surface: PickFields | undefined
+): void {
+	if (!bo.mesh || !(bo.radiusScene > 0)) return;
+	if (!heights?.absolute_radius || !showsTerrain(surface)) {
+		if (radii && !bo.radiiApplied) applyRadiiToMesh(bo, radii);
+		return;
+	}
+	const radiusScene = kmToScene(effectiveRadiusKm(bo.body.data));
+	if (bo.radiusScene === radiusScene && !bo.radiiApplied) return;
+	bo.mesh.scale.setScalar(1);
+	bo.radiusScene = radiusScene;
+	bo.semiAxesScene = undefined;
+	bo.body.drawnRadii = undefined;
+	bo.radiiApplied = false;
+	// Makes the sphere LOD build the geometry again, at this radius.
+	bo.currentSegments = undefined;
+}
+
+/**
+ * Make `surface` the map that `bo` draws. A new one is loaded from its low
+ * tier up, by the caller or by the LOD pass; the old picture stays until then,
+ * but not under a relief layer, which has no picture.
+ */
+export function adoptSurface(bo: BodyObjects, surface: PickedSurface | undefined): void {
+	const changed = surface?.id !== bo.surfaceMap?.id;
+	// An object bundle does not list the tiers that a system file does.
+	if (!changed && !surface?.tiers) return;
+	bo.surfaceMap = surface;
+	bo.textureBundleId = surface?.id === bo.body.data.id ? undefined : surface?.id;
+	bo.surfaceTiles = surface?.tiles;
+	bo.artistImpression = surface?.artist_impression;
+	bo.availableTiers = !surface || surface.from ? undefined : (surface.tiers ?? [...TIER_NAMES]);
+	bo.availableFrames = surface?.frames;
+	if (!changed) return;
+	forgetPicture(bo);
+	if (bo.tileOverlay) reviveChain(bo.tileOverlay.chain);
+	if (!surface || surface.from) clearSurfaceMap(bo);
+	syncReliefRamp(bo);
+}
+
+/** Take the surface map off the sphere and the shape model of `bo`. */
+function clearSurfaceMap(bo: BodyObjects): void {
+	const material = bo.mesh?.material as MeshStandardMaterial | undefined;
+	// The picture of a host is not the map's own to take off.
+	if (!material?.map || material.map === bo.appearance?.surfaceMap) return;
+	material.map.dispose();
+	material.map = null;
+	untexturedSurfaceColour(bo.body.data, material.color);
+	material.needsUpdate = true;
+	// Don't leave the model sampling the disposed texture.
+	if (bo.model) setShapeModelMap(bo.model, null, material.color);
+}
+
+/**
  * Initial low-tier texture load for standalone bodies (not part of a
  * pre-declared system — loadSystemData covers those). Also applies
  * orientation, triaxial radii, and ring bundles from the global JSON, and
@@ -161,6 +252,7 @@ export async function loadBodyTexture(
 	maxTextureSize: number,
 	ctx?: ContextManager
 ): Promise<void> {
+	bo.mapsWanted = true;
 	if (bo.textureTier || bo.textureLoading) return;
 	// Its system file gives a planet of another star its maps (`loadPlanetMaps`).
 	if (isExoplanet(bo.body)) return;
@@ -175,16 +267,9 @@ export async function loadBodyTexture(
 	if (detail.global.orientation && !bo.body.orientation) {
 		applyBodyOrientation(bo.body, detail.global.orientation, detail.global.nut_prec, ctx);
 	}
-	// Absolute-radius DEM bodies (Vesta/Ceres) skip triaxial — the displacement
-	// already carries the full shape.
-	if (
-		detail.global.radii &&
-		bo.radiusScene > 0 &&
-		!bo.radiiApplied &&
-		!detail.global.displacement?.absolute_radius
-	) {
-		applyRadiiToMesh(bo, detail.global.radii);
-	}
+	const { texture, alternates, layers, displacement, radii } = detail.global;
+	const ownMaps = { texture, alternates, layers, displacement };
+	syncShape(bo, radii, displacement, surfaceOf(bo.body.data.id, ownMaps));
 
 	// Ring annuli for the ringed small bodies — before the texture early-return,
 	// since none of the four has a surface map.
@@ -212,22 +297,18 @@ export async function loadBodyTexture(
 	applySurfaceColour(bo);
 
 	if (!detail.global.map_texture_available) return;
-	// Standalones aren't tied to a system barycenter; key credits on the body
-	// itself so they match the focused body id.
 	const bodyId = bo.body.data.id;
-	// As in the per-system path: the best map this embed may serve, which is
-	// not always the best there is, and credit for the one actually drawn.
-	const best = detail.global.texture && {
-		...detail.global.texture,
-		id: bodyId,
-		tiers: undefined as string[] | undefined
-	};
-	const surface = pickTexture([best, ...(detail.global.alternates ?? [])]);
-	if (ctx && surface) {
-		ctx.credits.registerImagery('surface', bodyId, bodyId, surface);
-	}
+	const { systemId, maps } = (bo.surfaceMaps ??= {
+		// A planet or a moon can get here before its system file does.
+		systemId: ctx?.visibility.resolveSystemId(bo.body) ?? bodyId,
+		maps: ownMaps,
+		radii
+	});
+	const surface = surfaceOf(bodyId, maps);
+	ctx?.credits.setSurface(bodyId, systemId, surface);
+	adoptSurface(bo, surface);
 	// DEM sibling — standalones load it here since they skip the per-system path.
-	await loadSiblingLayer('topography', bodyId, bodyId, detail.global, bo, {
+	await loadSiblingLayer('topography', bodyId, systemId, detail.global, bo, {
 		textureLoader,
 		currentJd,
 		ctx
@@ -236,13 +317,8 @@ export async function loadBodyTexture(
 	if (bo.textureTier || bo.textureLoading) return;
 	// Debug: surface texture off → the sphere shows its flat base tint only.
 	if (!sceneSettings().showSurfaceTexture) return;
-	// No map within reach leaves the sphere on its base tint.
-	if (!surface) return;
-	bo.textureBundleId = surface.id === bodyId ? undefined : surface.id;
-	bo.surfaceTiles = surface.tiles;
-	bo.artistImpression = surface.artist_impression;
-	bo.availableTiers ??= surface.tiers ?? [...TIER_NAMES];
-	bo.availableFrames = surface.frames;
+	// No map within reach leaves the sphere on its base tint, and a relief layer has no picture.
+	if (!bo.availableTiers) return;
 	await swapBodyTexture(bo, 'low', textureFrameForJd(currentJd, bo.availableFrames), textureLoader);
 }
 
@@ -282,20 +358,12 @@ async function nameOf({ data, extrasolar }: PositionedBody): Promise<string | un
 /** Drop a body's loaded texture, reverting its material to base tint. No-op if nothing is loaded. */
 export function unloadBodyTexture(bo: BodyObjects): void {
 	if (!bo.mesh) return;
-	// Invalidate any in-flight swap so it won't re-attach after we tear down.
-	bo.textureLoadGen = (bo.textureLoadGen ?? 0) + 1;
-	const material = bo.mesh.material as MeshStandardMaterial;
+	forgetPicture(bo);
+	bo.mapsWanted = false;
 	unloadSiblingLayer('topography', bo);
 	// The emissive map stays, and its windows with it.
 	if (bo.tileOverlay) disposeChain(bo.tileOverlay.chain);
-	if (!material.map) return;
-	material.map.dispose();
-	material.map = null;
-	untexturedSurfaceColour(bo.body.data, material.color);
-	material.needsUpdate = true;
-	// Don't leave the model sampling the disposed texture.
-	if (bo.model) setShapeModelMap(bo.model, null, material.color);
-	bo.textureTier = undefined;
+	clearSurfaceMap(bo);
 }
 
 /** Load a specific texture tier/frame onto a body's material. No-op if already

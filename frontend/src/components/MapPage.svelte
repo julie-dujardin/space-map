@@ -46,6 +46,11 @@
 	import { legLabel } from './detail/travel/leg-labels';
 	import type { TrajectoryFrame } from '#lib/math/travel/index.ts';
 	import SegmentedPill from './map-pill/SegmentedPill.svelte';
+	import { fetchMappedWorlds, type MappedWorld } from '#lib/fetch/surface-maps.ts';
+	import { layerHint, layerMeasure } from '#lib/format/surface-map.ts';
+	import { craftPill, mapsOfCraft, type CraftPick } from './surface-maps/craft-maps';
+	import { askNames, initialsOf, nameOf } from './surface-maps/names.svelte';
+	import ScaleLegend from './surface-maps/ScaleLegend.svelte';
 	import { frameOptions } from './travel-frame/frame-options';
 	import { ringBrightnessOptions } from './rings/brightness-options';
 	import { clearSkyOptions } from './layers/clear-sky-options';
@@ -410,8 +415,47 @@
 	$effect(lockPageZoom);
 	let clearSkyPillShown = $derived(constellationsWanted(settings, (id) => visibleLayers.has(id)));
 	let nebulaPillShown = $derived(ctx.nebulaColoursShown);
+
+	let mappedWorlds = $state.raw<readonly MappedWorld[]>([]);
+	$effect(() => {
+		fetchMappedWorlds()
+			.then((worlds) => (mappedWorlds = worlds))
+			.catch((err) => console.warn('[map] no surface maps:', err));
+	});
+	const scaledMap = $derived(ctx.scaledMap);
+	/** The craft in focus, where it made a map that a reader can choose. */
+	const mapCraft = $derived.by(() => (isNav ? undefined : selectedBody));
+	const craftMaps = $derived(mapCraft ? mapsOfCraft(mappedWorlds, mapCraft.data.id) : []);
+	let craftInitials = $state<string>();
+	$effect(() => {
+		craftInitials = undefined;
+		if (!mapCraft || !craftMaps.length) return;
+		const { id, name } = mapCraft.data;
+		askNames([id, ...craftMaps.map(({ world }) => world.bodyId)]);
+		let left = false;
+		initialsOf(id, name ?? '')
+			.then((initials) => {
+				if (!left) craftInitials = initials;
+			})
+			.catch((err) => console.warn(`[map] no short name for ${id}:`, err));
+		return () => (left = true);
+	});
+	const surfacePill = $derived.by(() => {
+		if (!mapCraft || !craftMaps.length || framesDiffer) return null;
+		const craft = nameOf(mapCraft.data.id) || mapCraft.data.name || '';
+		return craftPill(craftMaps, { craft, short: craftInitials }, settings.surfaceMaps, nameOf);
+	});
+	/** A pick puts one map on its world. The default goes back on each world of the craft. */
+	function pickCraftMap(picked: CraftPick | 'other'): void {
+		if (picked === 'other') return;
+		if (picked) settings.setSurfaceMap(picked.world.bodyId, picked.map.id);
+		else for (const { world } of craftMaps) settings.setSurfaceMap(world.bodyId, null);
+	}
+
 	// A pill row above the nebula pill pushes it down among the phone buttons.
-	let pillAboveNebula = $derived(framesDiffer || ringPillShown || clearSkyPillShown);
+	let pillAboveNebula = $derived(
+		framesDiffer || ringPillShown || surfacePill !== null || clearSkyPillShown
+	);
 	let mapPillShown = $derived(pillAboveNebula || nebulaPillShown);
 	// A runtime switch: it hides the stars, and they go on loading as the camera moves.
 	$effect(() => {
@@ -1785,6 +1829,25 @@
 					<ClearPromoted count={userPromotedCount} onClear={() => map.clearUserPromoted()} />
 				{/if}
 			</div>
+			{#if scaledMap?.scale && scaledMap.name}
+				<!-- Beside the column of round buttons, above the attribution and
+				     the time bar. -->
+				<div
+					inert={bgInert || panelHeightDvh > 12}
+					class="pointer-events-none fixed end-[calc(var(--safe-end)_+_4.25rem)] z-10 transition-[opacity,bottom] duration-300 ease-in-out
+						{panelHeightDvh > 12 ? 'opacity-0' : 'opacity-100'}"
+					style="bottom: calc({Math.min(panelHeightDvh, 12)}dvh + {isMobileViewport || !timeBarFits
+						? 2.25
+						: 5.25}rem + var(--safe-bottom));"
+				>
+					<ScaleLegend
+						title={layerMeasure(scaledMap.name)}
+						hint={layerHint(scaledMap.name)}
+						scale={scaledMap.scale}
+						phone={isMobileViewport}
+					/>
+				</div>
+			{/if}
 			{#if mapPillShown}
 				<!-- Centred on the window, not the map area beside the panel: measured
 				     off that, it would slide sideways as the panel opens and closes. It
@@ -1815,9 +1878,18 @@
 							onSelect={(next) => settings.setOverexposeRings(next)}
 						/>
 					{/if}
+					{#if surfacePill}
+						<SegmentedPill
+							label={surfacePill.label}
+							shortLabel={m.surface_maps_short()}
+							options={surfacePill.options}
+							value={surfacePill.value}
+							onSelect={pickCraftMap}
+						/>
+					{/if}
 					{#if clearSkyPillShown}
 						<div
-							class="flex justify-center {framesDiffer || ringPillShown
+							class="flex justify-center {framesDiffer || ringPillShown || surfacePill
 								? 'max-md:clear-of-phone-buttons'
 								: ''}"
 						>

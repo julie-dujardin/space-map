@@ -30,11 +30,13 @@ import {
 	loadEmissiveTexture,
 	type EmissiveLayer
 } from '../surface/night-lights';
+import { syncReliefRamp } from '../surface/relief-ramp';
 import { disposeReliefTiles, reliefTilesOf } from '../surface/relief-tiles';
 import { disposeChain } from '../surface/tile-chain';
 import { attachSelfShadowToBody, detachSelfShadow } from '../surface/self-shadow';
 import { attachSpecularMap, disposeSpecularFromMaterial } from '../surface/specular';
 import { attachSunTransmittanceToBody } from '../surface/sun-transmittance';
+import { showsTerrain } from './surface-choice';
 
 /** Metadata each sibling layer carries, keyed by its credit layer. */
 interface SiblingMetas {
@@ -71,9 +73,9 @@ interface LayerSpec<M extends TextureBundleMeta> {
 	meta(bundles: SiblingBundles): M | undefined;
 	/** Already attached — gates both the load and the unload. */
 	loaded(bo: BodyObjects): boolean;
-	/** Tested before the credit is registered, so a client that skips the load
-	 *  is never credited for the layer. May log why it declined. */
-	enabled?(bodyId: string): boolean;
+	/** Whether this client draws the layer. One that does not is never credited
+	 *  for it. May log why it declined. */
+	enabled?(bo: BodyObjects): boolean;
 	load(bo: BodyObjects, meta: M, mesh: Mesh, env: SiblingLoadEnv): Promise<void>;
 	/** `mesh` is null on a body downgraded back to a halo; only the cloud node
 	 *  still owns resources then. */
@@ -124,7 +126,8 @@ const SIBLING_LAYERS: { [L in SiblingLayer]: LayerSpec<SiblingMetas[L]> } = {
 			);
 			if (!tex) return;
 			if (bo.specularMap) {
-				// A concurrent reload finished first — drop ours.
+				// A concurrent load finished first, and this one took its place.
+				(mesh.material as MeshStandardMaterial).roughnessMap = bo.specularMap;
 				tex.dispose();
 				return;
 			}
@@ -148,9 +151,11 @@ const SIBLING_LAYERS: { [L in SiblingLayer]: LayerSpec<SiblingMetas[L]> } = {
 	topography: {
 		meta: (bundles) => bundles.displacement,
 		loaded: (bo) => bo.displacementMap !== null,
-		enabled(bodyId) {
+		enabled(bo) {
+			// A relief layer has nothing else to draw.
+			if (bo.surfaceMap?.from) return true;
 			if (!reliefWanted()) {
-				console.info(`Low-end device: skipping DEM relief for ${bodyId}`);
+				console.info(`Low-end device: skipping DEM relief for ${bo.body.data.id}`);
 				return false;
 			}
 			return sceneSettings().showDisplacement;
@@ -166,15 +171,20 @@ const SIBLING_LAYERS: { [L in SiblingLayer]: LayerSpec<SiblingMetas[L]> } = {
 			);
 			if (!tex) return;
 			if (bo.displacementMap) {
+				// A concurrent load finished first, and this one took its place.
+				material.displacementMap = bo.displacementMap;
 				tex.dispose();
 				return;
 			}
 			bo.displacementMap = tex;
 			bo.displacementMeta = meta;
 			bo.displacementTier = 'low';
+			// What stands on the ground gets its place again.
+			if (env.ctx) env.ctx.bodies.dataVersion++;
 			// Debug: self-shadow off → relief without in-shader cast shadows.
 			if (!sceneSettings().showSelfShadow) {
 				bo.selfShadow = null;
+				syncReliefRamp(bo);
 				return;
 			}
 			bo.reliefTiles = reliefTilesOf(material, meta.tiles, effectiveRadiusKm(bo.body.data));
@@ -185,11 +195,15 @@ const SIBLING_LAYERS: { [L in SiblingLayer]: LayerSpec<SiblingMetas[L]> } = {
 				undefined,
 				bo.reliefTiles
 			);
+			// After the self-shadow, whose shader declares the height tiles.
+			syncReliefRamp(bo);
 		},
 		unload(bo, mesh) {
 			if (!mesh) return;
 			disposeDisplacementFromMaterial(mesh.material as MeshStandardMaterial);
 			bo.displacementMap = null;
+			bo.displacementMeta = undefined;
+			syncReliefRamp(bo);
 			bo.displacementTier = undefined;
 			detachSelfShadow(bo.selfShadow);
 			bo.selfShadow = null;
@@ -227,23 +241,24 @@ const SIBLING_LAYERS: { [L in SiblingLayer]: LayerSpec<SiblingMetas[L]> } = {
 			if (bo.eclipseShadow) {
 				attachEclipseShadowToBody(node.material, bo.eclipseShadow);
 				if (bo.atmosphere) {
-					(bo.sunTint ??= []).push(
-						attachSunTransmittanceToBody(
-							node.material,
-							bo.atmosphere.params,
-							bo.radiusScene,
-							bo.atmosphere.surfaceRadiusKm,
-							bo.eclipseShadow,
-							bo.atmosphere,
-							CLOUD_RADIUS_OFFSET * deckRatio
-						)
+					node.sunTint = attachSunTransmittanceToBody(
+						node.material,
+						bo.atmosphere.params,
+						bo.radiusScene,
+						bo.atmosphere.surfaceRadiusKm,
+						bo.eclipseShadow,
+						bo.atmosphere,
+						CLOUD_RADIUS_OFFSET * deckRatio
 					);
+					(bo.sunTint ??= []).push(node.sunTint);
 				}
 			}
 			bo.clouds = node;
 		},
 		unload(bo) {
 			if (!bo.clouds) return;
+			const { sunTint } = bo.clouds;
+			bo.sunTint = bo.sunTint?.filter((patch) => patch !== sunTint);
 			disposeCloudNode(bo.clouds);
 			bo.clouds = null;
 		}
@@ -252,10 +267,18 @@ const SIBLING_LAYERS: { [L in SiblingLayer]: LayerSpec<SiblingMetas[L]> } = {
 
 const LAYER_ORDER = Object.keys(SIBLING_LAYERS) as SiblingLayer[];
 
+/** Whether `layer` draws with the map of `bo`. All but the terrain belong to
+ *  the default picture: another map would mix with their colours. */
+function draws(layer: SiblingLayer, bo: BodyObjects): boolean {
+	const fits = layer === 'topography' ? showsTerrain(bo.surfaceMap) : !bo.surfaceMap?.chosen;
+	return fits && (SIBLING_LAYERS[layer].enabled?.(bo) ?? true);
+}
+
 /**
  * Load one sibling bundle onto `bo`, or nothing — returning null — when the
  * body ships no such bundle, it is already loaded, the body has no mesh, or the
- * layer is switched off. The credit is registered only when the load starts.
+ * layer is switched off or does not go with the body's map. The credit is
+ * registered only when the load starts.
  */
 export function loadSiblingLayer<L extends SiblingLayer>(
 	layer: L,
@@ -268,9 +291,16 @@ export function loadSiblingLayer<L extends SiblingLayer>(
 	const spec = SIBLING_LAYERS[layer];
 	const meta = spec.meta(bundles);
 	if (!meta || !bo.mesh || spec.loaded(bo)) return null;
-	if (spec.enabled && !spec.enabled(bodyId)) return null;
+	if (!draws(layer, bo)) {
+		// An earlier visit can have drawn it.
+		env.ctx?.credits.dropImagery(layer, bodyId);
+		return null;
+	}
 	env.ctx?.credits.registerImagery(layer, bodyId, systemId, meta);
-	return spec.load(bo, meta, bo.mesh, env);
+	return spec.load(bo, meta, bo.mesh, env).then(() => {
+		// The body took another map while the bundle was in flight.
+		if (!draws(layer, bo)) unloadSiblingLayer(layer, bo);
+	});
 }
 
 /** Every sibling bundle `bundles` declares, as the loads it started. */
@@ -294,6 +324,15 @@ export function loadSiblingLayers(
 export function unloadSiblingLayer(layer: SiblingLayer, bo: BodyObjects): void {
 	const spec = SIBLING_LAYERS[layer];
 	if (spec.loaded(bo)) spec.unload(bo, bo.mesh);
+}
+
+/** Release the bundles that do not draw with the map of `bo`, and their credits. */
+export function dropUnfitLayers(bo: BodyObjects, ctx?: ContextManager): void {
+	for (const layer of LAYER_ORDER) {
+		if (draws(layer, bo)) continue;
+		unloadSiblingLayer(layer, bo);
+		ctx?.credits.dropImagery(layer, bo.body.data.id);
+	}
 }
 
 /** Release every loaded sibling bundle. */

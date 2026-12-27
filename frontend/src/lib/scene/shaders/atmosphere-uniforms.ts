@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import type { BodyObjects } from '#lib/scene/types.ts';
 import { SUN_ID } from '#lib/constants.ts';
 import { getAtmosphereParams, getSunLimbAlpha } from '#lib/fetch/atmospheres.ts';
+import { shownMap } from '#lib/scene/objects/body/surface-choice.ts';
 import { SUN_LIGHT_INTENSITY, sunIrradianceFactor } from '#lib/scene/lighting.ts';
 import {
 	applyAtmosphereParams,
@@ -16,7 +17,8 @@ import { seasonalParamsForJd } from '#lib/scene/objects/surface/atmosphere-seaso
 import { cullOccludersFor } from '#lib/scene/objects/surface/eclipse-shadow.ts';
 import {
 	bindViewTint,
-	setSunTransmittanceEnabled,
+	setAirVisible,
+	setSunTransmittance,
 	sunPathTransmittance,
 	syncSunTransmittanceUniforms,
 	tentColumnAboveKm
@@ -170,7 +172,7 @@ export function updateAtmosphereShaders(
 		sunTint: frameSunTint.set(1, 1, 1),
 		sunRefraction: null
 	};
-	setSunTransmittanceEnabled(visible, quality.sunTint);
+	setAirVisible(visible);
 	const sunBo = bodyObjects.get(SUN_ID);
 	setStarLimbAlpha(sunBo?.mesh?.material as Material | undefined, getSunLimbAlpha());
 	// Disc chroma re-aims (or stays off) every frame — clear before the loop.
@@ -181,10 +183,13 @@ export function updateAtmosphereShaders(
 	if (!sunPos) return state;
 	for (const bo of bodyObjects.values()) {
 		if (!bo.atmosphere) continue;
-		bo.atmosphere.mesh.visible = visible;
+		// The colours of a map that the reader chose are read against a scale.
+		const shown = visible && !shownMap(bo)?.chosen;
+		bo.atmosphere.mesh.visible = shown;
+		for (const patch of bo.sunTint ?? []) setSunTransmittance(patch, shown && quality.sunTint);
 		// The root hides the shell of a body with no place.
 		const at = bo.body.position;
-		if (!visible || !at) continue;
+		if (!shown || !at) continue;
 		applyAtmosphereQuality(bo.atmosphere, quality);
 		// Seasonal bodies (Mars) re-derive their params when L_s drifts; off
 		// (or reverting) snaps back to the base params. Derived objects are

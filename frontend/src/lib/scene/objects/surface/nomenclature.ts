@@ -15,7 +15,7 @@
  */
 
 import { behindGround } from '#lib/scene/visibility/horizon.ts';
-import { Group, Quaternion, Vector3, type Camera, type Object3D, type SphereGeometry } from 'three';
+import { Group, Quaternion, Vector3, type Camera, type Object3D } from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
 import { fetchLaunchLabels, type LaunchLabel } from '#lib/fetch/groups/launch-labels.ts';
@@ -28,6 +28,8 @@ import { bodyFixedUnit, displacementsKmAt } from '#lib/scene/position/rendered-s
 import { kmToScene } from '#lib/math/units.ts';
 import { acceptedBodyLabelRects } from '#lib/scene/label/culling.ts';
 import { castModelRadius, modelUnitScene } from '../body/model';
+import { hasOwnNames, showsTerrain } from '../body/surface-choice';
+import { surfaceOf } from '../body/system';
 import { onTapNotDrag } from '../tap-not-drag';
 import type { BodyObjects } from '#lib/scene/types.ts';
 
@@ -186,28 +188,27 @@ export async function attachNomenclatureLabels(
 		bo.nomenclatureAnchor = anchor;
 		parent = anchor;
 	} else {
-		// Surface offset in mesh-local coords. The mesh's SphereGeometry vertices
-		// sit at distance `parameters.radius` in local space — multiplying our
-		// unit-sphere direction by that radius lands the label on the geometry's
-		// surface, after which `applyRadiiToMesh`'s non-uniform mesh.scale carries
-		// it to the correct ellipsoid surface in world space.
-		const geometry = bo.mesh!.geometry as SphereGeometry;
-		const r = geometry.parameters?.radius;
-		if (!r) return; // not a SphereGeometry (virtual body — can't place features)
+		// Mesh-local: the sphere and the terrain window have this radius, and the
+		// scale of the mesh makes the ellipsoid.
+		const r = kmToScene(radiusKm);
 
-		// Lift labels onto the displaced terrain, else they float at the base
-		// radius. Same height rows the probe seat / camera floor sample, so a
-		// label and the terrain under it can't disagree.
+		// Lift labels onto the displaced terrain, where the map of the body shows
+		// it. Same height rows the probe seat / camera floor sample, so a label
+		// and the terrain under it can't disagree.
+		const global = detail.global;
+		const raised = () => !!global && showsTerrain(surfaceOf(bodyId, global));
 		let dispKm: Float64Array | null = null;
-		if (detail.global?.displacement) {
+		if (global?.displacement && raised()) {
 			dispKm = await displacementsKmAt(
 				bo,
 				bodyId,
-				detail.global.displacement,
+				global.displacement,
 				radiusKm,
 				renderable.map((f) => ({ latRad: f.lat * DEG2RAD, lonRad: f.lon * DEG2RAD }))
 			);
 			if (bo.nomenclatureLabels || !bo.mesh) return;
+			// The reader can take a map without terrain in the meantime.
+			if (!raised()) dispKm = null;
 		}
 		for (let i = 0; i < n; i++) radial[i] = r + (dispKm ? kmToScene(dispKm[i]) : 0);
 		parent = bo.mesh!;
@@ -366,8 +367,9 @@ const MODEL_HORIZON_MARGIN = 0.12;
  *
  * The URL-selected feature is exempted from the size/disc-fraction checks and
  * the count (but not the hemisphere check, so it can't bleed through the far
- * side). Clouds hide the non-active labels, except on Earth: its clouds are on
- * by default and would leave its launch sites unseen.
+ * side). A map with names of its own hides the non-active labels. So do clouds,
+ * except on Earth: its clouds are on by default and would leave its launch
+ * sites unseen.
  *
  * Survivors write their screen-space center to `bo.nomenclatureSX/SY` for the
  * collision pass; hidden labels get `NaN`.
@@ -395,8 +397,11 @@ export function updateNomenclatureVisibility(
 	const activeIdx = bo.nomenclatureActiveIndex ?? -1;
 	const n = labels.length;
 	const cloudsHide = !!bo.clouds?.mesh.visible && bo.body.data.id !== EARTH_ID;
+	const ownNames = hasOwnNames(bo);
+	const activeOnly = cloudsHide || ownNames;
+	labels[activeIdx]?.element.classList.toggle('scene-feature-label--on-chart', ownNames);
 
-	if (activeIdx < 0 && (n === 0 || cloudsHide)) {
+	if (activeIdx < 0 && (n === 0 || activeOnly)) {
 		for (const lbl of labels) lbl.visible = false;
 		return;
 	}
@@ -454,7 +459,7 @@ export function updateNomenclatureVisibility(
 	for (let i = 0; i < n; i++) {
 		const lbl = labels[i];
 		const isActive = i === activeIdx;
-		if (!isActive && (i >= end || cloudsHide || diamsM[i] === 0)) {
+		if (!isActive && (i >= end || activeOnly || diamsM[i] === 0)) {
 			hideLabel(bo, i);
 			continue;
 		}

@@ -16,6 +16,7 @@ import { tilePresence } from '#lib/scene/lod/tile-presence.ts';
 import type { TilePatch, TilesBlock } from '#lib/scene/types.ts';
 import type { DetailCanvas, DetailRaster } from './raster';
 import { acquireBitmap, releaseBitmap } from './texture-cache';
+import type { ReliefColours } from './relief-picture';
 import { covers, windowTiles, type WindowSpec, type WindowTile } from './tile-plan';
 
 /** Failed fetches in a row before the tile host is given up. */
@@ -40,6 +41,8 @@ interface HeldWindow extends WindowSpec {
 	/** Part of the last plan. */
 	wanted: boolean;
 	dropped: boolean;
+	/** Ends the loads of a dropped window that no other window waits for. */
+	stop: AbortController;
 }
 
 let scratch: CanvasRenderingContext2D | null = null;
@@ -99,12 +102,14 @@ export class LayerTiles {
 	/**
 	 * `changed` is called when the windows have new pixels to draw. `moves`
 	 * tells whether the reader can move the map: the decoded tiles of a map that
-	 * stays in place are not kept for a later frame.
+	 * stays in place are not kept for a later frame. `relief` has the colours of
+	 * tiles that hold heights.
 	 */
 	constructor(
 		readonly block: TilesBlock,
 		private readonly changed: () => void,
-		private readonly moves: () => boolean
+		private readonly moves: () => boolean,
+		private readonly relief?: ReliefColours
 	) {}
 
 	/**
@@ -146,6 +151,7 @@ export class LayerTiles {
 	/** Free a window. A tile that is still on its way is then not put in. */
 	private drop(win: HeldWindow): void {
 		win.dropped = true;
+		win.stop.abort();
 		win.data = undefined;
 		// A canvas keeps its pixels until it is collected. One of no size has none.
 		if (win.ctx) win.ctx.canvas.width = 0;
@@ -165,7 +171,8 @@ export class LayerTiles {
 			frame,
 			pending: 0,
 			wanted: true,
-			dropped: false
+			dropped: false,
+			stop: new AbortController()
 		};
 		if (this.kind === 'canvas') {
 			const canvas = document.createElement('canvas');
@@ -203,7 +210,11 @@ export class LayerTiles {
 				if (!win.dropped) fillTile(win, this.block.ocean, dx, dy);
 			} else {
 				// Every tile: the tiles of a pyramid can hold alpha before the export says so.
-				const held = await acquireBitmap(url, null, { opaque: true });
+				const held = await acquireBitmap(
+					url,
+					null,
+					this.relief ? { reliefTile: this.relief, signal: win.stop.signal } : { opaque: true }
+				);
 				if (held) {
 					try {
 						if (win.ctx && !win.dropped) win.ctx.drawImage(held.bitmap, dx, dy);
@@ -214,7 +225,8 @@ export class LayerTiles {
 				}
 			}
 			this.failures = 0;
-		} catch {
+		} catch (err) {
+			if ((err as Error).name === 'AbortError') return;
 			this.failed.add(url);
 			if (++this.failures >= MAX_FAILURES) this.dead = true;
 		}

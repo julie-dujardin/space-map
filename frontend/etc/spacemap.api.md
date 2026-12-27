@@ -1356,6 +1356,7 @@ export interface SceneSettings {
 	showShapeMesh: boolean;
 	// (undocumented)
 	showSurfaceTexture: boolean;
+	surfaceMaps?: Readonly<Record<string, string>>;
 	// (undocumented)
 	viewMode: 'map' | 'immersive';
 }

@@ -16,15 +16,23 @@
 	import { constellationsAsked } from '#lib/scene/settings.svelte.ts';
 	import { getSettings, type ViewMode } from '#lib/state/settings.svelte.ts';
 	import { pickCulture } from './sky-culture-list';
+	import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
+	import { fetchMappedWorlds, type MappedWorld } from '#lib/fetch/surface-maps.ts';
+	import { mapsLine, worldInView } from '../surface-maps/map-list';
+	import { askNames, nameOf } from '../surface-maps/names.svelte';
+	import SurfaceMapsPage from '../surface-maps/SurfaceMapsPage.svelte';
 	import SkyCulturePage from './SkyCulturePage.svelte';
 
 	let { onPicked }: { onPicked?: () => void } = $props();
 
 	const settings = getSettings();
 	const appState = getContext<AppState>('appState');
+	const ctx = getContext<ContextManager | undefined>('ctx');
 
 	let cultures = $state.raw<readonly SkyCultureEntry[]>([]);
 	let choosing = $state(false);
+	let worlds = $state.raw<readonly MappedWorld[]>([]);
+	let mapping = $state(false);
 	// A sky page draws its own culture, and leaves the reader's pick alone.
 	const pageSky = $derived(settings.pageSky);
 	const culture = $derived(
@@ -45,6 +53,19 @@
 		fetchPickableCultures()
 			.then((list) => (cultures = list ?? []))
 			.catch((err) => console.warn('[layers] no sky cultures:', err));
+	});
+
+	const inView = $derived(
+		worldInView(worlds, appState.view.id, (id) => ctx?.getBody(id)?.data.parentId)
+	);
+
+	$effect(() => {
+		fetchMappedWorlds()
+			.then((list) => (worlds = list))
+			.catch((err) => console.warn('[layers] no surface maps:', err));
+	});
+	$effect(() => {
+		if (inView) askNames([inView.bodyId]);
 	});
 
 	// Immersive has no way in, so it has no page to be left on.
@@ -119,6 +140,8 @@
 		onPick={pick}
 		onBack={() => (choosing = false)}
 	/>
+{:else if mapping}
+	<SurfaceMapsPage {worlds} {onPicked} onBack={() => (mapping = false)} />
 {:else}
 	<div class="flex min-h-0 flex-1 flex-col">
 		<header class="px-5 pt-5 pb-3">
@@ -207,6 +230,23 @@
 							disabled={immersive}
 						/>
 					</div>
+					{#if worlds.length > 0}
+						<button
+							type="button"
+							class="group flex min-h-11 min-w-0 cursor-pointer flex-col text-start md:min-h-0"
+							onclick={() => (mapping = true)}
+						>
+							<span class="text-sm font-medium">{m.surface_maps_title()}</span>
+							<span
+								class="flex w-full min-w-0 items-center gap-1 text-xs text-muted-foreground group-hover:text-foreground"
+							>
+								<span class="min-w-0 truncate"
+									>{mapsLine(worlds, inView, settings.surfaceMaps, nameOf)}</span
+								>
+								<ChevronRightIcon class="size-3.5 shrink-0 rtl:rotate-180" aria-hidden="true" />
+							</span>
+						</button>
+					{/if}
 				</section>
 			</div>
 		</ScrollArea>

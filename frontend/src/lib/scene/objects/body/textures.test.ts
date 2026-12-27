@@ -3,7 +3,7 @@ import { configureHost } from '#lib/host.ts';
 import { unixMsToJD } from '#lib/time/jd.ts';
 import { ObjectType } from '#lib/types/objects.ts';
 import type { BodyObjects } from '../../types';
-import { loadBodyLabel, textureFrameForJd } from './textures';
+import { loadBodyLabel, nextTier, tierRank, textureFrameForJd } from './textures';
 
 /** The label of a promoted body takes its name after the build. */
 
@@ -68,6 +68,18 @@ describe('the label of a star', () => {
 		await loadBodyLabel(bo);
 		expect(setLabelName).not.toHaveBeenCalled();
 		expect(bo.body.data.name).toBeNull();
+	});
+});
+
+describe('nextTier', () => {
+	const tiers = ['low', 'medium', 'high'];
+
+	it('starts a map from its low tier, however close the camera is', () => {
+		expect(nextTier(undefined, tierRank('high'), tiers)).toBe('low');
+	});
+
+	it('goes straight to the tier asked for after it', () => {
+		expect(nextTier('low', tierRank('high'), tiers)).toBe('high');
 	});
 });
 

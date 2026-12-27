@@ -124,6 +124,8 @@ import { restoreCloudNode } from './objects/surface/clouds';
 import { syncAnisotropy } from './objects/surface/anisotropy';
 import { recordAtmospherePerf } from './perf/atmosphere-governor';
 import { loadBodyTexture, unloadBodyTexture } from './objects/body/textures';
+import { syncSurfaceMap } from './objects/body/system';
+import { hasOwnNames, showsTerrain } from './objects/body/surface-choice';
 import { joinAwaitedNutation } from './objects/body/orientation-apply';
 import { onSystemsGlobalSettled } from '#lib/fetch/systems-global.ts';
 import { BodyAppearances, type BodyAppearance } from './objects/body/appearance';
@@ -151,7 +153,11 @@ import {
 } from './lighting';
 import { sceneSettings } from '#lib/scene/settings.svelte.ts';
 import type { PointingSpec } from '#lib/math/orientation.ts';
-import { attachNomenclatureLabels, setActiveFeatureLabel } from './objects/surface/nomenclature';
+import {
+	attachNomenclatureLabels,
+	disposeNomenclatureLabels,
+	setActiveFeatureLabel
+} from './objects/surface/nomenclature';
 import { buildTrails } from './objects/body/bulk';
 import { makeCircleTexture } from './objects/pointcloud';
 import { SystemDataLoader } from './system-data/loader';
@@ -1617,7 +1623,7 @@ export class SceneRenderer {
 		// An exposure for the place needs the sunlight of the place.
 		const realistic = this.physical || sceneSettings().realisticLighting;
 		const sunScale = this.sunIntensityScale * this.exposureGain;
-		updateSurfaceAlbedo(this.bodyObjects, this.physical);
+		updateSurfaceAlbedo(this.bodyObjects, this.physical, this.exposureGain);
 		setEclipseLeakPhysical(this.physical);
 		setNightLightLevel(
 			this.physical ? this.exposure.value : null,
@@ -2334,10 +2340,18 @@ export class SceneRenderer {
 		return Boolean(this.bodyObjects.get(id)?.isLanded);
 	}
 
-	/** @internal Whether the tile host has failed `id`'s surface tiles: they
-	 *  are not asked for again this session. */
+	/** @internal Whether the map on the ground of `id` hides what stands on it. */
+	hasOwnNames(id: string): boolean {
+		const bo = this.bodyObjects.get(id);
+		return !!bo && hasOwnNames(bo);
+	}
+
+	/** @internal Whether the tile host has failed the tiles that `id` draws its
+	 *  surface from: they are not asked for again this session. */
 	tilesFailed(id: string): boolean {
-		return Boolean(this.bodyObjects.get(id)?.tileOverlay?.chain.dead);
+		const bo = this.bodyObjects.get(id);
+		const drawn = bo?.surfaceMap?.from ? bo.reliefTiles : bo?.tileOverlay;
+		return Boolean(drawn?.chain.dead);
 	}
 
 	/** @internal Distance from `bodyId`'s centre to the surface as it is drawn
@@ -3048,27 +3062,27 @@ export class SceneRenderer {
 		//
 		// Nomenclature labels are focus-scoped and idempotent. They wait on the
 		// model load: shape-model bodies ray-cast the mesh for feature placement.
-		// Re-tag the active label after attach: `setSelectedFeature` may have run
-		// while labels weren't on `bo` yet (URL-load case) and no-op'd.
 		void loadBodyModel(bo, this.modelScene, this.ctx)
-			.then(() => {
-				if (this.ctx.layers.skipped.has('nomenclature')) return;
-				return attachNomenclatureLabels(
-					bo,
-					this.canvas,
-					(featureId, lat, lon, diameterM) => {
-						if (!this.featureSelectEnabled) return;
-						this.callbacks.onFeatureSelect?.(bo.body.data.id, featureId, lat, lon, diameterM);
-					},
-					(label) => {
-						if (this.featureSelectEnabled) this.callbacks.onLaunchSelect?.(label);
-					}
-				);
-			})
-			.then(() => {
-				if (this.selectedFeatureId !== null) setActiveFeatureLabel(bo, this.selectedFeatureId);
-			})
+			.then(() => this.attachFeatureLabels(bo))
 			.finally(done);
+	}
+
+	private async attachFeatureLabels(bo: BodyObjects): Promise<void> {
+		if (!this.ctx.layers.skipped.has('nomenclature')) {
+			await attachNomenclatureLabels(
+				bo,
+				this.canvas,
+				(featureId, lat, lon, diameterM) => {
+					if (!this.featureSelectEnabled) return;
+					this.callbacks.onFeatureSelect?.(bo.body.data.id, featureId, lat, lon, diameterM);
+				},
+				(label) => {
+					if (this.featureSelectEnabled) this.callbacks.onLaunchSelect?.(label);
+				}
+			);
+		}
+		// `setSelectedFeature` may have run before the labels were there (URL load).
+		if (this.selectedFeatureId !== null) setActiveFeatureLabel(bo, this.selectedFeatureId);
 	}
 
 	/** Debug: rebuild the focused body's render stack so the current body-layer
@@ -3085,13 +3099,30 @@ export class SceneRenderer {
 		this.maybeLoadTexture(focused);
 	}
 
+	/** Draw on each body the map that the settings choose for it. */
+	syncSurfaceMaps(): void {
+		const env = { textureLoader: this.textureLoader, currentJd: this.sceneJd, ctx: this.ctx };
+		for (const bo of this.bodyObjects.values()) {
+			const terrain = showsTerrain(bo.surfaceMap);
+			syncSurfaceMap(bo, env);
+			if (!bo.nomenclatureLabels || showsTerrain(bo.surfaceMap) === terrain) continue;
+			// The names stand on the ground, which rose or went flat. Names still
+			// on their way read the map when they are placed.
+			disposeNomenclatureLabels(bo);
+			void this.attachFeatureLabels(bo);
+		}
+		// Landed craft stand on the ground too, and a paused clock asks for no pass.
+		this.placeAgain = true;
+		this.invalidate();
+	}
+
 	/** Load again the maps of each body that has no height windows. */
 	private addHeightWindows(): void {
 		const focusedId = this.focusController.current?.data.id;
 		this.reapplyBodyLayers();
 		for (const [id, bo] of this.bodyObjects) {
-			// A planet of another star has no height map.
-			if (id === focusedId || !bo.textureTier || bo.reliefTiles || bo.body.exoplanet) continue;
+			if (id === focusedId || !bo.mapsWanted || bo.reliefTiles) continue;
+			if (!bo.surfaceMaps?.maps.displacement || !showsTerrain(bo.surfaceMap)) continue;
 			unloadBodyTexture(bo);
 			void this.loadMaps(bo);
 		}

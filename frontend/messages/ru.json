@@ -1502,6 +1502,65 @@
 	"nebula_colour_narrowband_desc": "Каждая эмиссионная линия в своём постоянном цвете, как на снимках «Хаббла»: [S II] и [N II] красные, H-альфа и H-бета зелёные, [O III] синяя. Свечение Млечного Пути остаётся в истинных цветах.",
 	"nebula_colour_true": "Истинные цвета",
 	"nebula_colour_true_desc": "Каждая эмиссионная линия в том цвете, который глаз видит на её длине волны.",
+	"surface_maps_title": "Карты поверхности",
+	"surface_maps_short": "Карта",
+	"surface_maps_shown": "показана",
+	"surface_maps_search": "Поиск миров",
+	"surface_maps_inner_planets": "Внутренние планеты",
+	"surface_maps_small_worlds": "Карликовые планеты и астероиды",
+	"surface_maps_default": "По умолчанию",
+	"surface_maps_alternative": "Другая версия",
+	"surface_map_kind_visible": "Видимый свет",
+	"surface_map_kind_infrared": "Инфракрасное излучение",
+	"surface_map_kind_radar": "Радар",
+	"surface_map_kind_composition": "Состав",
+	"surface_map_kind_relief": "Рельеф",
+	"surface_map_kind_fields": "Физические поля",
+	"surface_map_kind_historical": "Исторические",
+	"surface_map_kind_geology": "Геология",
+	"surface_map_name_elevation": "Высота",
+	"surface_map_name_emissivity": "Излучательная способность",
+	"surface_map_name_enhanced_colour": "Усиленные цвета",
+	"surface_map_name_gravity": "Гравитация",
+	"surface_map_name_thorium": "Торий",
+	"surface_map_name_rock_abundance": "Доля камней",
+	"surface_map_name_radar": "Радар",
+	"surface_map_name_colour_ratio": "Отношение цветов",
+	"surface_map_name_night_infrared": "Ночной инфракрасный",
+	"surface_map_name_day_infrared": "Дневной инфракрасный",
+	"surface_map_name_thermal_inertia": "Тепловая инерция",
+	"surface_map_name_viking_colour": "Цвета «Викинга»",
+	"surface_map_name_geologic_map": "Геологическая карта",
+	"surface_map_name_usaf_chart_1962": "Карта ВВС США, 1962",
+	"surface_map_name_lunar_charts_lmp": "Карты Луны LMP, 1970–1976",
+	"surface_map_name_methane_ice": "Метановый лёд",
+	"surface_map_name_methane_band": "Полоса метана",
+	"surface_map_end_dark": "Тёмное",
+	"surface_map_end_bright": "Светлое",
+	"surface_maps_worlds": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} мир",
+				"countPlural=few": "{count} мира",
+				"countPlural=many": "{count} миров",
+				"countPlural=other": "{count} мира"
+			}
+		}
+	],
+	"surface_maps_changed": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} изменена",
+				"countPlural=few": "{count} изменены",
+				"countPlural=many": "{count} изменено",
+				"countPlural=other": "{count} изменено"
+			}
+		}
+	],
 	"layers_sky_culture": "Культура неба",
 	"layers_sky_culture_intro": "У каждой культуры свои созвездия",
 	"layers_sky_culture_search": "Искать культуры неба",
@@ -3960,6 +4019,7 @@
 	"unit_symbol_metre": "м",
 	"unit_symbol_metres_per_second_squared": "м/с²",
 	"unit_symbol_millimetre": "мм",
+	"unit_symbol_parts_per_million": "млн⁻¹",
 	"unit_symbol_pascal": "Па",
 	"unit_symbol_petagram": "Пг",
 	"unit_symbol_ronnagram": "Рг",

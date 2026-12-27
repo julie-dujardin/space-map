@@ -76,8 +76,8 @@
 	function withTileCredits(credit: BodyCredit): BodyCredit[] {
 		const tiles = tileCredit(credit);
 		const works = [...(tiles ? [tiles] : []), ...patchCredits(credit), ...structureCredits(credit)];
-		const { body_id, name } = credit;
-		return [credit, ...works.map((work) => ({ body_id, name, ...work }))];
+		const { body_id, name, layer } = credit;
+		return [credit, ...works.map((work) => ({ body_id, name, layer, ...work }))];
 	}
 
 	const imagerySystems = $derived.by<ImagerySystem[]>(() => {
@@ -85,7 +85,11 @@
 		for (const group of credits.systems) {
 			// Keyed by the export's array names; IMAGERY_LAYERS fixes the row order.
 			const lists: Record<ImageryLayer, BodyCredit[] | undefined> = {
-				surface: [...(group.textures ?? []).flatMap(withTileCredits), ...(group.alternates ?? [])],
+				surface: [
+					...(group.textures ?? []).flatMap(withTileCredits),
+					...(group.alternates ?? []),
+					...(group.layers ?? []).flatMap(withTileCredits)
+				],
 				clouds: group.clouds,
 				night: group.night,
 				glow: group.glow,
@@ -114,7 +118,11 @@
 						// for the same layer (e.g. Saturn's ring bundles).
 						key: `${credit.body_id}-${layer}-${i}`,
 						name: named(credit.body_id, credit.name),
-						qualifier: rowQualifier(multi ? layer : undefined, credit.artist_impression),
+						qualifier: rowQualifier(
+							multi ? layer : undefined,
+							credit.artist_impression,
+							credit.layer
+						),
 						source: credit.source,
 						organisation: credit.organisation,
 						license: credit.license,
