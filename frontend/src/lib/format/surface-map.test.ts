@@ -13,6 +13,9 @@ it('titles a legend by what it measures, else by the name of the layer', () => {
 	expect(layerHint('thorium')).toMatch(/^amount of/);
 	expect(layerMeasure('methane-band-saturn')).toBe('Methane band');
 	expect(layerHint('near-infrared-uranus')).toMatch(/October 2026/);
+	expect(layerMeasure('core-magnetic-field')).toBe('Magnetic field');
+	expect(layerHint('core-magnetic-field')).toMatch(/in 2025/);
+	expect(layerMeasure('sea-floor-age')).toBe('Sea-floor age');
 	expect(layerMeasure('crater-age')).toBe('Crater age');
 	expect(layerHint('crater-age')).toBeUndefined();
 });
