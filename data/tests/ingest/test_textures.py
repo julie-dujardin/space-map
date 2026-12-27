@@ -1345,10 +1345,19 @@ class TestColourFromScale:
             "layer": layer,
             "colour_from_scale": True,
         }
+        chart = {
+            "type": "cylindrical",
+            "file": "a.tif",
+            "crop": [0, 0, 9, 9],
+            "lat_range": [-60, 60],
+        }
         for made, new in (
             (entry, entry | {"layer": layer | {"scale": {"stops": self.STOPS[:1]}}}),
             (entry, entry | {"colour_from_scale": False}),
             (entry, entry | {"values": {"shape": [2, 4], "sample": "<f4"}}),
+            (chart, chart | {"crop": [0, 0, 9, 8]}),
+            (chart, chart | {"turn": 180}),
+            (chart, chart | {"sheets": [chart]}),
         ):
             existing = {"source_file": "a.tif", "drawing": drawing_digest(made)}
             assert stale_metadata_reason(existing, made) is None

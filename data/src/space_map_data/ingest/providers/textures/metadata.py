@@ -10,7 +10,7 @@ from typing import Any, TypedDict, cast
 from space_map_data.constants.manifests.textures import frame_layers, layer_files
 from space_map_data.export.sidecar_io import mirror_path
 
-from . import config, image_io
+from . import charts, config, image_io
 from .alignment import DEFAULT_ALIGNMENT, entry_alignment
 
 log = logging.getLogger(__name__)
@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 CLOUD_OUTPUT_RE = re.compile(r"^([a-z]+)_(\d{10})\.webp$")
 
 # Manifest values that the tiers are drawn with, besides the file, the alignment
-# and those of a scale.
+# and those of a chart or of a scale.
 _DRAWING_KEYS = (
     "lat_range",
     "dead_column",
@@ -105,9 +105,11 @@ def expand_entry_files(entry: dict) -> list[str]:
     """Resolve an entry's ``file`` field into the concrete raw filenames it covers.
 
     Single-frame entries return ``[entry["file"]]``. A ``cylindrical_monthly``
-    entry gives the files of each frame: see ``frame_layers``.
+    entry gives the files of each frame: see ``frame_layers``. A chart gives its
+    other ``sheets`` too.
     """
-    return [name for layer in frame_layers(entry) for name, _ in layer_files(layer)]
+    layers = [*frame_layers(entry), *(entry.get("sheets") or [])]
+    return [name for layer in layers for name, _ in layer_files(layer)]
 
 
 def drawing_digest(entry: dict) -> str | None:
@@ -115,10 +117,12 @@ def drawing_digest(entry: dict) -> str | None:
     of the code that draws them, to tell when they are out of date. None for a
     picture that is taken as it is."""
     drawing = {key: entry[key] for key in _DRAWING_KEYS if key in entry}
+    if charts.is_chart(entry):
+        drawing["chart"] = charts.drawing(entry)
     coloured = entry.get("colour_from_scale")
     if coloured:
         drawing["stops"] = image_io.scale_stops(entry["layer"]["scale"])
-    if coloured or "lat_range" in entry:
+    if coloured or ("lat_range" in entry and not charts.is_chart(entry)):
         drawing["recipe"] = image_io.RECIPE
         drawing["blank"] = config.NO_DATA_RGB
     if not drawing:

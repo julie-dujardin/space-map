@@ -157,6 +157,8 @@ PATCH_SIGMA = 16.0
 # Site mosaics with their Sun's shading taken out (see deshade.py), by
 # pyramid. Gigabytes each and slow to make, so kept, but only on this machine.
 DESHADED_DIR = CACHE_DIR / "deshaded"
+# Scanned charts drawn on the equirectangular grid (see charts.py).
+CHARTS_DIR = CACHE_DIR / "charts"
 # Largest source a build decodes whole, in bytes once decoded. Sources stored
 # as plain samples are read in bands and have no limit.
 TILE_MAX_LOAD_BYTES = 4 << 30

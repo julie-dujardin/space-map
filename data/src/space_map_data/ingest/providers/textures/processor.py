@@ -38,7 +38,7 @@ from space_map_data.models.object import Object
 from space_map_data.utils.db import get_session
 from space_map_data.utils.paths import SOURCES_TEXTURES_DIR
 
-from . import cloud_tiles, config, deshade, patches, skybox, tiles
+from . import charts, cloud_tiles, config, deshade, patches, skybox, tiles
 from .alignment import align_cylindrical, entry_alignment
 from .encoding import resize, save_webp, size_target, tier_for_size
 from .image_io import (
@@ -607,11 +607,15 @@ class TextureProcessor:
             if entry.get("type") in config.CUBEMAP_TIER_SIZES:
                 self._process_skybox(entry, force=force)
                 continue
-            src = entry["_source_dir"] / entry["file"]
-            if not src.exists():
-                log.warning("listed in metadata but not found: %s", entry["file"])
+            missing = [
+                name
+                for name in expand_entry_files(entry)
+                if not (entry["_source_dir"] / name).exists()
+            ]
+            if missing:
+                log.warning("listed in metadata but not found: %s", missing[0])
                 continue
-            self.process(src, force=force)
+            self.process(entry["_source_dir"] / entry["file"], force=force)
         self._prune_stale_variants()
 
         self._process_clouds(force=force)
@@ -654,16 +658,17 @@ class TextureProcessor:
             return out_dir
 
         out_dir.mkdir(parents=True, exist_ok=True)
+        path = charts.compose(entry, src.parent) if charts.is_chart(entry) else src
         if entry.get("colour_from_scale"):
             img = colour_values(
-                src,
+                path,
                 entry["layer"]["scale"],
                 entry.get("values"),
                 entry.get("lat_range"),
             )
         else:
-            img = open_image(src)
-        source_dims = raster_size(src, entry.get("values"))
+            img = open_image(path)
+        source_dims = raster_size(path, entry.get("values"))
         # The manifest counts the columns of the file. A wide file is averaged.
         block, last = max(1, source_dims[0] // img.width), img.width - 1
         if "dead_column" in entry:
@@ -674,7 +679,11 @@ class TextureProcessor:
                 for run in entry["dead_columns"]
             ]
             img = mend_columns(img, runs)
-        if "lat_range" in entry and not entry.get("colour_from_scale"):
+        if (
+            "lat_range" in entry
+            and not entry.get("colour_from_scale")
+            and not charts.is_chart(entry)
+        ):
             img = place_on_globe(img, entry["lat_range"])
         img = align_cylindrical(img, **entry_alignment(entry))
         exports = self._export(img, object_id, out_dir)
@@ -900,7 +909,7 @@ class TextureProcessor:
 
         missing = [
             name
-            for spec in (*base_specs, *brightness_specs)
+            for spec in (*base_specs, *brightness_specs, *(entry.get("sheets") or []))
             for name, _ in layer_files(spec)
             if not (source_dir / name).exists()
         ]
@@ -914,6 +923,16 @@ class TextureProcessor:
                 missing[0],
             )
             return
+
+        if charts.is_chart(entry):
+            # The drawn map covers the whole globe, and its name holds a digest
+            # of what it is made of.
+            path = charts.compose(entry, source_dir)
+            source_dir = path.parent
+            entry = {k: v for k, v in entry.items() if k != "lat_range"}
+            entry["file"] = path.name
+            frames = {"": [entry]}
+            base_specs = [entry]
 
         alignment = entry_alignment(entry)
         height_fields = {

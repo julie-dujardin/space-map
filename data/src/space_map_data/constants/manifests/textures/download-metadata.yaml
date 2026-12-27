@@ -35,8 +35,13 @@
 # (`_check_values`).
 #
 # `lat_range` is the band of latitude that a map covers. The ground outside it
-# is grey. `dead_columns` lists runs of columns with no picture, as [first,
-# last]. They take the colours on both sides, and it needs `tiles: false`.
+# is grey. For a scanned chart, `crop` is the box of the map on the sheet, in
+# pixels (left, top, right, bottom), and `projection: mercator` its projection.
+# `pole_lines` erases the meridians of a polar sheet, drawn `every` so many
+# degrees, `within` a distance of the pole: they get very wide here. With `match_tones`
+# the `sheets` of a chart take the colours of the ones before them.
+# `dead_columns` lists runs of columns with no picture, as [first, last]. They
+# take the colours on both sides, and it needs `tiles: false`.
 #
 # `tiles: false` builds no pyramid, for a map that the tiers hold whole.
 #
@@ -588,6 +593,90 @@ bodies:
 # Moon LRO LOLA height map lives in its own asset dir (displacement/moon/),
 # like night/ and bathymetry/.
 
+- body: naif-301
+  body_name: moon
+  source: https://commons.wikimedia.org/wiki/File:Carte_de_la_Lune,_par_Jean-Dominique_Cassini.jpg
+  download_url: https://upload.wikimedia.org/wikipedia/commons/3/3d/Carte_de_la_Lune,_par_Jean-Dominique_Cassini.jpg
+  organisation: Archives nationales
+  license: CC0 1.0
+  attribution: "Jean-Dominique Cassini, Carte de la Lune, 1679, drawn and engraved by Sébastien Leclerc and Jean Patigny. Archives nationales (France), MAP/6JJ/94/bis."
+  description: "The map of the Moon that Jean-Dominique Cassini had engraved in Paris in 1679, from years of observations by telescope. It shows only the near side."
+  variant: cassini-1679
+  layer:
+    kind: historical
+    name: cassini-1679
+  file: Carte_de_la_Lune,_par_Jean-Dominique_Cassini.jpg
+  type: cylindrical
+  # The disc. Its turn and its centre come from a fit to 30 features, which are
+  # 2.1° (rms) from their places.
+  crop: [3808, 1035, 12169, 9432]
+  projection: orthographic
+  turn: 200.3
+  centre: [-2.0, 5.9]
+  reach: 82
+- body: naif-301
+  body_name: moon
+  source: https://commons.wikimedia.org/wiki/File:Monds-Charte.jpg
+  download_url: https://upload.wikimedia.org/wikipedia/commons/2/27/Monds-Charte.jpg
+  organisation: Leibniz-Institut für Länderkunde
+  license: CC0 1.0
+  attribution: "Monds-Charte nach Tobias Mayer, published by F. G. Schulz, Stuttgart. Leibniz-Institut für Länderkunde, Leipzig."
+  description: "A German print of Tobias Mayer's map of the Moon. In 1748 and 1749 he measured where the features are with a micrometer, and drew the first lunar map with a grid of latitude and longitude. It shows only the near side."
+  variant: mayer-mondscharte
+  layer:
+    kind: historical
+    name: mayer-mondscharte
+  file: Monds-Charte.jpg
+  type: cylindrical
+  # The disc, with south up. The map's own grid is this projection.
+  crop: [1833, 925, 4073, 3209]
+  projection: orthographic
+  turn: 180
+  centre: [0, 0]
+  reach: 82
+  tiles: false
+- body: naif-301
+  body_name: moon
+  source: https://www.lpi.usra.edu/resources/mapcatalog/LMP/
+  download_url: https://www.lpi.usra.edu/resources/mapcatalog/LMP/lmp1/300dpi.jpg
+  organisation: LPI
+  license: CC BY 4.0
+  attribution: "NASA Lunar Earthside Chart (LMP-1) and Lunar Farside Chart (LMP-2), 3rd edition, May 1976, Defense Mapping Agency Aerospace Center; Lunar Polar Chart (LMP-3), 2nd edition, October 1970, Aeronautical Chart and Information Center, US Air Force. Scans: Lunar and Planetary Institute."
+  description: "The Moon as cartographers of the US military painted it for NASA, from the pictures of the five Lunar Orbiters. The relief is drawn by hand, with the maria in blue. The near and far sides are charts of 1976 by the Defense Mapping Agency, and the poles a chart of 1970 by the US Air Force. The colours of the far side and the poles are matched to those of the near side."
+  variant: lunar-charts-lmp
+  layer:
+    kind: historical
+    name: lunar-charts-lmp
+  file: moon-lpi-lmp1.jpg
+  type: cylindrical
+  # Each box is inside the line around its map.
+  crop: [160, 467, 12056, 7345]
+  projection: mercator
+  lat_range: [-49.935, 49.935]
+  lon_range: [-99.9, 99.9]
+  match_tones: true
+  sheets:
+  - file: moon-lpi-lmp2.jpg
+    download_url: https://www.lpi.usra.edu/resources/mapcatalog/LMP/lmp2/300dpi.jpg
+    crop: [153, 466, 12049, 7338]
+    projection: mercator
+    lat_range: [-49.935, 49.935]
+    lon_range: [80.1, 279.9]
+  - file: moon-lpi-lmp3.jpg
+    download_url: https://www.lpi.usra.edu/resources/mapcatalog/LMP/lmp3/300dpi.jpg
+    crop: [212, 410, 7032, 7207]
+    projection: stereographic
+    lat_range: [45, 90]
+    centre: [0, 90]
+    # Up to the circle of 80°.
+    pole_lines: {every: 30, within: 9.8}
+  - file: moon-lpi-lmp3.jpg
+    crop: [7101, 406, 13922, 7204]
+    projection: stereographic
+    lat_range: [-90, -45]
+    centre: [0, -90]
+    # Up to the circle of 80°.
+    pole_lines: {every: 30, within: 9.8}
 # TODO: https://pds-geosciences.wustl.edu/missions/mgs/megdr.html
 - body: naif-499
   body_name: mars
@@ -692,6 +781,48 @@ bodies:
   lon_at_left_deg: 0
   file: NBmap2007.bin
   type: cylindrical
+  tiles: false
+# Before any spacecraft: the canals that its observers saw were never there.
+- body: naif-499
+  body_name: mars
+  source: https://www.loc.gov/item/2013593160/
+  # The Library's own scan, as Wikimedia Commons keeps it.
+  download_url: https://upload.wikimedia.org/wikipedia/commons/0/04/Mars_-_MEC-1_Prototype._LOC_2013593160.jpg
+  organisation: Library of Congress
+  license: Public domain
+  attribution: "Aeronautical Chart and Information Center, US Air Force, with E. C. Slipher. MEC-1 Prototype, 1962. Library of Congress, Geography and Map Division."
+  description: "The US Air Force's chart of Mars, drawn from what observers saw through telescopes, three years before the first spacecraft passed the planet. The thin lines are the canals, which do not exist. It stops at 60° of latitude."
+  variant: usaf-chart-1962
+  layer:
+    kind: historical
+    name: usaf-chart-1962
+  file: Mars_-_MEC-1_Prototype._LOC_2013593160.jpg
+  type: cylindrical
+  # Inside the line around the map. The scan is square to 0.2° of longitude.
+  crop: [998, 2350, 10622, 6380]
+  projection: mercator
+  lat_range: [-60, 60]
+  tiles: false
+- body: naif-499
+  body_name: mars
+  source: https://commons.wikimedia.org/wiki/File:PSM_V35_D060_Schiaparelli_map_of_mars.jpg
+  download_url: https://upload.wikimedia.org/wikipedia/commons/e/e5/PSM_V35_D060_Schiaparelli_map_of_mars.jpg
+  organisation: Wikimedia Commons
+  license: Public domain
+  attribution: "Map of Mars after Giovanni Schiaparelli, Popular Science Monthly, volume 35, 1889."
+  description: "Giovanni Schiaparelli's map of Mars, from his observations at Milan, as a magazine engraved it in 1889. He drew the dark lines and called them canali. Most of his names are still in use. South was up on such maps, so the names are upside down here. It stops at 70° of latitude."
+  variant: schiaparelli-1889
+  layer:
+    kind: historical
+    name: schiaparelli-1889
+  file: PSM_V35_D060_Schiaparelli_map_of_mars.jpg
+  type: cylindrical
+  # The 70° parallels and the two 140° W meridians that end the map.
+  crop: [84, 85, 2896, 1636]
+  projection: mercator
+  lat_range: [-70, 70]
+  lon_range: [-140, 220]
+  turn: 180
   tiles: false
 - body: naif-499
   body_name: mars
@@ -1008,6 +1139,29 @@ bodies:
     source: https://sbnarchive.psi.edu/pds3/dawn/fc/DWNVFC2_2/
     download_url: https://sbnarchive.psi.edu/pds3/dawn/fc/DWNVFC2_2/EXTRAS/LAMO_CLEAR/VE_LAMO_00N_330E_CYL_CLEAR.TIF
     lon_at_left_deg: 150  # centred on 330°E
+- body: spkid-20000004
+  body_name: vesta
+  # The host states no size, so the file is fetched by hand:
+  # https://trek.nasa.gov/vesta/TrekWS/rest/cat/data/stream?label=Vesta_Dawn_HAMO_MinRatio_DLR_global_74ppd_IAU
+  source: https://trek.nasa.gov/vesta/
+  organisation: NASA
+  observers:
+  - id: probe-101912576  # Dawn
+    instrument: Framing Camera
+  license: Public domain
+  attribution: "NASA/JPL-Caltech/UCLA/MPS/DLR/IDA. Dawn Framing Camera colour ratio mosaic of Vesta from the high-altitude orbit, 60 m/px (Roatsch et al. 2012, doi:10.1016/j.pss.2012.08.021), via NASA Solar System Treks."
+  description: "Ratios of Vesta's brightness in three colours. Red is 749 over 438 nm, green 749 over 917 nm, blue 438 over 749 nm. Green ground holds more iron in its minerals."
+  variant: colour-ratio
+  layer:
+    kind: composition
+    name: colour-ratio
+  file: Vesta_Dawn_HAMO_MinRatio_DLR_global_74ppd_IAU.tif
+  type: cylindrical
+  # The seam of the original sheet, and the white border of this one.
+  dead_columns: [[24408, 24433], [26633, 22]]
+  crop: [0, 1, 26640, 13308]
+  lat_range: [-89.8378, 89.9865]
+  tiles: false
 - body: spkid-20025143
   body_name: itokawa
   source: https://sbnarchive.psi.edu/pds3/multi_mission/MULTI_SA_MULTI_6_STOOKEMAPS_V3_0/document/25143itokawa/
@@ -1798,6 +1952,29 @@ bodies:
   file: leisa_809-889-014_band-ch4_i89.img
   type: cylindrical
   lon_at_left_deg: 0
+  tiles: false
+- body: naif-999
+  body_name: pluto
+  source: https://www.boulder.swri.edu/~buie/pluto/hrcmap.html
+  download_url: https://www2.boulder.swri.edu/~buie/pluto/figplcmap.png
+  organisation: SwRI
+  observers:
+  - id: norad_satcat-20580  # Hubble
+    instrument: ACS
+  # No `distribution`: a NASA/ESA Hubble release product, credited as such.
+  license: None stated
+  attribution: "NASA, ESA and M. Buie (Southwest Research Institute). Buie, M. W. et al. (2010), Pluto and Charon with the Hubble Space Telescope: II. Resolving changes on Pluto's surface and a map for Charon, AJ 139, 1128-1143."
+  description: "The best map of Pluto before New Horizons flew past it in 2015. It combines 394 Hubble images of 2002 and 2003, in each of which Pluto is a few pixels wide. The bright patch near 180° is Tombaugh Regio. The ground south of 60° S had no sunlight, so it is blank."
+  variant: hubble-2003
+  layer:
+    kind: historical
+    name: hubble-2003
+  file: pluto-hst-buie-figplcmap.png
+  type: cylindrical
+  # Inside the axes of the figure, and above the ground that was not seen.
+  crop: [76, 39, 795, 371]
+  lat_range: [-59.6, 90]
+  lon_range: [-90, 270]
   tiles: false
 - body: naif-999
   body_name: pluto

@@ -132,6 +132,62 @@ def _check_values(layout: object, where: str) -> None:
         )
 
 
+def _check_sheet(sheet: dict, where: str) -> None:
+    """Check how a scanned sheet is placed on the globe. `crop` is the box of
+    the map in pixels (left, top, right, bottom), and `turn` how far the map is
+    turned clockwise on the sheet, in degrees.
+
+    An equirectangular map (no `projection`) or a `mercator` one covers its
+    `lat_range` and its `lon_range`, which is the whole turn from -180 if it is
+    left out. A round map has the [longitude, latitude] of its `centre`: it is
+    `orthographic`, half of the globe as seen from far away, or `stereographic`
+    about a pole, down to the other end of its `lat_range`. The ground near the
+    limb of an orthographic map is a few pixels wide: `reach` is how far from
+    the centre, in degrees, the map is used. A stereographic map can lose its
+    meridians near the pole: `pole_lines` has the degrees between two of them
+    (`every`), and how far from the pole they are erased (`within`)."""
+    projection = sheet.get("projection")
+    if "crop" not in sheet or len(sheet["crop"]) != 4:
+        raise ValueError(f"{where}: a chart needs the `crop` box of its map")
+    if projection not in (None, "mercator", "orthographic", "stereographic"):
+        raise ValueError(f"{where}: unknown projection {projection!r}")
+    needed = {
+        "orthographic": {"centre"},
+        "stereographic": {"centre", "lat_range"},
+    }.get(projection, {"lat_range"})
+    if lacking := needed - sheet.keys():
+        raise ValueError(f"{where}: a chart needs a `{min(lacking)}`")
+    if "centre" in sheet and "centre" not in needed:
+        raise ValueError(f"{where}: `centre` is for a round map")
+    if "reach" in sheet and projection != "orthographic":
+        raise ValueError(f"{where}: `reach` is for an orthographic map")
+    if "pole_lines" in sheet:
+        if projection != "stereographic":
+            raise ValueError(f"{where}: `pole_lines` is for a stereographic map")
+        if set(sheet["pole_lines"]) != {"every", "within"}:
+            raise ValueError(f"{where}: `pole_lines` has `every` and `within`")
+    if projection == "stereographic" and sheet["centre"][1] not in sheet["lat_range"]:
+        raise ValueError(f"{where}: a stereographic map is about a pole")
+    if "centre" not in needed and sheet.get("turn", 0) % 180:
+        raise ValueError(f"{where}: only a round map is turned by any angle")
+
+
+def _check_chart(entry: dict, where: str) -> None:
+    """Check a map that is drawn from scanned sheets. Each of its other
+    `sheets` fills the ground that the ones before it leave blank, in their
+    colours with `match_tones`."""
+    if not entry.keys() & {"crop", "projection", "sheets", "match_tones"}:
+        return
+    if entry.get("colour_from_scale"):
+        raise ValueError(f"{where}: a chart has its own colours")
+    if "match_tones" in entry and "sheets" not in entry:
+        raise ValueError(f"{where}: `match_tones` needs other `sheets`")
+    if refining := entry.keys() & {"insets", "brightness"}:
+        raise ValueError(f"{where}: a chart takes no `{min(refining)}`")
+    for sheet in (entry, *entry.get("sheets", [])):
+        _check_sheet(sheet, where)
+
+
 def check_layer(entry: dict, where: str) -> None:
     """Check the `variant` of an entry, and its `layer` if it is an instrument
     layer: a map that the reader chooses, and that is never the default or a
@@ -146,6 +202,7 @@ def check_layer(entry: dict, where: str) -> None:
         _check_values(entry["values"], where)
         if not coloured:
             raise ValueError(f"{where}: `values` needs `colour_from_scale`")
+    _check_chart(entry, where)
     # The pyramid build mends one `dead_column` only.
     if "dead_columns" in entry and entry.get("tiles") is not False:
         raise ValueError(f"{where}: `dead_columns` needs `tiles: false`")
@@ -199,11 +256,13 @@ def builds_tiers(entry: dict) -> bool:
 
 def source_layers(entry: dict) -> list[dict]:
     """Every raster an entry names: its own, then the layers that refine it in
-    a pyramid. ``insets`` replace it over the band each one covers,
+    a pyramid. ``sheets`` fill the ground that a chart leaves blank, ``insets``
+    replace the map over the band each one covers,
     ``brightness`` layers replace only its fine detail, and the files of its
     ``patches`` take the pyramid deeper over a small area."""
     return [
         *frame_layers(entry),
+        *(entry.get("sheets") or []),
         *(entry.get("insets") or []),
         *(entry.get("brightness") or []),
         *patch_files(entry),

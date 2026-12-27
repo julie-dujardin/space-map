@@ -33,6 +33,8 @@ def _scaled(scale: object) -> dict:
     return {"layer": {**LAYER["layer"], "scale": scale}}
 
 
+# The box of a chart on its scan.
+BOX = [0, 0, 2, 2]
 STOPS = [[-9000, "#682667"], [0, "#f3fe26"]]
 CLASSES = [
     {"colour": "#ca9475", "label": "Middle Noachian highland unit"},
@@ -115,13 +117,23 @@ class TestCheckLayer:
             ({"layer": {"kind": "relief", "name": "elevation"}}, "on a height map"),
             ({"tiles": "only"}, "with tiers"),
             ({"type": "cylindrical_monthly"}, "with tiers"),
+            ({"projection": "mercator", "lat_range": [-60, 60]}, "`crop` box"),
+            ({"crop": BOX}, "needs a `lat_range`"),
+            ({"crop": BOX, "projection": "conic"}, "unknown projection"),
+            ({"crop": BOX, "projection": "orthographic"}, "needs a `centre`"),
+            ({"crop": BOX, "lat_range": [0, 9], "centre": [0, 0]}, "a round map"),
+            ({"crop": BOX, "lat_range": [0, 9], "turn": 20}, "by any angle"),
+            ({"crop": BOX, "lat_range": [0, 9], "sheets": [{}]}, "`crop` box"),
             ({"dead_columns": [[0, 1]]}, "needs `tiles: false`"),
+            ({"crop": BOX, "lat_range": [0, 9], "insets": []}, "no `insets`"),
+            ({"crop": BOX, "lat_range": [0, 9], "brightness": []}, "no `brightness`"),
             ({"layer": None, "dead_columns": [[0, 1]]}, "needs `tiles: false`"),
             (
                 _scaled({"stops": STOPS})
                 | {"colour_from_scale": True, "dead_column": 0},
                 "are their `nodata`",
             ),
+            ({"layer": None, "crop": [0, 1], "lat_range": [0, 9]}, "`crop` box"),
         ],
     )
     def test_refuses_a_bad_layer(self, change, message):
