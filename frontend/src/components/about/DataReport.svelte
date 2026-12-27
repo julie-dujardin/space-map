@@ -4,6 +4,7 @@
   component takes the payload already resolved.
 -->
 <script lang="ts">
+	import { layerMapName } from '#lib/format/surface-map.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { formatIsoDate } from '#lib/format/date.ts';
 	import { formatBytes } from '#lib/format/bytes.ts';
@@ -270,7 +271,9 @@
 					? m.temperature_part_cloud_top()
 					: layerLabel(map.layer)
 			),
-			tag: map.alternate ? m.about_data_alternate() : undefined,
+			tag: map.alternate
+				? m.about_data_alternate()
+				: map.instrument && layerMapName(map.instrument),
 			notes: mapNotes(map),
 			resolution: resolution(figures.m_per_px),
 			extent: pixels(figures.width, figures.height),

@@ -103,7 +103,8 @@
 					label: bodyName(bodyId),
 					qualifier: rowQualifier(
 						multi ? layer : undefined,
-						group.some((g) => g.artist_impression)
+						group.some((g) => g.artist_impression),
+						group[0].map
 					),
 					source: group[0].source,
 					organisation: orgs.join(' & '),
