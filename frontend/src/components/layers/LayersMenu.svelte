@@ -213,9 +213,10 @@
 							{#if immersive}
 								<span class="truncate text-xs text-muted-foreground">{cultureLine}</span>
 							{:else if culture}
+								<!-- The overlay gives a finger more than the line, and ends at the switch's label. -->
 								<button
 									type="button"
-									class="flex min-h-11 min-w-0 cursor-pointer items-center gap-1 text-start text-xs text-muted-foreground hover:text-foreground md:min-h-4"
+									class="relative flex min-w-0 cursor-pointer items-center gap-1 text-start text-xs text-muted-foreground after:absolute after:inset-x-0 after:top-0 after:-bottom-5 hover:text-foreground"
 									onclick={() => (choosing = true)}
 								>
 									<span class="min-w-0 truncate">{cultureLine}</span>
