@@ -1515,6 +1515,7 @@
 	"surface_maps_default": "По умолчанию",
 	"surface_maps_alternative": "Другая версия",
 	"surface_map_kind_visible": "Видимый свет",
+	"surface_map_kind_ultraviolet": "Ультрафиолетовое излучение",
 	"surface_map_kind_infrared": "Инфракрасное излучение",
 	"surface_map_kind_radar": "Радар",
 	"surface_map_kind_composition": "Состав",

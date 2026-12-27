@@ -1566,6 +1566,7 @@
 	"surface_maps_default": "الافتراضية",
 	"surface_maps_alternative": "بديلة",
 	"surface_map_kind_visible": "الضوء المرئي",
+	"surface_map_kind_ultraviolet": "الأشعة فوق البنفسجية",
 	"surface_map_kind_infrared": "الأشعة تحت الحمراء",
 	"surface_map_kind_radar": "الرادار",
 	"surface_map_kind_composition": "التركيب",

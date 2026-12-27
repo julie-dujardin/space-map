@@ -7,6 +7,7 @@ import { ucfirst } from './quantities.ts';
 /** The kinds of a layer, in the order that a list shows them. */
 export const MAP_KINDS: readonly (readonly [string, () => string])[] = [
 	['visible', m.surface_map_kind_visible],
+	['ultraviolet', m.surface_map_kind_ultraviolet],
 	['infrared', m.surface_map_kind_infrared],
 	['radar', m.surface_map_kind_radar],
 	['composition', m.surface_map_kind_composition],

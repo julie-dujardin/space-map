@@ -15,7 +15,7 @@
 	import { ltrIsolate } from '#lib/format/bidi.ts';
 	import { formatNumber, formatUnit, ucfirst } from '#lib/format/quantities.ts';
 	import { scaleEndLabel } from '#lib/format/surface-map.ts';
-	import { isNumeric, rampRange } from '#lib/scene/objects/surface/colour-ramp.ts';
+	import { isNumeric, rampPlace } from '#lib/scene/objects/surface/colour-ramp.ts';
 	import Hinted from '../detail/sections/kit/Hinted.svelte';
 	import { scaleTicks } from './scale-ticks';
 
@@ -34,9 +34,8 @@
 
 	function gradient(ramp: NumericScale | WordScale): string {
 		if (!isNumeric(ramp)) return ramp.colours.join(', ');
-		const [low, high] = rampRange(ramp);
 		return ramp.stops
-			.map(([value, colour]) => `${colour} ${((value - low) / (high - low)) * 100}%`)
+			.map(([value, colour]) => `${colour} ${rampPlace(ramp, value) * 100}%`)
 			.join(', ');
 	}
 

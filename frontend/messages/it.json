@@ -1486,6 +1486,7 @@
 	"surface_maps_default": "Predefinita",
 	"surface_maps_alternative": "Alternativa",
 	"surface_map_kind_visible": "Luce visibile",
+	"surface_map_kind_ultraviolet": "Ultravioletto",
 	"surface_map_kind_infrared": "Infrarosso",
 	"surface_map_kind_radar": "Radar",
 	"surface_map_kind_composition": "Composizione",

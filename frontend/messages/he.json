@@ -1402,6 +1402,7 @@
 	"surface_maps_default": "ברירת מחדל",
 	"surface_maps_alternative": "חלופית",
 	"surface_map_kind_visible": "אור נראה",
+	"surface_map_kind_ultraviolet": "על־סגול",
 	"surface_map_kind_infrared": "אינפרא־אדום",
 	"surface_map_kind_radar": "מכ״ם",
 	"surface_map_kind_composition": "הרכב",

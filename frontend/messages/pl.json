@@ -1510,6 +1510,7 @@
 	"surface_maps_default": "Domyślna",
 	"surface_maps_alternative": "Alternatywna",
 	"surface_map_kind_visible": "Światło widzialne",
+	"surface_map_kind_ultraviolet": "Ultrafiolet",
 	"surface_map_kind_infrared": "Podczerwień",
 	"surface_map_kind_radar": "Radar",
 	"surface_map_kind_composition": "Skład",

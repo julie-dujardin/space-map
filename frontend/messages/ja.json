@@ -1522,6 +1522,7 @@
 	"surface_maps_default": "標準",
 	"surface_maps_alternative": "別バージョン",
 	"surface_map_kind_visible": "可視光",
+	"surface_map_kind_ultraviolet": "紫外線",
 	"surface_map_kind_infrared": "赤外線",
 	"surface_map_kind_radar": "レーダー",
 	"surface_map_kind_composition": "組成",

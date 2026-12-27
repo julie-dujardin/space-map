@@ -19,6 +19,8 @@ export interface MapObserver {
 export interface NumericScale {
 	/** The unit's message slug; absent for a pure number. */
 	unit?: string;
+	/** The ramp goes by the logarithm of the value. Never on a relief. */
+	log?: true;
 	stops: readonly (readonly [number, string])[];
 }
 

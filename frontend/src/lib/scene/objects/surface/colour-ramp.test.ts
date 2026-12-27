@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bakeRamp, RAMP_SIZE, rampColour } from './colour-ramp';
+import { bakeRamp, RAMP_SIZE, rampColour, rampPlace } from './colour-ramp';
 
 const scale = {
 	stops: [
@@ -25,4 +25,22 @@ it('bakes the ends of the scale into the end texels', () => {
 	const ramp = bakeRamp(scale);
 	expect([...ramp.slice(0, 4)]).toEqual([0, 0, 0, 255]);
 	expect([...ramp.slice((RAMP_SIZE - 1) * 4)]).toEqual([255, 255, 255, 255]);
+});
+
+describe('rampPlace', () => {
+	it('is linear in the value', () => {
+		expect(rampPlace(scale, 2)).toBeCloseTo(0.5);
+	});
+
+	it('is linear in the logarithm of the value on a log scale', () => {
+		const log = {
+			log: true,
+			stops: [
+				[1, '#000000'],
+				[100, '#ffffff']
+			]
+		} as const;
+		expect(rampPlace(log, 1)).toBe(0);
+		expect(rampPlace(log, 10)).toBeCloseTo(0.5);
+	});
 });

@@ -14,6 +14,13 @@ export function rampRange({ stops }: NumericScale): [low: number, high: number] 
 	return [stops[0][0], stops[stops.length - 1][0]];
 }
 
+/** Where `value` is on the ramp of `scale`, from 0 at its low end to 1. */
+export function rampPlace(scale: NumericScale, value: number): number {
+	const along = scale.log ? Math.log : (v: number) => v;
+	const [low, high] = rampRange(scale).map(along);
+	return (along(value) - low) / (high - low);
+}
+
 function bytesOf(hex: string): [number, number, number] {
 	const n = parseInt(hex.slice(1), 16);
 	return [n >> 16, (n >> 8) & 255, n & 255];

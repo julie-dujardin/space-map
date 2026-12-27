@@ -1319,6 +1319,7 @@
 	"surface_maps_default": "默认",
 	"surface_maps_alternative": "备选",
 	"surface_map_kind_visible": "可见光",
+	"surface_map_kind_ultraviolet": "紫外",
 	"surface_map_kind_infrared": "红外",
 	"surface_map_kind_radar": "雷达",
 	"surface_map_kind_composition": "成分",
