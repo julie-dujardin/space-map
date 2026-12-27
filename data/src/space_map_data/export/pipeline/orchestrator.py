@@ -1316,6 +1316,7 @@ def _export(engine: Engine, names_session: Session, limit_per_zone: int) -> None
             nut_prec,
             texture_layers,
             ring_metadata,
+            planet_pages.served_names,
         )
         write_credits(
             session,

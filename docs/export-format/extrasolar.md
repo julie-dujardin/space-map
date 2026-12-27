@@ -1383,7 +1383,7 @@ A planet:
 | `families` | list | the published families of the planet, as slugs in the order of `families` of `planets` in `metadata.json`, with their parents (Families, below); empty when none |
 | `families_estimated` | list | the families that need an estimate and are not in `families` |
 | `tidally_locked` | bool | true when the planet is tidally locked to its host (Tidal lock, below); null when `semi_major_axis`, `mass`, `radius` or a star mass is missing, or `eccentricity` is outside [0, 1) |
-| `tiers`, `texture`, `alternates`, `clouds`, `night`, `glow`, `specular`, `displacement` | | only for a planet with a map: the keys of a body of `systems/{bary}.json` in the main export ([systems.md](systems.md), [textures.md](textures.md)), from the texture bundles `textures/x-{host}-b-{number}*` there. Each block of an artist's impression has `artist_impression: true` |
+| `tiers`, `texture`, `alternates`, `layers`, `clouds`, `night`, `glow`, `specular`, `displacement` | | only for a planet with a map: the keys of a body of `systems/{bary}.json` in the main export ([systems.md](systems.md), [textures.md](textures.md)), from the texture bundles `textures/x-{host}-b-{number}*` there. Each block of an artist's impression has `artist_impression: true` |
 
 ### Tidal lock
 

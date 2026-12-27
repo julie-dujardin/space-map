@@ -71,14 +71,21 @@ _ALWAYS_INCLUDE_UNITS: set[str] = {
     "kilometre_per_second",  # orbital speed readout
     "pascal",  # surface pressure readout (formatPressure)
     "bar",  # surface pressure readout (formatPressure)
+    "parts_per_million",  # scale of the Moon's thorium map
+    "percent",  # scale of the Moon's rock abundance map
+    # scale of Mars's thermal inertia map
+    "joule_per_kelvin_square_metre_square_root_second",
 }
 
-# No object claim carries pressure in these units (formatPressure works on raw
-# Pa from the atmosphere constants), so the downloader must seed the entities
-# for the labels above to be generated at all.
+# No object claim is in these units, so the downloader must seed the entities for
+# the labels above to be generated at all.
 SEEDED_UNIT_QIDS: set[str] = {
     "Q44395",  # pascal
     "Q103510",  # bar
+    "Q21006887",  # parts per million
+    "Q11229",  # percent
+    # joule per kelvin square metre square root second: thermal inertia
+    "Q107313937",
 }
 
 # Units with no Wikidata entity — reuse the same symbol across all languages.

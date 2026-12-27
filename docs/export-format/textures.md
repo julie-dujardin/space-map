@@ -30,6 +30,115 @@ The `type` field in the metadata (and mirrored to `systems/{bary}.json` / `credi
 - **`cylindrical_glow`** — single-frame emissive map that glows on the lit and the unlit side, at full intensity (the lava of an artist's impression of an exoplanet). Same shape as `_night`: a sibling bundle at `textures/{host_id}_glow/{tier}.webp`, exposed under a `glow` key on the host body.
 - **`cylindrical_displacement`** — single-frame height map for the host body, derived from a topography source (the Moon's case: LRO LOLA, signed half-metres relative to a 1737.4 km reference sphere). The source elevation is stretched to an 8-bit grayscale tile; the km that pixel 0 and 255 reconstruct to are recorded as `displacement_bias_km` / `displacement_scale_km` so the renderer can drive `material.displacementMap` at true physical scale. Ships as a sibling bundle at `textures/{host_id}_displacement/{tier}.webp`, exposed under a `displacement` key on the host body, keyed by host id.
 
+## Instrument layers
+
+A layer is a map that the reader chooses in place of the default one, such as a map of the elevation or of the heat at night. It is never the default map and never in `alternates`. `layers`, beside `texture` and `alternates` in `systems/{bary}.json` and the object bundle, lists the layers of a body. There are two sorts:
+
+- **A map of its own.** A `cylindrical` manifest entry with a `layer` block and a `variant` makes one. It has a bundle at `textures/<body>_layer-<variant>/` and a tile pyramid unless its entry has `tiles: false` (the tiers then hold its full detail). Its entry in `layers` has the shape of an entry of `alternates`. The ingest deletes the bundle of a layer or of an alternate when no manifest entry makes it.
+- **A relief.** It is the height map of the body, which the renderer colours with `scale`. A `cylindrical_displacement` manifest entry with a `layer` block makes one. It adds no file: its entry in `layers` has `from: "displacement"` and no `tiers` or `tiles`, and the heights are those of the body's `displacement` block. Its `id` is that of the height map. Its credit is that of the height map's tiers, and its `observers` are those of the pyramid where it names some. A renderer that draws the pyramid must credit `displacement.tiles` too.
+
+The entries of `alternates` and `layers`:
+
+```typescript
+interface SurfaceMap {                 // an entry of `alternates`
+  id: string;                          // bundle id: /v1/textures/{id}/{tier}.webp
+  tiers: string[];                     // "low" | "medium" | "high"
+  source: string;
+  organisation: string;
+  type: string;
+  license?: string;
+  distribution?: "non-commercial" | "site-only";
+  artist_impression?: true;
+  attribution?: string;
+  description?: string;
+  frames?: number;                     // only on `cylindrical_monthly`
+  tiles?: TilesBlock;                  // see tiles.md
+  observers?: Observer[];              // see Observers
+}
+interface LayerMap extends SurfaceMap { kind: string; name: string; scale?: LayerScale }
+interface ReliefLayer extends Omit<SurfaceMap, "tiers" | "tiles"> {
+  from: "displacement";
+  kind: "relief";
+  name: string;
+  scale: LayerScale;
+}
+type Layer = LayerMap | ReliefLayer;
+```
+
+The keys of a layer:
+
+- `kind` — `visible`, `infrared`, `radar`, `composition`, `relief` (the second sort, always), `fields` (gravity, magnetism, emissivity), `geology` (a geologic map: its colours are units of ground, not values) or `historical` (an old map that better ones replaced, shown for its history, such as a chart; it can have no `observers`). The menu groups the maps by it.
+- `name` — a slug such as `elevation`. The frontend has a translated label for each.
+- `scale` — what the colours mean, for a legend. A relief always has one, and its values are in km from the zero of the height map: the reference surface of the source, or the centre of the body where the `displacement` block has `absolute_radius: true`. On another layer it is absent where the source does not document it. One of three shapes:
+
+```typescript
+type LayerScale =
+  | { unit?: string;                     // key of the frontend's `unit_symbol_*` messages, "kilometre" or "parts_per_million"; absent for a pure number
+      stops: Array<[number, string]> }   // value and "#rrggbb", ascending; the ramp is linear in sRGB between two stops, and flat past the ends
+  | { ends: [string, string];            // slugs of the labels at the two ends, for a ramp with no numbers
+      colours: string[] }               // "#rrggbb", evenly spaced from the first end to the second
+  | { classes: Array<{ colour: string;   // "#rrggbb"
+                       label: string }> };   // name of a unit in the source, English text to show as it is
+```
+
+The `stops` are colour-blind safe ramps with even steps of lightness, and no rainbow: viridis (thorium, methane ice, emissivity) and magma (rock abundance, thermal inertia, Jupiter's methane band) from matplotlib, a dark-to-amber ramp of our own for the Moon's radar map, and from Fabio Crameri's scientific colour maps vik for gravity, which goes both ways from 0, batlow for the elevation of every world but Earth, and the land half of oleron with one dark blue for the sea for Earth. The values of the stops follow the spread of each map, so they are not even.
+
+A source of measured values has `colour_from_scale: true` in its manifest entry. The ingest brings a very large or small raster near the size of the tiers, colours its pixels with the `scale`, then makes the tiers. A picture that is stretched and has no unit takes the `ends` and `colours`, spread over its 256 levels. The legend is exact on the widest tier; a smaller one averages colours, not values. Such an entry has `tiles: false`. A gap of a few pixels takes the values around it, and other ground with no value is grey (`#484848`).
+
+A map that stops short of the poles has a `lat_range` in its manifest entry. The ground outside it is the same grey (`#484848`), in the tiers and in the tiles.
+
+A scanned chart is drawn on the equirectangular grid by the ingest, from values in its manifest entry: the `crop` box of the map on the scan, its `projection` (`mercator`, `orthographic`, `stereographic` about a pole, or none for equirectangular), its `lat_range` and `lon_range`, or the `centre` of a round map, and how far it is `turn`ed clockwise. `reach` cuts an orthographic map before its limb. Other `sheets` fill the ground that the first one leaves blank. With `match_tones` they take the contrast and the colours of the first one, measured where the sheets overlap, as each sheet has paper and inks of its own. `pole_lines` erases the meridians of a polar sheet near its pole, where they would get very wide, and fills them from the ground beside them. What no sheet shows is the same grey. The lines and names of a chart stay in the picture, upside down where the chart had south at the top. The drawn map is kept in `space-map-cache/charts/`, and the tiers and the tiles are both made from it.
+
+A geologic map comes from the zip of its publication: its manifest entry has a `units` block with the `member` of the zip. A picture is taken as it is. A shapefile is drawn with the `colours` that the publication gives its units, ground with no unit is the same grey, and a gap up to 0.5° wide or high between two outlines is closed. The `classes` are all the units with ground on the map, largest first (14 on Io to 49 on the Moon), in the colours of the publication. Two units can share a colour, and each has its class. Ground that the publication left unmapped is grey and has no class.
+
+The heights of some bodies have gaps, which a height map fills with its lowest height. The `stops` of their relief start with the same grey at that height (Venus, Pluto, Charon). On Earth the sea is at 0 m, but an 8-bit tier puts it up to 30 m lower, so the blue of the sea reaches down to -30 m and covers low land too.
+
+```json
+"layers": [{
+  "id": "naif-499_displacement",
+  "from": "displacement",
+  "kind": "relief",
+  "name": "elevation",
+  "scale": { "unit": "kilometre", "stops": [[-8, "#011959"], [-5, "#114360"], "…", [21, "#faccfa"]] },
+  "source": "https://astrogeology.usgs.gov/search/map/mars_mgs_mola_mex_hrsc_blended_dem_global_200m",
+  "organisation": "USGS",
+  "type": "cylindrical_displacement",
+  "license": "Public domain",
+  "observers": [{ "id": "probe-80715776", "instrument": "MOLA" }, { "id": "probe-93536256", "instrument": "HRSC" }]
+}]
+```
+
+## Observers
+
+`texture` and each entry of `alternates` and `layers` have `observers`, absent where the source names no spacecraft:
+
+```typescript
+type Observer = ({ id: string } | { group: string }) & {
+  instrument?: string;  // "MOLA"
+  partial?: true;       // one input among others
+};
+```
+
+`id` is an object id (`probe-80715776`). `group` is the slug of a constellation, where the source does not say which members (`const-goes`). They are those of the tile pyramid where it names some, as it can have a sharper source than the tiers, else those of the tiers.
+
+## Index of the maps (`surface-maps.json`)
+
+The served bodies that have more than one map, so that a menu can list them without the system files. Not gzipped. It has no credits: those are in the blocks.
+
+```typescript
+type SurfaceMaps = Record<string /* body id */, Array<{
+  id: string;                                // bundle id; a relief has that of the height map
+  role: "default" | "alternate" | "layer";   // in this order; one default
+  kind?: string;                             // on a layer, as in `layers`
+  name?: string;                             // on a layer, as in `layers`
+  observers?: Observer[];
+  distribution?: "non-commercial" | "site-only";
+  artist_impression?: true;
+}>>;
+```
+
+`space-map-export --only systems` rewrites it.
+
 ## Texture metadata (`textures/{id}/metadata.json`)
 
 Single-frame (`type: cylindrical`):
@@ -81,8 +190,11 @@ Monthly (`type: cylindrical_monthly`):
 - `organisation` — short canonical label used for deduplicated UI attribution (e.g. `"NASA"`, `"USGS"`, `"ESA/DLR/FU Berlin"`, `"The Planetary Society"`, `"Björn Jónsson"`).
 - `attribution` — optional long-form credit string. Populated from the texture manifests in `data/src/space_map_data/constants/manifests/textures/` where provided; for NASA/USGS-hosted textures this is expected to be auto-filled from the source page at ingest time. Omitted entirely when unavailable.
 - `distribution` — who may serve the map, omitted for the common case of one anyone may. `"non-commercial"` is a licence that forbids commercial reuse, which an embed opts into; `"site-only"` is cleared for spacemap.co alone and no embed may ask for it. Mirrored into the `systems/{bary}.json` texture block, where the renderer reads it before requesting a tier. Attribution does not depend on it — every map is credited, whether or not its licence compels it.
-- `artist_impression` — `true` on a map that an artist made, not one made from images of the body; omitted otherwise. Set on every layer of such a body (surface, alternates, clouds, glow, specular) and carried into each block that restates the bundle: the `systems/{bary}.json` and object-bundle blocks, the `tiles` block, the extrasolar planet records and `credits.json`. The site shows a notice with the map, and `about-data.json` leaves the body out of its mapped worlds. Today only exoplanets carry it.
+- `artist_impression` — `true` on a map that an artist made, not one made from images of the body; omitted otherwise. Set on every layer of such a body (surface, alternates, clouds, glow, specular) and carried into each block that restates the bundle: the `systems/{bary}.json` and object-bundle blocks, the `tiles` block, the extrasolar planet records and `credits.json`. The site shows a notice with the map, and `about-data.json` leaves the body out of its mapped worlds. Today only exoplanets carry it. An extrasolar body has at most one such surface map, so it has no artist's impression in `alternates`.
 - `alternates` — in `systems/{bary}.json` and the object bundle, beside `texture`: the maps ranked below the best one, best first. Each carries its own `id` and `tiers` because it is a separate bundle at `textures/<body>_alt-<variant>/`, plus the same credit fields. A viewer that may not serve the best map walks this list instead of drawing an untextured sphere, and credits whichever one it drew. Absent for the bodies with only one map, which is most of them.
+- `layer` — on an instrument layer only: its `kind`, `name` and optional `scale`. See [Instrument layers](#instrument-layers).
+- `observers` — the spacecraft whose observations the map is made from, as the manifest names them (`role: partial` is `partial: true` in the served blocks). See [Observers](#observers).
+- `drawing` — digest of the manifest values that the tiers are drawn with, besides the file and the alignment: the scale of a map of values, the units of a geologic map, how a chart is placed, `lat_range` and the like. It also covers the version of the code that draws them. The ingest makes the tiers again when it no longer matches the manifest. `null` for a picture that is taken as it is. Not in the served blocks.
 - `frames` — only on `cylindrical_monthly`; the number of frames, a divisor of 12 (4 for Earth). Mirrored into the `systems/{bary}.json` texture block.
 
 Cloud overlay (`type: clouds_overlay`): one bundle per host body covering every snapshot the downloader has on disk. The `id` carries the `_clouds` suffix and the frontend composes URLs as `/v1/textures/{clouds.id}/{tier}_{frame}.webp`. Per-frame `size_bytes` / `source_file` / `exports` records are intentionally omitted — the snapshot count grows over time (one per ~3 h) and the tier set is identical across frames, so a flat `tiers` + `frames` pair is the useful summary. No tier is wider than 8192 px. The [tiles](tiles.md) hold the rest of the detail, and their block is in `tiles`.

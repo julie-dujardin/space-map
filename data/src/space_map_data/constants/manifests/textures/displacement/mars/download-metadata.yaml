@@ -19,9 +19,23 @@ bodies:
   # arguably attach. Low risk given the USGS PD release, but flagged.
   license: Public domain
   attribution: "NASA/USGS — MGS MOLA + Mars Express HRSC blended global DEM (200 m/px). Elevation relative to the areoid."
-  description: "Mars topography displacement sibling — drives the renderer's vertex displacement at true physical scale."
   file: Mars_HRSC_MOLA_BlendDEM_Global_200mp_v2.tif
   type: cylindrical_displacement
+  layer:
+    kind: relief
+    name: elevation
+    scale:
+      unit: kilometre
+      stops:
+      - [-8, '#011959']
+      - [-5, '#114360']
+      - [-3, '#226061']
+      - [-1, '#4d734d']
+      - [1, '#818232']
+      - [2.5, '#bf9035']
+      - [5, '#f29d6c']
+      - [10, '#fdb4b4']
+      - [21, '#faccfa']
   # Terrain models of the sites that the colour map has a mosaic of, from
   # HiRISE stereo pairs at a post each metre. They are tied to MOLA, like the
   # global map, and their heights count from the same areoid.

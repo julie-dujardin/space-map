@@ -9,6 +9,7 @@ from typing import Any, ClassVar
 
 import numpy as np
 import pytest
+import tifffile
 from PIL import Image
 
 from space_map_data.constants.manifests.textures import layer_files, source_layers
@@ -26,10 +27,22 @@ from space_map_data.ingest.providers.textures import (
     cloud_tiles,
     config,
     expand_entry_files,
+    image_io,
     save_webp,
 )
-from space_map_data.ingest.providers.textures.image_io import repair_thin_gaps
-from space_map_data.ingest.providers.textures.metadata import refresh_metadata_from_yaml
+from space_map_data.ingest.providers.textures.image_io import (
+    GAP_REPAIR_PASSES,
+    colour_values,
+    mend_columns,
+    open_image,
+    place_on_globe,
+    repair_thin_gaps,
+)
+from space_map_data.ingest.providers.textures.metadata import (
+    drawing_digest,
+    refresh_metadata_from_yaml,
+    stale_metadata_reason,
+)
 
 STACK = config.EARTH_CLOUD_STACK_ID
 
@@ -331,7 +344,7 @@ class TestProcessMonthly:
         proc._raw_meta = [entry]
         # Skip the DB writes; the texture-availability flag is exercised by the
         # full ingest harness, not this unit test.
-        monkeypatch.setattr(proc, "_mark_texture_available", lambda _object_id: None)
+        monkeypatch.setattr(proc, "_mark_texture_available", lambda *_: None)
         monkeypatch.setattr(proc, "_reset_texture_available", lambda: None)
         return proc
 
@@ -506,8 +519,41 @@ class TestProcessSingleFrame:
             first = np.asarray(image.convert("RGB"))[:, 0].astype(int)
         assert np.abs(first - 120).max() < 12
 
-    def test_file_also_listed_as_a_pyramid_source_still_gets_its_tiers(
-        self, tmp_path, monkeypatch
+    @pytest.mark.parametrize(
+        "dead", [{"dead_column": 510}, {"dead_columns": [[508, 511]], "tiles": False}]
+    )
+    def test_a_wide_file_keeps_its_size_and_the_place_of_its_dead_columns(
+        self, tmp_path, monkeypatch, dead
+    ):
+        """The picture is averaged to 128 px, the numbers are of the file."""
+        entry = {
+            "body": "naif-199",
+            "body_name": "mercury",
+            "source": "https://example.com",
+            "organisation": "USGS",
+            "attribution": "Test attribution",
+            "file": "mercury.tif",
+            "type": "cylindrical",
+            **dead,
+        }
+        proc = TestProcessMonthly._make_processor(monkeypatch, tmp_path, entry)
+        monkeypatch.setattr(config, "WEBP_MAX", 128)
+        pixels = np.full((256, 512, 3), 200, np.uint8)
+        pixels[:, 508:] = 0
+        tifffile.imwrite(config.RAW_DIR / entry["file"], pixels, photometric="rgb")
+
+        out_dir = proc.process(config.RAW_DIR / entry["file"], force=True)
+
+        meta = json.loads(mirror_path(out_dir / "metadata.json").read_text())
+        assert meta["source_dimensions"] == [512, 256]
+        with Image.open(out_dir / f"{next(iter(meta['exports']))}.webp") as image:
+            assert np.asarray(image.convert("RGB")).min() > 190
+
+    @pytest.mark.parametrize(
+        "other", [{"tiles": "only"}, {"type": "cylindrical_displacement"}]
+    )
+    def test_file_also_listed_for_another_use_still_gets_its_tiers(
+        self, tmp_path, monkeypatch, other
     ):
         entry = {
             "body": "naif-601",
@@ -519,12 +565,48 @@ class TestProcessSingleFrame:
             "type": "cylindrical",
         }
         proc = TestProcessMonthly._make_processor(monkeypatch, tmp_path, entry)
-        proc._raw_meta.insert(0, {**entry, "tiles": "only"})
+        proc._raw_meta.insert(0, entry | other)
         _make_gradient(256, 128).save(config.RAW_DIR / entry["file"])
 
         proc.process(config.RAW_DIR / entry["file"])
 
-        assert (config.PROCESSED_DIR / "naif-601" / "metadata.json").exists()
+        meta = json.loads(
+            (config.PROCESSED_DIR / "naif-601" / "metadata.json").read_text()
+        )
+        assert meta["type"] == "cylindrical"
+
+
+class TestProcessAll:
+    def test_a_bad_manifest_stops_before_the_flags_are_cleared(
+        self, tmp_path, monkeypatch
+    ):
+        entry = {"body": "naif-601", "file": "a.tif", "type": "cylindrical"}
+        proc = TestProcessMonthly._make_processor(monkeypatch, tmp_path, entry)
+        proc._raw_meta.append(entry | {"variant": "b"})
+        cleared = []
+        monkeypatch.setattr(
+            proc, "_reset_texture_available", lambda: cleared.append(True)
+        )
+        with pytest.raises(ValueError, match="the file of two maps"):
+            proc.process_all()
+        assert not cleared
+
+
+class TestPruneStaleVariants:
+    def test_drops_the_maps_that_no_manifest_names(self, tmp_path, monkeypatch):
+        entry = {
+            "body": "naif-299",
+            "file": "a.tif",
+            "type": "cylindrical",
+            "variant": "emissivity",
+            "layer": {"kind": "fields", "name": "emissivity"},
+        }
+        proc = TestProcessMonthly._make_processor(monkeypatch, tmp_path, entry)
+        kept = ("naif-299", "naif-299_layer-emissivity")
+        for name in (*kept, "naif-299_alt-old", "naif-299_layer-old"):
+            (config.PROCESSED_DIR / name).mkdir()
+        proc._prune_stale_variants()
+        assert {p.name for p in config.PROCESSED_DIR.iterdir()} == set(kept)
 
 
 class TestProcessClouds:
@@ -548,7 +630,7 @@ class TestProcessClouds:
         monkeypatch.setattr(config, "CLOUD_SOURCES", {"earth": cls.EARTH_BODY_ID})
         proc = TextureProcessor.__new__(TextureProcessor)
         proc._raw_meta = []
-        monkeypatch.setattr(proc, "_mark_texture_available", lambda _object_id: None)
+        monkeypatch.setattr(proc, "_mark_texture_available", lambda *_: None)
         monkeypatch.setattr(proc, "_reset_texture_available", lambda: None)
         return proc, src_dir
 
@@ -1096,6 +1178,216 @@ class TestProcessClouds:
 
         proc._process_clouds()
         assert not caplog.records
+
+
+class TestOpenLargeTiff:
+    def test_averages_blocks_of_a_wide_map(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(config, "WEBP_MAX", 2)
+        pixels = np.zeros((2, 4, 3), np.uint8)
+        pixels[0, 0] = [40, 80, 200]
+        pixels[:, 2:] = 7
+        path = tmp_path / "a.tif"
+        for planar in (False, True):
+            samples = np.moveaxis(pixels, -1, 0) if planar else pixels
+            layout = "separate" if planar else "contig"
+            tifffile.imwrite(path, samples, photometric="rgb", planarconfig=layout)
+            averaged = np.asarray(open_image(path)).tolist()
+            assert averaged == [[[10, 20, 50], [7, 7, 7]]]
+        tifffile.imwrite(path, pixels[..., 0])
+        assert np.asarray(open_image(path)).tolist() == [[[10] * 3, [7] * 3]]
+        tifffile.imwrite(path, pixels, photometric="rgb")
+        # Levels of a palette and of a negative are not brightness.
+        white = np.full((3, 256), 65535, np.uint16)
+        tifffile.imwrite(path, pixels[..., 0], photometric="palette", colormap=white)
+        assert np.asarray(open_image(path)).shape == (2, 4, 3)
+        tifffile.imwrite(path, pixels[..., 0], photometric="miniswhite")
+        assert np.asarray(open_image(path)).shape == (2, 4, 3)
+        tifffile.imwrite(path, pixels, photometric="rgb")
+        # Only a wide image is averaged.
+        monkeypatch.setattr(config, "WEBP_MAX", 3)
+        assert np.asarray(open_image(path)).shape == (2, 4, 3)
+
+
+class TestPlaceOnGlobe:
+    GREY: ClassVar[list[int]] = [72, 72, 72]
+
+    def test_a_band_of_latitude_lands_at_its_rows(self):
+        band = np.zeros((4, 12, 3), np.uint8)
+        band[:2] = 200
+        img = np.asarray(place_on_globe(Image.fromarray(band), [-60, 60]))
+        assert img[:, 0].tolist() == [self.GREY, *[[200] * 3] * 2, *[[0] * 3] * 2] + [
+            self.GREY
+        ]
+
+
+class TestMendColumns:
+    def test_a_run_fades_between_its_sides(self):
+        """The second run goes over the seam."""
+        row = [9, 40, 9, 9, 10, 50, 9]
+        img = Image.fromarray(np.array([[[v] * 3 for v in row]], np.uint8))
+        mended = np.asarray(mend_columns(img, [[2, 3], [6, 0]]))
+        assert mended[0, :, 0].tolist() == [43, 40, 30, 20, 10, 50, 47]
+
+
+class TestColourFromScale:
+    STOPS: ClassVar[list[list]] = [[0.5, "#000000"], [0.7, "#64c800"]]
+    SCALE: ClassVar[dict] = {"stops": STOPS}
+
+    @pytest.fixture(autouse=True)
+    def _small_tiers(self, monkeypatch):
+        monkeypatch.setattr(config, "EXPORT_SIZES", [2, 8])
+
+    @staticmethod
+    def _raster(path, values):
+        gdal = (
+            '<GDALMetadata><Item name="OFFSET" sample="0" role="offset">0.1</Item>'
+            '<Item name="SCALE" sample="0" role="scale">0.001</Item></GDALMetadata>'
+        )
+        tifffile.imwrite(
+            path,
+            np.array(values, np.int16),
+            extratags=[
+                (42112, "s", 0, gdal, True),
+                (42113, "s", 0, "-32768", True),
+            ],
+        )
+        return path
+
+    def test_values_take_the_colours_of_the_scale(self, tmp_path):
+        """Values follow the GDAL scale and offset, and stay flat past the
+        ends."""
+        path = self._raster(tmp_path / "values.tif", [[0, 500], [900, 550]])
+        assert np.asarray(colour_values(path, self.SCALE)).tolist() == [
+            [[0, 0, 0], [50, 100, 0]],
+            [[100, 200, 0], [75, 150, 0]],
+        ]
+
+    def test_thin_gaps_take_the_values_around_them(self, tmp_path):
+        """A dead edge column and row leave no line. A wide gap is grey."""
+        values = np.full((40, 80), 500)
+        values[:, 0] = values[0] = -32768
+        values[10:30, 20:50] = -32768
+        img = np.asarray(
+            colour_values(self._raster(tmp_path / "a.tif", values), self.SCALE)
+        )
+        assert img[20, 35].tolist() == [72, 72, 72]
+        assert (img[:, 0] == [50, 100, 0]).all()
+        assert (img[0] == [50, 100, 0]).all()
+
+    def test_reads_raw_samples_of_a_band_of_latitude(self, tmp_path):
+        """The ground outside the band is grey."""
+        path = tmp_path / "a.img"
+        samples = np.array([[500, -1], [700, 600]], "<i2")
+        path.write_bytes(b"header" + samples.tobytes())
+        layout = {
+            "shape": [2, 2],
+            "sample": "<i2",
+            "scale": 0.001,
+            "nodata": -1,
+            "header_bytes": 6,
+        }
+        img = np.asarray(colour_values(path, self.SCALE, layout, [-45, 45]))
+        assert img[:, 0].tolist() == [
+            [72, 72, 72],
+            [0, 0, 0],
+            [100, 200, 0],
+            [72, 72, 72],
+        ]
+
+    def test_reads_a_text_from_the_south_pole(self, tmp_path):
+        path = tmp_path / "a.txt"
+        path.write_text("# lat, value\n-90, 0.5\n-90, 0.5\n 0, 0.7\n 0, 0.7\n")
+        layout = {"shape": [2, 2], "column": 1, "south_first": True}
+        img = np.asarray(colour_values(path, self.SCALE, layout))
+        assert img[:, 0].tolist() == [[100, 200, 0], [0, 0, 0]]
+
+    def test_resamples_values_and_not_colours(self, tmp_path, monkeypatch):
+        """A wide raster is averaged before it is coloured, and a narrow one
+        is enlarged across the seam of the longitudes."""
+        path = self._raster(tmp_path / "a.tif", [[0, 900], [0, 900]])
+        monkeypatch.setattr(config, "WEBP_MAX", 1)
+        monkeypatch.setattr(config, "EXPORT_SIZES", [1])
+        assert np.asarray(colour_values(path, self.SCALE)).tolist() == [[[25, 50, 0]]]
+        path = self._raster(tmp_path / "b.tif", [[500, 500, 500, 600]] * 2)
+        monkeypatch.setattr(config, "WEBP_MAX", 100)
+        monkeypatch.setattr(config, "EXPORT_SIZES", [16])
+        img = np.asarray(colour_values(path, self.SCALE))
+        assert img.shape == (8, 16, 3)
+        assert img[0, 0, 1] > img[0, 6, 1]
+
+    def test_ends_are_the_darkest_and_brightest_level(self, tmp_path):
+        """The colours are spread evenly over 0 to 255."""
+        path = tmp_path / "a.tif"
+        tifffile.imwrite(path, np.array([[0, 255], [51, 204]], np.uint8))
+        scale = {"ends": ["dark", "bright"], "colours": ["#000000", "#6432c8"]}
+        assert np.asarray(colour_values(path, scale)).tolist() == [
+            [[0, 0, 0], [100, 50, 200]],
+            [[20, 10, 40], [80, 40, 160]],
+        ]
+
+    def test_a_gap_keeps_its_size_when_the_raster_is_enlarged(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(config, "EXPORT_SIZES", [320])
+        values = np.full((80, 160), 500)
+        values[30:50, 60:80] = -32768
+        path = self._raster(tmp_path / "a.tif", values)
+        blank = (np.asarray(colour_values(path, self.SCALE)) == 72).all(-1)
+        known = np.asarray(colour_values(path, self.SCALE))[~blank]
+        assert blank.sum() == (2 * (20 - 2 * GAP_REPAIR_PASSES)) ** 2
+        assert (known == [50, 100, 0]).all()
+
+    def test_a_changed_drawing_value_draws_the_map_again(self):
+        layer = {"kind": "fields", "name": "a", "scale": {"stops": self.STOPS}}
+        entry = {
+            "type": "cylindrical",
+            "file": "a.tif",
+            "layer": layer,
+            "colour_from_scale": True,
+        }
+        chart = {
+            "type": "cylindrical",
+            "file": "a.tif",
+            "crop": [0, 0, 9, 9],
+            "lat_range": [-60, 60],
+        }
+        units = {"member": "a.shp", "column": "u", "colours": {"a": "#ca9475"}}
+        geology = {"type": "cylindrical", "file": "a.tif", "units": units}
+        recoloured = {**units, "colours": {"a": "#80cc28"}}
+        for made, new in (
+            (entry, entry | {"layer": layer | {"scale": {"stops": self.STOPS[:1]}}}),
+            (entry, entry | {"colour_from_scale": False}),
+            (entry, entry | {"values": {"shape": [2, 4], "sample": "<f4"}}),
+            (chart, chart | {"crop": [0, 0, 9, 8]}),
+            (chart, chart | {"turn": 180}),
+            (chart, chart | {"sheets": [chart]}),
+            (geology, geology | {"units": recoloured}),
+            (geology, geology | {"dead_columns": [[0, 1]]}),
+        ):
+            existing = {"source_file": "a.tif", "drawing": drawing_digest(made)}
+            assert stale_metadata_reason(existing, made) is None
+            described = made | {"description": "new"}
+            assert stale_metadata_reason(existing, described) is None
+            assert stale_metadata_reason(existing, new) == "drawing values changed"
+
+    def test_new_code_draws_the_maps_it_draws_again(self, monkeypatch):
+        """It leaves the other maps as they are."""
+        plain = {"type": "cylindrical", "file": "a.tif"}
+        layer = {"kind": "fields", "name": "a", "scale": {"stops": self.STOPS}}
+        values = plain | {"layer": layer, "colour_from_scale": True}
+        band = plain | {"lat_range": [-60, 60]}
+        mended = plain | {"dead_column": 0}
+        before = [drawing_digest(entry) for entry in (values, band, mended)]
+        monkeypatch.setattr(image_io, "RECIPE", image_io.RECIPE + 1)
+        after = [drawing_digest(entry) for entry in (values, band, mended)]
+        assert [a == b for a, b in zip(before, after, strict=True)] == [
+            False,
+            False,
+            True,
+        ]
+
+    def test_a_plain_picture_has_no_drawing(self):
+        assert drawing_digest({"type": "cylindrical", "file": "a.tif"}) is None
 
 
 class TestRepairThinGaps:

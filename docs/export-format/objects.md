@@ -49,7 +49,10 @@ interface GlobalObjectData {
     attribution?: string;             // long-form credit line; omitted when unavailable
     description?: string;
     tiles?: TilesBlock;               // tile pyramid of this map, with its own credit; see tiles.md
+    observers?: Observer[];           // the spacecraft that made the map; see textures.md
   };
+  alternates?: SurfaceMap[];          // the maps for a viewer that may not serve `texture`; see textures.md
+  layers?: Layer[];                   // the instrument layers that the reader can choose; see textures.md
   model_name?: string;                // slug under /v1/models/{model_name}/ when this body ships a 3D-model bundle (see models.md); shared by bodies that reuse one model
   model_source?: {                    // shape-model provenance (natural bodies only), denormalized from the bundle. Consumed by the scene's attribution popover, which credits the mesh it draws — not by the detail sidebar, whose sources list covers only what the sidebar itself renders
     provenance: "missions" | "radar" | "lightcurve"; // technique tier: spacecraft mission, Earth-based radar, or lightcurve inversion
@@ -1212,7 +1215,7 @@ The global entry holds:
 - on a galaxy of the galaxy list, `facts`, the values that no table holds
   because no galaxy catalogue gives them (below);
 - on a planet with a map, `map_texture_available: true` and the texture keys
-  of a body of `systems/{bary}.json`: `tiers`, `texture`, `alternates`,
+  of a body of `systems/{bary}.json`: `tiers`, `texture`, `alternates`, `layers`,
   `clouds`, `night`, `glow`, `specular`, `displacement`
   ([textures.md](textures.md)), as its system file record has them. An artist's impression has `artist_impression: true`
   in each block.

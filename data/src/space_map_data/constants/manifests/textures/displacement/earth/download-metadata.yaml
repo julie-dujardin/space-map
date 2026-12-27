@@ -13,9 +13,28 @@ bodies:
     instrument: X-band SAR
   license: Copernicus DEM licence, free of charge
   attribution: "Produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Sea from © OpenStreetMap contributors (ODbL)."
-  description: "Earth topography displacement sibling — drives the renderer's vertex displacement at true physical scale."
   file: earth-land-heights-1m.tif
   type: cylindrical_displacement
+  # The sea is at 0 m, and up to 30 m lower in the 8-bit tiers. So land
+  # down to that depth has its blue too.
+  layer:
+    kind: relief
+    name: elevation
+    scale:
+      unit: kilometre
+      stops:
+      - [-0.43, '#505600']
+      - [-0.035, '#505600']
+      - [-0.03, '#1f4674']
+      - [0, '#1f4674']
+      - [0.005, '#505600']
+      - [0.2, '#706a11']
+      - [0.5, '#8d7d32']
+      - [1, '#ab9152']
+      - [2, '#cdaa73']
+      - [3.5, '#f0c89a']
+      - [5, '#f8e4c3']
+      - [6.5, '#fcfce4']
 - body: naif-399
   body_name: earth
   source: https://registry.opendata.aws/copernicus-dem/
@@ -25,7 +44,6 @@ bodies:
     instrument: X-band SAR
   license: Copernicus DEM licence, free of charge
   attribution: "Produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Sea from © OpenStreetMap contributors (ODbL)."
-  description: "Earth topography tile pyramid."
   file: earth-land-heights.tif
   type: cylindrical_displacement
   tiles: only

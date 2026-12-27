@@ -138,6 +138,8 @@ TILES_SUBPATH = "v1/tiles"
 TILES_PROCESSED_DIR = TILES_DIR / TILES_SUBPATH
 TILES_METADATA_DIR = EXPORT_DIR / TILES_SUBPATH
 TILE_SIZE = 1024
+# Ground that a map has nothing for.
+NO_DATA_RGB = (72, 72, 72)
 # A source this little wider than a level is resampled down to it: one more
 # level is four times the tiles for a few percent of detail.
 TILE_LEVEL_SLACK = 0.1
@@ -155,6 +157,8 @@ PATCH_SIGMA = 16.0
 # Site mosaics with their Sun's shading taken out (see deshade.py), by
 # pyramid. Gigabytes each and slow to make, so kept, but only on this machine.
 DESHADED_DIR = CACHE_DIR / "deshaded"
+# Scanned charts drawn on the equirectangular grid (see charts.py).
+CHARTS_DIR = CACHE_DIR / "charts"
 # Largest source a build decodes whole, in bytes once decoded. Sources stored
 # as plain samples are read in bands and have no limit.
 TILE_MAX_LOAD_BYTES = 4 << 30

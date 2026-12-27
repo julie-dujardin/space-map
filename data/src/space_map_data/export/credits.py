@@ -47,6 +47,7 @@ from space_map_data.export.system_groups import (
 )
 from space_map_data.export.systems import (
     TextureLayers,
+    layer_identity,
     load_model_metadata,
     load_ring_metadata,
     load_skybox_metadata,
@@ -433,7 +434,10 @@ _CREDITED_LAYERS = ("textures", *TextureLayers.SIBLINGS)
 def _layer_entry(layer: str, body_id: str, name: str, meta: dict) -> dict:
     """The credit of one map of a body."""
     if layer == "textures":
-        return {"body_id": body_id, "name": name, **texture_attribution(meta)}
+        entry = {"body_id": body_id, "name": name, **texture_attribution(meta)}
+        if instrument := layer_identity(meta):
+            entry["layer"] = instrument
+        return entry
     entry = _sibling_credit_entry(body_id, name, meta)
     if layer == "displacement" and meta.get("tiles") is not None:
         entry["tiles"] = tiles_block(meta["tiles"])
@@ -533,7 +537,13 @@ def write_credits(
     # By layer, then by bucket id.
     grouped: dict[str, dict[str | None, list[dict]]] = {
         layer: {}
-        for layer in ("textures", "alternates", "rings", *TextureLayers.SIBLINGS)
+        for layer in (
+            "textures",
+            "alternates",
+            "layers",
+            "rings",
+            *TextureLayers.SIBLINGS,
+        )
     }
     for layer in _CREDITED_LAYERS:
         # Sorted, so that a host page with no name takes the same name each run.
@@ -543,14 +553,19 @@ def write_credits(
                 grouped[layer].setdefault(bucket_id, []).append(
                     _layer_entry(layer, body_id, name, meta)
                 )
-    # A viewer that may not show a body's best map shows these instead. Apart
-    # from `textures`, which names the map that a body draws.
-    for body_id, metas in sorted(layers.alternates.items()):
-        if (found := placed(body_id, "Texture")) is not None:
-            name, bucket_id = found
-            grouped["alternates"].setdefault(bucket_id, []).extend(
-                _layer_entry("textures", body_id, name, meta) for meta in metas
-            )
+    # The fallbacks of a viewer that may not show a body's best map, and the
+    # maps that the reader can choose. Apart from `textures`, which names the
+    # map that a body draws.
+    for key, by_body in (
+        ("alternates", layers.alternates),
+        ("layers", layers.instruments),
+    ):
+        for body_id, metas in sorted(by_body.items()):
+            if (found := placed(body_id, "Texture")) is not None:
+                name, bucket_id = found
+                grouped[key].setdefault(bucket_id, []).extend(
+                    _layer_entry("textures", body_id, name, meta) for meta in metas
+                )
 
     # A body may appear here for its render bundles, its catalogue, or both:
     # Saturn's Phoebe ring is catalogued and never drawn.
@@ -669,18 +684,13 @@ def export_credits_only(engine) -> None:
     """
     out_dir = EXPORT_DIR / "v1"
     layers = TextureLayers.load(out_dir)
-    hosts = {
-        int(match["host"])
-        for body_id in layers.body_ids()
-        if (match := PLANET_ID.match(body_id)) is not None
-    }
     with Session(engine) as session:
         write_credits(
             session,
             ObjectNames(WikidataEntityCache(), session),
             out_dir,
             layers,
-            planet_page_names(hosts),
+            planet_page_names(layers.planet_hosts()),
             load_ring_metadata(out_dir),
             load_skybox_metadata(out_dir),
             load_model_metadata(out_dir),

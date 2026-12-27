@@ -7,15 +7,17 @@ planetary system.
 import csv
 import logging
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Container, Iterator
 from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, NamedTuple
 
 import orjson
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from space_map_data.constants.manifests.textures import ALT_INFIX
+from space_map_data.constants.manifests import check_observers
+from space_map_data.constants.manifests.textures import ALT_INFIX, LAYER_INFIX
 from space_map_data.constants.measured_shapes import (
     measured_orientations,
     measured_radii,
@@ -270,22 +272,54 @@ def tiles_block(meta: dict) -> dict:
     return block
 
 
-def alternate_blocks(metas: list[dict] | None) -> list[dict]:
-    """The `alternates` array: each map ranked below a body's best, in order.
+def _observers(meta: dict) -> list[dict]:
+    """The spacecraft behind a map as it is drawn: those of its pyramid, which
+    can have a sharper source, else those of its tiers."""
+    shown = (meta.get("tiles") or {}).get("observers") or meta.get("observers")
+    out = []
+    for observer in check_observers({"observers": shown}, meta["id"]):
+        ref: dict = {"id": observer.id} if observer.id else {"group": observer.group}
+        if observer.instrument is not None:
+            ref["instrument"] = observer.instrument
+        if observer.partial:
+            ref["partial"] = True
+        out.append(ref)
+    return out
 
-    Each carries its own bundle id and tiers, since the renderer builds its
-    URLs from those rather than from the body id when it falls back.
-    """
-    blocks = []
-    for meta in metas or []:
-        blocks.append(
-            {
-                "id": meta["id"],
-                "tiers": _tiers_from_meta(meta),
-                **texture_attribution(meta),
-            }
-        )
-    return blocks
+
+def layer_identity(meta: dict) -> dict:
+    """`kind` and `name` of an instrument layer, empty for another map."""
+    layer = meta.get("layer") or {}
+    return {key: layer[key] for key in ("kind", "name") if key in layer}
+
+
+def _relief_block(meta: dict) -> dict:
+    """The entry of `layers` for a height map that is a layer too. The
+    renderer colours the heights of the body's `displacement` block with
+    `scale`, so it has no tiers or tiles of its own."""
+    block = _map_block(meta)
+    block.pop("tiles", None)
+    return {"id": meta["id"], "from": "displacement", **meta["layer"], **block}
+
+
+def _map_block(meta: dict) -> dict:
+    """The credit of a surface map and the spacecraft that made it."""
+    block = texture_attribution(meta)
+    if observers := _observers(meta):
+        block["observers"] = observers
+    return block
+
+
+def _variant_block(meta: dict) -> dict:
+    """An entry of `alternates` or `layers`. It has its own bundle id and
+    tiers, as the renderer builds the URLs of the map from them. A layer has
+    its `kind`, `name` and `scale` too."""
+    return {
+        "id": meta["id"],
+        "tiers": _tiers_from_meta(meta),
+        **(meta.get("layer") or {}),
+        **_map_block(meta),
+    }
 
 
 def _tiers_from_meta(meta: dict) -> list[str]:
@@ -317,6 +351,7 @@ def load_texture_metadata(out_dir: Path) -> dict[str, dict]:
         if (
             not body_dir.is_dir()
             or ALT_INFIX in body_dir.name
+            or LAYER_INFIX in body_dir.name
             or body_dir.name.endswith(tuple(suffix for suffix, _ in _SIBLINGS.values()))
         ):
             continue
@@ -329,30 +364,34 @@ def load_texture_metadata(out_dir: Path) -> dict[str, dict]:
     return result
 
 
-def load_alternate_metadata(out_dir: Path) -> dict[str, list[dict]]:
-    """``{body id: [metadata, ...]}`` for the maps ranked below a body's best.
-
-    A viewer that may not serve the best map falls back to these, so they are
-    kept beside it rather than dropped at ingest. Ordering is settled here —
-    the manifest's ranking is already baked into the directory names, so the
-    list is sorted by id for a stable payload.
-    """
+def _load_variants(
+    out_dir: Path,
+) -> tuple[dict[str, list[dict]], dict[str, list[dict]]]:
+    """The maps beside each body's best, as ``{body id: [metadata, ...]}``
+    sorted by bundle id: the fallbacks of a viewer that may not serve the best
+    map, then the instrument layers."""
     textures_dir = out_dir / "textures"
-    result: dict[str, list[dict]] = {}
+    alternates: dict[str, list[dict]] = {}
+    instruments: dict[str, list[dict]] = {}
     if not textures_dir.exists():
-        return result
+        return alternates, instruments
     for body_dir in sorted(textures_dir.iterdir()):
-        if not body_dir.is_dir() or ALT_INFIX not in body_dir.name:
-            continue
-        meta_file = mirror_path(body_dir / "metadata.json")
-        if not meta_file.exists():
-            continue
-        body_id = body_dir.name.split(ALT_INFIX)[0]
-        result.setdefault(body_id, []).append(
-            _with_tiles(out_dir, body_dir.name, orjson.loads(meta_file.read_bytes()))
-        )
-    logger.info("Loaded alternate texture metadata for %d bodies", len(result))
-    return result
+        for infix, found in ((ALT_INFIX, alternates), (LAYER_INFIX, instruments)):
+            body_id, infix_found, _ = body_dir.name.partition(infix)
+            if not infix_found or not body_dir.is_dir():
+                continue
+            meta_file = mirror_path(body_dir / "metadata.json")
+            if meta_file.exists():
+                meta = orjson.loads(meta_file.read_bytes())
+                found.setdefault(body_id, []).append(
+                    _with_tiles(out_dir, body_dir.name, meta)
+                )
+    logger.info(
+        "Loaded alternate maps for %d bodies, instrument layers for %d",
+        len(alternates),
+        len(instruments),
+    )
+    return alternates, instruments
 
 
 def _load_sibling(out_dir: Path, suffix: str, label: str) -> dict[str, dict]:
@@ -551,11 +590,14 @@ class TextureLayers:
 
     The extrasolar objects have no Object rows, so their maps are read from
     here by page id (`x-<host>-b-<n>`) and not through the DB. The fields
-    are in the order of the credits page.
+    are in the order of the credits page. ``instruments`` are the maps that
+    the reader can choose. The ``layers`` of the payloads are these, then the
+    height map where it is a layer too.
     """
 
     textures: dict[str, dict]
     alternates: dict[str, list[dict]]
+    instruments: dict[str, list[dict]]
     clouds: dict[str, dict]
     night: dict[str, dict]
     glow: dict[str, dict]
@@ -569,14 +611,17 @@ class TextureLayers:
         "tiers",
         "texture",
         "alternates",
+        "layers",
         *SIBLINGS,
     )
 
     @classmethod
     def load(cls, out_dir: Path) -> TextureLayers:
+        alternates, instruments = _load_variants(out_dir)
         return cls(
             textures=load_texture_metadata(out_dir),
-            alternates=load_alternate_metadata(out_dir),
+            alternates=alternates,
+            instruments=instruments,
             **{
                 layer: _load_sibling(out_dir, suffix, layer)
                 for layer, (suffix, _) in _SIBLINGS.items()
@@ -596,18 +641,80 @@ class TextureLayers:
         """Every body with a bundle in any layer."""
         return set().union(*(metas for _, metas in self.items()))
 
-    def surface_blocks(self, body_id: str) -> dict:
-        """`tiers`, `texture` and `alternates` of a body's surface map, as in
-        a system file. Empty for a body with no surface map."""
+    def planet_hosts(self) -> set[int]:
+        """The host ids of the exoplanets with a bundle in any layer."""
+        # The star-objects export imports this module.
+        from space_map_data.export.objects.stars import PLANET_ID
+
+        return {
+            int(match["host"])
+            for body_id in self.body_ids()
+            if (match := PLANET_ID.match(body_id)) is not None
+        }
+
+    def map_blocks(self, body_id: str) -> dict:
+        """`texture`, `alternates` and `layers` of a body, as in an object
+        bundle. Empty for a body with no surface map."""
         meta = self.textures.get(body_id)
         if meta is None:
             return {}
-        out: dict = {
-            "tiers": _tiers_from_meta(meta),
-            "texture": texture_attribution(meta),
-        }
-        if alternates := alternate_blocks(self.alternates.get(body_id)):
-            out["alternates"] = alternates
+        out: dict = {"texture": _map_block(meta)}
+        for key, metas in (
+            ("alternates", self.alternates),
+            ("layers", self.instruments),
+        ):
+            if found := metas.get(body_id):
+                out[key] = [_variant_block(m) for m in found]
+        if relief := self._relief(body_id):
+            out.setdefault("layers", []).append(_relief_block(relief))
+        return out
+
+    def _relief(self, body_id: str) -> dict | None:
+        """The metadata of the body's height map, if it is a layer too."""
+        meta = self.displacement.get(body_id)
+        return meta if meta and meta.get("layer") else None
+
+    def surface_blocks(self, body_id: str) -> dict:
+        """`map_blocks` and the `tiers` of the surface map, as in a system
+        file."""
+        if not (blocks := self.map_blocks(body_id)):
+            return {}
+        return {"tiers": _tiers_from_meta(self.textures[body_id]), **blocks}
+
+    def selectable_maps(self, served: Container[str]) -> dict[str, list[dict]]:
+        """The maps of each body in ``served`` that has more than one, as in
+        `surface-maps.json`: the default, the alternates, then the layers."""
+
+        def row(role: str, meta: dict) -> dict:
+            out = {"id": meta["id"], "role": role, **layer_identity(meta)}
+            if observers := _observers(meta):
+                out["observers"] = observers
+            if meta.get("distribution") is not None:
+                out["distribution"] = meta["distribution"]
+            if meta.get("artist_impression"):
+                out["artist_impression"] = True
+            return out
+
+        out: dict[str, list[dict]] = {}
+        for body_id in sorted(self.body_ids()):
+            chosen = list(self.instruments.get(body_id, []))
+            if relief := self._relief(body_id):
+                chosen.append(relief)
+            meta = self.textures.get(body_id)
+            if meta is None or body_id not in served:
+                if chosen:
+                    logger.warning(
+                        "%s has no served default map; dropping its layers %s",
+                        body_id,
+                        [layer["id"] for layer in chosen],
+                    )
+                continue
+            others = [
+                *(row("alternate", m) for m in self.alternates.get(body_id, [])),
+                *(row("layer", m) for m in chosen),
+            ]
+            if others:
+                out[body_id] = [row("default", meta), *others]
         return out
 
     def sibling_blocks(self, body_id: str) -> dict:
@@ -885,12 +992,21 @@ def write_system_metadata(
     nut_prec: dict[int, dict[str, list[float]]],
     layers: TextureLayers,
     ring_metadata: dict[str, list[dict]],
+    planet_pages: Collection[str],
 ) -> None:
-    """Generate one metadata file per planetary system.
+    """Generate one metadata file per planetary system, and
+    `surface-maps.json`, the index of the bodies with a choice of maps.
+    ``planet_pages`` are the ids of the served pages of the exoplanets with a
+    map, which have no Object row.
 
-    Each file is keyed by body ID and contains texture tiers (if available)
-    and orientation data (if available from SPICE PCK).
+    Each system file is keyed by body ID and contains texture tiers (if
+    available) and orientation data (if available from SPICE PCK).
     """
+    mapped = session.scalars(select(Object.id).where(Object.map_texture_available))
+    maps = layers.selectable_maps({*mapped, *planet_pages})
+    (out_dir / "surface-maps.json").write_bytes(orjson.dumps(maps))
+    logger.info("Wrote surface-maps.json (%d bodies)", len(maps))
+
     # Build barycenter Object.id set (planetary system barycenters parented
     # directly on SSB / Sun).
     top_level_ids = [f"naif-{n}" for n in _TOP_LEVEL_NAIF_IDS]
@@ -1038,23 +1154,21 @@ def patch_object_bundles(out_dir: Path, layers: TextureLayers) -> int:
                 data, layers.entry_blocks(body_id), TextureLayers.ENTRY_KEYS
             )
         blocks: dict[str, object] = {}
-        meta = layers.textures.get(body_id)
-        if data.get("map_texture_available") and meta is not None:
-            blocks["texture"] = texture_attribution(meta)
-            alternates = alternate_blocks(layers.alternates.get(body_id))
-            if alternates:
-                blocks["alternates"] = alternates
+        if data.get("map_texture_available"):
+            blocks.update(layers.map_blocks(body_id))
         disp_meta = layers.displacement.get(body_id)
         if disp_meta is not None:
             blocks["displacement"] = displacement_block(disp_meta)
-        return _restate(data, blocks, ("texture", "alternates", "displacement"))
+        return _restate(
+            data, blocks, ("texture", "alternates", "layers", "displacement")
+        )
 
     return patch_global_bundles(out_dir, patch)
 
 
 def export_systems_only(engine) -> None:
-    """`space-map-export --only systems` — rewrites systems/*.json and the
-    blocks of the object bundles that mirror them.
+    """`space-map-export --only systems` — rewrites systems/*.json,
+    surface-maps.json and the blocks of the object bundles that mirror them.
 
     These files restate what the texture, ring and overlay bundles already say
     about themselves, so a credit or rights edit in the manifests, or a new
@@ -1063,8 +1177,9 @@ def export_systems_only(engine) -> None:
     """
     out_dir = EXPORT_DIR / "v1"
     layers = TextureLayers.load(out_dir)
-    # `body_mass` reads this module through the objects package.
+    # These two read this module through the objects package.
     from space_map_data.export.objects.body_radius import load_body_radii
+    from space_map_data.export.sitemap import planet_page_names
 
     radius_table = load_radii(DOWNLOAD_DIR)
     entities = WikidataEntityCache()
@@ -1083,6 +1198,7 @@ def export_systems_only(engine) -> None:
             load_nut_prec(DOWNLOAD_DIR),
             layers,
             load_ring_metadata(out_dir),
+            planet_page_names(layers.planet_hosts()),
         )
         write_systems_global(
             out_dir,

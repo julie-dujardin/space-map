@@ -1336,6 +1336,25 @@ class TestProcessTiles:
         assert (out / "south" / "1" / "0" / "0.webp").exists()
         assert not list(out.rglob(".build"))
 
+    def test_ground_outside_the_band_of_a_map_is_grey(self, tmp_path, monkeypatch):
+        """The edge rows of the map do not repeat to the poles."""
+        entry = self._colour_entry(tmp_path, lat_range=[-60, 60])
+        self._processor(monkeypatch, tmp_path, [entry]).process_tiles()
+        out = tmp_path / "tiles" / "naif-499"
+        rows = _stitch(out, 1)[:, TILE].astype(int)
+        for row, colour in ((2, (72, 72, 72)), (TILE, (200, 90, 40))):
+            assert np.abs(rows[row] - colour).max() < 6
+            assert np.abs(rows[-1 - row] - colour).max() < 6
+        cap = np.asarray(Image.open(out / "north" / "1" / "0" / "0.webp")).astype(int)
+        # A lossy tile this small smears its colours.
+        assert cap[TILE // 2, TILE // 2, 0] < 100 and cap[1, 1, 0] > 180
+
+    def test_no_grey_at_a_pole_that_the_band_reaches(self):
+        placement = tiles.Placement(lat_top=90.0, lat_bottom=-60.0)
+        pixels = np.full((60, 144, 3), 200, np.uint8)
+        layer = tiles.Layer(pixels, placement, blank=config.NO_DATA_RGB)
+        assert (layer._doubled(144, 72, 0, 4, 0, 8) == 200).all()
+
     def test_external_pyramid_is_kept_as_it_is(self, tmp_path, monkeypatch):
         entry = self._colour_entry(tmp_path, tiles="external")
         proc = self._processor(monkeypatch, tmp_path, [entry])

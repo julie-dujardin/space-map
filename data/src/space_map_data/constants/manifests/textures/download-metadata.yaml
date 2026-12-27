@@ -20,6 +20,31 @@
 # images of the body. The site shows a notice with it, and /about does not
 # count the body as a mapped world. Put it on each layer of the body.
 #
+# `layer` marks an instrument layer: a map that the reader chooses, never the
+# default and never a fallback. `kind` is one of `LAYER_KINDS`, and `name` is a
+# slug that the frontend has a translated label for. It needs a `variant`, and
+# exports to `textures/<body>_layer-<variant>/`. Its optional `scale` says what
+# the colours mean (`_check_scale`): give it only where the source documents
+# the ramp, or where the ramp is ours. A `relief` layer is on the height map's
+# own entry (displacement/), which the frontend recolours: it has no file here.
+#
+# `colour_from_scale: true` is for a raster of measured values: the ingest
+# colours it with its `scale`, whose `ends` are 0 and 255 of an 8-bit raster
+# that is stretched and has no unit. It needs `tiles: false`. For a
+# file that is not a GeoTIFF, `values` says how it is stored
+# (`_check_values`).
+#
+# `lat_range` is the band of latitude that a map covers. The ground outside it
+# is grey. For a scanned chart, `crop` is the box of the map on the sheet, in
+# pixels (left, top, right, bottom), and `projection: mercator` its projection.
+# `pole_lines` erases the meridians of a polar sheet, drawn `every` so many
+# degrees, `within` a distance of the pole: they get very wide here. With `match_tones`
+# the `sheets` of a chart take the colours of the ones before them.
+# `dead_columns` lists runs of columns with no picture, as [first, last]. They
+# take the colours on both sides, and it needs `tiles: false`.
+#
+# `tiles: false` builds no pyramid, for a map that the tiers hold whole.
+#
 # `observers` names the spacecraft whose images or measurements the map is
 # made from (`check_observers`).
 bodies:
@@ -40,6 +65,24 @@ bodies:
     instrument: MDIS
   license: Public domain
   file: Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_166m.tif
+  type: cylindrical
+
+- body: naif-199
+  body_name: mercury
+  source: https://astrogeology.usgs.gov/search/map/mercury_messenger_mdis_basemap_enhanced_color_global_mosaic_665m
+  download_url: https://planetarymaps.usgs.gov/mosaic/Mercury_MESSENGER_MDIS_Basemap_EnhancedColor_Mosaic_Global_665m.tif
+  organisation: USGS
+  observers:
+  - id: probe-89325568  # MESSENGER
+    instrument: MDIS
+  license: Public domain
+  attribution: "NASA/Johns Hopkins University Applied Physics Laboratory/Arizona State University/Carnegie Institution of Washington, via USGS Astrogeology Science Center. MESSENGER MDIS enhanced colour mosaic, 665 m/px."
+  description: "Enhanced colour of Mercury. Red and green are the second and first principal components of the MDIS colour images, blue is the ratio of 430 nm to 1000 nm: they show differences in the rocks that the eye would not see."
+  variant: enhanced-colour
+  layer:
+    kind: composition
+    name: enhanced-colour
+  file: Mercury_MESSENGER_MDIS_Basemap_EnhancedColor_Mosaic_Global_665m.tif
   type: cylindrical
 
 - body: naif-299
@@ -72,6 +115,34 @@ bodies:
   # lower coverage:
   # https://www.jpl.nasa.gov/images/pia00256-venus-simple-cylindrical-map-of-surface-eastern-half/
   # https://www.jpl.nasa.gov/images/pia00255-venus-simple-cylindrical-map-of-surface-western-half/
+- body: naif-299
+  body_name: venus
+  source: https://astrogeology.usgs.gov/search/map/venus_magellan_global_microwave_emissivity_4641m
+  download_url: https://planetarymaps.usgs.gov/mosaic/Venus_Magellan_MicrowaveEmissivity_Global_4641m.tif
+  organisation: USGS
+  observers:
+  - id: probe-66510848  # Magellan
+  license: Public domain
+  attribution: "Magellan Team (P. Ford, G. Pettengill, F. Liu, J. Quigley), MIT. Global Emissivity Data Record, NASA PDS, via USGS Astrogeology Science Center."
+  description: "Microwave emissivity of the surface of Venus, from the radiometer of Magellan."
+  variant: emissivity
+  layer:
+    kind: fields
+    name: emissivity
+    # A pure number. Most of the plains are between 0.8 and 0.9.
+    scale:
+      stops:
+      - [0.35, '#440154']
+      - [0.6, '#443a83']
+      - [0.75, '#31688e']
+      - [0.84, '#21908c']
+      - [0.87, '#35b779']
+      - [0.9, '#8fd744']
+      - [0.94, '#fde725']
+  colour_from_scale: true
+  file: Venus_Magellan_MicrowaveEmissivity_Global_4641m.tif
+  type: cylindrical
+  tiles: false
 # Each colour map, with detail from the Magellan radar mosaic at 75 m. Radar
 # brightness is roughness and slope, not sunlight: no camera sees this surface.
 - body: naif-299
@@ -370,9 +441,310 @@ bodies:
     - file: NAC_ROI_COPERNICLOA_E098N3401.IMG
       dir: moon-sites
       download_url: https://pds.mcp.nasa.gov/data/store/img/lunar_reconnaissance_orbiter/pds4/lroc/lro-l-lroc-5-rdr/LROLRC_2001/DATA/BDR/NAC_ROI/COPERNICLOA/NAC_ROI_COPERNICLOA_E098N3401.IMG
+- body: naif-301
+  body_name: moon
+  source: https://pds-geosciences.wustl.edu/missions/grail/default.htm
+  download_url: https://pds-geosciences.wustl.edu/grail/grail-l-lgrs-5-rdr-v1/grail_1001/rsdmap/gggrx_1200a_anom_l660.img
+  organisation: NASA
+  observers:
+  - id: probe-99950593  # GRAIL-A (Ebb)
+    instrument: LGRS
+  - id: probe-99950592  # GRAIL-B (Flow)
+    instrument: LGRS
+  license: Public domain
+  attribution: "NASA/JPL/GSFC. Free-air gravity anomaly of the GRAIL model GRGM1200A to degree and order 660 (Lemoine et al. 2014, doi:10.1002/2014GL060027), NASA PDS Geosciences Node."
+  description: "Free-air gravity anomaly of the Moon: how much stronger or weaker its pull is than that of an even sphere, at a radius of 1738 km."
+  variant: gravity
+  layer:
+    kind: fields
+    name: gravity
+    # 99 % of the map is between -0.35 and 0.53 Gal.
+    scale:
+      unit: gal
+      stops:
+      - [-0.5, '#1b2f4d']
+      - [-0.3, '#3c6180']
+      - [-0.15, '#6190ad']
+      - [-0.05, '#abc4d3']
+      - [0, '#f6f5f4']
+      - [0.05, '#d8baac']
+      - [0.15, '#b78166']
+      - [0.3, '#875441']
+      - [0.5, '#4d231f']
+  colour_from_scale: true
+  # The file is in milligals.
+  values: {shape: [2880, 5760], sample: <f4, scale: 0.001}
+  file: gggrx_1200a_anom_l660.img
+  type: cylindrical
+  lon_at_left_deg: 0
+  tiles: false
+- body: naif-301
+  body_name: moon
+  source: https://pds-geosciences.wustl.edu/missions/lunarp/reduced_special.html
+  download_url: https://pds-geosciences.wustl.edu/missions/lunarp/reduced/thoriumhd.txt
+  organisation: NASA
+  observers:
+  - id: probe-80404480  # Lunar Prospector
+    instrument: Gamma-Ray Spectrometer
+  license: Public domain
+  attribution: "NASA/Los Alamos National Laboratory. Lunar Prospector Gamma-Ray Spectrometer, half-degree thorium map (Lawrence et al. 2002, 33rd LPSC, abstract 1970), NASA PDS Geosciences Node."
+  description: "Thorium in the top half metre of the Moon's ground, in parts per million."
+  variant: thorium
+  layer:
+    kind: composition
+    name: thorium
+    # The map is from 0.3 to 12.9.
+    scale:
+      unit: parts_per_million
+      stops:
+      - [0, '#440154']
+      - [1, '#443a83']
+      - [2.5, '#31688e']
+      - [5, '#21908c']
+      - [7.5, '#35b779']
+      - [10, '#8fd744']
+      - [12.5, '#fde725']
+  colour_from_scale: true
+  # A line for each cell: its limits, then its value. From the south pole.
+  values: {shape: [360, 720], column: 4, south_first: true}
+  file: thoriumhd.txt
+  type: cylindrical
+  tiles: false
+- body: naif-301
+  body_name: moon
+  source: https://pds-geosciences.wustl.edu/missions/lro/diviner.htm
+  download_url: https://pds-geosciences.wustl.edu/lro/urn-nasa-pds-lro_diviner_derived1/data_derived_gdr_l3/cylindrical/img/dgdr_ra_avg_cyl_128_img.img
+  organisation: NASA
+  observers:
+  - id: probe-96616448  # Lunar Reconnaissance Orbiter
+    instrument: Diviner
+  license: Public domain
+  attribution: "NASA/GSFC/UCLA. LRO Diviner Lunar Radiometer rock abundance, 128 px/deg (Bandfield et al. 2011 and 2016), NASA PDS Geosciences Node."
+  description: "Share of the ground that rocks cover, from how slowly it cools at night. The map stops at 80° of latitude."
+  variant: rock-abundance
+  layer:
+    kind: infrared
+    name: rock-abundance
+    scale:
+      unit: percent
+      stops:
+      - [0, '#000004']
+      - [0.4, '#2d1160']
+      - [1, '#721f81']
+      - [2, '#b63779']
+      - [3.5, '#f1605d']
+      - [6, '#feaf78']
+      - [10, '#fcfdbf']
+  colour_from_scale: true
+  # The file is in thousandths of the area.
+  values: {shape: [20480, 46080], sample: <i2, scale: 0.1, nodata: -32768}
+  lat_range: [-80, 80]
+  file: dgdr_ra_avg_cyl_128_img.img
+  type: cylindrical
+  lon_at_left_deg: 0
+  tiles: false
+- body: naif-301
+  body_name: moon
+  source: https://pds-geosciences.wustl.edu/missions/lro/mrf.htm
+  download_url: https://pds-geosciences.wustl.edu/lro/lro-l-mrflro-5-global-mosaic-v1/lromrf_1001/data/128ppd/global_s1_128ppd_simp_0c.img
+  organisation: NASA
+  observers:
+  - id: probe-96616448  # Lunar Reconnaissance Orbiter
+    instrument: Mini-RF
+  license: Public domain
+  attribution: "NASA/Johns Hopkins University Applied Physics Laboratory. LRO Mini-RF S-band global mosaic of total backscatter (Stokes S1), 128 px/deg, NASA PDS Geosciences Node."
+  description: "Radar echo of the Moon at a wavelength of 12.6 cm. Bright ground is rough or faces the radar. The strips between the passes have no data."
+  variant: radar
+  layer:
+    kind: radar
+    name: radar
+    # Total power of the echo, a pure number. Not grey, as the gaps are.
+    scale:
+      stops:
+      - [0, '#000000']
+      - [0.03, '#4a2206']
+      - [0.08, '#96500f']
+      - [0.17, '#dd8e2f']
+      - [0.35, '#f8cf7c']
+      - [0.8, '#fffbe8']
+  colour_from_scale: true
+  values: {shape: [23040, 46080], sample: <f4}
+  file: global_s1_128ppd_simp_0c.img
+  type: cylindrical
+  tiles: false
+- body: naif-301
+  body_name: moon
+  source: https://astrogeology.usgs.gov/search/map/moon_clementine_uvvis_warped_color_ratio_mosaic_200m
+  download_url: https://planetarymaps.usgs.gov/mosaic/Lunar_Clementine_UVVIS_Warp_ClrRatio_Global_200m.tif
+  organisation: USGS
+  observers:
+  - id: probe-73691136  # Clementine
+    instrument: UVVIS
+  license: Public domain
+  attribution: "NASA/USGS Astrogeology Science Center. Clementine UVVIS colour ratio mosaic, warped to the ULCN2005 control network, 200 m/px."
+  description: "Ratios of the Moon's brightness in three colours. Red is 750 over 415 nm, green 750 over 1000 nm, blue 415 over 750 nm. Blue lavas hold more titanium, yellow and green ones more iron, and red ground is old or glassy."
+  variant: colour-ratio
+  layer:
+    kind: composition
+    name: colour-ratio
+  file: Lunar_Clementine_UVVIS_Warp_ClrRatio_Global_200m.tif
+  type: cylindrical
+
 # Moon LRO LOLA height map lives in its own asset dir (displacement/moon/),
 # like night/ and bathymetry/.
 
+- body: naif-301
+  body_name: moon
+  source: https://astrogeology.usgs.gov/search/map/unified_geologic_map_of_the_moon_1_5m_2020
+  download_url: https://asc-astropedia.s3.us-west-2.amazonaws.com/Moon/Geology/Ancillary/unified_geologic_map_of_the_moon_raster.zip
+  organisation: USGS
+  license: CC0 1.0
+  attribution: "Fortezzo, C. M., Spudis, P. D., and Harrel, S. L. (2020), Release of the Digital Unified Global Geologic Map of the Moon at 1:5,000,000-Scale, 51st Lunar and Planetary Science Conference, abstract 2760. USGS Astrogeology Science Center."
+  description: "The rock units of the Moon by age and origin: lava plains, craters, and the ejecta of the great basins. Six maps of 1971 to 1979 made into one, at 1:5,000,000."
+  variant: geologic-map
+  layer:
+    kind: geology
+    name: geologic-map
+    scale:
+      classes:
+      - {colour: "#fbd5d3", label: "Nectarian Terra"}
+      - {colour: "#ff3361", label: "Imbrian Mare, Upper"}
+      - {colour: "#c96936", label: "Nectarian Crater"}
+      - {colour: "#7a3e29", label: "pre-Nectarian Crater"}
+      - {colour: "#cba4cd", label: "Imbrian Plains"}
+      - {colour: "#a6d6ff", label: "Imbrian Orientale Hevelius Formation, Inner Facies"}
+      - {colour: "#1c7bf6", label: "Imbrian Crater, Upper"}
+      - {colour: "#dc9f91", label: "pre-Nectarian Terra"}
+      - {colour: "#c4e8ff", label: "Imbrian Orientale Hevelius Formation, Outer Facies"}
+      - {colour: "#ffcdb9", label: "Nectarian Basin, Lineated"}
+      - {colour: "#2016f8", label: "Imbrian Crater, Lower"}
+      - {colour: "#a5cf30", label: "Eratosthenian Crater"}
+      - {colour: "#f20d0d", label: "Eratosthenian Mare"}
+      - {colour: "#65442f", label: "pre-Nectarian Basin"}
+      - {colour: "#fcdc0a", label: "Copernican Crater"}
+      - {colour: "#ccabab", label: "Imbrian Nectarian Terra"}
+      - {colour: "#cea7f1", label: "Imbrian Terra"}
+      - {colour: "#446589", label: "Imbrian Basin, Undivided"}
+      - {colour: "#aa58e0", label: "Imbrian Imbrium Fra Mauro Formation"}
+      - {colour: "#f4a164", label: "Nectarian Basin, Secondary Crater"}
+      - {colour: "#efbecf", label: "Nectarian Terra-Mantling and Plains"}
+      - {colour: "#004da8", label: "Imbrian Crater, Secondary"}
+      - {colour: "#4e3a37", label: "pre-Nectarian Basin Massif"}
+      - {colour: "#00abb3", label: "Imbrian Orientale Hevelius Formation, Secondary Crater Facies"}
+      - {colour: "#f4c884", label: "Nectarian Basin, Undivided"}
+      - {colour: "#73b2c2", label: "Imbrian Nectarian Plains"}
+      - {colour: "#e500c5", label: "Imbrian Mare, Lower"}
+      - {colour: "#73b2c2", label: "Imbrian Grooved"}
+      - {colour: "#52bafc", label: "Imbrian Orientale Montes Rook Formation, Knobby Facies"}
+      - {colour: "#ffccbd", label: "Nectarian Basin, Massif"}
+      - {colour: "#97dbf2", label: "Imbrian Crater, Catena"}
+      - {colour: "#ffffbe", label: "Nectarian Nectaris Janssen Formation"}
+      - {colour: "#2a5ed4", label: "Imbrian Imbrium Alpes Formation"}
+      - {colour: "#465fb8", label: "Imbrian Orientale Montes Rook Formation, Massif Facies"}
+      - {colour: "#6fc400", label: "Eratosthenian Secondary Crater"}
+      - {colour: "#f0bcad", label: "Nectarian Plains"}
+      - {colour: "#6b20df", label: "Imbrian Crater, Undivided"}
+      - {colour: "#7695db", label: "Imbrian Orientale Maunder Formation"}
+      - {colour: "#e64d75", label: "Eratosthenian Imbrian Plateau"}
+      - {colour: "#ff3600", label: "Imbrian Dark Mantle"}
+      - {colour: "#704489", label: "Imbrian Imbrium Apenninus Formation"}
+      - {colour: "#ffffbe", label: "Copernican Crater, Secondary"}
+      - {colour: "#f38bb8", label: "Imbrian Crater, Fracture Floor"}
+      - {colour: "#1091ca", label: "Imbrian Imbrium Crater"}
+      - {colour: "#bc424d", label: "Imbrian Basin, Massif"}
+      - {colour: "#00a9e6", label: "Imbrian Terra, Dome"}
+      - {colour: "#fd029b", label: "Imbrian Mare, Dome"}
+      - {colour: "#1aa946", label: "Eratosthenian Crater, Catena"}
+      - {colour: "#fdc602", label: "Copernican Crater, Catena"}
+  file: unified_geologic_map_of_the_moon_raster.zip
+  type: cylindrical
+  units:
+    member: Unified_Geologic_Map_of_the_Moon_RASTER/numerical_versions/Unified_Geologic_Map_of_the_Moon_64ppd_colormap.tif
+  tiles: false
+- body: naif-301
+  body_name: moon
+  source: https://commons.wikimedia.org/wiki/File:Carte_de_la_Lune,_par_Jean-Dominique_Cassini.jpg
+  download_url: https://upload.wikimedia.org/wikipedia/commons/3/3d/Carte_de_la_Lune,_par_Jean-Dominique_Cassini.jpg
+  organisation: Archives nationales
+  license: CC0 1.0
+  attribution: "Jean-Dominique Cassini, Carte de la Lune, 1679, drawn and engraved by Sébastien Leclerc and Jean Patigny. Archives nationales (France), MAP/6JJ/94/bis."
+  description: "The map of the Moon that Jean-Dominique Cassini had engraved in Paris in 1679, from years of observations by telescope. It shows only the near side."
+  variant: cassini-1679
+  layer:
+    kind: historical
+    name: cassini-1679
+  file: Carte_de_la_Lune,_par_Jean-Dominique_Cassini.jpg
+  type: cylindrical
+  # The disc. Its turn and its centre come from a fit to 30 features, which are
+  # 2.1° (rms) from their places.
+  crop: [3808, 1035, 12169, 9432]
+  projection: orthographic
+  turn: 200.3
+  centre: [-2.0, 5.9]
+  reach: 82
+- body: naif-301
+  body_name: moon
+  source: https://commons.wikimedia.org/wiki/File:Monds-Charte.jpg
+  download_url: https://upload.wikimedia.org/wikipedia/commons/2/27/Monds-Charte.jpg
+  organisation: Leibniz-Institut für Länderkunde
+  license: CC0 1.0
+  attribution: "Monds-Charte nach Tobias Mayer, published by F. G. Schulz, Stuttgart. Leibniz-Institut für Länderkunde, Leipzig."
+  description: "A German print of Tobias Mayer's map of the Moon. In 1748 and 1749 he measured where the features are with a micrometer, and drew the first lunar map with a grid of latitude and longitude. It shows only the near side."
+  variant: mayer-mondscharte
+  layer:
+    kind: historical
+    name: mayer-mondscharte
+  file: Monds-Charte.jpg
+  type: cylindrical
+  # The disc, with south up. The map's own grid is this projection.
+  crop: [1833, 925, 4073, 3209]
+  projection: orthographic
+  turn: 180
+  centre: [0, 0]
+  reach: 82
+  tiles: false
+- body: naif-301
+  body_name: moon
+  source: https://www.lpi.usra.edu/resources/mapcatalog/LMP/
+  download_url: https://www.lpi.usra.edu/resources/mapcatalog/LMP/lmp1/300dpi.jpg
+  organisation: LPI
+  license: CC BY 4.0
+  attribution: "NASA Lunar Earthside Chart (LMP-1) and Lunar Farside Chart (LMP-2), 3rd edition, May 1976, Defense Mapping Agency Aerospace Center; Lunar Polar Chart (LMP-3), 2nd edition, October 1970, Aeronautical Chart and Information Center, US Air Force. Scans: Lunar and Planetary Institute."
+  description: "The Moon as cartographers of the US military painted it for NASA, from the pictures of the five Lunar Orbiters. The relief is drawn by hand, with the maria in blue. The near and far sides are charts of 1976 by the Defense Mapping Agency, and the poles a chart of 1970 by the US Air Force. The colours of the far side and the poles are matched to those of the near side."
+  variant: lunar-charts-lmp
+  layer:
+    kind: historical
+    name: lunar-charts-lmp
+  file: moon-lpi-lmp1.jpg
+  type: cylindrical
+  # Each box is inside the line around its map.
+  crop: [160, 467, 12056, 7345]
+  projection: mercator
+  lat_range: [-49.935, 49.935]
+  lon_range: [-99.9, 99.9]
+  match_tones: true
+  sheets:
+  - file: moon-lpi-lmp2.jpg
+    download_url: https://www.lpi.usra.edu/resources/mapcatalog/LMP/lmp2/300dpi.jpg
+    crop: [153, 466, 12049, 7338]
+    projection: mercator
+    lat_range: [-49.935, 49.935]
+    lon_range: [80.1, 279.9]
+  - file: moon-lpi-lmp3.jpg
+    download_url: https://www.lpi.usra.edu/resources/mapcatalog/LMP/lmp3/300dpi.jpg
+    crop: [212, 410, 7032, 7207]
+    projection: stereographic
+    lat_range: [45, 90]
+    centre: [0, 90]
+    # Up to the circle of 80°.
+    pole_lines: {every: 30, within: 9.8}
+  - file: moon-lpi-lmp3.jpg
+    crop: [7101, 406, 13922, 7204]
+    projection: stereographic
+    lat_range: [-90, -45]
+    centre: [0, -90]
+    # Up to the circle of 80°.
+    pole_lines: {every: 30, within: 9.8}
 # TODO: https://pds-geosciences.wustl.edu/missions/mgs/megdr.html
 - body: naif-499
   body_name: mars
@@ -388,13 +760,255 @@ bodies:
   source: https://astrogeology.usgs.gov/search/map/mars_viking_colorized_global_mosaic_232m#open
   download_url: https://planetarymaps.usgs.gov/mosaic/Mars_Viking_MDIM21_ClrMosaic_global_232m.tif
   organisation: USGS
+  observers:
+  - id: probe-48336896  # Viking 1 Orbiter
+  - id: probe-47452160  # Viking 2 Orbiter
   license: Public domain
+  attribution: "NASA/JPL/USGS Astrogeology Science Center. Viking Orbiter mosaic MDIM 2.1, colourised, 232 m/px."
+  description: "Mars as the Viking orbiters saw it, with the colour of a softer mosaic over sharper grey images. Four times the detail of the 925 m Viking map, but its colours are pinker, and it has frost over Hellas."
+  variant: viking-colour
+  layer:
+    kind: visible
+    name: viking-colour
   file: Mars_Viking_MDIM21_ClrMosaic_global_232m.tif
   type: cylindrical
-  # Four times the detail of the 925 m map but washed pink, with frost over
-  # Hellas. The CTX entry below gives the pyramid far more detail in the
-  # 925 m map's own colours.
-  skip: true
+  skip: true  # waits for its first ingest
+- body: naif-499
+  body_name: mars
+  source: https://astrogeology.usgs.gov/search/map/mars_odyssey_themis_ir_night_60n60s_mosaic_100m_v14
+  download_url: https://planetarymaps.usgs.gov/mosaic/Mars_MO_THEMIS-IR-Night_mosaic_60N60S_100m_v14.tif
+  organisation: USGS
+  observers:
+  - id: probe-84353024  # 2001 Mars Odyssey
+    instrument: THEMIS
+  license: Public domain
+  attribution: "NASA/JPL-Caltech/Arizona State University, via USGS Astrogeology Science Center. THEMIS night infrared mosaic v14, 100 m/px."
+  description: "Heat of the ground of Mars at night. Rock keeps its warmth and is bright, dust cools fast and is dark. The brightness is stretched to show detail, and is not a temperature. The map stops at 60° of latitude."
+  variant: night-infrared
+  layer:
+    kind: infrared
+    name: night-infrared
+  file: Mars_MO_THEMIS-IR-Night_mosaic_60N60S_100m_v14.tif
+  type: cylindrical
+  skip: true  # waits for its first ingest
+  lat_range: [-60, 60]
+  lon_at_left_deg: 0
+- body: naif-499
+  body_name: mars
+  source: https://astrogeology.usgs.gov/search/map/mars_odyssey_themis_ir_day_global_mosaic_100m_v12
+  download_url: https://planetarymaps.usgs.gov/mosaic/Mars_MO_THEMIS-IR-Day_mosaic_global_100m_v12.tif
+  organisation: USGS
+  observers:
+  - id: probe-84353024  # 2001 Mars Odyssey
+    instrument: THEMIS
+  license: Public domain
+  attribution: "NASA/JPL-Caltech/Arizona State University, via USGS Astrogeology Science Center. THEMIS day infrared mosaic v12, 100 m/px."
+  description: "Heat of the ground of Mars by day. Slopes that face the Sun are bright, so it shows the shape of the ground. The brightness is stretched to show detail, and is not a temperature."
+  variant: day-infrared
+  layer:
+    kind: infrared
+    name: day-infrared
+  file: Mars_MO_THEMIS-IR-Day_mosaic_global_100m_v12.tif
+  type: cylindrical
+  skip: true  # waits for its first ingest
+  lon_at_left_deg: 0
+- body: naif-499
+  body_name: mars
+  source: https://se.psi.edu/inertia/2007/
+  download_url: https://se.psi.edu/inertia/2007/NBmap2007.bin
+  organisation: Planetary Science Institute
+  observers:
+  - id: probe-80715776  # Mars Global Surveyor
+    instrument: TES
+  # The host states no terms. It asks for the citation.
+  license: None stated
+  attribution: "Putzig, N. E. and Mellon, M. T. (2007), Apparent thermal inertia and the surface heterogeneity of Mars, Icarus 191, 68-94. Map from the night data of MGS TES, 20 px/deg, via the Planetary Science Institute."
+  description: "How slowly the ground of Mars warms and cools, in J m⁻² K⁻¹ s⁻½. Dust is low, sand is higher, and rock and ice are the highest. The map stops at 87° of latitude, and its gaps are filled from the ground around them."
+  variant: thermal-inertia
+  layer:
+    kind: infrared
+    name: thermal-inertia
+    # Half of the map is between 130 and 260, and 2 % is above 1000, most of
+    # it near the poles.
+    scale:
+      unit: joule_per_kelvin_square_metre_square_root_second
+      stops:
+      - [5, '#000004']
+      - [50, '#1d1146']
+      - [100, '#50127c']
+      - [150, '#822681']
+      - [200, '#b63779']
+      - [250, '#e65163']
+      - [300, '#fb8761']
+      - [400, '#fec387']
+      - [1000, '#fcfdbf']
+  colour_from_scale: true
+  # From the south pole, with longitudes to the west.
+  values: {shape: [3600, 7200], sample: '>i2', nodata: 0, header_bytes: 14400, south_first: true}
+  west_positive: true
+  lon_at_left_deg: 0
+  file: NBmap2007.bin
+  type: cylindrical
+  tiles: false
+# The legend of a geologic map names all its units, the ones with the most
+# ground first.
+- body: naif-499
+  body_name: mars
+  source: https://pubs.usgs.gov/sim/3292/
+  download_url: https://pubs.usgs.gov/sim/3292/downloads/sim3292_database.zip
+  organisation: USGS
+  observers:
+  - id: probe-80715776  # Mars Global Surveyor
+    instrument: MOLA
+  - id: probe-84353024  # 2001 Mars Odyssey
+    instrument: THEMIS
+  license: Public domain
+  attribution: "Tanaka, K. L., Skinner, J. A., Jr., Dohm, J. M., Irwin, R. P., III, Kolb, E. J., Fortezzo, C. M., Platz, T., Michael, G. G., and Hare, T. M. (2014), Geologic map of Mars, scale 1:20,000,000, U.S. Geological Survey Scientific Investigations Map 3292, doi:10.3133/sim3292."
+  description: "The rock units of Mars by age and origin: old cratered highlands, younger northern plains, lava, ice and the ejecta of impacts. Mapped at 1:20,000,000."
+  variant: geologic-map
+  layer:
+    kind: geology
+    name: geologic-map
+    scale:
+      classes:
+      - {colour: "#ca9475", label: "Middle Noachian highland unit"}
+      - {colour: "#80cc28", label: "Late Hesperian lowland unit"}
+      - {colour: "#b47e52", label: "Early Noachian highland unit"}
+      - {colour: "#f6845a", label: "Amazonian and Hesperian volcanic unit"}
+      - {colour: "#cba979", label: "Late Noachian highland unit"}
+      - {colour: "#fff200", label: "Amazonian and Hesperian impact unit"}
+      - {colour: "#b365b9", label: "Early Hesperian volcanic unit"}
+      - {colour: "#dbac13", label: "Early Hesperian transition unit"}
+      - {colour: "#f9b2b3", label: "Late Amazonian volcanic unit"}
+      - {colour: "#b3c31a", label: "Middle Amazonian lowland unit"}
+      - {colour: "#f89c0e", label: "Hesperian and Noachian transition unit"}
+      - {colour: "#c9679a", label: "Late Hesperian volcanic unit"}
+      - {colour: "#fbc707", label: "Late Hesperian transition unit"}
+      - {colour: "#8677c3", label: "Late Noachian volcanic unit"}
+      - {colour: "#eae4d6", label: "Amazonian and Hesperian transition undivided unit"}
+      - {colour: "#f89a97", label: "Amazonian volcanic unit"}
+      - {colour: "#9bb5bd", label: "Amazonian polar undivided unit"}
+      - {colour: "#868b7c", label: "Early Noachian highland massif unit"}
+      - {colour: "#9ca190", label: "Middle Noachian highland massif unit"}
+      - {colour: "#e8c6a6", label: "Early Hesperian highland unit"}
+      - {colour: "#b3a5a1", label: "Noachian highland undivided unit"}
+      - {colour: "#b3e6fa", label: "Hesperian transition outflow unit"}
+      - {colour: "#069bb6", label: "Hesperian polar unit"}
+      - {colour: "#cbc0bc", label: "Hesperian and Noachian highland undivided unit"}
+      - {colour: "#e9d10a", label: "Amazonian apron unit"}
+      - {colour: "#9bb496", label: "Late Hesperian basin unit"}
+      - {colour: "#fddb92", label: "Hesperian transition unit"}
+      - {colour: "#c96c4d", label: "Amazonian volcanic edifice unit"}
+      - {colour: "#ddd4d1", label: "Hesperian transition undivided unit"}
+      - {colour: "#def4fd", label: "Late Amazonian polar cap unit"}
+      - {colour: "#6aa99a", label: "Hesperian and Noachian basin unit"}
+      - {colour: "#99dbb8", label: "Early Amazonian basin unit"}
+      - {colour: "#ca9487", label: "Late Hesperian volcanic field unit"}
+      - {colour: "#52a4ad", label: "Early Hesperian basin unit"}
+      - {colour: "#f25c19", label: "Hesperian volcanic edifice unit"}
+      - {colour: "#b4a41d", label: "Amazonian and Noachian apron unit"}
+      - {colour: "#caaaa0", label: "Late Amazonian volcanic field unit"}
+      - {colour: "#fee8ad", label: "Late Amazonian polar dunes unit"}
+      - {colour: "#fdd605", label: "Late Amazonian apron unit"}
+      - {colour: "#0e88d3", label: "Hesperian polar edifice unit"}
+      - {colour: "#069ccf", label: "Amazonian polar unit"}
+      - {colour: "#a3214a", label: "Noachian highland edifice unit"}
+      - {colour: "#c82128", label: "Noachian volcanic edifice unit"}
+      - {colour: "#82afbd", label: "Hesperian polar undivided unit"}
+  file: sim3292_database.zip
+  type: cylindrical
+  units:
+    member: SIM3292_MarsGlobalGeologicGIS_20M/SIM3292_Shapefiles/SIM3292_Global_Geology.shp
+    column: Unit
+    # As printed on the sheet. The layer file has other ones.
+    colours:
+      mAl: "#b3c31a"
+      AHi: "#fff200"
+      lHl: "#80cc28"
+      lApc: "#def4fd"
+      lApd: "#fee8ad"
+      Apu: "#9bb5bd"
+      Ap: "#069ccf"
+      Hp: "#069bb6"
+      Hpu: "#82afbd"
+      Hpe: "#0e88d3"
+      eAb: "#99dbb8"
+      lHb: "#9bb496"
+      eHb: "#52a4ad"
+      HNb: "#6aa99a"
+      lAv: "#f9b2b3"
+      lAvf: "#caaaa0"
+      Av: "#f89a97"
+      AHv: "#f6845a"
+      lHv: "#c9679a"
+      lHvf: "#ca9487"
+      eHv: "#b365b9"
+      lNv: "#8677c3"
+      Hve: "#f25c19"
+      Ave: "#c96c4d"
+      Nve: "#c82128"
+      lAa: "#fdd605"
+      Aa: "#e9d10a"
+      ANa: "#b4a41d"
+      AHtu: "#eae4d6"
+      Htu: "#ddd4d1"
+      lHt: "#fbc707"
+      eHt: "#dbac13"
+      Ht: "#fddb92"
+      Hto: "#b3e6fa"
+      HNt: "#f89c0e"
+      HNhu: "#cbc0bc"
+      Nhu: "#b3a5a1"
+      eHh: "#e8c6a6"
+      lNh: "#cba979"
+      mNh: "#ca9475"
+      eNh: "#b47e52"
+      Nhe: "#a3214a"
+      mNhm: "#9ca190"
+      eNhm: "#868b7c"
+  tiles: false
+# Before any spacecraft: the canals that its observers saw were never there.
+- body: naif-499
+  body_name: mars
+  source: https://www.loc.gov/item/2013593160/
+  # The Library's own scan, as Wikimedia Commons keeps it.
+  download_url: https://upload.wikimedia.org/wikipedia/commons/0/04/Mars_-_MEC-1_Prototype._LOC_2013593160.jpg
+  organisation: Library of Congress
+  license: Public domain
+  attribution: "Aeronautical Chart and Information Center, US Air Force, with E. C. Slipher. MEC-1 Prototype, 1962. Library of Congress, Geography and Map Division."
+  description: "The US Air Force's chart of Mars, drawn from what observers saw through telescopes, three years before the first spacecraft passed the planet. The thin lines are the canals, which do not exist. It stops at 60° of latitude."
+  variant: usaf-chart-1962
+  layer:
+    kind: historical
+    name: usaf-chart-1962
+  file: Mars_-_MEC-1_Prototype._LOC_2013593160.jpg
+  type: cylindrical
+  # Inside the line around the map. The scan is square to 0.2° of longitude.
+  crop: [998, 2350, 10622, 6380]
+  projection: mercator
+  lat_range: [-60, 60]
+  tiles: false
+- body: naif-499
+  body_name: mars
+  source: https://commons.wikimedia.org/wiki/File:PSM_V35_D060_Schiaparelli_map_of_mars.jpg
+  download_url: https://upload.wikimedia.org/wikipedia/commons/e/e5/PSM_V35_D060_Schiaparelli_map_of_mars.jpg
+  organisation: Wikimedia Commons
+  license: Public domain
+  attribution: "Map of Mars after Giovanni Schiaparelli, Popular Science Monthly, volume 35, 1889."
+  description: "Giovanni Schiaparelli's map of Mars, from his observations at Milan, as a magazine engraved it in 1889. He drew the dark lines and called them canali. Most of his names are still in use. South was up on such maps, so the names are upside down here. It stops at 70° of latitude."
+  variant: schiaparelli-1889
+  layer:
+    kind: historical
+    name: schiaparelli-1889
+  file: PSM_V35_D060_Schiaparelli_map_of_mars.jpg
+  type: cylindrical
+  # The 70° parallels and the two 140° W meridians that end the map.
+  crop: [84, 85, 2896, 1636]
+  projection: mercator
+  lat_range: [-70, 70]
+  lon_range: [-140, 220]
+  turn: 180
+  tiles: false
 - body: naif-499
   body_name: mars
   source: https://astrogeology.usgs.gov/search/map/mars_viking_global_color_mosaic_925m#open
@@ -681,6 +1295,124 @@ bodies:
     download_url: https://sbnarchive.psi.edu/pds3/dawn/fc/DWNCLCFC2_2/EXTRAS/CE_LAMO_G_00N_180E_EQU_CLR.TIF
     lon_at_left_deg: 0
 
+# The record is a zip of 10 GB. The file here has the members of it that are named
+# Ceres_GeoUnits_global, Ceres_SurfaceFeature_global and GeoUnits_global.lyr: fetch
+# them by range requests. They are packed with Deflate64, which Python cannot read.
+- body: naif-2000001
+  body_name: ceres
+  source: https://zenodo.org/records/7989803
+  organisation: DLR
+  observers:
+  - id: probe-101912576  # Dawn
+    instrument: Framing Camera
+  license: CC BY 4.0
+  attribution: "Nass, A. (2023), Geologic Map of Ceres (Dawn Mission): global dataset based on the 15 individual quadrangle maps, Zenodo, doi:10.5281/zenodo.7989803. The quadrangle maps are in Icarus, volume 316 (Williams et al. 2018)."
+  description: "The cratered ground of Ceres, its young craters and the ejecta of the Yalode and Urvara basins. Fifteen quadrangle maps made into one: neighbours do not always agree where they meet."
+  variant: geologic-map
+  layer:
+    kind: geology
+    name: geologic-map
+    scale:
+      classes:
+      - {colour: "#7d3f00", label: "cratered terrain"}
+      - {colour: "#ffff33", label: "crater material"}
+      - {colour: "#ff7f7f", label: "Yalode ejecta"}
+      - {colour: "#0033cc", label: "smooth material"}
+      - {colour: "#446589", label: "Urvara/Yalode smooth material"}
+      - {colour: "#bed2ff", label: "Urvara ejecta"}
+      - {colour: "#f0f000", label: "crater material dark"}
+      - {colour: "#ffffb3", label: "crater material bright"}
+      - {colour: "#ffdebd", label: "crater ray material bright"}
+      - {colour: "#d99594", label: "crater floor material hummocky"}
+      - {colour: "#a83800", label: "crater rim material degraded"}
+      - {colour: "#ffce33", label: "crater terrace material"}
+      - {colour: "#004c00", label: "talus material"}
+      - {colour: "#ff6500", label: "crater floor material smooth"}
+      - {colour: "#009a00", label: "lobate material"}
+      - {colour: "#e60000", label: "Yalode floor material hummocky"}
+      - {colour: "#73b2ff", label: "Urvara terrace material"}
+      - {colour: "#75264e", label: "crater floor material"}
+      - {colour: "#ffb66d", label: "crater ray material"}
+      - {colour: "#c40505", label: "tholus material"}
+      - {colour: "#7a983e", label: "lobate material hummocky"}
+      - {colour: "#7a8ef5", label: "Urvara floor material smooth"}
+      - {colour: "#a5a5c8", label: "Urvara floor material hummocky"}
+      - {colour: "#cc448e", label: "crater central peak material"}
+      - {colour: "#dd94c6", label: "crater floor material bright"}
+      - {colour: "#ce4a00", label: "crater floor material smooth dark"}
+      - {colour: "#33cc33", label: "lobate material bright"}
+      - {colour: "#ffe38b", label: "crater terrace material bright"}
+      - {colour: "#b75151", label: "crater floor material hummocky dark"}
+      - {colour: "#a4de00", label: "lobate material smooth"}
+      - {colour: "#eac5c4", label: "crater floor material hummocky bright"}
+      - {colour: "#2b0114", label: "crater floor material dark"}
+      - {colour: "#704489", label: "Urvara crater peak material"}
+      - {colour: "#49c386", label: "lobate material knobby"}
+      - {colour: "#d9ff6d", label: "lobate material smooth bright"}
+      - {colour: "#607731", label: "lobate material hummocky dark"}
+      - {colour: "#b57fff", label: "pitted material"}
+      - {colour: "#f2b800", label: "crater terrace material dark"}
+      - {colour: "#e9ffbe", label: "Occator pit/fracture material bright"}
+      - {colour: "#ff8759", label: "crater floor material smooth bright"}
+      - {colour: "#b5cd85", label: "lobate material hummocky bright"}
+      - {colour: "#2d875a", label: "lobate material knobby dark"}
+      - {colour: "#007600", label: "lobate material dark"}
+      - {colour: "#8bbc00", label: "lobate material smooth dark"}
+  file: DAWN_Ceres_GeoUnits_global_2023.zip
+  type: cylindrical
+  units:
+    member: DAWN_Ceres_shapeFiles/Ceres_GeoUnits_global.shp
+    column: OBJECTtype
+    # Metres on the sphere of 470 km that the map is drawn on.
+    bounds: [-1476548.0472, -738274.0236, 1476548.0472, 738274.0236]
+    # Those of the layer file.
+    colours:
+      Opfb: "#e9ffbe"
+      Yfh: "#e60000"
+      Ue: "#bed2ff"
+      Ut: "#73b2ff"
+      Ufs: "#7a8ef5"
+      Ufh: "#a5a5c8"
+      UYs: "#446589"
+      Ye: "#ff7f7f"
+      Uccp: "#704489"
+      crdeg: "#a83800"
+      cb: "#ffffb3"
+      c: "#ffff33"
+      cd: "#f0f000"
+      cfb: "#dd94c6"
+      cf: "#75264e"
+      cfd: "#2b0114"
+      cfhb: "#eac5c4"
+      cfh: "#d99594"
+      cfhd: "#b75151"
+      cfsb: "#ff8759"
+      cfs: "#ff6500"
+      cfsd: "#ce4a00"
+      ctb: "#ffe38b"
+      ct: "#ffce33"
+      ctd: "#f2b800"
+      crb: "#ffdebd"
+      cr: "#ffb66d"
+      ccp: "#cc448e"
+      lb: "#33cc33"
+      l: "#009a00"
+      ld: "#007600"
+      lhb: "#b5cd85"
+      lh: "#7a983e"
+      lhd: "#607731"
+      lsb: "#d9ff6d"
+      ls: "#a4de00"
+      lsd: "#8bbc00"
+      lk: "#49c386"
+      lkd: "#2d875a"
+      ta: "#004c00"
+      s: "#0033cc"
+      th: "#c40505"
+      p: "#b57fff"
+      crt: "#7d3f00"
+  lon_at_left_deg: 0
+  tiles: false
 - body: spkid-20000004
   body_name: vesta
   source: https://astrogeology.usgs.gov/search/map/vesta_dawn_fc_hamo_global_mosaic_60m#open
@@ -710,6 +1442,29 @@ bodies:
     source: https://sbnarchive.psi.edu/pds3/dawn/fc/DWNVFC2_2/
     download_url: https://sbnarchive.psi.edu/pds3/dawn/fc/DWNVFC2_2/EXTRAS/LAMO_CLEAR/VE_LAMO_00N_330E_CYL_CLEAR.TIF
     lon_at_left_deg: 150  # centred on 330°E
+- body: spkid-20000004
+  body_name: vesta
+  # The host states no size, so the file is fetched by hand:
+  # https://trek.nasa.gov/vesta/TrekWS/rest/cat/data/stream?label=Vesta_Dawn_HAMO_MinRatio_DLR_global_74ppd_IAU
+  source: https://trek.nasa.gov/vesta/
+  organisation: NASA
+  observers:
+  - id: probe-101912576  # Dawn
+    instrument: Framing Camera
+  license: Public domain
+  attribution: "NASA/JPL-Caltech/UCLA/MPS/DLR/IDA. Dawn Framing Camera colour ratio mosaic of Vesta from the high-altitude orbit, 60 m/px (Roatsch et al. 2012, doi:10.1016/j.pss.2012.08.021), via NASA Solar System Treks."
+  description: "Ratios of Vesta's brightness in three colours. Red is 749 over 438 nm, green 749 over 917 nm, blue 438 over 749 nm. Green ground holds more iron in its minerals."
+  variant: colour-ratio
+  layer:
+    kind: composition
+    name: colour-ratio
+  file: Vesta_Dawn_HAMO_MinRatio_DLR_global_74ppd_IAU.tif
+  type: cylindrical
+  # The seam of the original sheet, and the white border of this one.
+  dead_columns: [[24408, 24433], [26633, 22]]
+  crop: [0, 1, 26640, 13308]
+  lat_range: [-89.8378, 89.9865]
+  tiles: false
 - body: spkid-20025143
   body_name: itokawa
   source: https://sbnarchive.psi.edu/pds3/multi_mission/MULTI_SA_MULTI_6_STOOKEMAPS_V3_0/document/25143itokawa/
@@ -875,6 +1630,42 @@ bodies:
   file: jupiter_PIA07782.tif
   type: cylindrical
   skip: true
+- body: naif-599
+  body_name: jupiter
+  source: https://archive.stsci.edu/hlsp/opal
+  download_url: https://archive.stsci.edu/hlsps/opal/cycle32/jupiter/hlsp_opal_hst_wfc3-uvis_jupiter-2025b_fq889n_v1_globalmap.fits
+  organisation: STScI
+  observers:
+  - id: norad_satcat-20580  # Hubble
+    instrument: WFC3
+  license: CC BY 4.0
+  attribution: "NASA, ESA, A. A. Simon, M. H. Wong. Outer Planet Atmospheres Legacy (OPAL) programme, Jupiter in WFC3 FQ889N, 11 and 12 December 2025, doi:10.17909/T9G593, via MAST at STScI. Coloured by spacemap.co."
+  description: "Jupiter in sunlight that methane absorbs, at 889 nm, on 11 and 12 December 2025. High clouds and hazes are bright. Dark areas are where the light goes deep into the gas. The map stops at 84° north and 80° south."
+  variant: methane-band
+  layer:
+    kind: infrared
+    name: methane-band
+    # Share of the sunlight that comes back, a pure number. Half of the map is
+    # below 0.07, and only the hazes of the poles are above 0.2.
+    scale:
+      stops:
+      - [0.04, '#000004']
+      - [0.05, '#2d1160']
+      - [0.065, '#721f81']
+      - [0.085, '#b63779']
+      - [0.13, '#f1605d']
+      - [0.25, '#feaf78']
+      - [0.5, '#fcfdbf']
+  colour_from_scale: true
+  # A FITS file. Row 0 is the north, and the factor is from its readme. Like
+  # the default map, it has planetographic latitudes. The map fades to 0 near
+  # the poles, so the first 60 of its 1800 rows and the last 100 are left out.
+  values: {shape: [1640, 3600], sample: '>f4', scale: 0.00088, nodata: 0, header_bytes: 869760}
+  lat_range: [-80, 84]
+  file: hlsp_opal_hst_wfc3-uvis_jupiter-2025b_fq889n_v1_globalmap.fits
+  type: cylindrical
+  lon_at_left_deg: 0  # west longitudes that decrease to the right
+  tiles: false
 - body: naif-501
   body_name: io
   source: https://stevealbers.net/albers/sos/sos.html#IO
@@ -904,6 +1695,62 @@ bodies:
   type: cylindrical
   # 0° at centre (GeoTIFF centre longitude 0); verified against Pele and Loki Patera.
 
+- body: naif-501
+  body_name: io
+  source: https://pubs.usgs.gov/sim/3168/
+  download_url: https://pubs.usgs.gov/sim/3168/Io_SIM3168_Database.zip
+  organisation: USGS
+  observers:
+  - id: probe-76308480  # Galileo
+    instrument: SSI
+  - id: probe-49065984  # Voyager 1
+  - id: probe-49000448  # Voyager 2
+  license: Public domain
+  attribution: "Williams, D. A., Keszthelyi, L. P., Crown, D. A., Yff, J. A., Jaeger, W. L., Schenk, P. M., Geissler, P. E., and Becker, T. L. (2011), Geologic map of Io, U.S. Geological Survey Scientific Investigations Map 3168, scale 1:15,000,000, doi:10.3133/sim3168."
+  description: "The volcanic plains, lava flows, patera floors and mountains of Io. Mapped at 1:15,000,000. The grey ground in the north was not mapped."
+  variant: geologic-map
+  layer:
+    kind: geology
+    name: geologic-map
+    scale:
+      classes:
+      - {colour: "#cd8c5e", label: "Red-brown plains material"}
+      - {colour: "#d7b7d7", label: "Undivided flow material"}
+      - {colour: "#fffcd5", label: "Yellow bright plains material"}
+      - {colour: "#cacfd2", label: "White bright plains material"}
+      - {colour: "#f49ac1", label: "Bright flow material"}
+      - {colour: "#71ae74", label: "Layered plains material"}
+      - {colour: "#8c63aa", label: "Dark flow material"}
+      - {colour: "#44c8f5", label: "Lineated mountain material"}
+      - {colour: "#dcb4a6", label: "Undivided patera floor material"}
+      - {colour: "#7aafde", label: "Undivided mountain material"}
+      - {colour: "#d52229", label: "Dark patera floor material"}
+      - {colour: "#d20f8c", label: "Bright patera floor material"}
+      - {colour: "#4f94b3", label: "Mottled mountain material"}
+      - {colour: "#e7a360", label: "Bright tholus material"}
+  file: Io_SIM3168_Database.zip
+  type: cylindrical
+  units:
+    member: Io_SIM3168_Database/Io_Geology_SIM3168_shapefiles/Io_GeoUnits.shp
+    column: Unit
+    # As printed on the sheet.
+    colours:
+      Fd: "#8c63aa"
+      Fb: "#f49ac1"
+      Fu: "#d7b7d7"
+      PFd: "#d52229"
+      PFb: "#d20f8c"
+      PFu: "#dcb4a6"
+      Tb: "#e7a360"
+      Pby: "#fffcd5"
+      Pbw: "#cacfd2"
+      Prb: "#cd8c5e"
+      Pl: "#71ae74"
+      Ml: "#44c8f5"
+      Mm: "#4f94b3"
+      Mu: "#7aafde"
+      NoData: "#484848"
+  tiles: false
 - body: naif-502
   body_name: europa
   source: https://www.planetary.org/articles/0218-mapping-europa
@@ -995,6 +1842,83 @@ bodies:
     source: https://astrogeology.usgs.gov/search/map/ganymede_voyager_galileo_ssi_global_mosaic_1km
     download_url: https://planetarymaps.usgs.gov/mosaic/Ganymede_Voyager_GalileoSSI_global_mosaic_1km.tif
     lon_at_left_deg: 0
+- body: naif-503
+  body_name: ganymede
+  source: https://pubs.usgs.gov/sim/3237/
+  download_url: https://pubs.usgs.gov/sim/3237/downloads/Ganymede_SIM3237_Database.zip
+  organisation: USGS
+  observers:
+  - id: probe-49065984  # Voyager 1
+  - id: probe-49000448  # Voyager 2
+  - id: probe-76308480  # Galileo
+    instrument: SSI
+  license: Public domain
+  attribution: "Collins, G. C., Patterson, G. W., Head, J. W., Pappalardo, R. T., Prockter, L. M., Lucchitta, B. K., and Kay, J. P. (2013), Global geologic map of Ganymede, U.S. Geological Survey Scientific Investigations Map 3237, scale 1:15,000,000, doi:10.3133/sim3237."
+  description: "The old dark ground of Ganymede and the younger light ground that cuts it, with the craters on both. Mapped at 1:15,000,000. The grey ground near the poles was not mapped."
+  variant: geologic-map
+  layer:
+    kind: geology
+    name: geologic-map
+    scale:
+      classes:
+      - {colour: "#66ccce", label: "Light undivided material"}
+      - {colour: "#b4696e", label: "Dark cratered material"}
+      - {colour: "#66c993", label: "Old light subdued material"}
+      - {colour: "#dbad8b", label: "Dark undivided material"}
+      - {colour: "#ccd1ee", label: "Young light grooved material"}
+      - {colour: "#82b0e3", label: "Intermediate light grooved material"}
+      - {colour: "#99dcce", label: "Intermediate light subdued material"}
+      - {colour: "#ccedde", label: "Young light subdued material"}
+      - {colour: "#ca805f", label: "Dark lineated material"}
+      - {colour: "#5a74c2", label: "Old light grooved material"}
+      - {colour: "#8952a4", label: "Old light irregular material"}
+      - {colour: "#fcc961", label: "Partially degraded crater material"}
+      - {colour: "#e69a12", label: "Degraded crater material"}
+      - {colour: "#b37bc4", label: "Intermediate light irregular material"}
+      - {colour: "#fffcb3", label: "Fresh crater material"}
+      - {colour: "#859b2a", label: "Ancient palimpsest material"}
+      - {colour: "#569236", label: "Undivided palimpsest material"}
+      - {colour: "#f35c19", label: "Rugged basin material"}
+      - {colour: "#f24caf", label: "Reticulate material"}
+      - {colour: "#f46b78", label: "Smooth basin material"}
+      - {colour: "#b4a41d", label: "Undivided crater material"}
+      - {colour: "#ccd882", label: "Young palimpsest material"}
+      - {colour: "#e8c8e7", label: "Young light irregular material"}
+      - {colour: "#ffffff", label: "Palimpsest interior plains material"}
+      - {colour: "#fcccd6", label: "Basin interior plains material"}
+  file: Ganymede_SIM3237_Database.zip
+  type: cylindrical
+  units:
+    member: Ganymede_SIM3237_Database/Ganymede_Geology_SIM3237_Shapefiles/Ganymede_GlobalGeology_15M/GeologyUnits.shp
+    column: UNITNAME
+    # As printed on the sheet, which says "light" for "bright".
+    colours:
+      Bright 1: "#5a74c2"
+      Bright 2: "#82b0e3"
+      Bright 3: "#ccd1ee"
+      Bright Subdued 1: "#66c993"
+      Bright Subdued 2: "#99dcce"
+      Bright Subdued 3: "#ccedde"
+      Bright Irregular 1: "#8952a4"
+      Bright Irregular 2: "#b37bc4"
+      Bright Irregular 3: "#e8c8e7"
+      Bright Undivided: "#66ccce"
+      Reticulate: "#f24caf"
+      Dark Lineated: "#ca805f"
+      Dark Cratered: "#b4696e"
+      Dark Undivided: "#dbad8b"
+      Crater materials C1: "#e69a12"
+      Crater materials C2: "#fcc961"
+      Crater materials C3: "#fffcb3"
+      Crater materials UC: "#b4a41d"
+      Basin Rugged: "#f35c19"
+      Basin Smooth: "#f46b78"
+      Basin interior: "#fcccd6"
+      Palimpsests P1: "#859b2a"
+      Palimpsests P2: "#ccd882"
+      Palimpsests PU: "#569236"
+      Palimpsets interior: "#ffffff"
+  tiles: false
 - body: naif-504
   body_name: callisto
   source: https://bjj.mmedia.is/data/callisto/index.html
@@ -1066,6 +1990,31 @@ bodies:
   attribution: "Seignovert, Le Mouélic, Brown, Karkoschka, Pasek, Sotin, Turtle — Titan's global map combining VIMS and ISS mosaics (Caltech, 2019). doi:10.22002/D1.1173."
   file: Titan_VIMS-ISS.tif
   type: cylindrical
+# The default map merges this data with ISS images and shows ratios of bands.
+- body: naif-606
+  body_name: titan
+  source: https://astrogeology.usgs.gov/search/map/titan_cassini_sar_hisar_global_mosaic_351m
+  download_url: https://planetarymaps.usgs.gov/mosaic/Titan_SAR_HiSAR_MosaicThru_T104_Jan2015_clon180_128ppd.tif
+  organisation: USGS
+  observers:
+  - id: probe-88592384  # Cassini
+    instrument: RADAR
+  license: Public domain
+  attribution: "NASA/JPL-Caltech/Cassini RADAR team, via USGS Astrogeology Science Center. SAR and HiSAR mosaic of the flybys up to T104, 351 m/px."
+  description: "Radar echo of Titan, through its haze. Rough ground is bright. Dunes and the calm seas near the north pole are dark. The ground between the strips of the flybys has no data."
+  variant: radar
+  layer:
+    kind: radar
+    name: radar
+    # Stretched, with no unit. Not grey, as the gaps are.
+    scale:
+      ends: [dark, bright]
+      colours: ['#000000', '#4a2206', '#96500f', '#dd8e2f', '#f8cf7c', '#fffbe8']
+  colour_from_scale: true
+  file: Titan_SAR_HiSAR_MosaicThru_T104_Jan2015_clon180_128ppd.tif
+  type: cylindrical
+  lon_at_left_deg: 0
+  tiles: false
 - body: naif-608
   body_name: iapetus
   source: https://www.lpi.usra.edu/icy_moons/saturn/iapetus/
@@ -1410,6 +2359,61 @@ bodies:
     lon_at_left_deg: 0
 - body: naif-999
   body_name: pluto
+  source: https://pds-smallbodies.astro.umd.edu/holdings/pds4-nh_derived:plutosystem_composition-v1.0/SUPPORT/dataset.shtml
+  download_url: https://pds-smallbodies.astro.umd.edu/holdings/pds4-nh_derived:plutosystem_composition-v1.0/absorp/leisa_809-889-014_band-ch4_i89.img
+  organisation: NASA
+  observers:
+  - id: probe-104804352  # New Horizons
+    instrument: LEISA
+  license: Public domain
+  attribution: "NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute. New Horizons LEISA methane absorption map, urn:nasa:pds:nh_derived:plutosystem_composition, NASA PDS Small Bodies Node."
+  description: "Methane ice on Pluto, from how much infrared light the ground absorbs near 1.7 µm. The far south was in darkness, and has no data."
+  variant: methane-ice
+  layer:
+    kind: composition
+    name: methane-ice
+    # Depth of the absorption, a pure number. Below 0 is noise, and half of the
+    # map is above 0.35.
+    scale:
+      stops:
+      - [0, '#440154']
+      - [0.1, '#443a83']
+      - [0.2, '#31688e']
+      - [0.28, '#21908c']
+      - [0.34, '#35b779']
+      - [0.39, '#8fd744']
+      - [0.44, '#fde725']
+  colour_from_scale: true
+  values: {shape: [3734, 7467], sample: <f4}
+  file: leisa_809-889-014_band-ch4_i89.img
+  type: cylindrical
+  lon_at_left_deg: 0
+  tiles: false
+- body: naif-999
+  body_name: pluto
+  source: https://www.boulder.swri.edu/~buie/pluto/hrcmap.html
+  download_url: https://www2.boulder.swri.edu/~buie/pluto/figplcmap.png
+  organisation: SwRI
+  observers:
+  - id: norad_satcat-20580  # Hubble
+    instrument: ACS
+  # No `distribution`: a NASA/ESA Hubble release product, credited as such.
+  license: None stated
+  attribution: "NASA, ESA and M. Buie (Southwest Research Institute). Buie, M. W. et al. (2010), Pluto and Charon with the Hubble Space Telescope: II. Resolving changes on Pluto's surface and a map for Charon, AJ 139, 1128-1143."
+  description: "The best map of Pluto before New Horizons flew past it in 2015. It combines 394 Hubble images of 2002 and 2003, in each of which Pluto is a few pixels wide. The bright patch near 180° is Tombaugh Regio. The ground south of 60° S had no sunlight, so it is blank."
+  variant: hubble-2003
+  layer:
+    kind: historical
+    name: hubble-2003
+  file: pluto-hst-buie-figplcmap.png
+  type: cylindrical
+  # Inside the axes of the figure, and above the ground that was not seen.
+  crop: [76, 39, 795, 371]
+  lat_range: [-59.6, 90]
+  lon_range: [-90, 270]
+  tiles: false
+- body: naif-999
+  body_name: pluto
   source: https://stevealbers.net/albers/sos/sos.html#PLUTO
   organisation: Steve Albers
   license: Personal, non-commercial use only
@@ -1530,18 +2534,6 @@ bodies:
   file: proxima-cen-b-artist-impression-nasa-science.jpg
   type: cylindrical
   artist_impression: true
-  preference: 10
-- body: x-27424668-b-1
-  body_name: proxima-cen-b
-  source: https://eyes.nasa.gov/apps/exo/
-  organisation: NASA
-  license: Public domain
-  attribution: "Artist's impression by NASA/JPL-Caltech: the map of Proxima Centauri b in NASA Eyes on Exoplanets."
-  file: proxima-cen-b-artist-impression-nasa-eyes.jpg
-  type: cylindrical
-  artist_impression: true
-  preference: 5
-  variant: eyes
 - body: x-57121098-b-1
   body_name: gj-504-b
   source: https://eyes.nasa.gov/apps/exo/

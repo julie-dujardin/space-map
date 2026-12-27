@@ -670,6 +670,167 @@ class TestPatchObjectBundles:
         assert self._read(path)[planet] == {"id": planet, "name": "P", **blocks}
 
 
+class TestSurfaceMaps:
+    """The maps that the reader can choose, in the body's blocks and in the
+    index."""
+
+    MAGELLAN: ClassVar[dict[str, str]] = {"id": "probe-1", "instrument": "SAR"}
+    SCALE: ClassVar[dict[str, Any]] = {
+        "unit": "metre",
+        "stops": [[-9000, "#682667"], [0, "#f3fe26"]],
+    }
+
+    @pytest.fixture
+    def layers(self, tmp_path) -> TextureLayers:
+        def seed(bundle: str, tree: str = "textures", **extra) -> None:
+            meta = {
+                "id": bundle,
+                "source": "https://example.com",
+                "organisation": "USGS",
+                "type": "cylindrical",
+                "exports": {"low": {}},
+                **extra,
+            }
+            path = tmp_path / tree / bundle
+            path.mkdir(parents=True)
+            (path / "metadata.json").write_text(json.dumps(meta))
+
+        seed("naif-301", observers=[{"id": "probe-5"}])
+        seed("naif-499", distribution="site-only", observers=[{"id": "probe-2"}])
+        seed(
+            "naif-499",
+            tree="tiles",
+            tile_size=1024,
+            max_level=3,
+            version="v",
+            observers=[{"id": "probe-3"}, {"id": "probe-2", "role": "partial"}],
+        )
+        seed("naif-499_alt-usgs", layer=None, observers=[{"group": "const-x"}])
+        seed(
+            "naif-499_layer-gedr",
+            layer={"kind": "fields", "name": "emissivity", "scale": self.SCALE},
+            observers=[self.MAGELLAN],
+        )
+        return TextureLayers.load(tmp_path)
+
+    def test_a_layer_is_not_an_alternate(self, layers):
+        blocks = layers.surface_blocks("naif-499")
+        assert [b["id"] for b in blocks["alternates"]] == ["naif-499_alt-usgs"]
+        assert blocks["layers"] == [
+            {
+                "id": "naif-499_layer-gedr",
+                "tiers": ["low"],
+                "kind": "fields",
+                "name": "emissivity",
+                "scale": self.SCALE,
+                "source": "https://example.com",
+                "organisation": "USGS",
+                "type": "cylindrical",
+                "observers": [self.MAGELLAN],
+            }
+        ]
+
+    def test_observers_are_those_of_the_pyramid(self, layers):
+        assert layers.map_blocks("naif-499")["texture"]["observers"] == [
+            {"id": "probe-3"},
+            {"id": "probe-2", "partial": True},
+        ]
+        assert layers.map_blocks("naif-301")["texture"]["observers"] == [
+            {"id": "probe-5"}
+        ]
+
+    def test_the_index_lists_the_bodies_with_a_choice(self, layers):
+        assert layers.selectable_maps({"naif-301", "naif-499"}) == {
+            "naif-499": [
+                {
+                    "id": "naif-499",
+                    "role": "default",
+                    "observers": [
+                        {"id": "probe-3"},
+                        {"id": "probe-2", "partial": True},
+                    ],
+                    "distribution": "site-only",
+                },
+                {
+                    "id": "naif-499_alt-usgs",
+                    "role": "alternate",
+                    "observers": [{"group": "const-x"}],
+                },
+                {
+                    "id": "naif-499_layer-gedr",
+                    "role": "layer",
+                    "kind": "fields",
+                    "name": "emissivity",
+                    "observers": [self.MAGELLAN],
+                },
+            ]
+        }
+
+    def test_the_index_leaves_out_a_layer_with_no_default(self, layers, caplog):
+        assert layers.selectable_maps({"naif-301"}) == {}
+        assert "naif-499_layer-gedr" in caplog.text
+        caplog.clear()
+        del layers.textures["naif-499"]
+        assert layers.selectable_maps({"naif-499"}) == {}
+        assert "naif-499_layer-gedr" in caplog.text
+
+    def test_the_index_marks_an_impression(self, layers):
+        layers.textures["naif-499"]["artist_impression"] = True
+        default, alternate, _ = layers.selectable_maps({"naif-499"})["naif-499"]
+        assert default["artist_impression"] is True
+        assert "artist_impression" not in alternate
+
+    def test_the_index_holds_the_served_bodies(self, layers, session, tmp_path):
+        page = "x-5-b-1"
+        for body_id in (page, "x-6-b-1", "naif-301"):
+            layers.textures[body_id] = layers.textures["naif-301"] | {"id": body_id}
+            layers.alternates[body_id] = layers.alternates["naif-499"]
+        session.add_all(
+            Object(
+                id=f"naif-{naif_id}",
+                naif_id=naif_id,
+                object_type=ObjectType.planet,
+                map_texture_available=naif_id == 499,
+            )
+            for naif_id in (301, 499)
+        )
+        session.flush()
+        shapes = BodyRadii(literature_shapes())
+        write_system_metadata(session, tmp_path, {}, shapes, {}, layers, {}, [page])
+        index = orjson.loads((tmp_path / "surface-maps.json").read_bytes())
+        assert set(index) == {"naif-499", page}
+
+    def test_a_relief_layer_draws_from_the_height_map(self, layers):
+        relief = {"kind": "relief", "name": "elevation", "scale": self.SCALE}
+        heights = {
+            "id": "naif-499_displacement",
+            "source": "https://example.com/dem",
+            "organisation": "USGS",
+            "type": "cylindrical_displacement",
+            "observers": [{"id": "probe-7"}],
+            "layer": relief,
+            "tiles": {"id": "naif-499_displacement"} | TestTilesBlock.DESCRIPTOR,
+        }
+        layers.displacement["naif-499"] = heights
+        *_, block = layers.map_blocks("naif-499")["layers"]
+        assert block == {
+            "id": "naif-499_displacement",
+            "from": "displacement",
+            **relief,
+            "source": "https://example.com/dem",
+            "organisation": "USGS",
+            "type": "cylindrical_displacement",
+            "observers": [{"id": "probe-7"}],
+        }
+        assert layers.selectable_maps({"naif-499"})["naif-499"][-1] == {
+            "id": "naif-499_displacement",
+            "role": "layer",
+            "kind": "relief",
+            "name": "elevation",
+            "observers": [{"id": "probe-7"}],
+        }
+
+
 class TestNightBlock:
     """night_block carries the export id, tiers, and attribution fields."""
 
@@ -784,7 +945,8 @@ class TestTextureLayers:
 
     def test_the_fields_are_the_layers(self):
         names = [name for name, _ in layers_of().items()]
-        assert names == ["textures", "alternates", *TextureLayers.SIBLINGS]
+        siblings = TextureLayers.SIBLINGS
+        assert names == ["textures", "alternates", "instruments", *siblings]
 
     def test_a_body_with_no_bundle_has_no_blocks(self, tmp_path):
         self._seed(tmp_path, self.PLANET, "cylindrical")
@@ -979,6 +1141,7 @@ class TestSystemRadii:
             {},
             layers_of(),
             {},
+            [],
         )
         pluto = orjson.loads((tmp_path / "systems" / "naif-9.json").read_bytes())
         assert pluto["naif-904"]["radii"] == {"a": 9.5, "b": 5.0, "c": 4.5}

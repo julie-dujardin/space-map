@@ -7,8 +7,13 @@ is already published.
 
 from typing import Any, ClassVar
 
+import pytest
+
 from space_map_data.constants.manifests.textures import (
     ALT_INFIX,
+    LAYER_INFIX,
+    check_impressions,
+    check_layer,
     layer_files,
     layer_grid,
     rank_by_body,
@@ -17,6 +22,176 @@ from space_map_data.constants.manifests.textures import (
 
 def _entry(body, file, **kw):
     return {"body": body, "file": file, "type": "cylindrical", **kw}
+
+
+LAYER: dict[str, Any] = {
+    "variant": "gedr",
+    "layer": {"kind": "fields", "name": "emissivity"},
+}
+
+
+def _scaled(scale: object) -> dict:
+    return {"layer": {**LAYER["layer"], "scale": scale}}
+
+
+# The box of a chart on its scan.
+BOX = [0, 0, 2, 2]
+STOPS = [[-9000, "#682667"], [0, "#f3fe26"]]
+CLASSES = [
+    {"colour": "#ca9475", "label": "Middle Noachian highland unit"},
+    {"colour": "#80cc28", "label": "Late Hesperian lowland unit"},
+]
+
+
+class TestCheckLayer:
+    def test_accepts_a_layer_and_an_entry_without_one(self):
+        check_layer(_entry("naif-499", "gedr.tif", **LAYER), "x")
+        check_layer(_entry("naif-499", "mars.tif"), "x")
+
+    @pytest.mark.parametrize(
+        "scale",
+        [
+            {"unit": "metre", "stops": STOPS},
+            {"stops": STOPS},
+            {"ends": ["iron-poor", "iron-rich"], "colours": ["#000000", "#ff0000"]},
+            {"classes": CLASSES},
+        ],
+    )
+    def test_accepts_a_scale(self, scale):
+        check_layer(_entry("naif-499", "gedr.tif", **LAYER) | _scaled(scale), "x")
+
+    def test_a_relief_layer_is_on_a_height_map(self):
+        entry = _entry("naif-499", "dem.tif") | {"type": "cylindrical_displacement"}
+        relief = {"kind": "relief", "name": "elevation"}
+        scale = {"unit": "kilometre", "stops": STOPS}
+        check_layer(entry | {"layer": relief | {"scale": scale}}, "x")
+        for bad in ({}, {"scale": {"unit": "metre", "stops": STOPS}}):
+            with pytest.raises(ValueError, match="in kilometres"):
+                check_layer(entry | {"layer": relief | bad}, "x")
+        with pytest.raises(ValueError, match="on a height map"):
+            check_layer(entry | {"layer": LAYER["layer"]}, "x")
+        good = entry | {"layer": relief | {"scale": scale}}
+        with pytest.raises(ValueError, match="entry of the tiers"):
+            check_layer(good | {"tiles": "only"}, "x")
+        with pytest.raises(ValueError, match="not for a relief"):
+            check_layer(good | {"colour_from_scale": True}, "x")
+
+    def test_coloured_values_have_no_pyramid(self):
+        entry = _entry("naif-499", "gedr.tif", **LAYER) | _scaled({"stops": STOPS})
+        entry["colour_from_scale"] = True
+        check_layer(entry | {"tiles": False}, "x")
+        for tiles in ({}, {"tiles": True}, {"tiles": "external"}):
+            with pytest.raises(ValueError, match="needs `tiles: false`"):
+                check_layer(entry | tiles, "x")
+
+    @pytest.mark.parametrize("variant", ["themis_night", "x_clouds", "", 7])
+    def test_a_variant_is_a_slug(self, variant):
+        for entry in (_entry("naif-499", "a.tif"), _entry("a", "b", **LAYER)):
+            with pytest.raises(ValueError, match="is not a slug"):
+                check_layer(entry | {"variant": variant}, "x")
+
+    def test_the_legend_of_a_map_of_units_names_each_of_them(self):
+        layer = {"kind": "geology", "name": "geologic-map"}
+        units = {"member": "a.shp", "column": "Unit", "colours": {"mNh": "#ca9475"}}
+        entry = _entry("naif-499", "gis.zip", variant="geology") | {"tiles": False}
+        entry |= {"units": units, "layer": layer | {"scale": {"classes": CLASSES}}}
+        with pytest.raises(ValueError, match="are not the units"):
+            check_layer(entry, "x")
+        units["colours"] |= {"lHl": "#80cc28", "NoData": "#484848"}
+        check_layer(entry, "x")
+        # Two units of one colour have a class each.
+        units["colours"]["eHl"] = "#80cc28"
+        with pytest.raises(ValueError, match="are not the units"):
+            check_layer(entry, "x")
+
+    def test_a_historical_map_needs_no_observers(self):
+        layer = {"kind": "historical", "name": "chart"}
+        check_layer(_entry("naif-499", "a.tif", variant="usaf", layer=layer), "x")
+
+    @pytest.mark.parametrize(
+        ("change", "message"),
+        [
+            ({"layer": {"kind": "sonar", "name": "a"}}, "is not one of"),
+            ({"layer": {"kind": "fields"}}, "a `kind`, a `name`"),
+            (_scaled({"unit": "metre"}), "a scale has `stops`"),
+            (_scaled({"unit": "m/s", "stops": STOPS}), "not a unit key"),
+            (_scaled({"unit": "metre", "stops": STOPS[::-1]}), "do not ascend"),
+            (_scaled({"unit": "metre", "stops": STOPS[:1]}), "two or more"),
+            (_scaled({"unit": "metre", "stops": [["0", "#ffffff"]]}), "a scale stop"),
+            (_scaled({"unit": "metre", "stops": [STOPS[0], [0, "red"]]}), "#rrggbb"),
+            (_scaled({"ends": ["low"], "colours": ["#000000"] * 2}), "two slugs"),
+            (_scaled({"classes": CLASSES[:1]}), "two or more"),
+            (_scaled({"classes": [*CLASSES, {"colour": "#000000"}]}), "a scale class"),
+            (_scaled({"classes": CLASSES}) | {"colour_from_scale": True}, "of values"),
+            ({"units": {"member": "a.tif"}}, "`units` needs `tiles: false`"),
+            ({"units": {"member": "a.shp", "column": "Unit"}}, "`units` has"),
+            ({"layer": {"kind": "fields", "name": "Radio heat"}}, "not a slug"),
+            ({"variant": None}, "needs a `variant`"),
+            ({"colour_from_scale": True}, "needs a `scale`"),
+            ({"layer": None, "colour_from_scale": True}, "is for a layer"),
+            ({"values": {"shape": [2, 4]}}, "a `sample` or a `column`"),
+            ({"values": {"shape": [2, 4], "sample": "<f4"}}, "`values` needs"),
+            ({"layer": {"kind": "relief", "name": "elevation"}}, "on a height map"),
+            ({"tiles": "only"}, "with tiers"),
+            ({"type": "cylindrical_monthly"}, "with tiers"),
+            ({"projection": "mercator", "lat_range": [-60, 60]}, "`crop` box"),
+            ({"crop": BOX}, "needs a `lat_range`"),
+            ({"crop": BOX, "projection": "conic"}, "unknown projection"),
+            ({"crop": BOX, "projection": "orthographic"}, "needs a `centre`"),
+            ({"crop": BOX, "lat_range": [0, 9], "centre": [0, 0]}, "a round map"),
+            ({"crop": BOX, "lat_range": [0, 9], "turn": 20}, "by any angle"),
+            ({"crop": BOX, "lat_range": [0, 9], "sheets": [{}]}, "`crop` box"),
+            ({"dead_columns": [[0, 1]]}, "needs `tiles: false`"),
+            ({"crop": BOX, "lat_range": [0, 9], "insets": []}, "no `insets`"),
+            ({"crop": BOX, "lat_range": [0, 9], "brightness": []}, "no `brightness`"),
+            ({"layer": None, "dead_columns": [[0, 1]]}, "needs `tiles: false`"),
+            (
+                _scaled({"stops": STOPS})
+                | {"colour_from_scale": True, "dead_column": 0},
+                "are their `nodata`",
+            ),
+            ({"layer": None, "crop": [0, 1], "lat_range": [0, 9]}, "`crop` box"),
+            ({"layer": None, "units": {"member": "a.tif"}}, "`units` needs"),
+        ],
+    )
+    def test_refuses_a_bad_layer(self, change, message):
+        with pytest.raises(ValueError, match=message):
+            check_layer(_entry("naif-499", "gedr.tif", **LAYER) | change, "x")
+
+
+class TestCheckImpressions:
+    """An extrasolar body has at most one artist's impression."""
+
+    PLANET = "x-558442032-b-4"
+
+    def _impression(self, body, file, **kw):
+        return _entry(body, file, artist_impression=True, **kw)
+
+    def test_refuses_a_second_impression(self):
+        entries = [
+            self._impression(self.PLANET, "a.jpg"),
+            self._impression(self.PLANET, "b.jpg", variant="eyes"),
+        ]
+        with pytest.raises(ValueError, match=self.PLANET):
+            check_impressions(entries)
+
+    def test_accepts_one_with_its_siblings(self):
+        check_impressions(
+            [
+                self._impression(self.PLANET, "a.jpg"),
+                self._impression(self.PLANET, "g.jpg", type="cylindrical_glow"),
+                self._impression(self.PLANET, "s.jpg", skip=True),
+                self._impression("x-558442032-b-5", "b.jpg"),
+            ]
+        )
+
+    def test_the_rule_is_for_extrasolar_bodies(self):
+        check_impressions(
+            [
+                self._impression("naif-299", "a.jpg"),
+                self._impression("naif-299", "b.jpg", variant="old"),
+            ]
+        )
 
 
 class TestRankByBody:
@@ -54,6 +229,26 @@ class TestRankByBody:
             _entry("naif-299", "nameless.tif", preference=5),
         ]
         assert "nameless.tif" not in rank_by_body(entries)
+
+    def test_a_layer_never_becomes_the_default(self):
+        layer = _entry("naif-499", "gedr.tif", preference=99, **LAYER)
+        entries = [layer, _entry("naif-499", "mars.tif")]
+        assert rank_by_body(entries) == {
+            "gedr.tif": f"naif-499{LAYER_INFIX}gedr",
+            "mars.tif": "naif-499",
+        }
+        assert rank_by_body([layer]) == {"gedr.tif": f"naif-499{LAYER_INFIX}gedr"}
+
+    def test_two_maps_do_not_share_a_file(self):
+        entries = [_entry("naif-499", "a.tif"), _entry("naif-499", "a.tif", **LAYER)]
+        with pytest.raises(ValueError, match="the file of two maps"):
+            rank_by_body(entries)
+
+    def test_two_maps_of_a_body_do_not_share_a_variant(self):
+        layer = _entry("naif-499", "a.tif", **LAYER)
+        assert len(rank_by_body([layer, layer | {"body": "x", "file": "b.tif"}])) == 2
+        with pytest.raises(ValueError, match="two maps of variant 'gedr'"):
+            rank_by_body([layer, layer | {"file": "b.tif"}])
 
     def test_skipped_entries_never_rank(self):
         entries = [
