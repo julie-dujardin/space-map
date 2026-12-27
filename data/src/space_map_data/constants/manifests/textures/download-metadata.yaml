@@ -87,6 +87,37 @@ bodies:
     name: enhanced-colour
   file: Mercury_MESSENGER_MDIS_Basemap_EnhancedColor_Mosaic_Global_665m.tif
   type: cylindrical
+- body: naif-199
+  body_name: mercury
+  source: https://zenodo.org/records/16751835
+  download_url: https://zenodo.org/records/16751835/files/Mercury_CrustThickness_c35_rhoc2800.nc
+  organisation: DLR
+  observers:
+  - id: probe-89325568  # MESSENGER
+  license: CC BY 4.0
+  attribution: "Broquet, A., Maia, J. and Wieczorek, M. A. (2025), On the crustal architecture of the terrestrial planets, JGR Planets 130, e2025JE009139, doi:10.1029/2025JE009139. Data: Broquet, A., doi:10.5281/zenodo.16751835. Coloured by spacemap.co."
+  description: "Thickness of the crust of Mercury in a model made from its gravity and its relief. No instrument has measured it. The model takes a mean of 35 km and a crust of 2800 kg/m³ everywhere. It shows more detail in the north, where MESSENGER flew low, than in the south."
+  variant: crustal-thickness
+  layer:
+    kind: fields
+    name: crustal-thickness
+    # The model is from 10.7 to 60.6. 98 % of the map is between 21 and 51.
+    scale:
+      unit: kilometre
+      stops:
+      - [15, '#440154']
+      - [22, '#443a83']
+      - [28, '#31688e']
+      - [34, '#21908c']
+      - [40, '#35b779']
+      - [47, '#8fd744']
+      - [55, '#fde725']
+  colour_from_scale: true
+  values: {shape: [2003, 4005], dataset: data}
+  file: Mercury_CrustThickness_c35_rhoc2800.nc
+  type: cylindrical
+  lon_at_left_deg: 0
+  tiles: false
 
 - body: naif-299
   body_name: venus
@@ -144,6 +175,39 @@ bodies:
       - [0.94, '#fde725']
   colour_from_scale: true
   file: Venus_Magellan_MicrowaveEmissivity_Global_4641m.tif
+  type: cylindrical
+  tiles: false
+- body: naif-299
+  body_name: venus
+  source: https://pds-geosciences.wustl.edu/missions/magellan/shadr_topo_grav/index.htm
+  download_url: https://pds-geosciences.wustl.edu/mgn/mgn-v-rss-5-gravity-l2-v1/mg_5201/gravity/shgj180u.a01
+  organisation: NASA
+  observers:
+  - id: probe-66510848  # Magellan
+  license: Public domain
+  attribution: "NASA/JPL. Gravity model MGNP180U (Konopliv, Banerdt and Sjogren 1999, Icarus 139, 3-18, doi:10.1006/icar.1999.6086), NASA PDS Geosciences Node, doi:10.17189/bbn0-je09. Drawn by spacemap.co to degree 70."
+  description: "Free-air gravity anomaly of Venus: how much stronger or weaker its pull is than that of an even sphere, at a radius of 6051 km. The model goes to degree 180, but above degree 70 its errors are larger than its signal, so the map stops there. The detail is about 270 km, and less where Magellan flew high."
+  variant: gravity
+  layer:
+    kind: fields
+    name: gravity
+    # The map is between -0.07 and 0.25 Gal.
+    scale:
+      unit: gal
+      stops:
+      - [-0.25, '#1b2f4d']
+      - [-0.13, '#3c6180']
+      - [-0.06, '#6190ad']
+      - [-0.02, '#abc4d3']
+      - [0, '#f6f5f4']
+      - [0.02, '#d8baac']
+      - [0.06, '#b78166']
+      - [0.13, '#875441']
+      - [0.25, '#4d231f']
+  colour_from_scale: true
+  # By the uncertainties in the file, summed by degree.
+  values: {shape: [1024, 2048], gravity: {max_degree: 70}}
+  file: shgj180u.a01
   type: cylindrical
   tiles: false
 # Each colour map, with detail from the Magellan radar mosaic at 75 m. Radar
@@ -480,6 +544,80 @@ bodies:
   file: gggrx_1200a_anom_l660.img
   type: cylindrical
   lon_at_left_deg: 0
+  tiles: false
+- body: naif-301
+  body_name: moon
+  source: https://zenodo.org/records/997347
+  download_url: https://zenodo.org/records/997347/files/GRAILCrustalThicknessArchive.zip
+  organisation: Observatoire de la Côte d'Azur
+  observers:
+  - id: probe-99950593  # GRAIL-A (Ebb)
+    instrument: LGRS
+  - id: probe-99950592  # GRAIL-B (Flow)
+    instrument: LGRS
+  - id: probe-96616448  # Lunar Reconnaissance Orbiter
+    instrument: LOLA
+    role: partial
+  license: BSD-3-Clause
+  attribution: "Wieczorek, M. A. et al. (2013), The crust of the Moon as seen by GRAIL, Science 339, 671-675, doi:10.1126/science.1231530. Data: model 1 of the GRAIL Crustal Thickness Archive, Wieczorek, M. A., doi:10.5281/zenodo.997347. Coloured by spacemap.co."
+  description: "Thickness of the crust of the Moon in a model made from its gravity and its relief. No instrument has measured it. This is the first of four models of the same study, with a mean of 34 km. Others that fit as well have a mean of up to 43 km. The crust is taken to be 30 km thick where Apollo 12 and 14 landed."
+  variant: crustal-thickness
+  layer:
+    kind: fields
+    name: crustal-thickness
+    # The model is from 0.6 to 66.8. 98 % of the map is between 7 and 58.
+    scale:
+      unit: kilometre
+      stops:
+      - [5, '#440154']
+      - [15, '#443a83']
+      - [24, '#31688e']
+      - [32, '#21908c']
+      - [40, '#35b779']
+      - [49, '#8fd744']
+      - [60, '#fde725']
+  colour_from_scale: true
+  # In the principal axes of the Moon, 0.02° (0.6 km) off the mean Earth axes
+  # of the other maps: a tenth of a pixel.
+  values: {shape: [721, 1441], column: 0, corners: true}
+  file: Model1_thick.dat
+  type: cylindrical
+  lon_at_left_deg: 0
+  tiles: false
+- body: naif-301
+  body_name: moon
+  source: https://zenodo.org/records/3873648
+  download_url: https://zenodo.org/records/3873648/files/T2015_449.sh.gz
+  organisation: Observatoire de la Côte d'Azur
+  observers:
+  - id: probe-94793728  # SELENE (Kaguya)
+    instrument: LMAG
+  - id: probe-80404480  # Lunar Prospector
+    instrument: MAG/ER
+  license: CC BY 4.0
+  attribution: "Tsunakawa, H., Takahashi, F., Shimizu, H., Shibuya, H. and Matsushima, M. (2015), Surface vector mapping of magnetic anomalies over the Moon using Kaguya and Lunar Prospector observations, JGR Planets 120, 1160-1185, doi:10.1002/2014JE004785. Coefficients: Wieczorek, M. A. (2018), doi:10.5281/zenodo.3873648. Drawn by spacemap.co."
+  description: "Strength of the magnetic field of the Moon's crust at the ground, worked out from measurements 10 to 45 km above it. The Moon has no global field today. Each step of the scale is a multiple of the one before, as the field goes from under 1 to about 500 nanotesla. Under 1 nanotesla only ripples of the model are left, so that ground has one colour. The fine, even stripes around Mare Orientale are such ripples too. The field at Earth's surface is about 50,000."
+  variant: magnetic-field-strength
+  layer:
+    kind: fields
+    name: magnetic-field-strength
+    # Half of the map is under 3.2 nT, and 99.9 % under 130.
+    scale:
+      unit: nanotesla
+      log: true
+      stops:
+      - [1, '#000004']
+      - [2.5, '#2d1160']
+      - [7, '#721f81']
+      - [17, '#b63779']
+      - [45, '#f1605d']
+      - [115, '#feaf78']
+      - [300, '#fcfdbf']
+  colour_from_scale: true
+  # The coefficients are in teslas.
+  values: {shape: [2048, 4096], harmonics: {radius_km: 1737.4, altitude_km: 0, strength: true}, scale: 1.0e+9}
+  file: T2015_449.sh.gz
+  type: cylindrical
   tiles: false
 - body: naif-301
   body_name: moon
@@ -850,6 +988,80 @@ bodies:
   west_positive: true
   lon_at_left_deg: 0
   file: NBmap2007.bin
+  type: cylindrical
+  tiles: false
+- body: naif-499
+  body_name: mars
+  source: https://pds-geosciences.wustl.edu/missions/mro/gravity.htm
+  download_url: https://pds-geosciences.wustl.edu/mro/mro-m-rss-5-sdp-v1/mrors_1xxx/data/rsdmap/ggmro_120_bouguer_90.img
+  organisation: NASA
+  observers:
+  - id: probe-80715776  # Mars Global Surveyor
+  - id: probe-84353024  # 2001 Mars Odyssey
+  - id: probe-90857472  # Mars Reconnaissance Orbiter
+  license: Public domain
+  attribution: "NASA/GSFC/MIT. Bouguer gravity anomaly of the model GMM-3 to degree 90 (Genova et al. 2016, Icarus 272, 228-245, doi:10.1016/j.icarus.2016.02.050), NASA PDS Geosciences Node, doi:10.17189/1519521."
+  description: "Bouguer gravity anomaly of Mars: what is left of its uneven pull once the pull of the mountains and basins is taken out, for a crust of 2900 kg/m³. Thin crust and dense rock are positive, thick crust is negative. The detail is about 120 km."
+  variant: bouguer-gravity
+  layer:
+    kind: fields
+    name: bouguer-gravity
+    # 98 % of the map is between -0.33 and 0.77 Gal.
+    scale:
+      unit: gal
+      stops:
+      - [-0.8, '#1b2f4d']
+      - [-0.45, '#3c6180']
+      - [-0.22, '#6190ad']
+      - [-0.07, '#abc4d3']
+      - [0, '#f6f5f4']
+      - [0.07, '#d8baac']
+      - [0.22, '#b78166']
+      - [0.45, '#875441']
+      - [0.8, '#4d231f']
+  colour_from_scale: true
+  # The file is in milligals.
+  values: {shape: [2880, 5760], sample: <f8, scale: 0.001}
+  # The grid is up to 50 milligals off along its edge at 0° E.
+  dead_columns: [[5755, 2]]
+  file: ggmro_120_bouguer_90.img
+  type: cylindrical
+  lon_at_left_deg: 0
+  tiles: false
+- body: naif-499
+  body_name: mars
+  source: https://zenodo.org/records/3876714
+  download_url: https://zenodo.org/records/3876714/files/Langlais2019.sh.gz
+  organisation: Université de Nantes
+  observers:
+  - id: probe-80715776  # Mars Global Surveyor
+    instrument: MAG/ER
+  - id: probe-120983552  # MAVEN
+    instrument: MAG
+  license: CC BY 4.0
+  attribution: "Langlais, B., Thébault, E., Houliez, A., Purucker, M. E. and Lillis, R. J. (2019), A new model of the crustal magnetic field of Mars using MGS and MAVEN, JGR Planets 124, 1542-1569, doi:10.1029/2018JE005854. Coefficients: doi:10.5281/zenodo.3876714. Drawn by spacemap.co at an altitude of 150 km."
+  description: "Magnetic field of the crust of Mars, 150 km above the ground: its part along the vertical, positive where it points up. Mars has no global field today. Its old crust in the south keeps the mark of an ancient one."
+  variant: magnetic-field
+  layer:
+    kind: fields
+    name: magnetic-field
+    # Half of the map is within 11 nT of zero, and 99.6 % within 500.
+    scale:
+      unit: nanotesla
+      stops:
+      - [-500, '#1b2f4d']
+      - [-200, '#3c6180']
+      - [-80, '#6190ad']
+      - [-20, '#abc4d3']
+      - [0, '#f6f5f4']
+      - [20, '#d8baac']
+      - [80, '#b78166']
+      - [200, '#875441']
+      - [500, '#4d231f']
+  colour_from_scale: true
+  # The model is less sure at the ground: there it has a band at the north pole.
+  values: {shape: [1024, 2048], harmonics: {radius_km: 3393.5, altitude_km: 150}}
+  file: Langlais2019.sh.gz
   type: cylindrical
   tiles: false
 # The legend of a geologic map names all its units, the ones with the most
