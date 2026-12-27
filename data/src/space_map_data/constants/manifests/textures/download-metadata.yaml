@@ -2073,6 +2073,39 @@ bodies:
   type: cylindrical
   lon_at_left_deg: 0  # west longitudes that decrease to the right
   tiles: false
+- body: naif-599
+  body_name: jupiter
+  source: https://archive.stsci.edu/hlsp/opal
+  download_url: https://archive.stsci.edu/hlsps/opal/cycle32/jupiter/hlsp_opal_hst_wfc3-uvis_jupiter-2025b_f275w_v1_globalmap.fits
+  organisation: STScI
+  observers:
+  - id: norad_satcat-20580  # Hubble
+    instrument: WFC3
+  license: CC BY 4.0
+  attribution: "NASA, ESA, A. A. Simon, M. H. Wong. Outer Planet Atmospheres Legacy (OPAL) programme, Jupiter in WFC3 F275W, 11 and 12 December 2025, doi:10.17909/T9G593, via MAST at STScI. Coloured by spacemap.co."
+  description: "Jupiter in ultraviolet sunlight, at 275 nm, on 11 and 12 December 2025. High hazes absorb it, so the poles and the Great Red Spot are dark. The map stops at 83° north and 80° south."
+  variant: ultraviolet
+  layer:
+    kind: ultraviolet
+    name: ultraviolet
+    # Share of the sunlight that comes back, a pure number.
+    scale:
+      stops:
+      - [0.09, '#000004']
+      - [0.13, '#2d1160']
+      - [0.2, '#721f81']
+      - [0.28, '#b63779']
+      - [0.33, '#f1605d']
+      - [0.36, '#feaf78']
+      - [0.4, '#fcfdbf']
+  colour_from_scale: true
+  # As the methane band above, without its first 70 rows and its last 100.
+  values: {shape: [1630, 3600], sample: '>f4', scale: 0.00256, nodata: 0, header_bytes: 1013760}
+  lat_range: [-80, 83]
+  file: hlsp_opal_hst_wfc3-uvis_jupiter-2025b_f275w_v1_globalmap.fits
+  type: cylindrical
+  lon_at_left_deg: 0  # west longitudes that decrease to the right
+  tiles: false
 - body: naif-501
   body_name: io
   source: https://stevealbers.net/albers/sos/sos.html#IO
@@ -2384,6 +2417,41 @@ bodies:
   file: saturn-voyager2-mmedia-is.jpg
   type: cylindrical
   # TODO: from voyager, check for more recent stuff
+- body: naif-699
+  body_name: saturn
+  source: https://archive.stsci.edu/hlsp/opal
+  download_url: https://archive.stsci.edu/hlsps/opal/cycle33/saturn/hlsp_opal_hst_wfc3-uvis_saturn-2026b_fq727n_v1_globalmap.fits
+  organisation: STScI
+  observers:
+  - id: norad_satcat-20580  # Hubble
+    instrument: WFC3
+  license: CC BY 4.0
+  attribution: "NASA, ESA, A. A. Simon, M. H. Wong. Outer Planet Atmospheres Legacy (OPAL) programme, Saturn in WFC3 FQ727N, 14 and 15 September 2026, doi:10.17909/T9G593, via MAST at STScI. Coloured by spacemap.co."
+  description: "Saturn in sunlight that methane absorbs, at 727 nm, on 14 and 15 September 2026. High clouds and hazes are bright. A moon and its shadow are the bright and the black dot in the north. The rings hid the clouds from 2° to 17° north, and the map stops at 68° north, near the edge of the disc."
+  variant: methane-band
+  layer:
+    kind: infrared
+    name: methane-band-saturn
+    # Share of the sunlight that comes back, a pure number.
+    scale:
+      stops:
+      - [0.1, '#000004']
+      - [0.16, '#2d1160']
+      - [0.21, '#721f81']
+      - [0.24, '#b63779']
+      - [0.27, '#f1605d']
+      - [0.4, '#feaf78']
+      - [0.65, '#fcfdbf']
+  colour_from_scale: true
+  # Row 0 is the north, the latitudes are planetographic, and the factor is from
+  # the readme. The values fade to 0 at the edge of the disc and of the rings:
+  # the first 108 of the 900 rows are left out, and the ones around the rings.
+  values: {shape: [792, 1800], sample: '>f4', scale: 0.00411, nodata: 0, header_bytes: 783360, blank_lats: [[2.2, 17]]}
+  lat_range: [-90, 68.4]
+  file: hlsp_opal_hst_wfc3-uvis_saturn-2026b_fq727n_v1_globalmap.fits
+  type: cylindrical
+  lon_at_left_deg: 0  # west longitudes that decrease to the right
+  tiles: false
 - body: naif-606
   body_name: titan
   source: https://data.caltech.edu/records/8q9an-yt176
@@ -2579,6 +2647,43 @@ bodies:
   file: uranus_true_color_texture_map_by_fargetanik_db7we3s.png
   type: cylindrical
   skip: true  # superseded by Askaniy Anpilogov map (licence unchanged)
+- body: naif-799
+  body_name: uranus
+  source: https://archive.stsci.edu/hlsp/opal
+  download_url: https://archive.stsci.edu/hlsps/opal/cycle34/uranus/hlsp_opal_hst_wfc3-uvis_uranus-2026b_f845m_v1_globalmap.fits
+  organisation: STScI
+  observers:
+  - id: norad_satcat-20580  # Hubble
+    instrument: WFC3
+  license: CC BY 4.0
+  attribution: "NASA, ESA, A. A. Simon, M. H. Wong. Outer Planet Atmospheres Legacy (OPAL) programme, Uranus in WFC3 F845M, 19 and 20 October 2026, doi:10.17909/T9G593, via MAST at STScI. Coloured by spacemap.co."
+  description: "Uranus in near-infrared sunlight, at 845 nm, on 19 and 20 October 2026. The haze over the north pole is bright. The map stops at 4° south: the rest was turned away from Earth or at the edge of the disc."
+  variant: near-infrared
+  layer:
+    kind: infrared
+    name: near-infrared-uranus
+    # Share of the sunlight that comes back, a pure number.
+    scale:
+      stops:
+      - [0.04, '#000004']
+      - [0.053, '#2d1160']
+      - [0.061, '#721f81']
+      - [0.068, '#b63779']
+      - [0.085, '#f1605d']
+      - [0.1, '#feaf78']
+      - [0.12, '#fcfdbf']
+  colour_from_scale: true
+  # 361 rows from the north pole and 721 columns, with values on the corners of
+  # half-degree cells. The first 189 rows are used: below them the edge of the
+  # disc shows as a dark scalloped rim.
+  values: {shape: [189, 721], sample: '>f4', scale: 0.00056, header_bytes: 2880, corners: true}
+  lat_range: [-4, 90]
+  file: hlsp_opal_hst_wfc3-uvis_uranus-2026b_f845m_v1_globalmap.fits
+  type: cylindrical
+  # The readme has 0° E at the right, which would mirror the map. Between two
+  # rotations a cloud and the point under Earth move as if east is to the right.
+  lon_at_left_deg: 0
+  tiles: false
 - body: naif-701
   body_name: ariel
   source: https://science.nasa.gov/3d-resources/uranus-ariel/
@@ -2704,6 +2809,40 @@ bodies:
   file: neptune-voyager2-mmedia-is.jpg
   type: cylindrical
   lon_at_left_deg: 0  # BJJ convention: 0° at left edge (direction is moot — no fixed features)
+- body: naif-899
+  body_name: neptune
+  source: https://archive.stsci.edu/hlsp/opal
+  download_url: https://archive.stsci.edu/hlsps/opal/cycle33/neptune/hlsp_opal_hst_wfc3-uvis_neptune-2026b_f845m_v1_globalmap.fits
+  organisation: STScI
+  observers:
+  - id: norad_satcat-20580  # Hubble
+    instrument: WFC3
+  license: CC BY 4.0
+  attribution: "NASA, ESA, A. A. Simon, M. H. Wong. Outer Planet Atmospheres Legacy (OPAL) programme, Neptune in WFC3 F845M, 1 September 2026, doi:10.17909/T9G593, via MAST at STScI. Coloured by spacemap.co."
+  description: "Neptune in near-infrared sunlight, at 845 nm, on 1 September 2026. High clouds of methane ice are bright. The map stops at 44° north: the rest was turned away from Earth or at the edge of the disc."
+  variant: near-infrared
+  layer:
+    kind: infrared
+    name: near-infrared-neptune
+    # Share of the sunlight that comes back, a pure number.
+    scale:
+      stops:
+      - [0.043, '#000004']
+      - [0.048, '#2d1160']
+      - [0.0505, '#721f81']
+      - [0.053, '#b63779']
+      - [0.06, '#f1605d']
+      - [0.08, '#feaf78']
+      - [0.13, '#fcfdbf']
+  colour_from_scale: true
+  # The grid of the map of Uranus. The first 92 rows are left out: they
+  # have gaps, and dark wedges where the edges of two images meet.
+  values: {shape: [269, 721], sample: '>f4', scale: 0.00131, header_bytes: 268208, corners: true}
+  lat_range: [-90, 44]
+  file: hlsp_opal_hst_wfc3-uvis_neptune-2026b_f845m_v1_globalmap.fits
+  type: cylindrical
+  lon_at_left_deg: 0  # west longitudes that decrease to the right
+  tiles: false
 - body: naif-801
   body_name: triton
   source: https://www.deviantart.com/askaniy/art/Triton-Texture-Map-14K-761940736
