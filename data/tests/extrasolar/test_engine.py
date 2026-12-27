@@ -18,6 +18,7 @@ from space_map_data.extrasolar.engine import ExtensionResult, IngestRun, Source
 from space_map_data.extrasolar.match import PositionMatcher
 from space_map_data.extrasolar.registry import Registry, RegistryError, in_order
 from space_map_data.extrasolar.report import Tally
+from space_map_data.extrasolar.store import region_file
 from space_map_data.extrasolar.tables import ColumnGroup, TableDef
 from tests.extrasolar.conftest import (
     CLAIMS,
@@ -1804,6 +1805,172 @@ class TestCommitThreads:
         assert ended.index(1) < ended.index(0)
         assert not any(over)
         assert 1 < most[0] <= 4
+
+
+# Cells of one region, far apart, and one of a neighbour region.
+FAR_CELLS = (*(CELL + 700 * n for n in range(6)), sky.region_cells(HOOD[1])[0])
+
+
+class TestRegionSlices:
+    """A commit that builds a region in slices of its cells gives what one of
+    whole regions gives."""
+
+    def place(self, cell: int, seed: int) -> tuple[float, float]:
+        """A point of a cell or of one next to it."""
+        ra, dec = centre(cell)
+        return offset(ra, dec, 5.0 + seed * 1.7 % 170, seed * 47 % 360)
+
+    def row(self, id_: int, seed: int | None = None, **more) -> dict:
+        """A row in the cell of its seed, by default its id."""
+        seed = id_ if seed is None else seed
+        ra, dec = self.place(FAR_CELLS[seed % len(FAR_CELLS)], seed)
+        return {"id": id_, "ra": ra, "dec": dec, "mag": float(seed % 5), **more}
+
+    def passes(self) -> list[list[tuple[Source, pa.Table]]]:
+        """Three ingests of rows that mint, match, join, merge, move to another
+        cell or region and retire, the last with a release that supersedes."""
+        gaia = [self.row(n, mint=n % 9 != 0) for n in range(1, 60)]
+        near_gaia = []
+        for n in range(1, 60, 3):
+            ra, dec = offset(gaia[n - 1]["ra"], gaia[n - 1]["dec"], 0.2, 90)
+            near_gaia.append({"id": 1000 + n, "ra": ra, "dec": dec, "mag": n % 5})
+        hip = near_gaia + [self.row(2000 + n) for n in range(30)]
+        names = [
+            self.row(3000 + n, claims=[claim("gaia", "dr3", n)] if n % 4 else None)
+            for n in range(1, 40)
+        ]
+        first = [(GAIA, gaia_rows(gaia)), (HIP, hip_rows(hip))]
+        first.append((NAMES, name_rows(names)))
+
+        gaia = [r for r in gaia if r["id"] % 10 != 7]
+        gaia = [
+            # The stored ID keeps its cell when the row moves.
+            self.row(r["id"], r["id"] + 1) if r["id"] % 6 == 0 else r
+            for r in gaia
+        ]
+        for n in range(2, 30, 6):
+            # Two IDs merge.
+            gaia[n] = {**gaia[n], "claims": [claim("hip", "2007", 2000 + n)]}
+        gaia += [self.row(n) for n in range(60, 90)]
+        # A stored ID takes the new object of another cell.
+        hip = [
+            {**r, "claims": [claim("gaia", "dr3", r["id"] - 1935)]}
+            if r["id"] % 5 == 0 and r["id"] >= 2000
+            else r
+            for r in hip
+        ]
+        second = [(GAIA, gaia_rows(gaia)), (HIP, hip_rows(hip))]
+        second.append((NAMES, name_rows(names)))
+
+        next_gaia = [
+            {
+                **r,
+                "id": 5000 + r["id"],
+                "mint": r["id"] % 4 != 0,
+                "claims": [claim("gaia", "dr3", r["id"])],
+            }
+            for r in gaia
+        ]
+        third = [(GAIA_NEXT, gaia_rows(next_gaia)), (HIP, hip_rows(near_gaia))]
+        return [first, second, third]
+
+    def ingest(self, root: Path, backup: Path, rows: int) -> tuple[list, list[int]]:
+        """Run the ingests with slices of `rows` rows. Returns what each region
+        gives the run, its own flags and the reports, then the slices of each
+        region."""
+        found, slices = [], []
+        build = IngestRun._build_region
+
+        def kept(run, region, *args):
+            built = build(run, region, *args)
+            own = region_file(run.staging / engine.OWN_DIR, region)
+            found.append(
+                (
+                    region,
+                    dict(built.counts),
+                    built.retired.tolist(),
+                    {name: ids.to_pylist() for name, ids in built.row_ids.items()},
+                    pq.read_table(own).to_pylist() if own.exists() else None,
+                )
+            )
+            slices.append(engine._RegionSlices(run, region).count)
+            return built
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(engine, "code_version", lambda: ("test-commit", False))
+            patch.setattr(engine, "SLICE_ROWS", rows)
+            patch.setattr(engine, "COMMIT_THREADS", 1)
+            patch.setattr(IngestRun, "_build_region", kept)
+            for passes in self.passes():
+                extension = GaiaIds()
+                with IngestRun.start(root, backup, (POINT,), META) as run:
+                    for source, table in passes:
+                        run.add(source, [table.slice(0, 20), table.slice(20)])
+                    run.extend(extension)
+                    result = run.commit(max_retired=1000)
+                found.append((result.report.split("\n", 1)[1], extension.seen))
+        return found, slices
+
+    @pytest.fixture(scope="class")
+    def whole(self, tmp_path_factory) -> tuple[Path, list]:
+        directory = tmp_path_factory.mktemp("whole")
+        root = directory / "root"
+        found, slices = self.ingest(root, directory / "backup", engine.SLICE_ROWS)
+        assert set(slices) == {1}
+        return root, found
+
+    def test_the_rows_cover_the_cases(self, whole):
+        root, found = whole
+        counts = [f[1] for f in found if isinstance(f[1], dict)]
+        for name in ("minted", "unminted", "absorbed", "unreferenced"):
+            assert sum(region[name] for region in counts), name
+        for name in ("merged", "retired"):
+            assert sum(entry["counts"][name] for entry in Registry(root).ingests), name
+
+    @pytest.mark.parametrize("rows", [1, 7, 50])
+    def test_slices_give_the_same_content(self, whole, rows, tmp_path):
+        root, expected = whole
+        sliced = tmp_path / "sliced"
+        found, slices = self.ingest(sliced, tmp_path / "backup", rows)
+        assert max(slices) > 1
+        assert found == expected
+        files = sorted(p.relative_to(root) for p in root.rglob("*") if p.is_file())
+        assert files == sorted(
+            p.relative_to(sliced) for p in sliced.rglob("*") if p.is_file()
+        )
+        for path in files:
+            if path.suffix == ".parquet":
+                one, other = pq.read_table(root / path), pq.read_table(sliced / path)
+                assert other.equals(one, check_metadata=True), path
+            else:
+                assert without_dates(root / path) == without_dates(sliced / path), path
+
+    @pytest.mark.parametrize("share", [0.0, 0.3, 1.0])
+    def test_a_read_gives_the_wanted_rows_in_order(self, share, tmp_path, monkeypatch):
+        monkeypatch.setattr(engine, "READ_COLUMNS", 2)
+        rows = gaia_rows([self.row(n) for n in range(60)])
+        paths = [tmp_path / "a.parquet", tmp_path / "b.parquet"]
+        pq.write_table(rows.slice(0, 25), paths[0], row_group_size=10)
+        pq.write_table(rows.slice(25), paths[1], row_group_size=10)
+        wanted = np.random.default_rng(1).random(60) < share
+        # One row group is wanted whole.
+        wanted[10:20] = True
+        found = engine._read_rows(paths, wanted)
+        assert found.equals(rows.filter(pa.array(wanted)))
+
+    def test_a_slice_holds_its_rows_or_one_cell(self, root, backup, monkeypatch):
+        monkeypatch.setattr(engine, "SLICE_ROWS", 7)
+        with IngestRun.start(root, backup, (POINT,), META) as run:
+            for source, rows in self.passes()[0]:
+                run.add(source, [rows])
+            slices = engine._RegionSlices(run, REGION)
+            for number in range(slices.count):
+                rows = pa.concat_tables(
+                    [r.select([engine.KEY]) for r in slices.rows(number).values()]
+                    or [pa.table({engine.KEY: pa.array([], pa.int64())})]
+                )
+                cells = slices._cells(rows[engine.KEY].to_numpy())
+                assert rows.num_rows <= 7 or np.unique(cells).size == 1
 
 
 class TestNotPermanent:

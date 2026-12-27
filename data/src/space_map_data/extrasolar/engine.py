@@ -95,13 +95,14 @@ ingest, then the lower number) and the other becomes its alias. Each merge is
 logged with both IDs and its evidence, kept in the ingest log and shown in the
 report. It stays unreviewed until `space-map-extrasolar review`.
 
-`commit` then works region by region. Each new object with a table row takes
-the next free serial in its home table and cell: brightest first, or largest
-first in a table that says so, ties by catalogue id. A rerun of a first
-ingest therefore gives the same IDs. Every table is rebuilt and merged by
-source order, the live IDs with no row left retire, and the manifest commits
-the segment and the tables together. A failure before that leaves the
-previous registry and tables in force.
+`commit` then works region by region, and splits a crowded region into slices
+of its cells. Each new object with a table row takes the next free serial in
+its home table and cell: brightest first, or largest first in a table that
+says so, ties by catalogue id. A rerun of a first ingest therefore gives the
+same IDs. Every table is rebuilt and merged by source order, the live IDs
+with no row left retire, and the manifest commits the segment and the tables
+together. A failure before that leaves the previous registry and tables in
+force.
 
 Input batches are Arrow tables with the columns of MATCH_FIELDS, plus the
 columns of every group whose source order names the source.
@@ -184,7 +185,7 @@ from space_map_data.extrasolar.tables import (
     merge_by_source_order,
 )
 from space_map_data.utils.arrays import find_sorted, floats, map_sorted, unique_sorted
-from space_map_data.utils.files import write_parquet
+from space_map_data.utils.files import ParquetFiles, write_parquet
 from space_map_data.utils.paths import PROJECT_ROOT, REGISTRY_BACKUP_DIR, REGISTRY_ROOT
 
 logger = logging.getLogger(__name__)
@@ -245,9 +246,13 @@ FLUSH_ROWS = 2_000_000
 CACHE_ROWS = 30_000_000
 # Threads that build the regions of a commit.
 COMMIT_THREADS = 8
-# Staged rows of the regions that the commit builds at one time. A row takes
-# about 4 KB at the peak of its region.
+# Staged rows of the slices that the commit builds at one time. A row takes
+# up to about 4 KB at the peak of its slice.
 COMMIT_ROWS = 4_000_000
+# Staged rows of a region that the commit holds at one time (`_RegionSlices`).
+SLICE_ROWS = 1_000_000
+# Columns that a read of a part of a row group decodes at one time.
+READ_COLUMNS = 32
 # Share of the live IDs that one ingest may retire unless told otherwise.
 MAX_RETIRED_SHARE = 0.01
 # Share of the live IDs whose older links one ingest may delete unless told
@@ -473,6 +478,34 @@ def _merge_table(table: TableDef, rows_of: dict[str, pa.Table]) -> pa.Table | No
 
 def _bools(table: pa.Table, name: str) -> np.ndarray:
     return table[name].fill_null(False).to_numpy()
+
+
+def _read_rows(paths: list[Path], wanted: np.ndarray) -> pa.Table:
+    """The rows of `paths` in order, where `wanted`, which is true for one or
+    more. It never holds a whole row group to keep a part of it."""
+    parts = []
+    start = 0
+    for path in paths:
+        with pq.ParquetFile(path) as file:
+            names = file.schema_arrow.names
+            for group in range(file.num_row_groups):
+                end = start + file.metadata.row_group(group).num_rows
+                here = wanted[start:end]
+                start = end
+                if here.all():
+                    parts.append(file.read_row_group(group))
+                elif here.any():
+                    # Batches of rows would hold a page of every column.
+                    mask = pa.array(here)
+                    columns = [
+                        column
+                        for some in itertools.batched(names, READ_COLUMNS)
+                        for column in file.read_row_group(group, list(some))
+                        .filter(mask)
+                        .columns
+                    ]
+                    parts.append(pa.table(columns, schema=file.schema_arrow))
+    return pa.concat_tables(parts)
 
 
 def _evict(cache: dict[int, tuple], rows: int, next_use: Callable[[int], float]) -> int:
@@ -820,6 +853,157 @@ class _Built:
     retired: np.ndarray
     # Source name → ROW_IDS, for the extensions.
     row_ids: dict[str, pa.Table]
+
+
+class _BuiltSlice(NamedTuple):
+    """What the commit of one slice of a region gives its region."""
+
+    counts: dict[str, int]
+    retired: np.ndarray
+    # The registry IDs that `_without_unreferenced` left out.
+    unreferenced: np.ndarray
+    # The kept keys that have an ID and data, and the IDs.
+    keys: np.ndarray
+    ids: np.ndarray
+
+
+class _SlicedFiles(NamedTuple):
+    """Files of the staging that the commit reads a slice at a time."""
+
+    paths: list[Path]
+    # The key of each row, which replaces the one in the files.
+    keys: np.ndarray
+    # The slice of each row, -1 where its object is in another region.
+    slices: np.ndarray
+
+    def read(self, number: int) -> pa.Table | None:
+        """The rows of a slice in the staged order, None when it has none."""
+        wanted = self.slices == number
+        if not wanted.any():
+            return None
+        rows = _read_rows(self.paths, wanted)
+        keys = pa.array(self.keys[wanted])
+        at = rows.schema.get_field_index(KEY)
+        if at < 0:
+            return rows.append_column(KEY, keys)
+        return rows.set_column(at, KEY, keys)
+
+
+class _RegionSlices:
+    """The staged content of a region, in slices of its cells for the commit.
+
+    A slice is a run of cells with at most SLICE_ROWS staged rows, or one
+    cell. All that the commit reads of an object goes by the cell of its kept
+    key, wherever its rows and ids were staged, and serials count per cell, so
+    a slice builds without the others. The slices are in cell order, the order
+    of the region files.
+    """
+
+    def __init__(self, run: IngestRun, region: int) -> None:
+        self.region = region
+        paths = run._staged_files("pending", region)
+        pending = read_parquet(paths, PENDING, [KEY, "cell"])
+        keys, cells = pending[KEY].to_numpy(), pending["cell"].to_numpy()
+        order = np.argsort(keys)
+        self._run_keys, self._run_cells = keys[order], cells[order]
+
+        # Source name → its files and the kept key of each row.
+        rows: dict[str, list[tuple[list[Path], np.ndarray]]] = defaultdict(list)
+        xids: list[tuple[list[Path], np.ndarray]] = []
+        for state in run.passes:
+            number = state.number
+            if region in state.regions:
+                kept = run._kept(run._read_keys(number, region))
+                rows[state.source.name].append(
+                    (run._staged_files("in", region, number), kept)
+                )
+            if routed := run._routed("rows", region, number):
+                kept = read_parquet(routed, PENDING, [KEY])[KEY].to_numpy()
+                rows[state.source.name].append((routed, kept))
+            for files in (
+                run._staged_files("xids", region, number),
+                run._routed("xids", region, number),
+            ):
+                found = read_parquet(files, RUN_XIDS, [KEY])[KEY].to_numpy()
+                xids.append((files, run._kept(found)))
+
+        # The first cell of each slice after the first.
+        self._starts = self._split([kept for f in rows.values() for _, kept in f])
+        self.count = self._starts.size + 1
+        self._pending = _SlicedFiles(paths, keys, self._of_cells(cells))
+        self._rows = {
+            name: [_SlicedFiles(*file, self.of(file[1])) for file in files]
+            for name, files in rows.items()
+        }
+        self._xids = [_SlicedFiles(*file, self.of(file[1])) for file in xids]
+
+    def _split(self, keys: list[np.ndarray]) -> np.ndarray:
+        starts: list[int] = []
+        if sum(found.size for found in keys) > SLICE_ROWS:
+            low, high = sky.region_cells(self.region)
+            rows = np.zeros(high - low, np.int64)
+            for found in keys:
+                cells = self._cells(found[key_region(found) == self.region])
+                rows += np.bincount(cells - low, minlength=rows.size)
+            ends = np.cumsum(rows)
+            at = done = 0
+            while ends[-1] - done > SLICE_ROWS:
+                fits = int(np.searchsorted(ends, done + SLICE_ROWS, "right"))
+                at = max(fits, at + 1)
+                done = int(ends[at - 1])
+                starts.append(low + at)
+        return np.array(starts, np.int64)
+
+    def _cells(self, keys: np.ndarray) -> np.ndarray:
+        """The cell of each kept key of the region."""
+        first = sky.region_cells(self.region)[0]
+        run_cells = map_sorted(self._run_keys, self._run_cells, keys, first)
+        return np.where(keys > 0, cell_of(keys), run_cells)
+
+    def _of_cells(self, cells: np.ndarray) -> np.ndarray:
+        # A region has 2^14 cells, so at most as many slices.
+        return np.searchsorted(self._starts, cells, "right").astype(np.int16)
+
+    def of(self, keys: np.ndarray) -> np.ndarray:
+        """The slice of the object of each kept key, -1 in another region."""
+        here = key_region(keys) == self.region
+        found = np.full(keys.size, -1, np.int16)
+        found[here] = self._of_cells(self._cells(keys[here])) if self.count > 1 else 0
+        return found
+
+    def rows(self, number: int) -> dict[str, pa.Table]:
+        """The staged rows of each source in a slice, with their kept keys."""
+        found = {}
+        for name, files in self._rows.items():
+            parts = [rows for f in files if (rows := f.read(number)) is not None]
+            if parts:
+                found[name] = pa.concat_tables(parts)
+        return found
+
+    def pending(self, number: int) -> pa.Table:
+        """The new objects of the run in a slice, those that joined another
+        object too (PENDING)."""
+        rows = self._pending.read(number)
+        return PENDING.empty_table() if rows is None else rows
+
+    def xids(self, number: int) -> pa.Table:
+        """The xids of the run in a slice, by kept key (RUN_XIDS)."""
+        parts = [rows for f in self._xids if (rows := f.read(number)) is not None]
+        return pa.concat_tables([RUN_XIDS.empty_table(), *parts])
+
+    def row_keys(self, name: str) -> pa.Table | None:
+        """The catalogue id and the kept key of each row of a source, in the
+        staged order (ROW_IDS). None when the source has no file here."""
+        parts = []
+        for paths, keys, slices in self._rows.get(name, []):
+            here = pa.array(slices >= 0)
+            ids = read_parquet(paths, ROW_IDS, ["catalogue_id"])["catalogue_id"]
+            parts.append(
+                pa.table(
+                    [ids.filter(here), pa.array(keys).filter(here)], schema=ROW_IDS
+                )
+            )
+        return pa.concat_tables(parts) if parts else None
 
 
 class _Part:
@@ -1376,9 +1560,22 @@ class IngestRun:
     def _staged(
         self, number: int, region: int, columns: list[str] | None = None
     ) -> pa.Table:
-        directory = self._pass_dir(number) / "in" / f"{region:03d}"
-        paths = sorted(directory.glob("*.parquet"))
+        paths = self._staged_files("in", region, number)
         return pa.concat_tables([pq.read_table(p, columns=columns) for p in paths])
+
+    def _staged_files(
+        self, kind: str, region: int, number: int | None = None
+    ) -> list[Path]:
+        """The `kind` files of a region of pass `number`, or of each pass in
+        turn."""
+        numbers = [p.number for p in self.passes] if number is None else [number]
+        return [
+            path
+            for n in numbers
+            for path in sorted(
+                (self._pass_dir(n) / kind / f"{region:03d}").glob("*.parquet")
+            )
+        ]
 
     def _match_rows(
         self, number: int, region: int, columns: list[str] | None = None
@@ -3289,7 +3486,10 @@ class IngestRun:
                 region, losers.get(region, []), joins, complete
             ),
             regions,
-            [sum(s.staged.get(region, 0) for s in self.passes) for region in regions],
+            [
+                min(SLICE_ROWS, sum(s.staged.get(region, 0) for s in self.passes))
+                for region in regions
+            ],
             COMMIT_THREADS,
             COMMIT_ROWS,
         ):
@@ -3689,7 +3889,10 @@ class IngestRun:
                 # A part has no object, so it has no region.
                 moving = np.flatnonzero((target != region) & (kept != 0))
                 if moving.size:
-                    rows = self._staged(state.number, region).take(moving)
+                    wanted = np.zeros(kept.size, bool)
+                    wanted[moving] = True
+                    files = self._staged_files("in", region, state.number)
+                    rows = _read_rows(files, wanted)
                     rows = rows.append_column(KEY, pa.array(kept[moving]))
                     self._write_routed(
                         "rows", state.number, region, rows, target[moving]
@@ -3737,13 +3940,11 @@ class IngestRun:
                 directory / f"p{number:02d}-{region:03d}.parquet",
             )
 
-    def _routed(
-        self, kind: str, region: int, number: int | None = None
-    ) -> pa.Table | None:
+    def _routed(self, kind: str, region: int, number: int | None = None) -> list[Path]:
+        """The files that `_write_routed` moved to a region."""
         directory = self.staging / "routed" / kind / f"{region:03d}"
         prefix = "" if number is None else f"p{number:02d}-"
-        paths = sorted(directory.glob(f"{prefix}*.parquet"))
-        return pa.concat_tables([pq.read_table(p) for p in paths]) if paths else None
+        return sorted(directory.glob(f"{prefix}*.parquet"))
 
     def _commit_regions(self) -> list[int]:
         found = set(self.registry.part_regions("ids"))
@@ -3754,25 +3955,6 @@ class IngestRun:
             if directory.is_dir():
                 found.update(int(path.name) for path in directory.iterdir())
         return sorted(found)
-
-    def _region_rows(self, region: int) -> dict[str, pa.Table]:
-        """The staged rows of each source whose kept key is in `region`."""
-        found: dict[str, pa.Table] = {}
-        for state in self.passes:
-            parts = []
-            if region in state.regions:
-                rows = self._staged(state.number, region)
-                kept = self._kept(self._read_keys(state.number, region))
-                here = (key_region(kept) == region) & (kept != 0)
-                parts.append(
-                    rows.filter(pa.array(here)).append_column(KEY, pa.array(kept[here]))
-                )
-            routed = self._routed("rows", region, state.number)
-            if routed is not None:
-                parts.append(routed)
-            if parts:
-                found[state.source.name] = pa.concat_tables(parts)
-        return found
 
     def _without_unreferenced(
         self, rows_of: dict[str, pa.Table]
@@ -3836,26 +4018,70 @@ class IngestRun:
         joins: np.ndarray,
         complete: bool,
     ) -> _Built:
-        """Mint, build the tables and write the segment of one region.
+        """Mint, build the tables and write the segment of one region, a slice
+        of its cells at a time.
 
         `losers` are the merges of the region as (loser, survivor), sorted.
         `joins` are the run keys that a minting row joined. It runs on a
         thread beside other regions, so it changes nothing on the run.
         """
+        slices = _RegionSlices(self, region)
         records = self.registry.read_part("ids", region)
+        record_slices = slices.of(records["id"].to_numpy())
+        loser_slices = slices.of(np.array([loser for loser, _ in losers], np.int64))
+        counts: dict[str, int] = defaultdict(int)
+        built: list[_BuiltSlice] = []
+        with ParquetFiles() as files:
+            for number in range(slices.count):
+                done = self._build_slice(
+                    slices,
+                    number,
+                    records.filter(pa.array(record_slices == number)),
+                    [losers[n] for n in np.flatnonzero(loser_slices == number)],
+                    joins,
+                    complete,
+                    files,
+                )
+                for name, count in done.counts.items():
+                    counts[name] += count
+                built.append(done)
+
+        keys = np.concatenate([b.keys for b in built])
+        order = np.argsort(keys)
+        keys, ids = keys[order], np.concatenate([b.ids for b in built])[order]
+        unreferenced = np.concatenate([b.unreferenced for b in built])
+        row_ids = {}
+        for name in sorted({name for e in self.extensions for name in e.sources}):
+            rows = slices.row_keys(name)
+            if rows is not None:
+                kept = rows["id"].to_numpy()
+                here = ~np.isin(kept, unreferenced)
+                rows = rows.set_column(
+                    1, "id", pa.array(map_sorted(keys, ids, kept, 0))
+                )
+                row_ids[name] = rows if here.all() else rows.filter(pa.array(here))
+        retired = np.sort(np.concatenate([b.retired for b in built]))
+        return _Built(counts, retired, row_ids)
+
+    def _build_slice(
+        self,
+        slices: _RegionSlices,
+        number: int,
+        records: pa.Table,
+        losers: list[tuple[int, int]],
+        joins: np.ndarray,
+        complete: bool,
+        files: ParquetFiles,
+    ) -> _BuiltSlice:
+        """`_build_region` for the objects of one slice, whose ID records are
+        `records`. It adds their rows to the `files` of the region."""
+        region = slices.region
         states = IdStates.build(records)
         old_live = states.id[states.status == STATUS_CODES[LIVE]]
         counts = {"live_before": old_live.size}
 
-        rows_of = self._region_rows(region)
-        rows_of, unreferenced = self._without_unreferenced(rows_of)
+        rows_of, unreferenced = self._without_unreferenced(slices.rows(number))
         counts["unreferenced"] = unreferenced.size
-        wanted = {name for e in self.extensions for name in e.sources}
-        extension_rows = {
-            name: rows.select(["catalogue_id", KEY])
-            for name, rows in rows_of.items()
-            if name in wanted
-        }
         merged = self._merge_tables(rows_of)
         del rows_of
         with_data = np.unique(
@@ -3869,12 +4095,8 @@ class IngestRun:
             )
         )
 
-        # The new objects kept in this region, minted when they have a row.
-        files = []
-        for state in self.passes:
-            directory = self._pass_dir(state.number) / "pending" / f"{region:03d}"
-            files += sorted(directory.glob("*.parquet"))
-        pending = read_parquet(files, PENDING)
+        # The new objects kept in this slice, minted when they have a row.
+        pending = slices.pending(number)
         keys = pending[KEY].to_numpy()
         kept = self._kept(keys)
         is_kept = kept == keys
@@ -3895,14 +4117,6 @@ class IngestRun:
 
         def to_ids(keys: np.ndarray) -> np.ndarray:
             return map_sorted(final_keys, final_ids, keys, 0)
-
-        row_ids = {
-            name: pa.table(
-                [rows["catalogue_id"], pa.array(to_ids(rows[KEY].to_numpy()))],
-                schema=ROW_IDS,
-            )
-            for name, rows in extension_rows.items()
-        }
 
         # Each table is held once: merged, then with its IDs.
         out: dict[str, pa.Table] = {}
@@ -3945,7 +4159,7 @@ class IngestRun:
             ],
             schema=IDS,
         )
-        run_xids = self._run_xids(region)
+        run_xids = slices.xids(number)
         xid_ids = to_ids(run_xids[KEY].to_numpy())
         keep = xid_ids > 0
         run_xids = run_xids.filter(pa.array(keep))
@@ -3980,10 +4194,10 @@ class IngestRun:
         ):
             if records_of.num_rows:
                 path = region_file(segment / part, region)
-                write_parquet(records_of, path, sync=True)
+                files.write(records_of, path, sync=True)
         if xid_records.num_rows:
             path = region_file(self.staging / OWN_DIR, region)
-            write_parquet(ordered.select(["own"]), path)
+            files.write(ordered.select(["own"]), path)
 
         out[self.metadata.slug] = self._metadata(
             region,
@@ -3999,24 +4213,8 @@ class IngestRun:
             if rows is not None and rows.num_rows:
                 path = region_file(self._table_dir(table), region)
                 rows = _with_computed(table, rows)
-                write_parquet(sort_by_cell(rows.cast(table.schema)), path, sync=True)
-        return _Built(counts, retiring, row_ids)
-
-    def _run_xids(self, region: int) -> pa.Table:
-        """The xids of the run whose kept key is in `region`."""
-        tables = []
-        for state in self.passes:
-            directory = self._pass_dir(state.number) / "xids" / f"{region:03d}"
-            xids = read_parquet(sorted(directory.glob("*.parquet")), RUN_XIDS)
-            kept = self._kept(xids[KEY].to_numpy())
-            here = key_region(kept) == region
-            tables.append(
-                xids.set_column(3, KEY, pa.array(kept)).filter(pa.array(here))
-            )
-            routed = self._routed("xids", region, state.number)
-            if routed is not None:
-                tables.append(routed)
-        return pa.concat_tables(tables) if tables else RUN_XIDS.empty_table()
+                files.write(sort_by_cell(rows.cast(table.schema)), path, sync=True)
+        return _BuiltSlice(counts, retiring, unreferenced, final_keys, final_ids)
 
     def _serials(self, new: pa.Table, records: pa.Table) -> np.ndarray:
         """IDs of new objects: the next free serials, brightest first, or
@@ -4291,11 +4489,10 @@ class IngestRun:
             old.set_column(3, "id", pa.array(ends, pa.int64())),
             new_xids.select(["catalogue", "release", "catalogue_id", "id"]),
         ]
-        inherited = self._routed("inherited", region)
-        if inherited is not None:
-            parts.append(
-                inherited.rename_columns(["catalogue", "release", "catalogue_id", "id"])
-            )
+        inherited = read_parquet(self._routed("inherited", region), INHERITED)
+        parts.append(
+            inherited.rename_columns(["catalogue", "release", "catalogue_id", "id"])
+        )
         xids = pa.concat_tables(parts)
         xids = xids.filter(pc.is_in(xids["id"], pa.array(live_ids, pa.int64())))
         keys = ["id", "catalogue", "release", "catalogue_id"]
