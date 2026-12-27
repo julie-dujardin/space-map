@@ -130,6 +130,7 @@ _VALUE_FORMS = (
     "facets",
     "harmonics",
     "gravity",
+    "band_depth",
 )
 _VALUE_OPTIONS = {
     "scale",
@@ -158,6 +159,11 @@ def _check_values(layout: object, where: str) -> None:
     Or the `gravity` of a PDS SHADR file or of a `.gfc` file: the `max_degree`
     that is drawn, as a free-air anomaly in Gal, against the pull of a sphere or
     of the `ellipsoid` that it names.
+    Or the `band_depth` of an absorption in scans of New Horizons LEISA: the
+    `band_um` and the `continuum_um` it is measured against, as wavelengths from
+    and to, the `filter_deg` that the scans are blurred to on the ground, and the
+    `noise` of the depth in each scan. The `grid` has a row for each scan: its
+    cube, its wavelengths and its geometry.
 
     Optional are `scale`, `nodata`, the `max` above which a stored value is no
     data, the `header_bytes` before the samples, `south_first` for rows that
@@ -196,6 +202,24 @@ def _check_values(layout: object, where: str) -> None:
         raise ValueError(
             f"{where}: `gravity` has a `max_degree`, and maybe `ellipsoid: GRS80`"
         )
+    if "band_depth" in layout and set(layout["band_depth"]) != {
+        "band_um",
+        "continuum_um",
+        "filter_deg",
+        "noise",
+    }:
+        raise ValueError(
+            f"{where}: `band_depth` has `band_um`, `continuum_um`, `filter_deg` "
+            "and `noise`"
+        )
+    if "band_depth" in layout and any(
+        low >= high
+        for low, high in (
+            layout["band_depth"]["band_um"],
+            layout["band_depth"]["continuum_um"],
+        )
+    ):
+        raise ValueError(f"{where}: `band_um` and `continuum_um` are [low, high]")
     if "ends" in layout and (
         len(layout["ends"]) != 2 or layout["ends"][0] == layout["ends"][1]
     ):
@@ -347,8 +371,24 @@ def check_layer(entry: dict, where: str) -> None:
         return
     if coloured and (scale is None or "classes" in scale):
         raise ValueError(f"{where}: `colour_from_scale` needs a `scale` of values")
-    if coloured and "grid" in entry and "label" not in entry.get("values", {}):
+    form = entry.get("values", {}).keys()
+    if coloured and "grid" in entry and not form & {"label", "band_depth"}:
         raise ValueError(f"{where}: a `grid` of values needs their `label`")
+    if "band_depth" in form:
+        noise = entry["values"]["band_depth"]["noise"]
+        scans = entry.get("grid")
+        if (
+            not scans
+            or not isinstance(noise, list)
+            or [len(scan) for scan in scans] != [3] * len(noise)
+        ):
+            raise ValueError(
+                f"{where}: `band_depth` needs a `grid` with 3 files for each `noise`"
+            )
+        if entry["file"] != scans[0][0]:
+            raise ValueError(f"{where}: `file` is the first of the `grid`")
+        if "ends" in scale and "ends" not in form:
+            raise ValueError(f"{where}: a `scale` with `ends` needs `ends` of `values`")
     if "ends" in entry.get("values", {}) and "ends" not in (scale or {}):
         raise ValueError(f"{where}: `ends` of `values` need a `scale` with `ends`")
     # The pyramid build reads the raw values.

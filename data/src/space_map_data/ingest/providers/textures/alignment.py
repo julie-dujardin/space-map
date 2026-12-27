@@ -1,5 +1,6 @@
 """Cylindrical equirectangular alignment to the renderer's convention."""
 
+import numpy as np
 from PIL import Image
 
 DEFAULT_ALIGNMENT = {"west_positive": False, "lon_at_left_deg": -180.0}
@@ -48,3 +49,22 @@ def align_cylindrical(
     out.paste(right, (0, 0))
     out.paste(left, (shift_px, 0))
     return out
+
+
+def sphere_points(lats: np.ndarray, lons: np.ndarray) -> np.ndarray:
+    """Points of the unit sphere at latitudes and longitudes in degrees."""
+    lat, lon = np.radians(lats), np.radians(lons)
+    return np.stack(
+        [np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=-1
+    )
+
+
+def cell_points(shape: tuple[int, int]) -> np.ndarray:
+    """The centre of each cell of a map of the globe in the renderer's
+    convention, on the unit sphere."""
+    rows, columns = shape
+    lons, lats = np.meshgrid(
+        (np.arange(columns) + 0.5) * 360 / columns - 180,
+        90 - (np.arange(rows) + 0.5) * 180 / rows,
+    )
+    return sphere_points(lats, lons)

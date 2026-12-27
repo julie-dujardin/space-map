@@ -18,8 +18,10 @@ from PIL import Image, ImageColor
 from scipy.spatial import KDTree
 
 from . import config
+from .alignment import cell_points, sphere_points
 from .encoding import linear_to_srgb
 from .harmonics import gravity_anomaly, magnetic_field
+from .leisa import band_depth
 
 log = logging.getLogger(__name__)
 
@@ -243,13 +245,6 @@ def _open_dataset(path: Path, name: str, shape: tuple[int, int]) -> np.ndarray:
         return np.asarray(dataset, np.float32)
 
 
-def _sphere_points(lats: np.ndarray, lons: np.ndarray) -> np.ndarray:
-    lat, lon = np.radians(lats), np.radians(lons)
-    return np.stack(
-        [np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=-1
-    )
-
-
 def _open_facets(path: Path, column: str, shape: tuple[int, int]) -> np.ndarray:
     """A value for each facet of a shape model as a map of the globe from
     180° W: a cell takes the facet nearest to its centre."""
@@ -259,13 +254,8 @@ def _open_facets(path: Path, column: str, shape: tuple[int, int]) -> np.ndarray:
         np.asarray(table[name], np.float64)
         for name in ("LATITUDE", "LONGITUDE", column)
     )
-    rows, columns = shape
-    cell_lons, cell_lats = np.meshgrid(
-        (np.arange(columns) + 0.5) * 360 / columns - 180,
-        90 - (np.arange(rows) + 0.5) * 180 / rows,
-    )
-    tree = KDTree(_sphere_points(lats, lons))
-    return values[tree.query(_sphere_points(cell_lats, cell_lons))[1]]
+    tree = KDTree(sphere_points(lats, lons))
+    return values[tree.query(cell_points(shape))[1]]
 
 
 def _mean_of_corners(nodes: np.ndarray) -> np.ndarray:
@@ -321,6 +311,8 @@ def _open_values(
             )
         elif "facets" in layout:
             samples = _open_facets(path, layout["facets"], (rows, columns))
+        elif "band_depth" in layout:
+            samples = band_depth(grid or [], (rows, columns), **layout["band_depth"])
         elif "label" in layout:
             samples = _open_pds_grid(grid or [[path]], (rows, columns))
         else:

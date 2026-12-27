@@ -41,12 +41,35 @@ CLASSES = [
     {"colour": "#ca9475", "label": "Middle Noachian highland unit"},
     {"colour": "#80cc28", "label": "Late Hesperian lowland unit"},
 ]
+ENDS = {"ends": ["weaker", "stronger"], "colours": ["#000000", "#ff0000"]}
+
+
+def _band_depth(**change: object) -> dict:
+    return _scaled({"stops": STOPS}) | {
+        "colour_from_scale": True,
+        "tiles": False,
+        "file": "cube.fit",
+        "grid": [["cube.fit", "wavelengths.fit", "geometry.fit"]],
+        "values": {
+            "shape": [2, 4],
+            "band_depth": {
+                "band_um": [1.9, 2.1],
+                "continuum_um": [1.7, 1.8],
+                "filter_deg": 1,
+                "noise": [0.1],
+            }
+            | change,
+        },
+    }
 
 
 class TestCheckLayer:
     def test_accepts_a_layer_and_an_entry_without_one(self):
         check_layer(_entry("naif-499", "gedr.tif", **LAYER), "x")
         check_layer(_entry("naif-499", "mars.tif"), "x")
+
+    def test_accepts_a_band_depth(self):
+        check_layer(_entry("naif-901", "x", **LAYER) | _band_depth(), "x")
 
     @pytest.mark.parametrize(
         "scale",
@@ -151,6 +174,14 @@ class TestCheckLayer:
                 },
                 "maybe `ellipsoid: GRS80`",
             ),
+            ({"values": {"shape": [2, 4], "band_depth": {}}}, "has `band_um`"),
+            (_band_depth(noise=[0.1, 0.2]), "3 files for each `noise`"),
+            (_band_depth(noise=0.1), "3 files for each `noise`"),
+            (_band_depth(noise=[]) | {"grid": []}, "3 files for each `noise`"),
+            (_band_depth(band_um=[2.1, 1.9]), "are \\[low, high\\]"),
+            (_band_depth(continuum_um=[1.8, 1.7]), "are \\[low, high\\]"),
+            (_band_depth() | {"file": "other.fit"}, "first of the `grid`"),
+            (_band_depth() | _scaled(ENDS), "needs `ends` of `values`"),
             ({"values": {"shape": [2, 4], "label": "fits"}}, "is `pds3`"),
             (
                 {"values": {"shape": [2, 4], "label": "pds3", "corners": True}},
