@@ -926,6 +926,7 @@
 	"panorama_map_expand": "タイムラインを表示",
 	"panorama_map_collapse": "タイムラインを隠す",
 	"image_view_on_commons": "Commons で表示",
+	"image_view_source": "出典",
 	"image_drawn_credit": "{label}：{works}",
 	"image_drawn_work": "{name}（{license}）",
 	"image_open_viewer": "原寸画像を開く",

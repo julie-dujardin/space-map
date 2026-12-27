@@ -216,7 +216,9 @@
 				target="_blank"
 				rel="noopener noreferrer"
 				class="inline-flex items-center gap-1"
-				>{m.image_view_on_commons()}<ExternalLinkIcon class="size-3 shrink-0" /></a
+				>{image?.url ? m.image_view_source() : m.image_view_on_commons()}<ExternalLinkIcon
+					class="size-3 shrink-0"
+				/></a
 			>
 		{/if}
 	</div>

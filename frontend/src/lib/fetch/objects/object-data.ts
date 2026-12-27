@@ -100,6 +100,13 @@ export interface ObjectImage {
 	 *  than a caption. Absent when the filename says as much — the tile falls
 	 *  back to `imageLabel(file)`. The localized bundle overrides per language. */
 	title?: string;
+	/** A cutout of a sky survey (SDSS, Pan-STARRS, DSS, Legacy Surveys…), not
+	 *  a photograph of its subject. */
+	survey?: true;
+	/** Where a picture outside the Commons bundles is served whole, such as a
+	 *  galaxy's survey picture. Its one variant is this URL, and `file` only
+	 *  keys it. */
+	url?: string;
 }
 
 /**

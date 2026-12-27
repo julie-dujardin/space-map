@@ -132,6 +132,20 @@ export function heroImage<I = ObjectImage>(
 	return source?.images?.[0] ?? source?.galleries?.[0]?.images?.[0];
 }
 
+/**
+ * A galaxy's own pictures with its survey picture `hero`: after the
+ * photographs, before the survey cutouts. So it leads the page unless a
+ * photograph exists.
+ */
+export function withGalaxyHero<I extends Pick<ObjectImage, 'survey'>>(
+	images: I[] | undefined,
+	hero: I | null | undefined
+): I[] | undefined {
+	if (!hero) return images;
+	const own = images ?? [];
+	return [...own.filter((i) => !i.survey), hero, ...own.filter((i) => i.survey)];
+}
+
 /** Shelf order mirroring the drawer's tab bar: the object's own pictures
  *  lead, then one shelf per aspect. A shelf naming a subject rather than an
  *  aspect (a collection's members) has no tab to follow and trails behind. */

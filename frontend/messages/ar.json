@@ -930,6 +930,7 @@
 	"panorama_map_expand": "إظهار الخط الزمني",
 	"panorama_map_collapse": "إخفاء الخط الزمني",
 	"image_view_on_commons": "عرض في كومنز",
+	"image_view_source": "المصدر",
 	"image_drawn_credit": "{label}: {works}",
 	"image_drawn_work": "{name} ({license})",
 	"image_open_viewer": "فتح الصورة بالحجم الكامل",

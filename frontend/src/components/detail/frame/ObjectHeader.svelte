@@ -3,7 +3,11 @@
 	import ImagesIcon from '@lucide/svelte/icons/images';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import type { GlobalObjectData, LocalizedObjectData } from '#lib/fetch/objects/object-data.ts';
+	import type {
+		GlobalObjectData,
+		LocalizedObjectData,
+		ObjectImage
+	} from '#lib/fetch/objects/object-data.ts';
 	import { pickImageUrl } from '#lib/fetch/objects/images.ts';
 	import { formatCategory, formatObjectType } from '#lib/format/satellite.ts';
 	import { formatNumber } from '#lib/format/quantities.ts';
@@ -13,6 +17,8 @@
 	interface Props {
 		global: GlobalObjectData | null;
 		localized: LocalizedObjectData | null;
+		/** The page's own pictures. The first one is shown here. */
+		images?: ObjectImage[];
 		fallbackName: string | null;
 		/** The viewer, opened on the picture shown here. */
 		galleryHref?: string;
@@ -33,6 +39,7 @@
 	let {
 		global,
 		localized,
+		images,
 		fallbackName,
 		galleryHref,
 		onShowGallery,
@@ -56,7 +63,6 @@
 	}
 
 	let name = $derived(localized?.name ?? global?.name ?? fallbackName ?? m.unknown());
-	let images = $derived(global?.images);
 	let firstImage = $derived(images?.[0]);
 	// Sidebar preview is capped at max-h-48 (192 CSS px). Request ~600 device
 	// px to cover the highest-DPR phones with a single bucket — pickImageUrl

@@ -90,6 +90,8 @@ export interface GalaxyImages {
 	tree: string;
 	card: string;
 	map: string;
+	/** The galaxy page's survey picture. Absent from exports before it (2026-12). */
+	hero?: string;
 	token: string;
 	distribution: string;
 	/** Absent from exports that published before them (2026-12). */
@@ -253,6 +255,18 @@ export function extrasolarPermanent(e: unknown): boolean {
  *  `distribution` (the same ladder as surface maps). */
 export function extrasolarAllowed(entry: { distribution?: string }): boolean {
 	return textureAllowed(entry.distribution);
+}
+
+/** Whether this host may show the images of galaxy `id`; with `id` null,
+ *  whether it may show any galaxy's. */
+export function galaxyImagesAllowed(
+	images: Pick<GalaxyImages, 'tiers' | 'distribution'>,
+	id: number | null
+): boolean {
+	const { tiers, distribution } = images;
+	// An export without `tiers` gates every image on its strictest tier.
+	if (!tiers) return extrasolarAllowed({ distribution });
+	return id === null || extrasolarAllowed({ distribution: tiers[id] });
 }
 
 /** Fill a path pattern of `metadata.json`: `{name}`, `{level}`, `{pixel}`, `{id}`. */

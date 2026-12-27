@@ -1,8 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { configureHost } from '#lib/host.ts';
+import { fetchImageMetadata, imageSrcset, pickImageUrl } from '#lib/fetch/objects/images.ts';
 import { Container } from './container';
+import type { GalaxyImages } from './files';
 import {
 	catalogueCounts,
 	centralHoleId,
+	galaxyHero,
 	galaxyRow,
 	hostDistance,
 	hostGalaxy,
@@ -332,5 +336,67 @@ describe('what gives the distance of the galaxy of a record', () => {
 			gravity
 		]);
 		expect([found?.group, found?.works]).toEqual([null, [gravity]]);
+	});
+});
+
+describe('galaxyHero', () => {
+	const IMAGES: GalaxyImages = {
+		tree: 'gximg',
+		card: 'card/{id}.webp',
+		map: 'map/{id}.webp',
+		hero: 'hero/{id}.webp',
+		token: 'tok',
+		distribution: 'non-commercial',
+		tiers: { 9: 'non-commercial' }
+	};
+	const HERO_URL = 'https://tiles.test/v1/gximg/hero/7.webp?v=tok';
+
+	afterEach(() => {
+		configureHost({});
+		vi.unstubAllGlobals();
+	});
+
+	it('is the picture of the tree at its URL, credited, as its one variant', () => {
+		configureHost({ tilesUrl: 'https://tiles.test', textures: 'open' });
+		const hero = galaxyHero(IMAGES, 7)!;
+		expect(hero).toEqual({
+			file: 'hero/7.webp',
+			url: HERO_URL,
+			kind: 'photo',
+			attr: 'credit',
+			variants: { s: 'webp' }
+		});
+		const image = { ...hero, source_url: '' };
+		expect([pickImageUrl(image, 2000), imageSrcset(image)]).toEqual([HERO_URL, `${HERO_URL} 512w`]);
+	});
+
+	it("is none where the host may not show the galaxy's tier, or the tree has none", () => {
+		configureHost({ tilesUrl: 'https://tiles.test', textures: 'open' });
+		expect(galaxyHero(IMAGES, 9)).toBeNull();
+		expect(galaxyHero({ ...IMAGES, tiers: undefined }, 7)).toBeNull();
+		expect(galaxyHero({ ...IMAGES, hero: undefined }, 7)).toBeNull();
+		expect(galaxyHero(undefined, 7)).toBeNull();
+		configureHost({ tilesUrl: 'https://tiles.test', textures: 'non-commercial' });
+		expect(galaxyHero(IMAGES, 9)?.file).toBe('hero/9.webp');
+	});
+
+	it('takes its credit from its own file, and reads no sidecar', async () => {
+		configureHost({ tilesUrl: 'https://tiles.test', textures: 'open' });
+		const credit = { source_url: 'https://survey.test/terms', artist: 'Survey' };
+		const json = JSON.stringify(credit);
+		const bytes = new TextEncoder().encode(`RIFF....SPACEMAP-META:v1:${json.length}:${json}`);
+		const image = { ...galaxyHero(IMAGES, 7)!, source_url: '' };
+		const served = vi.fn<(url: string) => Promise<Response>>(async () => new Response(bytes));
+		vi.stubGlobal('fetch', served);
+		expect(await fetchImageMetadata(image)).toEqual(credit);
+		const missing = vi.fn<(url: string) => Promise<Response>>(
+			async () => new Response('', { status: 404 })
+		);
+		vi.stubGlobal('fetch', missing);
+		expect(await fetchImageMetadata(image)).toBeNull();
+		expect([...served.mock.calls, ...missing.mock.calls].map(([url]) => url)).toEqual([
+			HERO_URL,
+			HERO_URL
+		]);
 	});
 });

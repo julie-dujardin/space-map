@@ -44,6 +44,7 @@ import {
 } from '#lib/fetch/extrasolar/__fixtures__/synthetic.ts';
 
 import { GALAXY, galaxyExport } from '#lib/fetch/extrasolar/__fixtures__/galaxy.ts';
+import { GALAXY_TREE, type ExtrasolarTree } from '#lib/fetch/extrasolar/files.ts';
 import * as m from '#lib/paraglide/messages.js';
 
 const ORIGIN = 'https://spacemap.test';
@@ -549,16 +550,24 @@ describe('loadStarSeo on a galaxy', () => {
 		'/v1/objects/en/0.json.gz': () => gz({ [`x-${GALAXY}`]: localized })
 	});
 
-	/** The galaxy export at XS, and its object entry at DATA. */
-	function stubGalaxy(localized: object) {
+	/** The galaxy export at XS, and its object entry at DATA. With `hero`, the
+	 *  galaxy tree names a survey picture, with these bytes or with none. */
+	function stubGalaxy(localized: object | null, hero?: Uint8Array | null) {
 		const { meta, payloads } = galaxyExport();
-		const files = entry(localized);
+		if (hero !== undefined) {
+			const image = { tree: 'gximg', hero: 'hero/{id}.webp', token: 'img', distribution: 'open' };
+			meta.trees[GALAXY_TREE] = { image } as unknown as ExtrasolarTree;
+		}
+		const files = localized ? entry(localized) : {};
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(async (input: string) => {
 				const url = new URL(input);
 				if (url.origin === DATA)
 					return files[url.pathname]?.() ?? new Response('', { status: 404 });
+				if (hero && url.pathname === `/v1/gximg/hero/${GALAXY}.webp`) {
+					return new Response(Uint8Array.from(hero));
+				}
 				const path = url.pathname.replace(/^\/v1\/x\//, '');
 				if (path === 'metadata.json') return Response.json(meta);
 				const payload = payloads[path];
@@ -590,6 +599,87 @@ describe('loadStarSeo on a galaxy', () => {
 		expect(seo?.title).toBe('Milky Way - Space Map');
 		expect(seo?.description).toBe(m.seo_galaxy_description({ name: 'Milky Way' }));
 		expect(seo?.description).not.toBe(m.seo_star_description({ name: 'Milky Way' }));
+	});
+
+	const credit = (artist: string) => {
+		const json = JSON.stringify({
+			source_url: 'https://survey.test',
+			license: { name: 'CC BY 4.0' },
+			artist
+		});
+		return new TextEncoder().encode(`RIFF....SPACEMAP-META:v1:${json.length}:${json}`);
+	};
+	const HERO = `https://xs.test/v1/gximg/hero/${GALAXY}.webp?v=img`;
+
+	it('takes its survey picture as its card image, credited, with no object entry', async () => {
+		stubGalaxy(null, credit('Survey team'));
+		const page = await loadStarSeo(String(GALAXY), request(`/x/${GALAXY}`));
+		const seo = page?.kind === 'page' ? page.seo : null;
+		expect(seo?.image).toBe(HERO);
+		expect(seo?.description).toMatch(/^Image: Survey team \(CC BY 4\.0\)\. /);
+	});
+
+	it('leads with a photograph of its entry over its survey picture', async () => {
+		stubGalaxy({}, credit('Survey team'));
+		stubPages({
+			[`o/x-${GALAXY}`]: {
+				v: 'img1',
+				global: {
+					name: 'Milky Way',
+					images: [
+						{
+							file: 'Sky.jpg',
+							kind: 'photo',
+							attr: 'credit',
+							variants: { m: 'webp' },
+							survey: true
+						},
+						{ file: 'Photo.jpg', kind: 'photo', attr: 'credit', variants: { m: 'webp' } }
+					]
+				},
+				localized: {},
+				credits: { 'Photo.jpg': { license: { name: 'CC0' }, artist: 'Photographer' } }
+			}
+		});
+		const page = await loadStarSeo(String(GALAXY), request(`/x/${GALAXY}`));
+		const seo = page?.kind === 'page' ? page.seo : null;
+		expect(seo?.image).toContain('/v1/images/Photo.jpg/m.webp');
+		expect(seo?.description).toMatch(/^Image: Photographer/);
+	});
+
+	it('falls back to the pictures of its entry where its survey picture is missing', async () => {
+		stubGalaxy({}, null);
+		stubPages({
+			[`o/x-${GALAXY}`]: {
+				v: 'img1',
+				global: {
+					name: 'Milky Way',
+					images: [
+						{
+							file: 'Sky.jpg',
+							kind: 'photo',
+							attr: 'credit',
+							variants: { m: 'webp' },
+							survey: true
+						}
+					]
+				},
+				localized: {},
+				credits: { 'Sky.jpg': { license: { name: 'CC BY 4.0' }, artist: 'SDSS' } }
+			}
+		});
+		const page = await loadStarSeo(String(GALAXY), request(`/x/${GALAXY}`));
+		const seo = page?.kind === 'page' ? page.seo : null;
+		expect(seo?.image).toContain('/v1/images/Sky.jpg/m.webp');
+		expect(seo?.description).toMatch(/^Image: SDSS/);
+	});
+
+	it('has no card image where its survey picture is missing', async () => {
+		stubGalaxy(null, null);
+		const page = await loadStarSeo(String(GALAXY), request(`/x/${GALAXY}`));
+		const seo = page?.kind === 'page' ? page.seo : null;
+		expect(seo?.image).toBeUndefined();
+		expect(seo?.description).toBe(m.seo_galaxy_description({ name: 'Milky Way' }));
 	});
 });
 

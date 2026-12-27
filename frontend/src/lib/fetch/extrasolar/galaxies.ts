@@ -6,9 +6,23 @@
  */
 
 import { cloudDepth, type CloudDepth } from './magellanic';
-import { fetchObjectDetail, type ValueReference } from '#lib/fetch/objects/object-data.ts';
+import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
+import {
+	fetchObjectDetail,
+	type ObjectImage,
+	type ValueReference
+} from '#lib/fetch/objects/object-data.ts';
+import { extractEmbeddedImageMetadata, imageMetadataText } from '#lib/fetch/objects/images.ts';
 import { familiesOf } from './families';
-import type { ExtrasolarMetadata } from './files';
+import {
+	GALAXY_TREE,
+	extrasolarPath,
+	extrasolarUrl,
+	fetchExtrasolarMetadata,
+	galaxyImagesAllowed,
+	type ExtrasolarMetadata,
+	type GalaxyImages
+} from './files';
 import { extrasolarObjectId, tableOf } from './ids';
 import {
 	BLACK_HOLE_MASS_SLUG,
@@ -157,6 +171,57 @@ export type GalaxyGroup =
 
 export function isGalaxy(record: ExtrasolarRecord): boolean {
 	return record.home === REDSHIFT_SLUG;
+}
+
+/** What a galaxy's survey picture is before its file is read. */
+export type GalaxyHero = Pick<ObjectImage, 'file' | 'kind' | 'attr' | 'variants'> & { url: string };
+
+/**
+ * The survey picture of galaxy `id` for its page, where the tree has one and
+ * this host may show its tier. Its file can still be missing. It needs a
+ * credit, and fits the 512 px variant.
+ */
+export function galaxyHero(images: GalaxyImages | undefined, id: number): GalaxyHero | null {
+	if (!images?.hero || !galaxyImagesAllowed(images, id)) return null;
+	const file = extrasolarPath(images.hero, { id });
+	return {
+		file,
+		url: extrasolarUrl(file, images.token, images.tree),
+		kind: 'photo',
+		attr: 'credit',
+		variants: { s: 'webp' }
+	};
+}
+
+/**
+ * The survey picture of galaxy `id`, with its credit and size from its file.
+ * Null where it has none, or its file is missing, has no credit or does not
+ * decode.
+ */
+export async function fetchGalaxyHero(id: number): Promise<ObjectImage | null> {
+	try {
+		const meta = await fetchExtrasolarMetadata();
+		const hero = galaxyHero(meta?.trees[GALAXY_TREE]?.image, id);
+		if (!hero) return null;
+		const res = await fetchWithTimeout(hero.url, { priority: 'low' });
+		if (!res.ok) return null;
+		const bytes = new Uint8Array(await res.arrayBuffer());
+		const credit = extractEmbeddedImageMetadata(bytes);
+		if (!credit) return null;
+		const bitmap = await createImageBitmap(new Blob([bytes]));
+		const { width, height } = bitmap;
+		bitmap.close();
+		return {
+			...hero,
+			source_url: credit.source_url,
+			title: imageMetadataText(credit.description),
+			width,
+			height
+		};
+	} catch (e) {
+		console.warn(`[galaxy] no survey picture for ${id}:`, e);
+		return null;
+	}
 }
 
 /** A column at the figures it holds: a float32 without its float64 residue. */

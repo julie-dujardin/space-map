@@ -954,6 +954,7 @@
 	"panorama_map_expand": "Mostrar a cronologia",
 	"panorama_map_collapse": "Ocultar a cronologia",
 	"image_view_on_commons": "Ver no Commons",
+	"image_view_source": "Fonte",
 	"image_drawn_credit": "{label}: {works}",
 	"image_drawn_work": "{name} ({license})",
 	"image_open_viewer": "Abrir imagem em tamanho real",

@@ -36,7 +36,7 @@ import {
 	type BundlePair,
 	type BundlePairDescriptor
 } from '#lib/fetch/bundle-pair.ts';
-import { heroImage } from '#lib/fetch/objects/galleries.ts';
+import { heroImage, withGalaxyHero } from '#lib/fetch/objects/galleries.ts';
 import { shortCount } from '#lib/about/about-figures.ts';
 import { diameterKmFromH } from '#lib/math/h-magnitude.ts';
 import { formatKm } from '#lib/format/distance.ts';
@@ -62,6 +62,7 @@ import { Container } from '#lib/fetch/extrasolar/container.ts';
 import {
 	EXTRASOLAR_FORMAT,
 	ExtrasolarStaleError,
+	GALAXY_TREE,
 	extrasolarAllowed,
 	extrasolarPath,
 	type ExtrasolarMetadata
@@ -71,7 +72,7 @@ import { extrasolarObjectId, planetObjectId } from '#lib/fetch/extrasolar/ids.ts
 import type { SkyCultureFile } from '#lib/fetch/extrasolar/skycultures.ts';
 import { SKY_CULTURE_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
 import { ExtrasolarLookup } from '#lib/fetch/extrasolar/lookup.ts';
-import { isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
+import { galaxyHero, isGalaxy, type GalaxyHero } from '#lib/fetch/extrasolar/galaxies.ts';
 import { isNebula } from '#lib/fetch/extrasolar/nebulae.ts';
 import { PlanetCatalogue } from '#lib/fetch/extrasolar/planets.ts';
 
@@ -93,7 +94,7 @@ export interface SeoMeta {
 }
 
 /** What this file reads of an image. */
-type SeoImage = Pick<ObjectImage, 'file' | 'kind' | 'attr' | 'variants'>;
+type SeoImage = Pick<ObjectImage, 'file' | 'kind' | 'attr' | 'variants' | 'url' | 'survey'>;
 
 // What this file reads of each bundle entry. A page record carries these
 // fields alone, so `export/seo_pages.py` keeps the same lists.
@@ -282,11 +283,8 @@ function pickOgImage(images: SeoImage[] | undefined, cards: CardSource): OgPick 
 		const ext = img.variants[label];
 		if (!ext) continue;
 		const path = `/v1/images/${encodeURIComponent(img.file)}/${label}.${ext}`;
-		return {
-			url: absolutize(versioned(`${imagesBase()}${path}`, cards.imagesVersion), cards.url.origin),
-			image: img,
-			attr: img.attr
-		};
+		const url = img.url ?? versioned(`${imagesBase()}${path}`, cards.imagesVersion);
+		return { url: absolutize(url, cards.url.origin), image: img, attr: img.attr };
 	}
 	return undefined;
 }
@@ -333,6 +331,13 @@ async function fetchImageCredit(image: SeoImage, exp: SeoExport): Promise<string
 	return sidecar ? buildCredit(await gunzipJson(sidecar), exp.lang) : null;
 }
 
+/** The credit of a picture served whole at `url`, from its EXIF. */
+async function urlCredit(url: string, lang: string): Promise<string | null> {
+	const res = await fetchExport(url, AbortSignal.timeout(LOOKUP_TIMEOUT_MS));
+	const meta = res && extractEmbeddedImageMetadata(new Uint8Array(await res.arrayBuffer()));
+	return meta ? buildCredit(meta, lang) : null;
+}
+
 /** Resolve the card image + description together: a `credit`-tier image is only
  *  used when we can front-load its attribution; otherwise it's dropped so the
  *  card degrades to no image rather than an uncredited one. */
@@ -344,8 +349,18 @@ async function resolveOgCard(
 	const pick = pickOgImage(images, cards);
 	if (!pick) return { description: baseDescription };
 	if (pick.attr === 'free') return { image: pick.url, description: baseDescription };
-	// An image whose credit cannot be read is one that cannot be credited.
-	const credit = await cards.credit(pick.image).catch(() => null);
+	// An image whose credit cannot be read is one that cannot be credited. A
+	// galaxy's survey picture may not exist: the pictures behind it stand.
+	const credit = await (
+		pick.image.url ? urlCredit(pick.url, cards.lang) : cards.credit(pick.image)
+	).catch(() => null);
+	if (!credit && pick.image.url) {
+		return resolveOgCard(
+			images?.filter((image) => image !== pick.image),
+			baseDescription,
+			cards
+		);
+	}
 	if (!credit) return { description: baseDescription };
 	return { image: pick.url, description: `${credit}. ${baseDescription}` };
 }
@@ -900,8 +915,7 @@ function requestFiles(url: URL): RequestFiles {
 
 /** The lookup of the client over one request's files, with its own caches. A
  *  file from another export throws. */
-function requestLookup(url: URL): ExtrasolarLookup {
-	const files = requestFiles(url);
+function requestLookup(files: RequestFiles): ExtrasolarLookup {
 	return new ExtrasolarLookup(
 		{
 			metadata: files.metadata,
@@ -958,23 +972,21 @@ function aliasPage(href: string, url: URL): ExtrasolarPage {
  * the Metadata row alone gives the meta.
  */
 export async function loadStarSeo(idText: string, url: URL): Promise<ExtrasolarPage | null> {
-	const lookup = requestLookup(url);
-	const found = await lookup.live(idText, { data: false });
+	const files = requestFiles(url);
+	const found = await requestLookup(files).live(idText, { data: false });
 	if (found.kind !== 'live') return null;
 	const { id, metadata } = found.record;
 	const fileId = extrasolarObjectId(id);
 	if (String(id) !== idText) {
 		return aliasPage(absoluteHref(bodyHref(fileId, metadata.name ?? ''), url), url);
 	}
+	const galaxy = isGalaxy(found.record);
 	const meta = await entryMeta(
 		metadata.object ? fileId : null,
 		metadata.name ?? '',
-		isGalaxy(found.record)
-			? galaxyDescription
-			: isNebula(found.record)
-				? nebulaDescription
-				: starDescription,
-		url
+		galaxy ? galaxyDescription : isNebula(found.record) ? nebulaDescription : starDescription,
+		url,
+		{ hero: galaxy ? galaxyHero((await files.metadata()).trees[GALAXY_TREE]?.image, id) : null }
 	);
 	return {
 		kind: 'page',
@@ -993,14 +1005,18 @@ export async function loadStarSeo(idText: string, url: URL): Promise<ExtrasolarP
  * takes its name and its card image from it, as a body does, and with
  * `wikidataDescription` the Wikidata description in the reader's language.
  * Else `name`, and the description that `describe` writes. Without the object
- * bundles the entry is left out.
+ * bundles the entry is left out. A galaxy's survey picture (`hero`) joins the
+ * entry's pictures.
  */
 async function entryMeta(
 	fileId: string | null,
 	name: string,
 	describe: (name: string) => string,
 	url: URL,
-	wikidataDescription = true
+	{
+		wikidataDescription = true,
+		hero = null
+	}: { wikidataDescription?: boolean; hero?: GalaxyHero | null } = {}
 ): Promise<{ name: string; description: string; image?: string }> {
 	const entry = fileId
 		? await entrySubject(fileId, url).catch((e: unknown) => {
@@ -1013,8 +1029,16 @@ async function entryMeta(
 		wikidataDescription && entry?.localized?.description
 			? ucfirst(cleanDescription(entry.localized.description))
 			: describe(own);
-	if (!entry) return { name: own, description };
-	return { name: own, ...(await resolveOgCard(entry.global?.images, description, entry.cards)) };
+	if (!entry && !hero) return { name: own, description };
+	// The survey picture has its own URL and credit. It reads no bundle.
+	const cards: CardSource = entry?.cards ?? {
+		url,
+		lang: getLocale(),
+		imagesVersion: undefined,
+		credit: async () => null
+	};
+	const images = withGalaxyHero<SeoImage>(entry?.global?.images, hero);
+	return { name: own, ...(await resolveOgCard(images, description, cards)) };
 }
 
 /** An extrasolar object entry from its page record, else from the bundles. */
@@ -1055,7 +1079,7 @@ export async function loadPlanetSeo(
 		localName(planet),
 		(name) => m.seo_planet_description({ name, host: hostName }),
 		url,
-		false
+		{ wikidataDescription: false }
 	);
 	return {
 		kind: 'page',

@@ -45,7 +45,9 @@ export function pickImageUrl(image: ObjectImage, targetDevicePx: number): string
 export function variantUrl(image: ObjectImage, label: VariantLabel): string | undefined {
 	const ext = image.variants[label];
 	if (!ext) return undefined;
-	return versionedImageUrl(`/v1/images/${encodeURIComponent(image.file)}/${label}.${ext}`);
+	return (
+		image.url ?? versionedImageUrl(`/v1/images/${encodeURIComponent(image.file)}/${label}.${ext}`)
+	);
 }
 
 /** Pre-picked thumbnail descriptor: a single emitted variant, as written by
@@ -158,6 +160,8 @@ export async function fetchImageMetadata(image: ObjectImage): Promise<ImageMetad
 			// Embed miss or network hiccup — the sidecar below is authoritative.
 		}
 	}
+	// A picture outside the bundles has no sidecar.
+	if (image.url) return null;
 	const res = await fetch(sidecarUrl(image));
 	if (!res.ok) return null;
 	const ds = new DecompressionStream('gzip');

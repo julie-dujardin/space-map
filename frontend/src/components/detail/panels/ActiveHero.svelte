@@ -150,6 +150,7 @@
 	<ObjectHeader
 		global={data?.global ?? null}
 		localized={data?.localized ?? null}
+		images={gallery.ownImages}
 		{fallbackName}
 		leadingBadges={groupHeaderBadges ??
 			badges ??

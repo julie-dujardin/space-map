@@ -15,9 +15,15 @@ import {
 	buildGalleries,
 	FEATURES_GALLERY,
 	MOONS_GALLERY,
-	RINGS_GALLERY
+	RINGS_GALLERY,
+	withGalaxyHero,
+	type GallerySource
 } from '#lib/fetch/objects/galleries.ts';
-import { fetchObjectDetail, type ObjectDetailData } from '#lib/fetch/objects/object-data.ts';
+import {
+	fetchObjectDetail,
+	type ObjectDetailData,
+	type ObjectImage
+} from '#lib/fetch/objects/object-data.ts';
 import { pickImageUrl } from '#lib/fetch/objects/images.ts';
 import type { GroupDetailData } from '#lib/fetch/groups/details.ts';
 import type { NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
@@ -43,6 +49,8 @@ export interface GalleryStateDeps {
 	isGroupMode: () => boolean;
 	data: () => ObjectDetailData | null;
 	groupDetail: () => GroupDetailData | null;
+	/** A galaxy's survey picture, which joins its own pictures. */
+	hero: () => ObjectImage | null;
 	bodyId: () => string | undefined;
 	displayName: () => string;
 	appState: () => AppState;
@@ -63,6 +71,8 @@ export class GalleryState {
 	// A pooled gallery picture is labelled by its subject rather than its
 	// filename, so the names resolved by the members/surface models land here.
 	readonly subjectNames: Map<string, string>;
+	/** The pictures the page header shows the first of. */
+	readonly ownImages: ObjectImage[] | undefined;
 	readonly galleries: Gallery[];
 	// A `&gal=` naming no shelf here (a stale link, another object's member)
 	// falls back to the index, and the viewer to the leading shelf.
@@ -110,9 +120,16 @@ export class GalleryState {
 			}
 			return names;
 		});
+		const source: GallerySource | undefined = $derived.by(() => {
+			const global = (d.isGroupMode() ? d.groupDetail()?.global : d.data()?.global) ?? undefined;
+			const hero = d.hero();
+			return hero ? { ...global, images: withGalaxyHero(global?.images, hero) } : global;
+		});
+		// The drawer's data, which leads a collection with its first member shelf.
+		this.ownImages = $derived(withGalaxyHero(d.data()?.global?.images, d.hero()));
 		this.galleries = $derived(
 			buildGalleries(
-				(d.isGroupMode() ? d.groupDetail()?.global : d.data()?.global) ?? undefined,
+				source,
 				d.displayName(),
 				(subject) => this.subjectNames.get(subject),
 				(key) => SHELF_TITLES[key]?.()
@@ -131,7 +148,7 @@ export class GalleryState {
 		this.atmosphereGallery = $derived(findGallery(this.galleries, ATMOSPHERE_GALLERY));
 		this.exoplanetsGallery = $derived(findGallery(this.galleries, EXOPLANETS_GALLERY));
 		this.pageHero = $derived.by(() => {
-			const image = heroImage(d.isGroupMode() ? d.groupDetail()?.global : d.data()?.global);
+			const image = heroImage(source);
 			return image ? pickImageUrl(image, 300) : undefined;
 		});
 	}

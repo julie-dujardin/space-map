@@ -10,7 +10,8 @@ import {
 	pictureSlide,
 	RINGS_GALLERY,
 	shelfCount,
-	slidePicture
+	slidePicture,
+	withGalaxyHero
 } from './galleries';
 import type { ObjectImage } from './object-data';
 
@@ -127,6 +128,34 @@ describe('buildGalleries', () => {
 			'Jupiter'
 		);
 		expect(galleries).toHaveLength(1);
+	});
+});
+
+describe('withGalaxyHero', () => {
+	const hero = { ...image('hero/7.webp'), url: 'https://tiles/v1/gximg/hero/7.webp?v=t' };
+	const survey = (file: string): ObjectImage => ({ ...image(file), survey: true });
+
+	it('puts the survey picture after the photographs and before the survey cutouts', () => {
+		const images = [survey('sdss.jpg'), image('a.jpg'), survey('dss.jpg'), image('b.jpg')];
+		expect(withGalaxyHero(images, hero)?.map((i) => i.file)).toEqual([
+			'a.jpg',
+			'b.jpg',
+			'hero/7.webp',
+			'sdss.jpg',
+			'dss.jpg'
+		]);
+	});
+
+	it('leads with the survey picture where there is no photograph', () => {
+		expect(withGalaxyHero([survey('sdss.jpg')], hero)?.[0]).toBe(hero);
+		expect(withGalaxyHero(undefined, hero)).toEqual([hero]);
+		expect(withGalaxyHero([], hero)).toEqual([hero]);
+	});
+
+	it('leaves the pictures as they are without a survey picture', () => {
+		const images = [survey('sdss.jpg'), image('a.jpg')];
+		expect(withGalaxyHero(images, null)).toBe(images);
+		expect(withGalaxyHero(undefined, null)).toBeUndefined();
 	});
 });
 

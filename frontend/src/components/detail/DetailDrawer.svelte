@@ -329,6 +329,7 @@
 		isGroupMode: () => isGroupMode,
 		data: () => data,
 		groupDetail: () => groupDetail,
+		hero: () => load.hero,
 		bodyId: () => body?.data.id,
 		displayName: () => displayName,
 		appState: () => appState,

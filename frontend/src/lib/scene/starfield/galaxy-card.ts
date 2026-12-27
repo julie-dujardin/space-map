@@ -69,7 +69,7 @@ import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
 import {
 	ExtrasolarStaleError,
 	ExtrasolarStatusError,
-	extrasolarAllowed,
+	galaxyImagesAllowed,
 	extrasolarPath,
 	extrasolarPermanent,
 	extrasolarUrl,
@@ -916,7 +916,7 @@ export class GalaxyCards {
 			return 0;
 		}
 		if (slot.id === null) {
-			if (!this.allowed(null)) return 0;
+			if (!galaxyImagesAllowed(this.images, null)) return 0;
 			if (slot.idState === 'idle') {
 				slot.idState = 'loading';
 				rowId()
@@ -932,7 +932,7 @@ export class GalaxyCards {
 			}
 			return 0;
 		}
-		if (!this.allowed(slot.id)) return 0;
+		if (!galaxyImagesAllowed(this.images, slot.id)) return 0;
 		const card = this.want('card', slot.id, nowMs);
 		if (!card?.image) return 0;
 		const meta = card.image.meta;
@@ -966,19 +966,10 @@ export class GalaxyCards {
 		return share;
 	}
 
-	/** Whether this host may show the images of galaxy `id`; with `id` null,
-	 *  whether it may show any galaxy's. */
-	private allowed(id: number | null): boolean {
-		const { tiers, distribution } = this.images;
-		// An export without `tiers` gates every card on its strictest tier.
-		if (!tiers) return extrasolarAllowed({ distribution });
-		return id === null || extrasolarAllowed({ distribution: tiers[id] });
-	}
-
 	/** The texel (arcsec) of the finest image of galaxy `id` that this host
 	 *  may show, known before it loads; null where it is 0.6″ or none. */
 	texelArcsec(id: number): number | null {
-		return this.allowed(id) ? (this.images.texels?.[id] ?? null) : null;
+		return galaxyImagesAllowed(this.images, id) ? (this.images.texels?.[id] ?? null) : null;
 	}
 
 	/** The credits of the images that cards drew in the frame of `nowMs`:

@@ -2,7 +2,12 @@
  *  focusable takes, with stale-load guards. */
 
 import { untrack } from 'svelte';
-import { fetchObjectDetail, type ObjectDetailData } from '#lib/fetch/objects/object-data.ts';
+import {
+	fetchObjectDetail,
+	type ObjectDetailData,
+	type ObjectImage
+} from '#lib/fetch/objects/object-data.ts';
+import { fetchGalaxyHero, isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
 import { extrasolarObjectId, planetObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { fetchFeatureDetail, type FeatureDetailData } from '#lib/fetch/nomenclature/details.ts';
 import { fetchFigureDetail } from '#lib/fetch/extrasolar/figures.ts';
@@ -22,6 +27,8 @@ export class DetailLoad {
 	data = $state<ObjectDetailData | null>(null);
 	featureDetail = $state<FeatureDetailData | null>(null);
 	groupDetail = $state<GroupDetailData | null>(null);
+	/** A galaxy's survey picture. Most galaxies have no object entry to hold it. */
+	hero = $state.raw<ObjectImage | null>(null);
 	loading = $state(true);
 	// Set when the detail fetch rejects — drives an alert panel instead of an
 	// empty drawer. `#retryNonce` re-triggers the load effect on a retry click.
@@ -42,6 +49,7 @@ export class DetailLoad {
 			this.data = null;
 			this.featureDetail = null;
 			this.groupDetail = null;
+			this.hero = null;
 			// Surface a rejected fetch as an alert panel; stale loads (key moved on)
 			// are ignored so an old failure can't overwrite a newer focus.
 			const onError = (err: unknown) => {
@@ -50,6 +58,12 @@ export class DetailLoad {
 				this.loading = false;
 				this.loadError = true;
 			};
+			// Never rejects. An entry waits for it, so its pictures don't reorder
+			// under an open viewer.
+			const hero =
+				current.kind === 'star' && isGalaxy(current.record)
+					? fetchGalaxyHero(current.record.id)
+					: Promise.resolve(null);
 			// A star's or a planet's records came with it; its text, when it has
 			// any, is an object entry. Without the text the records still show.
 			if (current.kind === 'star' || current.kind === 'planet') {
@@ -60,18 +74,21 @@ export class DetailLoad {
 							planetObjectId(current.anchor.planet.host, current.anchor.planet.number);
 				if (!entry) {
 					this.loading = false;
+					void hero.then((image) => {
+						if (d.focusableId() === key) this.hero = image;
+					});
 					return;
 				}
-				fetchObjectDetail(entry)
-					.catch((err: unknown) => {
-						console.warn(`[detail] no object entry for ${key}:`, err);
-						return null;
-					})
-					.then((result) => {
-						if (d.focusableId() !== key) return;
-						this.data = result;
-						this.loading = false;
-					});
+				const detail = fetchObjectDetail(entry).catch((err: unknown) => {
+					console.warn(`[detail] no object entry for ${key}:`, err);
+					return null;
+				});
+				void Promise.all([detail, hero]).then(([result, image]) => {
+					if (d.focusableId() !== key) return;
+					this.data = result;
+					this.hero = image;
+					this.loading = false;
+				});
 				return;
 			}
 			if (current.kind === 'feature') {
