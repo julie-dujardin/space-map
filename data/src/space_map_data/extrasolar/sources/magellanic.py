@@ -411,8 +411,13 @@ class Members:
             clouds.append(_cloud_codes(rows["region_name"].to_pylist()))
             parts.append(rows.drop_columns(["region_name"]))
         if not parts:
-            empty = pa.table({"source_id": pa.array([], pa.int64())})
-            return Region(empty, np.zeros(0, np.int64), np.zeros(0, np.int8), empty)
+            ids = pa.array([], pa.int64())
+            return Region(
+                pa.table({name: pa.nulls(0) for name in columns} | {"source_id": ids}),
+                np.zeros(0, np.int64),
+                np.zeros(0, np.int8),
+                pa.table({"source_id": ids}),
+            )
         all_ids = np.concatenate(ids)
         order = np.argsort(all_ids, kind="stable")
         rows = pa.concat_tables(parts, promote_options="permissive")

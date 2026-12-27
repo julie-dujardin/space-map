@@ -1,6 +1,7 @@
 """The DR4 members of the Magellanic Clouds, placed on their Cloud's surface."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -378,6 +379,15 @@ class TestReader:
         assert reader.counts["members"] == 6
         assert reader.counts["members_flagged"] == 0
         assert reader.counts["members_crowded"] == 2
+
+    def test_region_without_members(self, downloads):
+        members = replace(
+            Members.read(downloads / "gdr4", stubs), source={}, crowded={}
+        )
+        reader = dr4_reader(downloads, members=members)
+        list(reader.batches(reader.regions()))
+        assert reader.counts["members"] == 0
+        assert reader.counts["members_crowded"] == 0
 
     def test_usable(self):
         rows = pa.table(
