@@ -2,7 +2,13 @@
 	import { getContext, onDestroy, untrack } from 'svelte';
 	import LoadError from '../../LoadError.svelte';
 	import MemberRow, { memberFigures } from './MemberRow.svelte';
-	import { entryDiameterKm, memberDiameter, yearOf, type MemberFigures } from './member-link';
+	import {
+		entryDiameterKm,
+		memberDiameter,
+		memberSite,
+		yearOf,
+		type MemberFigures
+	} from './member-link';
 	import { targetClick, targetHref } from '#lib/state/focus-link.ts';
 
 	import * as m from '#lib/paraglide/messages.js';
@@ -12,17 +18,19 @@
 	import { extrasolarLookup } from '#lib/fetch/extrasolar/lookup.ts';
 	import { extrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 	import { recordName } from '#lib/format/star.ts';
+	import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 	import { memberEntryKey, type NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
 	import type { PickedThumbnail } from '#lib/fetch/objects/images.ts';
 	import {
 		endKeyHold,
 		isSearchEnabled,
+		localizedDescription,
 		localizedName,
 		searchBodyFeatures,
 		searchChildMembers,
 		searchGroupMembers,
 		type GroupMemberPage,
-		type MemberHit
+		type SearchHit
 	} from '#lib/search/client.ts';
 	import { inceptionYear } from '#lib/search/format.ts';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
@@ -43,10 +51,11 @@
 		source: MemberSource;
 		totalCount: number;
 		localizedNames?: Record<string, string>;
+		localizedDescriptions?: Record<string, string>;
 		/** Baked top members shown instantly, before/without the search backend. */
 		fallback: NotableMemberEntry[];
 		/** Feature rows report hover/focus so the surface hero can mark them. */
-		onHoverFeature?: (featureId: number | null) => void;
+		onHoverFeature?: (featureId: FeatureId | null) => void;
 		/** The URL state that keeps this list's depth. */
 		list?: PagedList;
 	}
@@ -54,6 +63,7 @@
 		source,
 		totalCount,
 		localizedNames,
+		localizedDescriptions,
 		fallback,
 		onHoverFeature,
 		list = 'members'
@@ -75,16 +85,19 @@
 		/** Object id (focus a mesh) — or `group` instead for a constellation row.
 		 *  On a feature row it holds the host body. */
 		id?: string;
-		/** Group slug; set → the row routes to /g/<slug> instead of focusing. */
+		/** Group slug; set → the row routes to /g/<slug> instead of focusing, on
+		 *  the feature where there is one. */
 		group?: string;
 		/** With `group`: the row opens this figure of a culture. */
 		figure?: string;
-		/** IAU feature id; set → the row opens that feature on its host body. */
-		feature_id?: number;
+		/** Set → the row opens that feature on its host body. */
+		feature_id?: FeatureId;
 		name: string;
 		/** The name its URL carries, where that differs from `name`: an ID row
 		 *  whose record has no Metadata name has none. */
 		urlName?: string;
+		/** Shown under the name. */
+		detail?: string;
 		thumbnail?: PickedThumbnail;
 		diameter_km?: number;
 		year?: string;
@@ -166,6 +179,7 @@
 					figure: e.figure,
 					feature_id: e.feature_id,
 					name: localizedNames?.[key] ?? e.name,
+					detail: memberSite(e, localizedDescriptions),
 					thumbnail: e.thumbnail,
 					diameter_km: entryDiameterKm(e),
 					year: yearOf(e.first_obs)
@@ -173,11 +187,21 @@
 			});
 	}
 
-	function hitRow(hit: MemberHit, locale: string): Row {
+	function hitRow(hit: SearchHit, locale: string): Row {
 		const key = hit.id;
 		const name = localizedNames?.[key] ?? localizedName(hit, locale);
 		// A constellation member routes to its group page; an object focuses its mesh.
-		if (hit.kind === 'group') return { group: hit.slug, name, thumbnail: hit.thumbnail };
+		if (hit.kind === 'group') {
+			const { feature } = hit;
+			if (!feature) return { group: hit.slug, name, thumbnail: hit.thumbnail };
+			return {
+				id: feature.body_id,
+				feature_id: feature.feature_id,
+				group: hit.slug,
+				name: localizedName(feature, locale),
+				thumbnail: hit.thumbnail
+			};
+		}
 		if (hit.kind === 'planet') {
 			return {
 				id: hit.id,
@@ -192,7 +216,9 @@
 			return {
 				id: hit.body_id,
 				feature_id: hit.feature_id,
+				group: hit.group,
 				name,
+				detail: hit.group ? localizedDescription(hit, locale) : undefined,
 				thumbnail: hit.thumbnail,
 				diameter_km: hit.diameter_km
 			};
@@ -425,6 +451,7 @@
 		{#each rows as row, i (isList ? i : memberEntryKey(row))}
 			<MemberRow
 				name={row.name}
+				detail={row.detail}
 				thumbnail={row.thumbnail}
 				href={targetHref(appState, row, row.urlName ?? row.name)}
 				onclick={row.id || row.group ? targetClick(nav, row, row.urlName ?? row.name) : undefined}

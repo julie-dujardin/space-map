@@ -3,6 +3,7 @@
  *  both appear on exactly the same objects. */
 
 import { EARTH_ID } from '#lib/constants.ts';
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import { navHref } from '#lib/state/focus-link.ts';
 import { extrasolarEndAtRest, extrasolarTravelBody } from '#lib/travel/extrasolar-end.ts';
 import { transferPlan } from '#lib/travel/travel-body.ts';
@@ -15,7 +16,7 @@ export interface TravelEntry {
 	/** Null on Earth's own panel: nobody travels to where they already are, so
 	 *  the planner opens with the departure unchosen. */
 	departure: string | null;
-	destination: { id: string; featureId: number | null };
+	destination: { id: string; featureId: FeatureId | null };
 }
 
 /** The planner opened on a trip that ends at `target`. Null where no trip
@@ -26,7 +27,7 @@ export function travelEntry(
 	ctx: ContextManager | undefined,
 	appState: AppState | undefined,
 	target: BodyData,
-	featureId: number | null = null
+	featureId: FeatureId | null = null
 ): TravelEntry | null {
 	if (!ctx) return null;
 	const departure = target.id === EARTH_ID ? null : EARTH_ID;

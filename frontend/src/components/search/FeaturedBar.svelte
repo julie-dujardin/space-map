@@ -4,6 +4,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import { focusHref, groupHref } from '#lib/state/focus-link.ts';
+	import type { FocusFeature } from '#lib/state/focusable.ts';
 	import { isModifiedClick } from '#lib/modified-click.ts';
 	import { randomTarget } from '#lib/state/random-target.ts';
 
@@ -17,7 +18,7 @@
 	type Props = {
 		onObject: (id: string, name: string) => void;
 		onGroup: (slug: string, name: string) => void;
-		onFeature: (bodyId: string, featureId: number, name: string) => void;
+		onFeature: FocusFeature;
 		/** Width left in the row after the last chip, px. Negative when it scrolls. */
 		onSpareChange: (px: number) => void;
 	};

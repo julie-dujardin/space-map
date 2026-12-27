@@ -17,6 +17,8 @@ import type {
 	NotableMemberEntry,
 	ObjectImage
 } from '#lib/fetch/objects/object-data.ts';
+import type { FeatureSource } from '#lib/fetch/nomenclature/details.ts';
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import { isExtrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import type { ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
 import type { StarChartPicture } from '#lib/fetch/objects/galleries.ts';
@@ -77,6 +79,8 @@ export interface GcatPad {
 	lon: number;
 	/** Distinct launches from this pad. Zero is common and real. */
 	launches: number;
+	/** The pad as a surface feature of Earth. */
+	feature_id: FeatureId;
 	qid?: string;
 }
 
@@ -262,6 +266,8 @@ export interface GlobalGroupData {
 		secondary_type: 'feature';
 		secondary_id: string;
 	};
+	/** Feature-type only: who lists its features. */
+	source?: FeatureSource;
 	/** Feature-type only: earliest / latest IAU name approval (ISO date strings). */
 	first_approval_date?: string;
 	last_approval_date?: string;

@@ -3,8 +3,15 @@
  * `feature_bucket_key` in `data/src/space_map_data/export/nomenclature/writer.py`.
  */
 
-import { describe, expect, it } from 'vitest';
-import { featureBucketKey, localizeFeatures } from './details';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { featureBucketKey, fetchFeatureGroup, localizeFeatures } from './details';
+
+const pair = vi.hoisted(() => vi.fn());
+vi.mock('#lib/fetch/bundle-pair.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/fetch/bundle-pair.ts')>()),
+	fetchBundlePair: pair
+}));
+afterEach(() => vi.restoreAllMocks());
 
 describe('featureBucketKey', () => {
 	it('joins bodyId and featureId with a colon', () => {
@@ -31,5 +38,24 @@ describe('localizeFeatures', () => {
 		});
 		expect(refs.map((r) => r.name)).toEqual(['エイトケン', 'Abel']);
 		expect(refs[0].secondary_id).toBe('1');
+	});
+});
+
+describe('fetchFeatureGroup', () => {
+	it('reads the group of a feature, and asks nothing for one of the IAU', async () => {
+		pair.mockResolvedValueOnce({ global: { group: 'site-baikonur' }, localized: null });
+		expect(await fetchFeatureGroup('naif-399', 'baikonur-lc1')).toBe('site-baikonur');
+		pair.mockClear();
+		expect(await fetchFeatureGroup('naif-301', 6163)).toBeUndefined();
+		expect(pair).not.toHaveBeenCalled();
+	});
+
+	it('is undefined for a feature with its own page, and where the export does not load', async () => {
+		pair.mockResolvedValueOnce({ global: {}, localized: null });
+		expect(await fetchFeatureGroup('naif-399', 'mauna-kea')).toBeUndefined();
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		pair.mockRejectedValueOnce(new Error('503'));
+		expect(await fetchFeatureGroup('naif-399', 'mauna-kea')).toBeUndefined();
+		expect(warn).toHaveBeenCalledOnce();
 	});
 });

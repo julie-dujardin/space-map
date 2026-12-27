@@ -39,7 +39,12 @@
 		const view = appState.view;
 		if (hit.kind === 'feature')
 			return serializeUrl(
-				applyFeature(view, { bodyId: hit.body_id, featureId: hit.feature_id, featureName: name })
+				applyFeature(view, {
+					bodyId: hit.body_id,
+					featureId: hit.feature_id,
+					featureName: name,
+					group: hit.group
+				})
 			);
 		if (hit.kind === 'group') {
 			const { slug, figure } = groupHitPage(hit);

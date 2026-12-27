@@ -78,6 +78,15 @@ describe('targetHref', () => {
 		expect(targetHref(appState, { id: 'naif-301', feature_id: 42 }, 'Abbe')).toContain(
 			'/b/301/f/42/Abbe?'
 		);
+		const place = { id: 'naif-399', feature_id: 'mauna-kea' };
+		expect(targetHref(appState, place, 'Mauna Kea')).toContain('/b/399/f/mauna-kea/Mauna%20Kea?');
+	});
+
+	it('sends a feature with a group to the page of the group, on the feature', () => {
+		const pad = { id: 'naif-399', feature_id: 'baikonur-lc1', group: 'site-baikonur' };
+		const href = targetHref(appState, pad, 'LC1')!;
+		expect(href).toContain('/g/site-baikonur?');
+		expect(new URL(href, 'http://x').searchParams.get('focus')).toBe('naif-399-f-baikonur-lc1');
 	});
 
 	it('has nowhere to go without an id', () => {

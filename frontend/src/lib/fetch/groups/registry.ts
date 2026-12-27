@@ -210,7 +210,7 @@ export interface GroupIndexEntry {
 	applies_to: GroupCategory;
 	/** Member count baked at export time. */
 	n: number;
-	/** Feature-type groups only: the 2-letter IAU descriptor code. */
+	/** Feature-type groups only: the code of the type ("AA", "L1"). */
 	code?: string;
 }
 
@@ -218,7 +218,7 @@ export type GroupIndex = Record<string, GroupIndexEntry>;
 
 let pending: Promise<GroupIndex> | null = null;
 
-/** IAU code ↔ ft- slug, resolved from the group index so the 57-entry table
+/** Type code ↔ ft- slug, resolved from the group index so the table
  *  lives in one place (the export) rather than being mirrored here. */
 export async function featureTypeCode(slug: string): Promise<string | undefined> {
 	return (await fetchGroupIndex())[slug]?.code;

@@ -237,6 +237,9 @@
 	// nebula always show their class: Wikidata's types of one also call it a
 	// celestial body.
 	let heroBadges = $derived.by(() => {
+		// A feature with no Wikidata type still has the type it is listed under, if any.
+		if (isFeatureMode && !data?.localized?.instance_of?.length)
+			return [surface.featureType?.label ?? m.surface_feature()];
 		if (planet) return planetBadges(planet.planet);
 		if (!star) return undefined;
 		const typed = !isGalaxy(star) && !isNebula(star) && !!data?.localized?.instance_of?.length;

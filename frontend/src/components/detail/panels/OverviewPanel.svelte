@@ -7,6 +7,7 @@
 	import FeatureStatCards from '../sections/FeatureStatCards.svelte';
 	import ObjectStats from '../sections/ObjectStats.svelte';
 	import ObjectDescription from '../sections/ObjectDescription.svelte';
+	import type { FeatureSource } from '#lib/fetch/nomenclature/details.ts';
 	import FeatureProperties from '../sections/FeatureProperties.svelte';
 	import ObjectLinks from '../sections/ObjectLinks.svelte';
 	import SourcesFooter, { type Source as CitedSource } from '../sections/SourcesFooter.svelte';
@@ -491,12 +492,16 @@
 			? groupDetail?.global?.applies_to === 'earth_sat'
 			: data?.global?.cross_refs?.norad_cat_id != null
 	);
-	// Feature-type pages are entirely IAU gazetteer content, as is the Surface
-	// Features browse node above them (`feature_type_count` marks it) — its
-	// families, naming timeline and etymology all come from the gazetteer.
-	let nomenclatureCredit = $derived(
-		groupDetail?.global?.type === 'feature_type' || groupDetail?.global?.feature_type_count != null
-	);
+	// The Surface Features page (`feature_type_count` marks it) counts them all.
+	let featureSources = $derived.by((): FeatureSource[] => {
+		if (feature) {
+			const source = load.featureDetail?.global?.source;
+			return source ? [source] : [];
+		}
+		const group = groupDetail?.global;
+		if (group?.feature_type_count != null) return ['iau', 'gcat'];
+		return group?.source ? [group.source] : [];
+	});
 	// A small-body collection is SBDB all the way down, unlike the lineup's claim
 	// (`overviewCredits.sbdb`) which needs three renderable spheres — figures exist regardless.
 	let smallBodyGroupCredit = $derived(
@@ -667,6 +672,7 @@
 			<MemberStrip
 				members={strip.members}
 				localizedNames={strip.localizedNames}
+				localizedDescriptions={strip.localizedDescriptions}
 				totalCount={strip.totalCount}
 				heading={strip.heading}
 				seeAllHref={strip.seeAllHref}
@@ -739,7 +745,7 @@
 			global={data?.global ?? null}
 			works={groupWorkCredits}
 			earthSat={earthSatCredit}
-			nomenclature={nomenclatureCredit}
+			{featureSources}
 			wikipediaLicensed={!!data?.localized?.wikipedia?.extract}
 			pck={lineup.overviewCredits.pck}
 			lightcurvePole={lineup.overviewCredits.lightcurvePole}

@@ -1,5 +1,5 @@
 /**
- * SMNF binary format reader — IAU planetary nomenclature features.
+ * SMNF binary format reader: the named surface features of a body.
  *
  * Must stay in sync with `data/src/space_map_data/export/nomenclature/format.py`.
  *
@@ -12,12 +12,12 @@
  *   12  uint32   reserved
  *
  * Per-feature record (20 bytes):
- *   0   uint32   feature_id
+ *   0   uint32   feature_id           (0 where the id is a slug, see fetch.ts)
  *   4   int32    center_lat_e7        (planetographic, ±90)
  *   8   uint32   center_lon_e7        (planetographic, east-positive 0..360)
  *   12  uint32   diameter_m
  *   16  char[2]  type_code (ASCII; trailing \0 trimmed)
- *   18  uint8    flags
+ *   18  uint8    flags                (bit 0: FLAG_NO_LABEL)
  *   19  uint8    reserved
  */
 
@@ -26,15 +26,21 @@ export const VERSION = 1;
 export const HEADER_SIZE = 16;
 export const RECORD_SIZE = 20;
 
+/** The feature has no label: it shows only while it is selected. */
+export const FLAG_NO_LABEL = 1;
+
 export interface NomenclatureRecord {
-	featureId: number;
+	/** The IAU's number, or 0 for a feature whose id is a slug. */
+	number: number;
 	/** Planetographic latitude in degrees. */
 	lat: number;
-	/** Planetographic longitude in degrees, as given by the IAU KML. */
+	/** Planetographic longitude in degrees, east-positive 0..360. */
 	lon: number;
-	/** Feature diameter in metres; 0 when the IAU dataset omits it. */
+	/** Diameter in metres; 0 when the IAU gives none. The size of the label for a
+	 *  feature of another source. */
 	diameterM: number;
-	/** IAU 2-letter type code (e.g. "AA", "MO", "LI"). */
+	/** Two characters: letters for the IAU's types ("AA"), with a digit for the
+	 *  others ("L2"). */
 	typeCode: string;
 	flags: number;
 }
@@ -58,7 +64,7 @@ export function parseNomenclature(buffer: ArrayBuffer): NomenclatureRecord[] {
 		const c1 = view.getUint8(offset + 17);
 		const typeCode = c1 === 0 ? String.fromCharCode(c0) : String.fromCharCode(c0, c1);
 		records[i] = {
-			featureId: view.getUint32(offset, true),
+			number: view.getUint32(offset, true),
 			lat: view.getInt32(offset + 4, true) / 1e7,
 			lon: view.getUint32(offset + 8, true) / 1e7,
 			diameterM: view.getUint32(offset + 12, true),

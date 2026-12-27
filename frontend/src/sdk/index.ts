@@ -425,7 +425,6 @@ export type {
 	FeatureTarget,
 	FocusChange,
 	JumpTarget,
-	LaunchSelect,
 	MapEvents,
 	MapGesture,
 	SpaceMapOptions
@@ -434,6 +433,7 @@ export { GestureHandler } from '#lib/interaction/gesture.ts';
 export { MAP_LAYERS } from '#lib/scene/layers.ts';
 export type { MapLayerId } from '#lib/scene/layers.ts';
 export type { Body, BodyType, OrbitClass } from '#lib/scene/body-view.ts';
+export type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 export type { SimClock } from '#lib/scene/state/clock.svelte.ts';
 export type { Control, ControlPosition } from '#lib/scene/controls.ts';
 export type { PageSky, SceneSettings } from '#lib/scene/settings.svelte.ts';

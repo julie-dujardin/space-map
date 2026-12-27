@@ -12,11 +12,12 @@ import {
 	SMALL_BODY_FLAG_SLUG_PREFIX
 } from '#lib/fetch/groups/registry.ts';
 import { CHART_PICTURE, type ShelfPicture } from '#lib/fetch/objects/galleries.ts';
+import { parseFeatureId, type FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import { SAT_ORBIT_ZONES } from '#lib/charts/orbit-zones.ts';
 import { isLagrangeClass } from '#lib/math/orbit/lagrange.ts';
 import { DEFAULT_TRIP, parseTrip, serializeTripSuffix, type TripState } from '#lib/travel/trip.ts';
 import { EARTH_ID, SUN_ID } from '#lib/constants.ts';
-import { isLaunchSiteSlug } from '#lib/travel/launch-pad.ts';
+import { isLaunchSiteSlug, LAUNCH_SITE_SLUG_PREFIX } from '#lib/travel/launch-pad.ts';
 import { SUN_VIEW_ZOOM } from '#lib/scene/framing.ts';
 import type { PageSky } from '#lib/scene/settings.svelte.ts';
 import { parseNorth } from './north';
@@ -26,7 +27,6 @@ import {
 	DEFAULT_VIEW,
 	DRAWER_TABS,
 	UrlType,
-	featureIdOfRoute,
 	figureOfRoute,
 	objectIdOfRoute,
 	planetIdOfRoute,
@@ -62,14 +62,6 @@ function parseMemberPage(raw: string | null): number | null {
 	return Number.isInteger(n) && n > 1 ? n : null;
 }
 
-/** Parse a legacy `&ff=`/`&tf=` IAU feature id; null for anything that isn't
- *  one. Superseded by the trip end's own id — see formatNavEnd. */
-function parseFeatureId(raw: string | null): number | null {
-	if (!raw) return null;
-	const n = Number(raw);
-	return Number.isInteger(n) && n > 0 ? n : null;
-}
-
 /** The picture that `&img=` names; null (viewer closed) for anything invalid. */
 function parseImageIndex(raw: string | null): ShelfPicture | null {
 	if (!raw) return null;
@@ -78,24 +70,27 @@ function parseImageIndex(raw: string | null): ShelfPicture | null {
 	return Number.isInteger(n) && n >= 0 ? n : null;
 }
 
-/** A page's `&focus=`: the object the camera is on, maybe a feature on it.
- *  Null for the anchor alone, which the path already frames. */
-function parsePageFocus(
-	raw: string | null,
-	anchorId: string
-): { bodyId: string; featureId: number | null } | null {
+/** Where the camera is when the page opens: an object, maybe a feature on it. */
+interface PageAnchor {
+	id: string;
+	featureId: FeatureId | null;
+}
+
+/** A page's `&focus=`: what the camera is on. Null for the anchor, which the
+ *  path already frames. */
+function parsePageFocus(raw: string | null, anchor: PageAnchor): PageAnchor | null {
 	const end = raw === null ? null : parseNavEnd(raw);
 	if (!end || end.place) return null;
-	return end.bodyId === anchorId && end.featureId === null ? null : end;
+	const { bodyId: id, featureId } = end;
+	return id === anchor.id && featureId === anchor.featureId ? null : { id, featureId };
 }
 
 /** The camera of an object page: on the object, or on what `&focus=` names
  *  with the page open over it. */
 function objectPageCamera(id: string): Pick<MapViewState, 'id' | 'featureId' | 'pageId'> {
-	const focus = parsePageFocus(page.url.searchParams.get('focus'), id);
-	return focus
-		? { id: focus.bodyId, featureId: focus.featureId, pageId: id }
-		: { id, featureId: null, pageId: null };
+	const anchor = { id, featureId: null };
+	const focus = parsePageFocus(page.url.searchParams.get('focus'), anchor);
+	return focus ? { ...focus, pageId: id } : { ...anchor, pageId: null };
 }
 
 /** Earth-system zoom — mirrors MapPage's minimize-from-sat distance. */
@@ -109,10 +104,20 @@ const CAMERA_PARAM = 'camera';
 /** Solar-system framing for small-body (orbit-class) groups. */
 const SUN_GROUP_ZOOM = SUN_VIEW_ZOOM;
 
-/** Camera anchor + zoom for /g/<slug>. Small-body groups (orbit class + NEO/
- *  PHA designations) frame heliocentrically; every other category currently
- *  centers on Earth. */
-export function groupAnchor(slug: string): { id: string; zoom: number } {
+/** Camera anchor + zoom for /g/<slug>. A launch site is the page of the ground
+ *  that its slug names: that feature is the anchor, and its size frames it. */
+export function groupAnchor(slug: string): PageAnchor & { zoom: number } {
+	if (isLaunchSiteSlug(slug)) {
+		const featureId = parseFeatureId(slug.slice(LAUNCH_SITE_SLUG_PREFIX.length));
+		return { id: EARTH_ID, zoom: EARTH_GROUP_ZOOM, featureId };
+	}
+	return { ...bodyAnchor(slug), featureId: null };
+}
+
+/** The anchor of a group that has a whole body in view. Small-body groups
+ *  (orbit class + NEO/PHA designations) frame heliocentrically; every other
+ *  category currently centers on Earth. */
+function bodyAnchor(slug: string): { id: string; zoom: number } {
 	if (slug.startsWith(CATEGORY_SLUG_PREFIX)) {
 		// The two Earth-orbiter collections frame on Earth; the rest of the tree is
 		// heliocentric.
@@ -195,9 +200,11 @@ export function parseUrl(): MapViewState | null {
 			// is nothing for one to belong to. `ff`/`tf` are the superseded spelling,
 			// still read so links shared before the ids merged keep their landing site.
 			navFromFeature: from
-				? (from.featureId ?? parseFeatureId(page.url.searchParams.get('ff')))
+				? (from.featureId ?? parseFeatureId(page.url.searchParams.get('ff') ?? ''))
 				: null,
-			navToFeature: to ? (to.featureId ?? parseFeatureId(page.url.searchParams.get('tf'))) : null,
+			navToFeature: to
+				? (to.featureId ?? parseFeatureId(page.url.searchParams.get('tf') ?? ''))
+				: null,
 			// Where the point came from rides the query: the coordinates are the
 			// end, and this only names them.
 			navFromPlace: withSlug(
@@ -250,19 +257,20 @@ export function parseUrl(): MapViewState | null {
 		// `focus` names what the camera is on instead of the anchor: a member, or
 		// a feature in the trip ends' grammar. The anchor zoom only fits the
 		// anchor, so a bare link frames it by its size, the way its own page would.
-		const focus = parsePageFocus(page.url.searchParams.get('focus'), anchor.id);
+		const focus = parsePageFocus(page.url.searchParams.get('focus'), anchor);
+		const on = focus ?? anchor;
 		const defaults: MapViewState = {
 			...DEFAULT_VIEW,
 			type: UrlType.Group,
-			id: focus?.bodyId ?? anchor.id,
+			id: on.id,
 			zoom: focus ? DEFAULT_VIEW.zoom : anchor.zoom,
-			// A launch site is framed by its ground, which is not known here.
-			framed: focus === null && !isLaunchSiteSlug(idStr) ? 'anchor' : undefined,
+			// A feature is framed by its size, which is not known here.
+			framed: focus === null && anchor.featureId === null ? 'anchor' : undefined,
 			groupSlug: idStr,
 			figure,
 			imageIndex: parseImageIndex(page.url.searchParams.get('img')),
 			gallery: page.url.searchParams.get('gal'),
-			featureId: focus?.featureId ?? null,
+			featureId: on.featureId,
 			tab: parseTab(page.url.searchParams.get('tab')),
 			memberPage: parseMemberPage(page.url.searchParams.get('mp')),
 			xRayPage: parseMemberPage(page.url.searchParams.get('xp')),
@@ -282,8 +290,8 @@ export function parseUrl(): MapViewState | null {
 	// body route /[type]/[id]/[[name]] does not. Discriminate on its presence.
 	const featureIdStr = page.params.featureId;
 	if (featureIdStr !== undefined) {
-		const numericFeatureId = featureIdOfRoute(featureIdStr);
-		if (numericFeatureId === null) {
+		const featureId = parseFeatureId(featureIdStr);
+		if (featureId === null) {
 			console.warn(`parseUrl: no feature id in "${featureIdStr}"`);
 			return null;
 		}
@@ -291,7 +299,7 @@ export function parseUrl(): MapViewState | null {
 			...DEFAULT_VIEW,
 			type: UrlType.Feature,
 			id,
-			featureId: numericFeatureId,
+			featureId,
 			imageIndex: parseImageIndex(page.url.searchParams.get('img')),
 			gallery: page.url.searchParams.get('gal'),
 			tab: parseTab(page.url.searchParams.get('tab'))
@@ -405,12 +413,21 @@ export interface FocusOpen {
 	keepView?: boolean;
 }
 
+/** The feature the camera stays on when another page opens, or none. A launch
+ *  site's page stands in for those of its ground, so without it the URL of the
+ *  feature would open that page again. */
+function keptFeature(current: MapViewState): FeatureId | null {
+	const ofPage = current.groupSlug !== null && groupAnchor(current.groupSlug).featureId !== null;
+	return ofPage ? null : current.featureId;
+}
+
 /** Next view when focusing a body. Mirrors AppState.setFocus's merge so link
  *  hrefs and the committed state stay in lockstep. */
 export function applyFocus(current: MapViewState, focus: FocusOpen): MapViewState {
 	const { keepView, ...subject } = focus;
+	const featureId = keptFeature(current);
 	// A camera on the object itself has nothing to stay on.
-	const over = keepView === true && (current.id !== focus.id || current.featureId !== null);
+	const over = keepView === true && (current.id !== focus.id || featureId !== null);
 	return {
 		...current,
 		...CLEAR_TAB_SCOPE,
@@ -419,7 +436,7 @@ export function applyFocus(current: MapViewState, focus: FocusOpen): MapViewStat
 		...subject,
 		id: over ? current.id : focus.id,
 		pageId: over ? focus.id : null,
-		featureId: over ? current.featureId : null,
+		featureId: over ? featureId : null,
 		// Land on a requested tab (e.g. a moon→planet link opening the Moons tab);
 		// overview otherwise. Falls back to overview client-side if the tab is absent.
 		tab: focus.tab ?? null,
@@ -434,7 +451,7 @@ export function applyFocus(current: MapViewState, focus: FocusOpen): MapViewStat
  *  the endpoint is somewhere on the surface — a named feature, or a point. */
 export interface NavEnd {
 	id: string;
-	featureId?: number | null;
+	featureId?: FeatureId | null;
 	place?: NavPlace | null;
 }
 
@@ -586,6 +603,7 @@ export function applyGroup(
 		...CLEAR_TAB_SCOPE,
 		...CLEAR_NAV_SCOPE,
 		type: UrlType.Group,
+		featureId: keptFeature(current),
 		framed: isSkyPage(slug) ? 'link' : 'free',
 		groupSlug: slug,
 		figure,
@@ -599,7 +617,7 @@ export function applyGroup(
  *  feature on it the camera stays with, and nothing of the page around it. The
  *  type comes from the id: anchorId may be a satellite, small body or probe. */
 export function applyClose(current: MapViewState, anchorId: string): MapViewState {
-	const featureId = anchorId === current.id ? current.featureId : null;
+	const featureId = anchorId === current.id ? keptFeature(current) : null;
 	return {
 		...current,
 		...CLEAR_TAB_SCOPE,
@@ -613,21 +631,37 @@ export function applyClose(current: MapViewState, anchorId: string): MapViewStat
 	};
 }
 
-/** Next view when opening a nomenclature feature on its parent body. */
+/** A surface feature to open. */
+export interface FeatureOpen {
+	bodyId: string;
+	featureId: FeatureId;
+	featureName: string;
+	/** The group whose page stands in for that of the feature. */
+	group?: string;
+}
+
+/** Next view when opening a surface feature on its parent body. */
 export function applyFeature(
 	current: MapViewState,
-	focus: { bodyId: string; featureId: number; featureName: string }
+	{ bodyId, featureId, featureName, group }: FeatureOpen
 ): MapViewState {
+	let page: Partial<MapViewState> = { type: UrlType.Feature, name: featureName };
+	if (group) {
+		// The group has the name of the feature its page is about. From any other
+		// feature on it the name is known only when that page is open.
+		const known = current.groupSlug === group ? current.name : '';
+		const name = groupAnchor(group).featureId === featureId ? featureName : known;
+		page = { type: UrlType.Group, groupSlug: group, name, framed: 'link' };
+	}
 	return {
 		...current,
 		...CLEAR_TAB_SCOPE,
 		...CLEAR_NAV_SCOPE,
 		// A page left open over the view would win over the feature.
 		...CLEAR_PAGE_SCOPE,
-		type: UrlType.Feature,
-		id: focus.bodyId,
-		name: focus.featureName,
-		featureId: focus.featureId,
+		...page,
+		id: bodyId,
+		featureId,
 		tab: null
 	};
 }
@@ -695,11 +729,12 @@ export function serializeUrl(state: MapViewState, { camera = true } = {}): strin
 		const path = groupHref(state.groupSlug, state.name, state.figure);
 		// The path names the group; what the camera is on rides the query.
 		// A sky page has no subject of its own to frame, so it always names one.
+		const anchor = groupAnchor(state.groupSlug);
 		const focused =
 			camera &&
 			(isSkyPage(state.groupSlug) ||
-				state.featureId !== null ||
-				state.id !== groupAnchor(state.groupSlug).id);
+				state.id !== anchor.id ||
+				state.featureId !== anchor.featureId);
 		const focus = focused ? `&focus=${formatNavEnd(state.id, state.featureId)}` : '';
 		const free = camera && isCameraFree(state) ? `&${CAMERA_PARAM}=free` : '';
 		return `${path}?at=${at}${north}${free}${focus}${img}${tab}${gal}${surface}${ring}${pages}`;

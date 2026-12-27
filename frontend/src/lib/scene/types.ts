@@ -10,7 +10,7 @@ import type {
 } from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { ObjectType, type PositionedBody } from '#lib/types/objects.ts';
-import type { LaunchLabel } from '#lib/fetch/groups/launch-labels.ts';
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import type { CreditFields } from '#lib/credits/imagery-layers.ts';
 import type { LabelAnnotation } from './label/annotations';
 import type { RingNode } from './objects/surface/rings';
@@ -277,7 +277,7 @@ export interface BodyObjects {
 	 *  {@link applyRadiiToMesh} can re-sync them to the SPICE equatorial radius
 	 *  — their β/height normalisation is baked at attach time. */
 	sunTint?: SunTransmittanceUniforms[];
-	/** IAU nomenclature labels attached to the body mesh (sphere path) or to
+	/** Surface-feature labels attached to the body mesh (sphere path) or to
 	 *  {@link nomenclatureAnchor} (shape-model path); null when not loaded. */
 	nomenclatureLabels: CSS2DObject[] | null;
 	/** Identity-scale parent for shape-model feature labels — the hidden sphere
@@ -285,8 +285,8 @@ export interface BodyObjects {
 	 *  the same IAU orientation as the overlay model each frame. */
 	nomenclatureAnchor?: Group | null;
 	/** Parallel to {@link nomenclatureLabels}: drawn feature diameter in metres,
-	 *  with a fallback for IAU records that omit it; 0 for a non-circular
-	 *  feature, which labels only when selected. */
+	 *  with a fallback for records that omit it; 0 for a feature that is labelled
+	 *  only while selected. */
 	nomenclatureDiamsM?: Float32Array;
 	/** Distance of the outermost label from its parent's origin, in parent-local
 	 *  units: bounds how near the camera any label can be. */
@@ -381,13 +381,11 @@ export interface Callbacks {
 	 *  so the caller can fly the camera without another lookup. */
 	onFeatureSelect?(
 		bodyId: string,
-		featureId: number,
+		featureId: FeatureId,
 		lat: number,
 		lon: number,
 		diameterM: number
 	): void;
-	/** Click on the label of a launch range, a place in one, or a pad. */
-	onLaunchSelect?(label: LaunchLabel): void;
 	/** Click on a constellation's name: `slug` is its collection page. */
 	onConstellationSelect?(slug: string, figure: string, name: string): void;
 }

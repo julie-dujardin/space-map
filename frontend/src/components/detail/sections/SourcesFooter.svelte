@@ -13,6 +13,8 @@
 	import { massCredit } from '#lib/credits/mass-sources.ts';
 	import { catalogueSizeCredit } from '#lib/credits/size-sources.ts';
 	import { TAXONOMY_SOURCES } from '#lib/credits/taxonomy-sources.ts';
+	import { EARTH_ID } from '#lib/constants.ts';
+	import type { FeatureSource } from '#lib/fetch/nomenclature/details.ts';
 	import type { CitedWork, GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 
 	export interface Source {
@@ -29,8 +31,8 @@
 		global: GlobalObjectData | null;
 		/** True for earth satellites and earth-satellite group pages — credits CelesTrak SATCAT + GCAT. */
 		earthSat?: boolean;
-		/** True for feature-type group pages — their whole content is the IAU gazetteer. */
-		nomenclature?: boolean;
+		/** Who lists the surface features that the page shows. */
+		featureSources?: readonly FeatureSource[];
 		/** Show the CC BY-SA notice when the description text is drawn from Wikipedia. */
 		wikipediaLicensed?: boolean;
 		/** Collection-page lineup draws radii/pole from SPICE PCK → credit IAU WGCCRE + NAIF. */
@@ -60,7 +62,7 @@
 	let {
 		global,
 		earthSat = false,
-		nomenclature = false,
+		featureSources = [],
 		wikipediaLicensed = false,
 		pck = false,
 		lightcurvePole = false,
@@ -211,9 +213,10 @@
 			else console.warn(`Missing taxonomy source: ${id}`);
 		}
 
-		// Surface-feature names come from the IAU gazetteer (hosted by USGS).
-		if (nomenclature || global?.type === 'feature' || global?.has_nomenclature)
-			addProvider('iau-naming');
+		// The IAU names nothing on Earth, whose features are launch sites.
+		const labelled: FeatureSource = global?.id === EARTH_ID ? 'gcat' : 'iau';
+		for (const source of [...featureSources, ...(global?.has_nomenclature ? [labelled] : [])])
+			addProvider(source === 'iau' ? 'iau-naming' : 'jonathan');
 
 		if (earthSat) {
 			addProvider('celestrak');

@@ -55,7 +55,7 @@
 		CAT_STAR_SYSTEMS,
 		fetchGroupIndex
 	} from '#lib/fetch/groups/registry.ts';
-	import { featureTypeLabel as featureTypeName } from '#lib/format/feature-type.ts';
+	import { featureTypeLabelOfCode, PAGELESS_FEATURE_TYPES } from '#lib/format/feature-type.ts';
 	import { starClassLabel } from '#lib/format/star.ts';
 	import {
 		discoveryMethodLabel,
@@ -244,7 +244,7 @@
 		});
 	});
 	function featureTypeLabel(code: string): string {
-		return featureTypeName(featureTypeSlugByCode[code]) ?? code;
+		return featureTypeLabelOfCode(code, featureTypeSlugByCode);
 	}
 	// Landform families for the type drill: same curated grouping the Surface
 	// Features page shows, read from its bundle rather than duplicated here.
@@ -269,7 +269,8 @@
 		liquid: m.feature_family_liquid,
 		relief: m.feature_family_relief,
 		albedo: m.feature_family_albedo,
-		human: m.feature_family_human
+		human: m.feature_family_human,
+		built: m.feature_family_built
 	};
 	// Plural category labels for the filter tree (standalone headers, e.g.
 	// "Asteroids", "Launch sites"). Separate keys from `type_*`/`group_type_*`,
@@ -763,13 +764,14 @@
 				);
 			// Types drill by landform family (8 rows) rather than 57 flat chips;
 			// until the family bundle lands, fall back to the flat list.
-			const leafBySlug = new Map(
-				fl.map((leaf) => [featureTypeSlugByCode[leaf.code] ?? '', leaf.leaf])
-			);
+			const leafBySlug = new Map(fl.map((leaf) => [featureTypeSlugByCode[leaf.code], leaf.leaf]));
 			const familyNodes: FilterNode[] = [];
 			for (const family of featureFamilies) {
 				const leaves = family.types
-					.map((slug) => leafBySlug.get(slug))
+					.flatMap((slug) => [
+						leafBySlug.get(slug),
+						...fl.filter((l) => PAGELESS_FEATURE_TYPES[l.code]?.after === slug).map((l) => l.leaf)
+					])
 					.filter((leaf) => leaf != null);
 				if (!leaves.length) continue;
 				familyNodes.push({

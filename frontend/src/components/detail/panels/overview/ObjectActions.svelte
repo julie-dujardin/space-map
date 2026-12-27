@@ -17,6 +17,7 @@
 	import Share2Icon from '@lucide/svelte/icons/share-2';
 	import { ZoomInIcon, ZoomOutIcon } from '@lucide/svelte';
 	import * as m from '#lib/paraglide/messages.js';
+	import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import type { PositionedBody } from '#lib/types/objects.ts';
 	import { compareSeed } from '#lib/compare/presets.ts';
@@ -28,7 +29,7 @@
 		/** The object the panel is about. */
 		body: PositionedBody;
 		/** Set on a surface feature's panel: the trip ends in that named place. */
-		featureId?: number | null;
+		featureId?: FeatureId | null;
 		/** A feature stands on the body rather than being it, so the actions that
 		 *  are about the body as a whole sit this one out. */
 		isFeature?: boolean;

@@ -1,8 +1,11 @@
 <script lang="ts">
 	import Link from './kit/Link.svelte';
 	import { getContext, untrack } from 'svelte';
+	import { isIauFeature } from '#lib/fetch/nomenclature/feature-id.ts';
 	import type { NomenclatureFeature } from '#lib/fetch/nomenclature/fetch.ts';
 	import { localizeFeatures, type FeatureDetailData } from '#lib/fetch/nomenclature/details.ts';
+	import { EARTH_ID } from '#lib/constants.ts';
+	import { formatEarthCoordinates } from '#lib/format/coordinates.ts';
 	import { formatDegrees, formatQuantity } from '#lib/format/quantities.ts';
 	import { diameterReading, type Reading } from '#lib/format/readings.ts';
 	import { formatApprovalDate } from '#lib/format/date.ts';
@@ -41,12 +44,16 @@
 
 	// IAU diameters span small craters in metres to maria of thousands of km.
 	let diameter = $derived.by<Reading | null>(() => {
-		if (!feature.diameterM || feature.diameterM <= 0) return null;
+		if (!isIauFeature(feature.featureId) || feature.diameterM <= 0) return null;
 		if (feature.diameterM >= 1000)
 			return diameterReading(feature.diameterM / 1000, { planet: true });
 		return { value: formatQuantity({ value: feature.diameterM, unit: 'metre' }) };
 	});
-	let coordsText = $derived(`${formatDegrees(feature.lat)}, ${formatDegrees(feature.lon)}`);
+	let coordsText = $derived(
+		hostId === EARTH_ID
+			? formatEarthCoordinates(feature.lat, feature.lon)
+			: `${formatDegrees(feature.lat)}, ${formatDegrees(feature.lon)}`
+	);
 
 	// IAU types that run long rather than round: valleys, ridges, rilles,
 	// scarps, chains, furrows. The gazetteer's "diameter" is the longest
@@ -78,8 +85,9 @@
 		return diameter ? { label: m.diameter(), ...diameter } : null;
 	});
 
-	// The type row links to that type's collection page. The slug comes from the
-	// group index (untracked so resolving it doesn't re-trigger the load).
+	// The type row links to that type's collection page, and is left out for a type
+	// that has none. The slug comes from the group index (untracked so resolving it
+	// doesn't re-trigger the load).
 	let typeSlug = $state<string | undefined>(undefined);
 	$effect(() => {
 		const code = feature.typeCode;
@@ -89,12 +97,8 @@
 			});
 		});
 	});
-	// Names live on the type's `ft-` slug, so both wait on that lookup; the IAU
-	// code stands in for the moment before it lands.
 	let typeLabel = $derived(featureTypeLabel(typeSlug) ?? feature.typeCode);
 	let typeDescription = $derived(featureTypeDescription(typeSlug) ?? null);
-	let typeHref = $derived(typeSlug ? groupHref(appState, typeSlug, typeLabel) : undefined);
-	let openType = $derived(typeSlug ? groupClick(appState, typeSlug, typeLabel) : undefined);
 
 	// The quadrangle row targets the host body's Surface tab, zoomed onto that
 	// chart. The code rides in `short_name` (see the nomenclature writer).
@@ -130,31 +134,32 @@
 	}
 </script>
 
-{#snippet typeText()}
-	{#if typeHref}
-		<Link href={typeHref} onclick={openType}>{typeLabel}</Link>
-	{:else}
-		{typeLabel}
-	{/if}
+{#snippet typeText(slug: string)}
+	<Link href={groupHref(appState, slug, typeLabel)} onclick={groupClick(appState, slug, typeLabel)}
+		>{typeLabel}</Link
+	>
 {/snippet}
 
 <Section title={m.surface_feature()}>
-	<Row label={m.feature_type()}>
-		{#if typeDescription}
-			<Tooltip.Root>
-				<Tooltip.Trigger>
-					{#snippet child({ props })}
-						<span class="cursor-help decoration-dotted underline underline-offset-2" {...props}>
-							{@render typeText()}
-						</span>
-					{/snippet}
-				</Tooltip.Trigger>
-				<Tooltip.Content>{typeDescription}</Tooltip.Content>
-			</Tooltip.Root>
-		{:else}
-			{@render typeText()}
-		{/if}
-	</Row>
+	{#if typeSlug}
+		{@const slug = typeSlug}
+		<Row label={m.feature_type()}>
+			{#if typeDescription}
+				<Tooltip.Root>
+					<Tooltip.Trigger>
+						{#snippet child({ props })}
+							<span class="cursor-help decoration-dotted underline underline-offset-2" {...props}>
+								{@render typeText(slug)}
+							</span>
+						{/snippet}
+					</Tooltip.Trigger>
+					<Tooltip.Content>{typeDescription}</Tooltip.Content>
+				</Tooltip.Root>
+			{:else}
+				{@render typeText(slug)}
+			{/if}
+		</Row>
+	{/if}
 	<Row label={m.coordinates()} value={coordsText} />
 	{#if sizeRow}
 		<Row label={sizeRow.label} value={sizeRow.value} valueTooltip={sizeRow.tooltip} />

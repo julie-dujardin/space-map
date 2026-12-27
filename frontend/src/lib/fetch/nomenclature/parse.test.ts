@@ -3,7 +3,7 @@ import { HEADER_SIZE, RECORD_SIZE, parseNomenclature } from './parse';
 
 function buildFixture(
 	records: Array<{
-		featureId: number;
+		number: number;
 		latE7: number;
 		lonE7: number;
 		diameterM: number;
@@ -23,7 +23,7 @@ function buildFixture(
 
 	records.forEach((rec, i) => {
 		const offset = HEADER_SIZE + i * RECORD_SIZE;
-		view.setUint32(offset, rec.featureId, true);
+		view.setUint32(offset, rec.number, true);
 		view.setInt32(offset + 4, rec.latE7, true);
 		view.setUint32(offset + 8, rec.lonE7, true);
 		view.setUint32(offset + 12, rec.diameterM, true);
@@ -44,7 +44,7 @@ describe('parseNomenclature', () => {
 	it('round-trips a single feature record', () => {
 		const buf = buildFixture([
 			{
-				featureId: 15600,
+				number: 15600,
 				latE7: -203_000_000,
 				lonE7: 105_000_000,
 				diameterM: 92_000,
@@ -54,7 +54,7 @@ describe('parseNomenclature', () => {
 		const out = parseNomenclature(buf);
 		expect(out).toHaveLength(1);
 		expect(out[0]).toEqual({
-			featureId: 15600,
+			number: 15600,
 			lat: -20.3,
 			lon: 10.5,
 			diameterM: 92_000,
@@ -64,14 +64,14 @@ describe('parseNomenclature', () => {
 	});
 
 	it('trims a single-char type code padded with \\0', () => {
-		const buf = buildFixture([{ featureId: 1, latE7: 0, lonE7: 0, diameterM: 0, typeCode: 'X' }]);
+		const buf = buildFixture([{ number: 1, latE7: 0, lonE7: 0, diameterM: 0, typeCode: 'X' }]);
 		const out = parseNomenclature(buf);
 		expect(out[0].typeCode).toBe('X');
 	});
 
 	it('preserves the flags byte', () => {
 		const buf = buildFixture([
-			{ featureId: 1, latE7: 0, lonE7: 0, diameterM: 0, typeCode: 'AA', flags: 1 }
+			{ number: 1, latE7: 0, lonE7: 0, diameterM: 0, typeCode: 'AA', flags: 1 }
 		]);
 		const out = parseNomenclature(buf);
 		expect(out[0].flags).toBe(1);

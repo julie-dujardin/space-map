@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gzipSync } from 'node:zlib';
 
 // As on the server: a path is relative to the request. Each request here is
-// three segments deep, and a planet's five.
+// three segments deep, and that of a planet, a figure or a feature five.
+const deep = vi.hoisted(() => ({ feature: false }));
 vi.mock('$app/paths', () => ({
 	resolve: (route: string, params: Record<string, string | undefined>) =>
-		(/\[n\]|\[figure\]/.test(route) ? '../../../..' : '../..') +
+		(deep.feature || /\[n\]|\[figure\]/.test(route) ? '../../../..' : '../..') +
 		route
 			.replace('[type]', params.type ?? '')
 			.replace('[id]', params.id ?? '')
@@ -15,6 +16,7 @@ vi.mock('$app/paths', () => ({
 			.replace('/[[name]]', params.name ? `/${params.name}` : '')
 }));
 
+import { HEADER_SIZE, RECORD_SIZE } from '#lib/fetch/nomenclature/parse.ts';
 import { configureHost } from '#lib/host.ts';
 import {
 	catalogueSeo,
@@ -280,6 +282,62 @@ describe('loadGroupSeo', () => {
 			title: 'Starlink - Space Map',
 			canonical: `${ORIGIN}/g/const-starlink/Starlink`
 		});
+	});
+});
+
+describe('loadFeatureSeo', () => {
+	const positions = () => {
+		const view = new DataView(new ArrayBuffer(HEADER_SIZE + 2 * RECORD_SIZE));
+		new Uint8Array(view.buffer).set(new TextEncoder().encode('SMNF'));
+		view.setUint16(4, 1, true);
+		view.setUint32(8, 2, true);
+		return new Response(gzipSync(new Uint8Array(view.buffer)));
+	};
+	const lines = (...names: string[]) => new Response(gzipSync(names.join('\n')));
+
+	afterEach(() => {
+		deep.feature = false;
+	});
+	beforeEach(() => {
+		deep.feature = true;
+		stubExport({
+			...EXPORT,
+			'/v1/metadata.json': () =>
+				Response.json({ ...METADATA, feature_bundles: { global: 1, en: 1 } }),
+			'/v1/nomenclature/details/__global__/0.json.gz': () =>
+				gz({
+					'naif-399:mauna-kea': {},
+					'naif-399:baikonur-lc1': { source: 'gcat', group: 'site-baikonur' }
+				}),
+			'/v1/nomenclature/details/en/0.json.gz': () =>
+				gz({ 'naif-399:mauna-kea': { description: 'volcano in Hawaii' } }),
+			'/v1/nomenclature/positions/naif-399.bin.gz': positions,
+			'/v1/nomenclature/labels/en/naif-399.txt.gz': () => lines('LC1', 'Mauna Kea'),
+			'/v1/nomenclature/slugs/naif-399.txt.gz': () => lines('baikonur-lc1', 'mauna-kea')
+		});
+	});
+
+	it('names a feature by its slug', async () => {
+		expect(
+			await loadFeatureSeo('naif-399', 'mauna-kea', request('/b/399/f/mauna-kea'))
+		).toMatchObject({
+			title: 'Mauna Kea - Space Map',
+			description: 'Volcano in Hawaii',
+			canonical: `${ORIGIN}/b/399/f/mauna-kea/Mauna%20Kea`
+		});
+	});
+
+	it('sends a feature with a group to the page of the group, query and all', async () => {
+		const url = new URL(`${ORIGIN}/b/399/f/baikonur-lc1/LC1?lang=en`);
+		const page = loadFeatureSeo('naif-399', 'baikonur-lc1', url);
+		await expect(catalogueSeo(page, url, '/b/399/f/baikonur-lc1')).rejects.toMatchObject({
+			status: 301,
+			location: '/g/site-baikonur?focus=naif-399-f-baikonur-lc1&lang=en'
+		});
+	});
+
+	it('is null for a slug that the export does not hold', async () => {
+		expect(await loadFeatureSeo('naif-399', 'no-such', request('/b/399/f/no-such'))).toBeNull();
 	});
 });
 

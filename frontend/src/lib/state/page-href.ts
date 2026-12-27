@@ -10,6 +10,8 @@
 import { resolve } from '$app/paths';
 import { groupHitPage, type SearchHit } from '#lib/search/client.ts';
 import { planetOfObjectId } from '#lib/fetch/extrasolar/ids.ts';
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
+import { formatNavEnd } from './nav-end';
 import { UrlType, urlTypeFromId, urlTypeToIdPrefix } from './view';
 
 /** The marks that give a mixed name its direction, which an address has no
@@ -59,8 +61,15 @@ export function groupHref(slug: string, name: string, figure?: string | null): s
 	});
 }
 
-/** A surface feature's page: `/<type>/<id>/f/<featureId>/<name>`. */
-export function featureHref(bodyId: string, featureId: number, name: string): string {
+/** A surface feature's page: `/<type>/<id>/f/<featureId>/<name>`, or the page
+ *  of its `group` with the camera on the feature. */
+export function featureHref(
+	bodyId: string,
+	featureId: FeatureId,
+	name: string,
+	group?: string
+): string {
+	if (group) return `${groupHref(group, '')}?focus=${formatNavEnd(bodyId, featureId)}`;
 	return resolve('/[type]/[id]/f/[featureId]/[[name]]', {
 		...bodySegments(bodyId),
 		featureId: String(featureId),
@@ -68,14 +77,12 @@ export function featureHref(bodyId: string, featureId: number, name: string): st
 	});
 }
 
-/** The page a search hit opens. A pad has no page of its own, so the site that
- *  holds it stands in. */
+/** The page a search hit opens. */
 export function searchHitHref(hit: SearchHit, name: string): string {
-	if (hit.kind === 'feature') return featureHref(hit.body_id, hit.feature_id, name);
+	if (hit.kind === 'feature') return featureHref(hit.body_id, hit.feature_id, name, hit.group);
 	if (hit.kind === 'group') {
 		const { slug, figure } = groupHitPage(hit);
 		return groupHref(slug, name, figure);
 	}
-	if (hit.kind === 'pad') return groupHref(hit.site_slug, hit.site_name);
 	return bodyHref(hit.id, name);
 }

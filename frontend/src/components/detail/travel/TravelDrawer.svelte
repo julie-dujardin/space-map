@@ -33,9 +33,15 @@
 	import type { ExtrasolarEnd } from '#lib/travel/extrasolar-end.ts';
 	import { isExtrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 	import { ASSIST_BODY_IDS } from '#lib/travel/assist-bodies.ts';
-	import { fetchBodyNomenclature } from '#lib/fetch/nomenclature/fetch.ts';
+	import { fetchFeatureGroup } from '#lib/fetch/nomenclature/details.ts';
+	import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
+	import {
+		fetchBodyNomenclature,
+		type NomenclatureFeature
+	} from '#lib/fetch/nomenclature/fetch.ts';
 	import { LAST_DATE_JD } from '#lib/time/jd.ts';
 	import type { EndSite, TravelEndpointPick } from '#lib/travel/endpoint.ts';
+	import { EARTH_ID } from '#lib/constants.ts';
 	import { fetchLaunchPads, padAt, type LaunchPad } from '#lib/travel/launch-pad.ts';
 	import type { NavPlace } from '#lib/state/view.ts';
 	import { navEndOf, type NavEnd } from '#lib/state/url.ts';
@@ -53,10 +59,10 @@
 		 *  when that end has not been chosen. */
 		fromId: string | null;
 		toId: string | null;
-		/** IAU feature ids when an end is a named place on its body's surface. */
-		fromFeatureId: number | null;
-		toFeatureId: number | null;
-		/** Bare coordinates when an end is a place nothing names — a launch pad. */
+		/** Feature ids when an end is a named place on its body's surface. */
+		fromFeatureId: FeatureId | null;
+		toFeatureId: FeatureId | null;
+		/** Bare coordinates when an end is given by them alone. */
 		fromPlace: NavPlace | null;
 		toPlace: NavPlace | null;
 		/** The app's clock, as a Julian Date. Live — see `nowJd` below. */
@@ -307,7 +313,7 @@
 
 	function siteOf(
 		landed: LandedEnd | null,
-		featureId: number | null,
+		featureId: FeatureId | null,
 		place: NavPlace | null
 	): EndSite | null {
 		if (landed) return { kind: 'point', latDeg: landed.latDeg, lonDeg: landed.lonDeg };
@@ -383,23 +389,28 @@
 
 	// A feature endpoint is labelled by the place, not by the planet under it.
 	// Resolved from the body's nomenclature so a shared link reads correctly on
-	// load, when no pick handed us a name.
-	let featureNames = $state<Record<string, string>>({});
+	// load, when no pick handed us a name. A launch pad or place has the slug of
+	// the site it is in.
+	let endFeatures = $state<Record<string, NomenclatureFeature & { siteSlug?: string }>>({});
 
-	function loadFeatureName(bodyId: string, featureId: number | null) {
+	function featureOf(id: string | null, featureId: FeatureId | null) {
+		return featureId === null ? undefined : endFeatures[`${id}:${featureId}`];
+	}
+
+	function loadFeature(bodyId: string, featureId: FeatureId | null) {
 		if (featureId === null) return;
 		const key = `${bodyId}:${featureId}`;
-		if (featureNames[key]) return;
+		if (endFeatures[key]) return;
 		let cancelled = false;
-		fetchBodyNomenclature(bodyId)
-			.then((features) => {
+		Promise.all([fetchBodyNomenclature(bodyId), fetchFeatureGroup(bodyId, featureId)])
+			.then(([features, siteSlug]) => {
 				const found = features.find((f) => f.featureId === featureId);
 				if (cancelled) return;
 				if (!found) {
 					console.warn(`[travel] feature ${featureId} is not in ${bodyId}'s nomenclature.`);
 					return;
 				}
-				featureNames = { ...featureNames, [key]: found.name };
+				endFeatures = { ...endFeatures, [key]: { ...found, siteSlug } };
 			})
 			.catch((e) => console.warn(`[travel] could not name feature ${featureId} on ${bodyId}:`, e));
 		return () => {
@@ -409,11 +420,11 @@
 
 	$effect(() => {
 		if (fromId === null) return;
-		return loadFeatureName(fromId, fromFeatureId);
+		return loadFeature(fromId, fromFeatureId);
 	});
 	$effect(() => {
 		if (toId === null) return;
-		return loadFeatureName(toId, toFeatureId);
+		return loadFeature(toId, toFeatureId);
 	});
 
 	// A probe parked on a surface is labelled by the probe rather than by the
@@ -435,12 +446,15 @@
 	$effect(() => loadLandedName(fromId, fromLanded));
 	$effect(() => loadLandedName(toId, toLanded));
 
-	/** A point carries no name of its own, so its collection is asked for one.
-	 *  The trip flies either way — the coordinates are the whole end — so a
-	 *  collection that will not load costs the label and nothing else. */
+	/** The launch site each end is in. */
+	let fromSite = $derived(fromPlace?.siteSlug ?? featureOf(fromId, fromFeatureId)?.siteSlug);
+	let toSite = $derived(toPlace?.siteSlug ?? featureOf(toId, toFeatureId)?.siteSlug);
+
+	/** The pads of a site name an end, and are offered beside it. The trip flies
+	 *  without them, so a site that will not load costs the label and nothing
+	 *  else. */
 	let padsBySlug = $state<Record<string, LaunchPad[]>>({});
-	function loadPads(place: NavPlace | null) {
-		const slug = place?.siteSlug;
+	function loadPads(slug: string | undefined) {
 		if (!slug || padsBySlug[slug]) return;
 		let cancelled = false;
 		void fetchLaunchPads(slug).then((pads) => {
@@ -450,20 +464,23 @@
 			cancelled = true;
 		};
 	}
-	$effect(() => loadPads(fromPlace));
-	$effect(() => loadPads(toPlace));
+	$effect(() => loadPads(fromSite));
+	$effect(() => loadPads(toSite));
 
-	function padsFor(place: NavPlace | null): LaunchPad[] {
-		return (place?.siteSlug && padsBySlug[place.siteSlug]) || [];
+	let originPads = $derived((fromSite && padsBySlug[fromSite]) || []);
+	let targetPads = $derived((toSite && padsBySlug[toSite]) || []);
+	let originPad = $derived(padOf(originPads, fromPlace, fromFeatureId));
+	let targetPad = $derived(padOf(targetPads, toPlace, toFeatureId));
+
+	/** The pad an end stands on, or null. */
+	function padOf(
+		pads: readonly LaunchPad[],
+		place: NavPlace | null,
+		featureId: FeatureId | null
+	): LaunchPad | null {
+		if (place) return padAt(pads, place.latDeg, place.lonDeg, place.padCode);
+		return pads.find((p) => p.featureId === featureId) ?? null;
 	}
-	let originPads = $derived(padsFor(fromPlace));
-	let targetPads = $derived(padsFor(toPlace));
-	let originPad = $derived(
-		fromPlace ? padAt(originPads, fromPlace.latDeg, fromPlace.lonDeg, fromPlace.padCode) : null
-	);
-	let targetPad = $derived(
-		toPlace ? padAt(targetPads, toPlace.latDeg, toPlace.lonDeg, toPlace.padCode) : null
-	);
 
 	/** Put one end somewhere else and leave the other exactly as it stands —
 	 *  read back off the view, since an end is more than its body. */
@@ -473,24 +490,9 @@
 		appState.setNav(at === 'from' ? end : other, at === 'from' ? other : end);
 	}
 
-	/** The same end moved to another pad: same body, same collection, new point. */
-	function padEnd(id: string | null, place: NavPlace | null, pad: LaunchPad): NavEnd | null {
-		if (id === null) return null;
-		return {
-			id,
-			featureId: null,
-			place: {
-				latDeg: pad.latDeg,
-				lonDeg: pad.lonDeg,
-				siteSlug: place?.siteSlug ?? null,
-				padCode: pad.code
-			}
-		};
-	}
-
 	/** What the picker chose, as an end. */
 	function pickedEnd(pick: TravelEndpointPick): NavEnd {
-		return { id: pick.bodyId, featureId: pick.featureId, place: pick.place ?? null };
+		return { id: pick.bodyId, featureId: pick.featureId };
 	}
 
 	/** What an end is called: the probe, the named place or the pad when it is one
@@ -498,16 +500,13 @@
 	function endpointName(
 		body: BodyData,
 		id: string | null,
-		featureId: number | null,
-		place: NavPlace | null,
+		featureId: FeatureId | null,
 		pad: LaunchPad | null
 	): string {
 		if (id !== null && landedNames[id]) return landedNames[id];
 		// The place is the subject; what it holds goes on the line under it.
 		if (pad) return pad.siteName;
-		if (place) return displayName(body);
-		if (featureId === null) return displayName(body);
-		return featureNames[`${body.id}:${featureId}`] ?? displayName(body);
+		return featureOf(body.id, featureId)?.name ?? displayName(body);
 	}
 
 	// Only the atmosphere is read, and only to decide whether an arrival gets an
@@ -694,12 +693,13 @@
 							fromId === null
 								? null
 								: origin
-									? endpointName(origin, fromId, fromFeatureId, fromPlace, originPad)
+									? endpointName(origin, fromId, fromFeatureId, originPad)
 									: (pageNames[fromId] ?? fromId),
 						site: originSite,
 						pads: originPads,
-						padCode: originPad?.code ?? null,
-						onPadPick: (pad: LaunchPad) => moveNav(padEnd(fromId, fromPlace, pad), 'from'),
+						padId: originPad?.featureId ?? null,
+						onPadPick: (pad: LaunchPad) =>
+							moveNav({ id: EARTH_ID, featureId: pad.featureId }, 'from'),
 						picked: fromId !== null,
 						exclude: excludeForOrigin,
 						detail: originDetail,
@@ -712,14 +712,15 @@
 							toId === null
 								? null
 								: target
-									? endpointName(target, toId, toFeatureId, toPlace, targetPad)
+									? endpointName(target, toId, toFeatureId, targetPad)
 									: // Named but unplaceable: a destination that reads as empty would
 										// look like nothing was chosen.
 										(pageNames[toId] ?? toId),
 						site: targetSite,
 						pads: targetPads,
-						padCode: targetPad?.code ?? null,
-						onPadPick: (pad: LaunchPad) => moveNav(padEnd(toId, toPlace, pad), 'to'),
+						padId: targetPad?.featureId ?? null,
+						onPadPick: (pad: LaunchPad) =>
+							moveNav({ id: EARTH_ID, featureId: pad.featureId }, 'to'),
 						picked: toId !== null,
 						exclude: excludeForTarget,
 						detail: targetDetail,

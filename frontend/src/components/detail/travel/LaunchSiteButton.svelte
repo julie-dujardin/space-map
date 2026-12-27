@@ -34,17 +34,7 @@
 		});
 	});
 
-	// Every launch site in the catalogue is on Earth, and a pad is a point on
-	// whatever body holds it — so the body is named here rather than looked up.
-	let departure = $derived(
-		pad
-			? {
-					id: EARTH_ID,
-					featureId: null,
-					place: { latDeg: pad.latDeg, lonDeg: pad.lonDeg, siteSlug: slug, padCode: pad.code }
-				}
-			: null
-	);
+	let departure = $derived(pad && { id: EARTH_ID, featureId: pad.featureId });
 	let href = $derived(departure ? navHref(appState, departure, null) : undefined);
 </script>
 

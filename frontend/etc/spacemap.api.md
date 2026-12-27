@@ -372,10 +372,12 @@ export interface Extent {
 }
 
 // @public
+export type FeatureId = number | string;
+
+// @public
 export interface FeatureRef {
 	diameterM: number;
-	// (undocumented)
-	featureId: number;
+	featureId: FeatureId;
 	lat: number;
 	// (undocumented)
 	lon: number;
@@ -779,16 +781,6 @@ export interface LabelOptions {
 }
 
 // @public (undocumented)
-export interface LaunchSelect {
-	diameterM: number;
-	lat: number;
-	// (undocumented)
-	lon: number;
-	name: string;
-	slug: string;
-}
-
-// @public (undocumented)
 export type Layer = RasterLayer | VectorLayer;
 
 // @public
@@ -857,7 +849,6 @@ export interface MapEvents {
 	focuschange: (e: FocusChange) => void;
 	frame: (e: { jd: number; dtMs: number }) => void;
 	idle: () => void;
-	launchselect: (e: LaunchSelect) => void;
 	layerschange: (visible: MapLayerId[]) => void;
 	loading: (loading: boolean) => void;
 	notice: (notice: Notice) => void;
@@ -1477,7 +1468,7 @@ export class SpaceMap {
 	// @internal
 	focusOnFeature(
 		bodyId: string,
-		featureId: number | null,
+		featureId: FeatureId | null,
 		lat: number,
 		lon: number,
 		diameterM: number,
@@ -1556,7 +1547,7 @@ export class SpaceMap {
 	): void;
 	setPinnedBodies(ids: readonly string[]): this;
 	// @internal (undocumented)
-	setSelectedFeature(featureId: number | null): void;
+	setSelectedFeature(featureId: FeatureId | null): void;
 	// @internal
 	setStarSelectEnabled(enabled: boolean): void;
 	// @internal (undocumented)

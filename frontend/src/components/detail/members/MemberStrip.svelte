@@ -9,7 +9,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
 	import { memberEntryKey, type NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
-	import { memberDisplayName } from './member-link';
+	import { memberDisplayName, memberSite } from './member-link';
 	import { targetClick, targetHref } from '#lib/state/focus-link.ts';
 	import { pickedThumbnailUrl } from '#lib/fetch/objects/images.ts';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
@@ -20,6 +20,7 @@
 	interface Props {
 		members: NotableMemberEntry[];
 		localizedNames?: Record<string, string>;
+		localizedDescriptions?: Record<string, string>;
 		totalCount: number;
 		heading: string;
 		/** Where "See all" goes — a tab of this object, or a collection page. */
@@ -35,6 +36,7 @@
 	let {
 		members,
 		localizedNames,
+		localizedDescriptions,
 		totalCount,
 		heading,
 		seeAllHref,
@@ -80,6 +82,7 @@
 	<div class="grid grid-cols-5 gap-2 pt-1">
 		{#each shown as member (memberEntryKey(member))}
 			{@const name = memberDisplayName(member, localizedNames)}
+			{@const site = memberSite(member, localizedDescriptions)}
 			<a
 				href={targetHref(appState, member, name)}
 				onclick={targetClick(nav, member, name)}
@@ -105,6 +108,9 @@
 					class="text-muted-foreground group-hover:text-foreground w-full truncate text-center text-xs"
 				>
 					{name}
+					{#if site}
+						<span dir="auto" class="block truncate text-2xs opacity-80">{site}</span>
+					{/if}
 				</span>
 			</a>
 		{/each}

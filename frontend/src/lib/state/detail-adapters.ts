@@ -3,13 +3,14 @@
  *  regardless of what's focused. */
 
 import type { ObjectDetailData } from '#lib/fetch/objects/object-data.ts';
+import { isIauFeature, type FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import type { FeatureDetailData } from '#lib/fetch/nomenclature/details.ts';
 import type { GroupDetailData } from '#lib/fetch/groups/details.ts';
 import { groupPageName } from '#lib/state/page-name.ts';
 
 export function featureDetailToObjectData(
 	detail: FeatureDetailData,
-	feature: { featureId: number; name: string }
+	feature: { featureId: FeatureId; name: string }
 ): ObjectDetailData {
 	return {
 		global: {
@@ -18,7 +19,7 @@ export function featureDetailToObjectData(
 			name: feature.name,
 			images: detail.global?.images,
 			cross_refs: {
-				iau_feature_id: feature.featureId,
+				iau_feature_id: isIauFeature(feature.featureId) ? feature.featureId : undefined,
 				wikidata_qid: detail.global?.wikidata_qid
 			}
 		},

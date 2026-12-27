@@ -25,6 +25,7 @@ import {
 	parseUrl,
 	serializeUrl,
 	urlTypeFromId,
+	type FeatureOpen,
 	type FocusOpen,
 	type GroupOpen,
 	type NavEnd
@@ -299,8 +300,8 @@ export class AppState {
 		this.replaceNow();
 	}
 
-	/** Open a nomenclature feature on its parent body. */
-	setFeature(focus: { bodyId: string; featureId: number; featureName: string }) {
+	/** Open a surface feature on its parent body. */
+	setFeature(focus: FeatureOpen) {
 		this.view = applyFeature(this.view, focus);
 		this.pushNow();
 	}
@@ -375,7 +376,7 @@ export class AppState {
 		this.replaceNow();
 	}
 
-	/** Narrow the Surface tab's list to one IAU feature type (null = all). */
+	/** Narrow the Surface tab's list to one feature type (null = all). */
 	setFeatureType(code: string | null) {
 		if (code === this.view.featureType) return;
 		this.view = { ...this.view, featureType: code, memberPage: null };

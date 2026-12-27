@@ -167,24 +167,26 @@ export class GalleryState {
 		return hero;
 	}
 
-	/** A picture's subject — an Object.id, or an IAU feature id on this body —
-	 *  as a link to it. Features are numbered; objects carry a type prefix. */
+	/** A picture's subject, a surface feature of this body or an object, as a
+	 *  link to it. */
 	subjectLink = (subject: string | number): ShelfLink | undefined => {
 		const d = this.#deps;
 		const name = this.subjectNames.get(String(subject));
 		if (!name) return undefined;
 		const appState = d.appState();
-		if (typeof subject === 'number') {
+		const featureId = d.notableFeatures()?.find((f) => f.feature_id === subject)?.feature_id;
+		if (featureId !== undefined) {
 			const bodyId = d.bodyId();
 			if (!bodyId) return undefined;
-			const focus = { bodyId, featureId: subject, featureName: name };
+			const focus = { bodyId, featureId, featureName: name };
 			return {
 				label: name,
 				kind: d.displayName(),
 				href: appState ? serializeUrl(applyFeature(appState.view, focus)) : undefined,
-				open: () => d.focusFeature()?.(bodyId, subject, name)
+				open: () => d.focusFeature()?.(bodyId, featureId, name)
 			};
 		}
+		if (typeof subject === 'number') return undefined;
 		// Its own pictures are what this link is about, so it lands on them
 		// rather than on the object's overview.
 		return {

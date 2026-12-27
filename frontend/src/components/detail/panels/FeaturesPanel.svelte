@@ -48,5 +48,9 @@
 	<!-- The gazetteer behind every name and diameter listed here, and — when a
 	     quadrangle is selected — the licence for its extract, which is a
 	     different article from the one the overview tab covers. -->
-	<SourcesFooter global={null} nomenclature wikipediaLicensed={!!surface.quadText?.extract} />
+	<SourcesFooter
+		global={null}
+		featureSources={['iau']}
+		wikipediaLicensed={!!surface.quadText?.extract}
+	/>
 </div>

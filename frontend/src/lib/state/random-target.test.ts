@@ -89,6 +89,8 @@ vi.mock('#lib/fetch/groups/details.ts', () => ({
 let lastQuery: { slug: string; offset: number } | null = null;
 /** Ids the collection hands out, in order, when a test cares which. */
 let memberIds: string[] = [];
+/** Hits that come before those. */
+let memberHits: object[] = [];
 /** The index gives no answer: no key, or no server. */
 let indexDown = false;
 vi.mock('#lib/search/client.ts', () => ({
@@ -98,9 +100,13 @@ vi.mock('#lib/search/client.ts', () => ({
 	searchGroupMembers: (slug: string, offset: number): Promise<GroupMemberPage> => {
 		lastQuery = { slug, offset };
 		if (indexDown) return Promise.reject(new Error('no search key'));
-		const id = memberIds.shift() ?? `naif-${offset}`;
+		const hit = memberHits.shift() ?? {
+			kind: 'object',
+			id: memberIds.shift() ?? `naif-${offset}`,
+			name: `member ${offset}`
+		};
 		return Promise.resolve({
-			hits: [{ kind: 'object', id, name: `member ${offset}` }],
+			hits: [hit],
 			estimatedTotalHits: 1000
 		} as GroupMemberPage);
 	}
@@ -167,6 +173,7 @@ beforeEach(() => {
 	store.clear();
 	lastQuery = null;
 	memberIds = [];
+	memberHits = [];
 	indexDown = false;
 	planetIndex = {
 		file: {
@@ -328,6 +335,31 @@ describe('randomTarget: what the map can place', () => {
 			slug: CAT_MOONS,
 			name: CAT_MOONS
 		});
+	});
+
+	it('draws a feature with its own page, else hands back the collection', async () => {
+		const feature = { kind: 'feature', body_id: 'naif-399', name: 'x' };
+		memberHits = [{ ...feature, feature_id: 'mauna-kea' }];
+		draws(MOONS, 0.5);
+		await expect(randomTarget()).resolves.toMatchObject({ featureId: 'mauna-kea' });
+		store.clear();
+		memberHits = [{ ...feature, feature_id: 'baikonur-lc1', group: 'site-baikonur' }];
+		draws(MOONS, 0.5);
+		await expect(randomTarget()).resolves.toMatchObject({ kind: 'group', slug: CAT_MOONS });
+	});
+
+	it('hands back the collection for a baked feature with no page of its own', async () => {
+		const moons = groups[CAT_MOONS];
+		const pad = { id: 'naif-399', feature_id: 'baikonur-lc1', group: 'site-baikonur', name: 'LC1' };
+		groups[CAT_MOONS] = {
+			...moons,
+			global: { slug: CAT_MOONS, member_count: 0, notable_members: [pad] } as Partial<
+				GroupDetailData['global']
+			> as GroupDetailData['global']
+		};
+		draws(MOONS, 0.5);
+		await expect(randomTarget()).resolves.toMatchObject({ kind: 'group', slug: CAT_MOONS });
+		groups[CAT_MOONS] = moons;
 	});
 
 	it('asks nothing of a landform or a collection', async () => {

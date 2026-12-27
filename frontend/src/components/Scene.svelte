@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onMount, getContext, untrack } from 'svelte';
 	import type { SceneRenderer } from '#lib/scene/renderer.ts';
-	import type { Arrival, LaunchSelect, SpaceMap } from '#lib/scene/space-map.svelte.ts';
+	import type { Arrival, SpaceMap } from '#lib/scene/space-map.svelte.ts';
 	import { calibrationUi } from '#lib/scene/perf/calibration-state.svelte.ts';
+	import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 	import type { PositionedBody } from '#lib/types/objects.ts';
 	import { page } from '$app/state';
 	import { kmToScene } from '#lib/math/units.ts';
@@ -18,7 +19,6 @@
 	import ReloadButton from './ReloadButton.svelte';
 	import type { Impression } from '#lib/scene/notice.ts';
 	import { dismissNotice, noticeDateJump, showNotice } from '#lib/state/notices.ts';
-	import { isLaunchSiteSlug } from '#lib/travel/launch-pad.ts';
 	import { setTiltTuning } from '#lib/scene/camera/two-finger.ts';
 
 	const settings = getSettings();
@@ -56,15 +56,17 @@
 		/** How a navigation this component made ended: browser back and forward.
 		 *  `name` is the object's, where the entry holds it. */
 		onArrival?: (arrival: Arrival, id: string, name?: string) => void;
+		/** Browser back or forward puts the camera where the entry has it, over
+		 *  this feature when it is on one. */
+		onEntryCamera?: (featureId: FeatureId | null) => void;
 		onUserPromotedChange?: (count: number) => void;
 		onFeatureSelect?: (
 			bodyId: string,
-			featureId: number,
+			featureId: FeatureId,
 			lat: number,
 			lon: number,
 			diameterM: number
 		) => void;
-		onLaunchSelect?: (site: LaunchSelect) => void;
 		onConstellationSelect?: (slug: string, figure: string, name: string) => void;
 		/** The artist's impression in view, or null for none. */
 		onImpression?: (impression: Impression | null) => void;
@@ -75,9 +77,9 @@
 		northRefId = null,
 		onFocusChange,
 		onArrival,
+		onEntryCamera,
 		onUserPromotedChange,
 		onFeatureSelect,
-		onLaunchSelect,
 		onConstellationSelect,
 		onImpression
 	}: Props = $props();
@@ -110,13 +112,11 @@
 	});
 
 	function applyPopState(popped: MapViewState | null) {
-		const { id: oldId, groupSlug: oldSlug } = appState.view;
+		const { id: oldId, featureId: oldFeatureId } = appState.view;
 		const view = appState.syncFromPopState(popped);
 		if (!view) return;
-		// Launch sites are all on Earth, each with its own ground to go back to.
-		const betweenSites =
-			view.groupSlug !== oldSlug && [view.groupSlug, oldSlug].some(isLaunchSiteSlug);
-		if (view.id === oldId && !betweenSites) return;
+		if (view.id === oldId && view.featureId === oldFeatureId) return;
+		onEntryCamera?.(view.featureId);
 		if (view.isNow && !clock.live) clock.now();
 		waysBack++;
 		void map
@@ -210,7 +210,6 @@
 			map.on('featureselect', ({ bodyId, featureId, lat, lon, diameterM }) =>
 				onFeatureSelect?.(bodyId, featureId, lat, lon, diameterM)
 			),
-			map.on('launchselect', (site) => onLaunchSelect?.(site)),
 			map.on('constellationselect', ({ slug, figure, name }) =>
 				onConstellationSelect?.(slug, figure, name)
 			),

@@ -2,6 +2,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import StatCardRow from './kit/StatCardRow.svelte';
 	import type { Stat } from './kit/StatCard.svelte';
+	import { isIauFeature } from '#lib/fetch/nomenclature/feature-id.ts';
 	import type { NomenclatureFeature } from '#lib/fetch/nomenclature/fetch.ts';
 	import type { FeatureDetailData } from '#lib/fetch/nomenclature/details.ts';
 	import { formatQuantity } from '#lib/format/quantities.ts';
@@ -19,7 +20,7 @@
 	// area is skipped entirely: its few values are unreliable.
 	let stats = $derived.by<Stat[]>(() => {
 		const out: Stat[] = [];
-		const diameterM = feature.diameterM;
+		const diameterM = isIauFeature(feature.featureId) ? feature.diameterM : 0;
 		if (diameterM > 0)
 			out.push({
 				label: m.diameter(),

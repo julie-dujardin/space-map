@@ -1,6 +1,6 @@
 /**
- * Names on the ground: the IAU nomenclature of craters, mountains and other
- * surface features, and Earth's launch sites.
+ * Names on the ground: craters, mountains and other surface features, and
+ * Earth's launch sites.
  *
  * Labels are CSS2DObjects on the body's mesh, or on `bo.nomenclatureAnchor`
  * for a shape model, so they follow the body's spin and shape.
@@ -8,19 +8,19 @@
  * A label shows once its on-screen diameter, seen from the camera, reaches
  * {@link MIN_FEATURE_PX}, however close the camera gets. Survivors go through
  * a collision cull, smallest feature first, so a feature coming into view
- * takes the place of the larger one around it. Non-circular features
- * label only when selected: a centre and a diameter put a name in the wrong
- * place along a valley or a ridge. Records with no diameter use
- * {@link DEFAULT_FEATURE_DIAMETER_RADII}.
+ * takes the place of the larger one around it. Two kinds of feature label
+ * only when selected: those the data flags, and the non-circular ones, whose
+ * centre and diameter put a name in the wrong place along a valley or a ridge.
+ * Records with no diameter use {@link DEFAULT_FEATURE_DIAMETER_RADII}.
  */
 
 import { behindGround } from '#lib/scene/visibility/horizon.ts';
 import { Group, Quaternion, Vector3, type Camera, type Object3D } from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
-import { fetchLaunchLabels, type LaunchLabel } from '#lib/fetch/groups/launch-labels.ts';
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import { fetchBodyNomenclature } from '#lib/fetch/nomenclature/fetch.ts';
-import { localName } from '#lib/format/name.ts';
+import { FLAG_NO_LABEL } from '#lib/fetch/nomenclature/parse.ts';
 import { EARTH_ID } from '#lib/constants.ts';
 import { effectiveRadiusKm } from '#lib/types/objects.ts';
 import { attachCanvasForwarders } from '#lib/scene/label/forward.ts';
@@ -94,75 +94,44 @@ const NON_CIRCULAR_TYPE_CODES = new Set([
 	'VA' // vallis — valleys
 ]);
 
-/** The diameter a feature's label is sized and ranked by. 0 for a non-circular
- *  feature: it fails every size check, which leaves only the selected-feature
- *  exemption. */
+/** The diameter a feature's label is sized and ranked by. 0 for one that is
+ *  labelled only while selected: it fails every size check, which leaves the
+ *  exemption of the selected feature. */
 export function labelDiameterM(
-	feature: { typeCode: string; diameterM: number },
+	feature: { typeCode: string; diameterM: number; flags: number },
 	hostRadiusKm: number
 ): number {
-	return NON_CIRCULAR_TYPE_CODES.has(feature.typeCode)
+	return feature.flags & FLAG_NO_LABEL || NON_CIRCULAR_TYPE_CODES.has(feature.typeCode)
 		? 0
 		: featureDiameterM(feature.diameterM, hostRadiusKm);
 }
 
 /** Click on a feature label: the feature's id, the lat/lon to fly to, and its
- *  IAU diameter (0 when unknown) for the zoom. */
+ *  diameter (0 when unknown) for the zoom. */
 export type OnFeatureSelect = (
-	featureId: number,
+	featureId: FeatureId,
 	lat: number,
 	lon: number,
 	diameterM: number
 ) => void;
 
-/** One name to place, whatever it names. */
-interface GroundName {
-	name: string;
-	lat: number;
-	lon: number;
-	/** Diameter the label is sized by. 0 fails every size check, leaving only
-	 *  the selected-feature exemption. */
-	drawnM: number;
-	/** Null for a name with no page of its own to be selected by. */
-	featureId: number | null;
-	onTap: () => void;
-}
-
 export async function attachNomenclatureLabels(
 	bo: BodyObjects,
 	canvas: HTMLCanvasElement,
-	onFeatureSelect?: OnFeatureSelect,
-	onLaunchSelect?: (label: LaunchLabel) => void
+	onFeatureSelect?: OnFeatureSelect
 ): Promise<void> {
 	if (bo.nomenclatureLabels || (!bo.mesh && !bo.model)) return;
 
 	const bodyId = bo.body.data.id;
 	const detail = await fetchObjectDetail(bodyId, false);
-	const [features, launches] = await Promise.all([
-		detail.global?.has_nomenclature ? fetchBodyNomenclature(bodyId) : [],
-		bodyId === EARTH_ID ? fetchLaunchLabels() : []
-	]);
+	if (!detail.global?.has_nomenclature) return;
+	const features = await fetchBodyNomenclature(bodyId);
 	if (bo.nomenclatureLabels) return;
 
 	const radiusKm = effectiveRadiusKm(bo.body.data);
-	const renderable: GroundName[] = [
-		...features.map((f) => ({
-			name: f.name,
-			lat: f.lat,
-			lon: f.lon,
-			drawnM: labelDiameterM(f, radiusKm),
-			featureId: f.featureId,
-			onTap: () => onFeatureSelect?.(f.featureId, f.lat, f.lon, f.diameterM)
-		})),
-		...launches.map((l) => ({
-			name: localName(l),
-			lat: l.lat,
-			lon: l.lon,
-			drawnM: l.diameter_m,
-			featureId: null,
-			onTap: () => onLaunchSelect?.(l)
-		}))
-	].sort((a, b) => b.drawnM - a.drawnM);
+	const renderable = features
+		.map((f) => ({ ...f, drawnM: labelDiameterM(f, radiusKm) }))
+		.sort((a, b) => b.drawnM - a.drawnM);
 	const n = renderable.length;
 	if (n === 0) return;
 
@@ -225,14 +194,16 @@ export async function attachNomenclatureLabels(
 		el.className = 'scene-feature-label';
 		el.dir = 'auto'; // Latin feature names must not bidi-reorder in an RTL page
 		el.textContent = feature.name;
-		if (feature.featureId !== null) el.dataset.featureId = String(feature.featureId);
+		el.dataset.featureId = String(feature.featureId);
 
 		// Re-dispatch wheel / drag gestures to the canvas — matches body labels
 		// so scroll-zoom and orbit-drag keep working when the pointer is over a
 		// feature label.
 		attachCanvasForwarders(el, canvas);
 
-		onTapNotDrag(el, feature.onTap);
+		onTapNotDrag(el, () =>
+			onFeatureSelect?.(feature.featureId, feature.lat, feature.lon, feature.diameterM)
+		);
 
 		const [ux, uy, uz] = bodyFixedUnit(feature.lat * DEG2RAD, feature.lon * DEG2RAD);
 		const rf = radial[i];
@@ -306,7 +277,7 @@ async function sampleModelSurface(
  *  currently-selected feature renders larger/bolder. No-op when labels haven't
  *  attached yet — the renderer calls this again after attach via the
  *  `selectedFeatureId` arg of {@link attachNomenclatureLabels}. */
-export function setActiveFeatureLabel(bo: BodyObjects, featureId: number | null): void {
+export function setActiveFeatureLabel(bo: BodyObjects, featureId: FeatureId | null): void {
 	const labels = bo.nomenclatureLabels;
 	if (!labels) return;
 	const target = featureId === null ? null : String(featureId);

@@ -17,6 +17,16 @@ export function memberDisplayName(
 	return localizedNames?.[memberEntryKey(entry)] ?? entry.name;
 }
 
+/** Where an entry is, for a feature that opens the page of a group: that page
+ *  has another name. */
+export function memberSite(
+	entry: NotableMemberEntry,
+	localizedDescriptions?: Record<string, string>
+): string | undefined {
+	if (entry.feature_id == null || !entry.group) return undefined;
+	return localizedDescriptions?.[memberEntryKey(entry)];
+}
+
 /** The members of the Satellite Systems page by the names of their own pages
  *  ("Jupiter system"), as an override map over every entry: their `name` is
  *  the planet's, which older clients read, and English has no localized map.

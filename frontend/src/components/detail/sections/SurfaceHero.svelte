@@ -18,6 +18,7 @@
 	import { isModifiedClick } from '#lib/modified-click.ts';
 	import { versionedUrl } from '#lib/fetch/data-base.ts';
 	import { formatCompactNumber } from '#lib/format/quantities.ts';
+	import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 	import { fetchBodyNomenclature } from '#lib/fetch/nomenclature/fetch.ts';
 	import type { Quadrangle } from '#lib/fetch/nomenclature/quadrangles.ts';
 	import { boxOutline, boxRing, densify, pathFor, splitRing } from '#lib/flatmap/geometry.ts';
@@ -35,8 +36,8 @@
 		quads: Quadrangle[];
 		selected: string | null;
 		onselect: (code: string | null) => void;
-		/** IAU id of the feature the list is hovering, marked on the map. */
-		markedFeatureId?: number | null;
+		/** The feature the list is hovering, marked on the map. */
+		markedFeatureId?: FeatureId | null;
 		/** How the globe is laid flat. The texture's own space by default, which
 		 *  is what the tab has always shown. */
 		projection?: ProjectionId;
@@ -161,7 +162,7 @@
 
 	// Positions for the hovered marker. Same file the surface labels use, so it
 	// is usually already cached by the time the drawer opens.
-	let positions = $state<Map<number, { lat: number; lon: number }>>(new Map());
+	let positions = $state<Map<FeatureId, { lat: number; lon: number }>>(new Map());
 	$effect(() => {
 		const id = bodyId;
 		let live = true;

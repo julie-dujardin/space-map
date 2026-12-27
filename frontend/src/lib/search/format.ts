@@ -9,7 +9,6 @@ import {
 	localizedName,
 	planetHostName,
 	type GroupHit,
-	type PadHit,
 	type SearchHit
 } from '#lib/search/client.ts';
 
@@ -74,7 +73,7 @@ export function hitName(hit: SearchHit, locale: string): string {
 }
 
 /** Names a hit's second line needs but cannot carry: parents and hosts arrive
- *  as ids, feature types as IAU codes. Each caller resolves them from what it
+ *  as ids, feature types as codes. Each caller resolves them from what it
  *  already has loaded. */
 export interface HitLabelResolvers {
 	bodyName: (bodyId: string) => string;
@@ -108,13 +107,11 @@ export function secondaryLine(hit: SearchHit, resolve: HitLabelResolvers): TextL
 	const desc = localizedDescription(hit, getLocale());
 	const fact = systemFact(hit);
 	if (desc) return fact ? { text: dotted([fact, desc]) } : { text: desc, dir: 'auto' };
-	// A pad says where it is; its own name is only ever a complex number.
-	if (hit.kind === 'pad') return { text: hit.site_name, dir: 'auto' };
 	return { text: fact ?? kindAndHost(hit, resolve) };
 }
 
 /** What a hit is, and what it belongs to. */
-function kindAndHost(hit: Exclude<SearchHit, PadHit>, resolve: HitLabelResolvers): string {
+function kindAndHost(hit: SearchHit, resolve: HitLabelResolvers): string {
 	if (hit.kind === 'feature') {
 		return m.search_secondary_feature_on({
 			type: resolve.featureTypeLabel(hit.feature_type),

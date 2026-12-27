@@ -11,6 +11,7 @@ import {
 } from '#lib/fetch/groups/registry.ts';
 import { categoryLabel, familyLabel } from '#lib/format/group.ts';
 import { localName } from '#lib/format/name.ts';
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import type { NomenclatureFeature } from '#lib/fetch/nomenclature/fetch.ts';
 import type { PlanetAnchor, PositionedBody } from '#lib/types/objects.ts';
 import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
@@ -52,8 +53,15 @@ export type FocusObject = (
 
 /** Open a surface feature on its host body, streaming the body in if the
  *  camera isn't already in that system (a feature-type page lists features
- *  across every body). Provided by MapPage on the `focusFeature` context. */
-export type FocusFeature = (bodyId: string, featureId: number, name: string) => void;
+ *  across every body). `group` is the page that stands in for the feature's,
+ *  read from the export when left out. Provided by MapPage on the
+ *  `focusFeature` context. */
+export type FocusFeature = (
+	bodyId: string,
+	featureId: FeatureId,
+	name: string,
+	group?: string
+) => void;
 
 /** Stable identity for cache/dedupe keys (detail-fetch effects, log dedupe). */
 export function focusableKey(f: Focusable): string {

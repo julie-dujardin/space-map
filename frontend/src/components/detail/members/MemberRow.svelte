@@ -17,6 +17,8 @@
 
 	interface Props extends HTMLAttributes<HTMLElement> {
 		name: string;
+		/** A muted line under the name. */
+		detail?: string;
 		thumbnail?: PickedThumbnail;
 		/** What the tile shows with no thumbnail; the name's first letter by default. */
 		tile?: string;
@@ -32,6 +34,7 @@
 	}
 	let {
 		name,
+		detail,
 		thumbnail,
 		tile,
 		href,
@@ -75,7 +78,12 @@
 			{tile ?? name.charAt(0)}
 		</div>
 	{/if}
-	<span dir="auto" class="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>
+	<span class="min-w-0 flex-1">
+		<span dir="auto" class="block truncate text-sm font-medium">{name}</span>
+		{#if detail}
+			<span dir="auto" class="text-muted-foreground block truncate text-xs">{detail}</span>
+		{/if}
+	</span>
 	{#if children}
 		<span
 			class="flex text-xs {valuesWrap

@@ -1,6 +1,6 @@
 <script lang="ts">
-	/** The Surface Features page's 57 type chips, grouped into the eight
-	 *  landform families the export curates (see constants/nomenclature/
+	/** The Surface Features page's type chips, grouped into the families
+	 *  that the export curates (see constants/nomenclature/
 	 *  families.py). Family rows don't link anywhere — there are no family
 	 *  pages yet; the chips are the navigation. */
 
@@ -23,7 +23,7 @@
 	let { families, childGroups, heading, collapsedTo = 3 }: Props = $props();
 
 	// Warm for endogenic/impact, cool for the water/wind/ice terms, neutral for
-	// terrain, violet for the human-named odd one out — the ramp groups the groups.
+	// terrain, violet and green for what people named and built.
 	const FAMILY_DOT: Record<string, string> = {
 		impact: 'bg-amber-400',
 		volcanic: 'bg-orange-500',
@@ -32,7 +32,8 @@
 		liquid: 'bg-blue-500',
 		relief: 'bg-stone-400',
 		albedo: 'bg-zinc-300',
-		human: 'bg-violet-400'
+		human: 'bg-violet-400',
+		built: 'bg-emerald-400'
 	};
 
 	const FAMILY_NAME: Record<string, () => string> = {
@@ -43,7 +44,8 @@
 		liquid: m.feature_family_liquid,
 		relief: m.feature_family_relief,
 		albedo: m.feature_family_albedo,
-		human: m.feature_family_human
+		human: m.feature_family_human,
+		built: m.feature_family_built
 	};
 
 	let bySlug = $derived(new Map(childGroups.map((c) => [c.primary_id ?? '', c])));

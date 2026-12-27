@@ -7,6 +7,7 @@
  * which.
  */
 
+import { isIauFeature } from '#lib/fetch/nomenclature/feature-id.ts';
 import { fetchBodyNomenclature } from '#lib/fetch/nomenclature/fetch.ts';
 import { graticule, pathFor, worldOutline } from './geometry';
 import type { BundleMeta } from './sources';
@@ -146,7 +147,10 @@ export function nomenclatureLayer(bodyId: string, label: string): VectorLayer {
 		async prepare() {
 			if (features.length) return;
 			const all = await fetchBodyNomenclature(bodyId);
-			features = [...all].sort((a, b) => b.diameterM - a.diameterM).slice(0, NOMENCLATURE_LIMIT);
+			features = all
+				.filter((f) => isIauFeature(f.featureId))
+				.sort((a, b) => b.diameterM - a.diameterM)
+				.slice(0, NOMENCLATURE_LIMIT);
 		},
 		render(viewport, group) {
 			const shifts = viewport.repeatShifts;

@@ -53,8 +53,8 @@ import {
 	type FeatureGlobalData,
 	type FeatureLocalizedData
 } from '#lib/fetch/nomenclature/details.ts';
-import { nameFeatures } from '#lib/fetch/nomenclature/fetch.ts';
-import { parseNomenclature } from '#lib/fetch/nomenclature/parse.ts';
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
+import { loadNomenclature } from '#lib/fetch/nomenclature/fetch.ts';
 import { gunzip, gunzipJson } from '#lib/fetch/gz.ts';
 import { bodyHref, featureHref, groupHref, planetHref } from '#lib/state/page-href.ts';
 import { groupPageName, objectPageName } from '#lib/state/page-name.ts';
@@ -127,7 +127,8 @@ type SeoGroupGlobal = {
 	home_figure?: GlobalGroupData['home_figure'];
 };
 type SeoGroupLocalized = Pick<LocalizedGroupData, 'name' | 'description'>;
-type SeoFeatureGlobal = Pick<FeatureGlobalData, 'origin'> & { images?: SeoImage[] };
+// `group` is not in a record: a feature that has one has no page.
+type SeoFeatureGlobal = Pick<FeatureGlobalData, 'origin' | 'group'> & { images?: SeoImage[] };
 type SeoFeatureLocalized = Pick<FeatureLocalizedData, 'description'>;
 
 /** The credit metadata an image embeds. */
@@ -598,17 +599,18 @@ export async function homeSeo(url: URL): Promise<SeoMeta> {
 
 /**
  * Meta for a page of the catalogue, from one of the loaders below. Answers
- * 404 when the export does not hold the subject. When the export cannot be
+ * 404 when the export does not hold the subject, and a redirect when another
+ * page stands in for its own. When the export cannot be
  * read the page opens all the same, on bare meta at `href`, its path with no
  * name: the app reports its own load, and the reader may reach the data where
  * the server did not.
  */
 export async function catalogueSeo(
-	lookup: Promise<SeoMeta | null>,
+	lookup: Promise<SeoMeta | PageAlias | null>,
 	url: URL,
 	href: string
 ): Promise<SeoMeta> {
-	let seo: SeoMeta | null;
+	let seo: SeoMeta | PageAlias | null;
 	try {
 		seo = await lookup;
 	} catch (e) {
@@ -616,6 +618,7 @@ export async function catalogueSeo(
 		return minimalSeo(url, href);
 	}
 	if (!seo) error(404, 'Not found');
+	if ('kind' in seo) redirect(301, seo.location);
 	return seo;
 }
 
@@ -690,21 +693,13 @@ export async function loadObjectSeo(fileId: string, url: URL): Promise<SeoMeta |
 async function featureName(
 	exp: SeoExport,
 	bodyId: string,
-	featureId: number
+	featureId: FeatureId
 ): Promise<string | null> {
-	const file = (path: string) =>
+	const features = await loadNomenclature(bodyId, exp.lang, (path) =>
 		fetchExport(
 			versioned(`${exp.base}/v1/nomenclature/${path}`, exp.meta.versions?.nomenclature),
 			exp.signal
-		);
-	const [positions, labels] = await Promise.all([
-		file(`positions/${bodyId}.bin.gz`),
-		file(`labels/${exp.lang}/${bodyId}.txt.gz`)
-	]);
-	if (!positions) return null;
-	const features = nameFeatures(
-		parseNomenclature(await gunzip(positions).arrayBuffer()),
-		labels ? await gunzip(labels).text() : ''
+		)
 	);
 	return features.find((f) => f.featureId === featureId)?.name ?? null;
 }
@@ -712,7 +707,7 @@ async function featureName(
 /** A feature's subject and name from the bundles and the gazetteer. */
 async function exportFeature(
 	bodyId: string,
-	featureId: number,
+	featureId: FeatureId,
 	url: URL
 ): Promise<[SeoSubject<FeatureGlobalData, FeatureLocalizedData>, string | null]> {
 	const exp = await openExport(url);
@@ -728,7 +723,8 @@ async function exportFeature(
 }
 
 /** Meta for a surface-feature page (`/<type>/<id>/f/<featureId>/<name>`).
- *  Null when the body has no such feature.
+ *  Null when the body has no such feature, and an alias when the page of a
+ *  group stands in for its own.
  *
  * Description order: the CC0 Wikidata short description, then the IAU
  * name-origin blurb — public-domain gazetteer text, and the one line that
@@ -736,9 +732,9 @@ async function exportFeature(
  * extract stays out for the licensing reason noted above. */
 export async function loadFeatureSeo(
 	bodyId: string,
-	featureId: number,
+	featureId: FeatureId,
 	url: URL
-): Promise<SeoMeta | null> {
+): Promise<SeoMeta | PageAlias | null> {
 	const page = await readSeoPage<SeoFeatureGlobal, SeoFeatureLocalized>(`f/${bodyId}/${featureId}`);
 	const [{ global, localized, cards }, name]: [
 		SeoSubject<SeoFeatureGlobal, SeoFeatureLocalized>,
@@ -746,6 +742,7 @@ export async function loadFeatureSeo(
 	] = page
 		? [pageSubject(page, url), page.names?.[getLocale()] ?? null]
 		: await exportFeature(bodyId, featureId, url);
+	if (global?.group) return aliasPage(featureHref(bodyId, featureId, '', global.group), url);
 	if (name === null) {
 		// In the bundles and not in the gazetteer: an export in the middle of an
 		// upload, not an unknown feature.
@@ -854,9 +851,15 @@ export async function loadFigureSeo(
 	};
 }
 
+/** Another page that a request goes on to. */
+interface PageAlias {
+	kind: 'alias';
+	location: string;
+}
+
 /** What the server render of an extrasolar page is: its meta, or where its
  *  alias goes. */
-export type ExtrasolarPage = { kind: 'page'; seo: SeoMeta } | { kind: 'alias'; location: string };
+export type ExtrasolarPage = { kind: 'page'; seo: SeoMeta } | PageAlias;
 
 /**
  * Meta for a page of the extrasolar catalogue, from one of the loaders below:
@@ -959,10 +962,12 @@ function nebulaDescription(name: string): string {
 	return m.seo_nebula_description({ name });
 }
 
-/** Where an alias goes: the live page, with the query of the request. */
-function aliasPage(href: string, url: URL): ExtrasolarPage {
-	const to = new URL(href);
-	return { kind: 'alias', location: `${to.pathname}${url.search}` };
+/** Where an alias goes: the live page, with its query and the request's. */
+export function aliasPage(href: string, url: URL): PageAlias {
+	const to = new URL(href, url);
+	const query = [to.search, url.search].map((part) => part.slice(1)).filter(Boolean);
+	const search = query.length ? `?${query.join('&')}` : '';
+	return { kind: 'alias', location: `${to.pathname}${search}` };
 }
 
 /**

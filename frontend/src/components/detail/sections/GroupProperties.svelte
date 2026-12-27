@@ -175,10 +175,10 @@
 		groupType === 'launch_site' ? m.group_label_country() : m.group_label_country_of_origin()
 	);
 
-	// The IAU descriptor definition, suppressed when Wikidata's description says
-	// the same thing — both come from the type's Wikidata entity for most codes.
+	// Suppressed when Wikidata's description says the same thing: both come from
+	// the type's Wikidata entity for most codes.
 	let featureTypeDefinition = $derived(
-		global?.type === 'feature_type' ? featureTypeDescription(global.slug) : undefined
+		global?.source === 'iau' ? featureTypeDescription(global.slug) : undefined
 	);
 	let showDefinition = $derived(
 		!!featureTypeDefinition &&

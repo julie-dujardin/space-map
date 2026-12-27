@@ -43,6 +43,7 @@ import {
 } from '#lib/fetch/groups/registry.ts';
 import { categoryLabel } from '#lib/format/group.ts';
 import { localName } from '#lib/format/name.ts';
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import { canBePlaced } from '#lib/fetch/coverage.ts';
 import {
 	fetchObjectDetail,
@@ -54,7 +55,7 @@ import {
 	localizedName,
 	searchGroupMembers,
 	MAX_TOTAL_HITS,
-	type MemberHit
+	type SearchHit
 } from '#lib/search/client.ts';
 import { uniformRandomTarget } from './uniform-random-target';
 import { bodyHref, featureHref, groupHref } from './page-href';
@@ -63,7 +64,7 @@ import { bodyHref, featureHref, groupHref } from './page-href';
 export type RandomTarget =
 	| { kind: 'group'; slug: string; name: string }
 	| { kind: 'object'; id: string; name: string }
-	| { kind: 'feature'; bodyId: string; featureId: number; name: string };
+	| { kind: 'feature'; bodyId: string; featureId: FeatureId; name: string };
 
 /** The two Earth-orbiter collections hang off Earth rather than off the root,
  *  and the walk stops at a body — without these, half a million satellites
@@ -331,15 +332,20 @@ async function randomMember(
 	return targetOfEntry(notable[randomIndex(notable.length)], detail);
 }
 
-function targetOfHit(hit: MemberHit, locale: string): RandomTarget {
+/** Null for a feature with no page of its own: the collection takes its place. */
+function targetOfHit(hit: SearchHit, locale: string): RandomTarget | null {
 	const name = localizedName(hit, locale);
 	if (hit.kind === 'group') return { kind: 'group', slug: hit.slug, name };
-	if (hit.kind === 'feature')
+	if (hit.kind === 'feature') {
+		if (hit.group) return null;
 		return { kind: 'feature', bodyId: hit.body_id, featureId: hit.feature_id, name };
+	}
 	return { kind: 'object', id: hit.id, name };
 }
 
-function targetOfEntry(entry: NotableMemberEntry, detail: GroupDetailData): RandomTarget {
+/** Null as for a hit. */
+function targetOfEntry(entry: NotableMemberEntry, detail: GroupDetailData): RandomTarget | null {
+	if (entry.feature_id != null && entry.group) return null;
 	const name = detail.localized?.notable_member_names?.[memberEntryKey(entry)] ?? entry.name;
 	if (entry.group) return { kind: 'group', slug: entry.group, name };
 	if (entry.feature_id != null && entry.id)

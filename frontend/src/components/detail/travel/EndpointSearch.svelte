@@ -19,10 +19,9 @@
 	import { secondaryLine } from '#lib/search/format.ts';
 	import { LiveSearch } from '#lib/search/live.svelte.ts';
 	import { fetchGroupIndex } from '#lib/fetch/groups/registry.ts';
-	import { featureTypeLabel as featureTypeName } from '#lib/format/feature-type.ts';
+	import { featureTypeLabelOfCode } from '#lib/format/feature-type.ts';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
 	import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
-	import { EARTH_ID } from '#lib/constants.ts';
 	import { isCoarsePointer } from '#lib/device.ts';
 	import type { TravelEndpointPick } from '#lib/travel/endpoint.ts';
 	import SearchProof from '../../search/SearchProof.svelte';
@@ -56,34 +55,17 @@
 	// A feature is excluded by its host: you can't fly to a crater on the body you're leaving from.
 	let visible = $derived(live.hits.filter((h) => !excludeIds.has(hostOf(h))).slice(0, SHOW_LIMIT));
 
-	/** The body a hit prices against: a feature's host, a pad's planet, or itself. */
+	/** The body a hit prices against: a feature's host, or itself. */
 	function hostOf(hit: EndpointHit): string {
-		if (hit.kind === 'feature') return hit.body_id;
-		if (hit.kind === 'pad') return EARTH_ID;
-		return hit.id;
+		return hit.kind === 'feature' ? hit.body_id : hit.id;
 	}
 
 	function pick(hit: EndpointHit) {
-		const name = localizedName(hit, getLocale());
-		if (hit.kind === 'pad') {
-			onPick({
-				bodyId: EARTH_ID,
-				featureId: null,
-				place: {
-					latDeg: hit.lat,
-					lonDeg: hit.lon,
-					siteSlug: hit.site_slug,
-					padCode: hit.code
-				},
-				name
-			});
-			return;
-		}
-		onPick(
-			hit.kind === 'feature'
-				? { bodyId: hit.body_id, featureId: hit.feature_id, name }
-				: { bodyId: hit.id, featureId: null, name }
-		);
+		onPick({
+			bodyId: hostOf(hit),
+			featureId: hit.kind === 'feature' ? hit.feature_id : null,
+			name: localizedName(hit, getLocale())
+		});
 	}
 
 	// Same second line as the main search. Names arrive as ids, resolved from the scene first, catalogue after.
@@ -108,7 +90,7 @@
 		});
 	});
 
-	// Feature types are indexed by IAU code but named on their `ft-` slug.
+	// Feature types are indexed by code but named on their `ft-` slug.
 	let featureTypeSlugByCode = $state<Record<string, string>>({});
 	$effect(() => {
 		fetchGroupIndex().then((index) => {
@@ -120,7 +102,7 @@
 		});
 	});
 	function featureTypeLabel(code: string): string {
-		return featureTypeName(featureTypeSlugByCode[code]) ?? code;
+		return featureTypeLabelOfCode(code, featureTypeSlugByCode);
 	}
 
 	function sublabel(hit: EndpointHit): TextLine {
@@ -184,7 +166,7 @@
 					viewportClasses={fullscreen ? 'h-full' : 'max-h-72'}
 				>
 					<ul id={listboxId} role="listbox" class="flex flex-col">
-						{#each visible as hit, index (hit.kind === 'feature' ? `f${hit.feature_id}` : hit.id)}
+						{#each visible as hit, index (hit.id)}
 							{@const secondary = sublabel(hit)}
 							<li role="presentation">
 								<button

@@ -7,6 +7,7 @@
  * bundles the repeated pieces: the href for each kind of target, the
  * modified-click test, and the click handler that focuses + flies the camera.
  */
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import type { ShelfPicture } from '#lib/fetch/objects/galleries.ts';
 import type { RouteOption, TripState } from '#lib/travel/trip.ts';
 import { isModifiedClick } from '#lib/modified-click.ts';
@@ -155,12 +156,13 @@ export function groupClick(
 export interface LinkTarget {
 	/** Object id, or the host body of a feature row. */
 	id?: string;
-	/** Group slug; set → the link opens `/g/<slug>` instead of focusing. */
+	/** Group slug; set → the link opens `/g/<slug>` instead of focusing, on the
+	 *  feature where there is one. */
 	group?: string;
 	/** With `group`: the link opens this figure of a culture. */
 	figure?: string;
-	/** IAU feature id; set → the link opens that feature on `id`. */
-	feature_id?: number;
+	/** Set → the link opens that feature on `id`. */
+	feature_id?: FeatureId;
 }
 
 /** What a link needs from context to open in-session. */
@@ -177,14 +179,16 @@ export function targetHref(
 	target: LinkTarget,
 	name: string
 ): string | undefined {
-	if (target.group) return groupHref(appState, target.group, name, { figure: target.figure });
+	if (target.group && target.feature_id == null)
+		return groupHref(appState, target.group, name, { figure: target.figure });
 	if (!target.id) return undefined;
 	if (target.feature_id != null && appState) {
 		return serializeUrl(
 			applyFeature(appState.view, {
 				bodyId: target.id,
 				featureId: target.feature_id,
-				featureName: name
+				featureName: name,
+				group: target.group
 			})
 		);
 	}
@@ -198,16 +202,16 @@ export function targetClick(
 	target: LinkTarget,
 	name: string
 ): (e: MouseEvent) => void {
-	if (target.group) return groupClick(nav.appState, target.group, name, { figure: target.figure });
-	const id = target.id;
+	const { id, group, feature_id: featureId } = target;
+	if (group && featureId == null)
+		return groupClick(nav.appState, group, name, { figure: target.figure });
 	if (!id) return () => {};
-	const featureId = target.feature_id;
 	// A feature is streamed in and framed on its host body.
 	if (featureId != null) {
 		return (e) => {
 			if (isModifiedClick(e) || !nav.focusFeature) return;
 			e.preventDefault();
-			nav.focusFeature(id, featureId, name);
+			nav.focusFeature(id, featureId, name, group);
 		};
 	}
 	return focusClick(nav.focusObject, id, name, { moveCamera: nav.moveCamera });

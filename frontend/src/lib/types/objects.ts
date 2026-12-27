@@ -9,6 +9,7 @@ import type {
 	Orientation,
 	PointingSpec
 } from '#lib/math/orientation.ts';
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import type { AttitudeTrack } from '#lib/fetch/attitude/track.ts';
 import type { ProbeTrail } from '#lib/fetch/position/probes/trail.ts';
 import type { ExtrasolarRecord } from '#lib/fetch/extrasolar/lookup.ts';
@@ -354,7 +355,7 @@ export enum ObjectType {
 export interface FeatureAnchor {
 	hostId: string;
 	/** Null for a place on the ground that is not in the nomenclature. */
-	featureId: number | null;
+	featureId: FeatureId | null;
 	/** Planetographic degrees, IAU convention (lon 0–360 east-positive). */
 	lat: number;
 	lon: number;

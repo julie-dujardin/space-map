@@ -14,5 +14,14 @@ describe('featureDetailToObjectData', () => {
 		);
 		expect(data.global?.name).toBe('Tycho');
 		expect(data.localized?.aliases).toEqual(['Tychon']);
+		expect(data.global?.cross_refs?.iau_feature_id).toBe(6163);
+	});
+
+	it('gives no IAU number to a feature of another source', () => {
+		const data = featureDetailToObjectData(
+			{ global: { source: 'gcat' }, localized: null },
+			{ featureId: 'baikonur', name: 'Baikonur' }
+		);
+		expect(data.global?.cross_refs?.iau_feature_id).toBeUndefined();
 	});
 });

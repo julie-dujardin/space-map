@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import * as m from '#lib/paraglide/messages.js';
-import { featureTypeLabel, featureTypeDescription } from './feature-type';
+import { featureTypeLabel, featureTypeDescription, featureTypeLabelOfCode } from './feature-type';
 
 describe('featureTypeLabel', () => {
 	it('resolves the slug stem to its generated message', () => {
@@ -27,6 +27,15 @@ describe('featureTypeLabel', () => {
 	it('is undefined before the slug resolves, and for unknown types', () => {
 		expect(featureTypeLabel(undefined)).toBeUndefined();
 		expect(featureTypeLabel('ft-not-a-type')).toBeUndefined();
+	});
+});
+
+describe('featureTypeLabelOfCode', () => {
+	it('names a type by its page, one without a page too, and falls back to the code', () => {
+		const slugs = { AA: 'ft-crater' };
+		expect(featureTypeLabelOfCode('AA', slugs)).toBe(m.feature_type_label_crater());
+		expect(featureTypeLabelOfCode('L2', slugs)).toBe(m.travel_launch_pad());
+		expect(featureTypeLabelOfCode('ZZ', slugs)).toBe('ZZ');
 	});
 });
 

@@ -13,6 +13,7 @@ import {
 	prefetchBundlePair,
 	type BundlePair
 } from '#lib/fetch/bundle-pair.ts';
+import { isIauFeature, type FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import type {
 	CurrencyQuantity,
 	EntityRef,
@@ -20,8 +21,14 @@ import type {
 	QuantityWithUnit
 } from '#lib/fetch/objects/object-data.ts';
 
+/** Who lists a feature: the IAU's gazetteer, or GCAT for launch sites. */
+export type FeatureSource = 'iau' | 'gcat';
+
 /** Global per-feature payload. Mirrors `_build_detail_global` on the writer. */
 export interface FeatureGlobalData {
+	source?: FeatureSource;
+	/** The group page that stands in for a feature with no page of its own. */
+	group?: string;
 	/** IAU approval date (ISO yyyy-mm-dd). */
 	approval_date?: string;
 	/** IAU name-origin / etymology blurb (English; trailing period stripped). */
@@ -30,9 +37,10 @@ export interface FeatureGlobalData {
 	wikidata_qid?: string;
 	/** Photo (P18) and locator (P242) image manifest. `kind` distinguishes. */
 	images?: ObjectImage[];
-	/** IAU satellite-feature parent (e.g. "Abel A" → "Abel"). Single ref. */
+	/** What the feature belongs to: "Abel" for the IAU's "Abel A", a launch
+	 *  site for a pad. */
 	parent_feature?: EntityRef;
-	/** Inverse of `parent_feature` — IAU SF children of this feature. */
+	/** Inverse of `parent_feature`, of the features that have a page. */
 	satellite_features?: EntityRef[];
 	/** Spatial children — features physically inside this one
 	 *  (Wikidata P706 + bbox/radius derivation, minus SF children). */
@@ -94,14 +102,14 @@ export function localizeFeatures(
 }
 
 /** Bucket id = key under which the writer stored the per-feature entry. */
-export function featureBucketKey(bodyId: string, featureId: number): string {
+export function featureBucketKey(bodyId: string, featureId: FeatureId): string {
 	return `${bodyId}:${featureId}`;
 }
 
-/** Fetch the global + localized detail bundles for one IAU feature. */
+/** Fetch the global + localized detail bundles for one feature. */
 export function fetchFeatureDetail(
 	bodyId: string,
-	featureId: number,
+	featureId: FeatureId,
 	lang = getLocale()
 ): Promise<FeatureDetailData> {
 	return fetchBundlePair<FeatureGlobalData, FeatureLocalizedData>(
@@ -112,6 +120,29 @@ export function fetchFeatureDetail(
 }
 
 /** Warm a feature's detail bundle ahead of the drawer that will read it. */
-export function prefetchFeatureDetail(bodyId: string, featureId: number): Promise<void> {
+export function prefetchFeatureDetail(bodyId: string, featureId: FeatureId): Promise<void> {
 	return prefetchBundlePair(FEATURE_BUNDLES, featureBucketKey(bodyId, featureId));
+}
+
+/** The group page that stands in for the page of a feature. Undefined for a
+ *  feature with its own, as every one of the IAU has, and where the export does
+ *  not load. */
+export async function fetchFeatureGroup(
+	bodyId: string,
+	featureId: FeatureId
+): Promise<string | undefined> {
+	if (isIauFeature(featureId)) return undefined;
+	const key = featureBucketKey(bodyId, featureId);
+	try {
+		const { global } = await fetchBundlePair<FeatureGlobalData, never>(
+			FEATURE_BUNDLES,
+			key,
+			getLocale(),
+			false
+		);
+		return global?.group;
+	} catch (e) {
+		console.warn(`[nomenclature] no detail for ${key}:`, e);
+		return undefined;
+	}
 }

@@ -82,6 +82,7 @@
 		systemEndOf,
 		type ExtrasolarEnd
 	} from '#lib/travel/extrasolar-end.ts';
+	import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 	import type { LaunchPad } from '#lib/travel/launch-pad.ts';
 	import { surfaceSiteAt } from '#lib/travel/surface-site.ts';
 	import { cosmicReach } from '#lib/travel/cosmic-reach.ts';
@@ -134,7 +135,7 @@
 		 *  busiest first, and which one it stands on now. Empty for every other
 		 *  kind of end. */
 		pads: readonly LaunchPad[];
-		padCode: string | null;
+		padId: FeatureId | null;
 		onPadPick?: (pad: LaunchPad) => void;
 		/** Whether the URL names this end at all. Tells the two silences apart:
 		 *  nothing chosen yet, versus somewhere with no orbit to meet. */
@@ -549,8 +550,8 @@
 	/** Which pad an end stands on, when it stands on one — the row the box shows
 	 *  as pressed, and the line under the body's name. */
 	function padOf(role: TripRole) {
-		const { pads, padCode } = ends[role];
-		return pads.find((p) => p.code === padCode) ?? null;
+		const { pads, padId } = ends[role];
+		return pads.find((p) => p.featureId === padId) ?? null;
 	}
 	let standingPad = $derived.by(() => ({ origin: padOf('origin'), target: padOf('target') }));
 	let groundLines = $derived.by(() => ({
@@ -1419,7 +1420,7 @@
 		onOpenChange={(next: boolean) => setOpenField(role, next)}
 		excludeIds={end.exclude}
 		pads={end.pads}
-		padCode={end.padCode}
+		padId={end.padId}
 		groundLine={groundLines[role]}
 		onPadPick={end.onPadPick}
 		onPick={(pick) => {

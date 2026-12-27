@@ -7,6 +7,7 @@
 
 import { fetchFigureName } from '#lib/fetch/extrasolar/figures.ts';
 import { fetchGroupDetail } from '#lib/fetch/groups/details.ts';
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import { fetchBodyNomenclature } from '#lib/fetch/nomenclature/fetch.ts';
 import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
 import { categoryLabel, isCategoryPage } from '#lib/format/group.ts';
@@ -50,7 +51,7 @@ export type PageSubject =
 			 *  not fetched. */
 			localized?: boolean;
 	  }
-	| { kind: 'feature'; bodyId: string; featureId: number }
+	| { kind: 'feature'; bodyId: string; featureId: FeatureId }
 	| { kind: 'group'; slug: string }
 	| { kind: 'figure'; slug: string; figure: string };
 

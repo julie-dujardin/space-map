@@ -1,4 +1,4 @@
-/** Display strings for IAU surface-feature types.
+/** Display strings for surface-feature types.
  *
  *  One name per type, keyed by the readable slug stem of its `ft-` page
  *  (`feature_type_label_crater`) — generated per locale by
@@ -17,10 +17,21 @@ export function featureTypeLabel(slug: string | undefined): string | undefined {
 	return messages[`feature_type_label_${stem(slug)}`]?.();
 }
 
-/** The IAU descriptor definition ("A circular depression"), when one exists. */
+/** What the type is ("A circular depression"), when the export says. */
 export function featureTypeDescription(slug: string | undefined): string | undefined {
 	if (!slug) return undefined;
 	return messages[`feature_type_description_${stem(slug)}`]?.();
+}
+
+/** The types without a page, by their code. In search, each is listed after the
+ *  type that `after` names. */
+export const PAGELESS_FEATURE_TYPES: Record<string, { label: () => string; after: string }> = {
+	L2: { label: m.travel_launch_pad, after: 'ft-launch-site' }
+};
+
+/** Localized name of a type code. `slugs` has the page of each code that has one. */
+export function featureTypeLabelOfCode(code: string, slugs: Record<string, string>): string {
+	return featureTypeLabel(slugs[code]) ?? PAGELESS_FEATURE_TYPES[code]?.label() ?? code;
 }
 
 function stem(slug: string): string {

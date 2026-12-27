@@ -5,7 +5,7 @@ import { tick, untrack } from 'svelte';
 import * as m from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { fetchGroupIndex } from '#lib/fetch/groups/registry.ts';
-import { featureTypeLabel } from '#lib/format/feature-type.ts';
+import { featureTypeLabelOfCode } from '#lib/format/feature-type.ts';
 import { searchHitHref } from '#lib/state/page-href.ts';
 import { fetchObjectNames, search, type SearchHit } from './client';
 import type { TextLine } from '#lib/format/bidi.ts';
@@ -20,8 +20,7 @@ type HitGroupKind = Exclude<SearchHit['kind'], 'planet'>;
 const KINDS: { kind: HitGroupKind; label: () => string }[] = [
 	{ kind: 'object', label: m.search_kind_object },
 	{ kind: 'feature', label: m.search_kind_feature },
-	{ kind: 'group', label: m.search_kind_group },
-	{ kind: 'pad', label: m.group_pads }
+	{ kind: 'group', label: m.search_kind_group }
 ];
 
 /** A planet ranks with the objects, wherever its star is. */
@@ -127,7 +126,7 @@ export class QuickSearch extends LiveSearch<SearchHit> {
 	secondary(hit: SearchHit): TextLine {
 		return secondaryLine(hit, {
 			bodyName: (id) => this.#names.get(id) ?? id,
-			featureTypeLabel: (code) => featureTypeLabel(this.#featureSlugByCode[code]) ?? code
+			featureTypeLabel: (code) => featureTypeLabelOfCode(code, this.#featureSlugByCode)
 		});
 	}
 

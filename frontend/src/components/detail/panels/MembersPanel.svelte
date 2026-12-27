@@ -25,6 +25,7 @@
 				: { kind: 'group', slug: groupDetail.global.slug }}
 			totalCount={members.memberTotal}
 			localizedNames={members.memberNames}
+			localizedDescriptions={members.memberDescriptions}
 			fallback={members.notableMembers ?? []}
 		/>
 	{:else if body && members.notableMembers && members.notableMembers.length > 0}

@@ -8,6 +8,7 @@ import {
 	prefetchBundlePair,
 	type BundlePair
 } from '#lib/fetch/bundle-pair.ts';
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import type { PickedThumbnail } from '#lib/fetch/objects/images.ts';
 import { markUtSpin, type NutPrecSums, type PointingSpec } from '#lib/math/orientation.ts';
 import type { DisplacementMeta } from '#lib/scene/objects/surface/displacement.ts';
@@ -93,7 +94,7 @@ export interface ObjectImage {
 	width?: number;
 	height?: number;
 	/** What this picture is of, when the gallery pools several subjects: an
-	 *  Object.id in a `moons` gallery, an IAU feature id in a `features` one.
+	 *  Object.id in a `moons` gallery, a feature id in a `features` one.
 	 *  Names the tile and links out of the viewer. */
 	subject?: string | number;
 	/** Short title from the Commons description, when it reads as a name rather
@@ -207,14 +208,15 @@ export interface NotableMemberEntry extends BodyMassFields {
 	 *  Absent when the entry is a group (see `group`). */
 	id?: string;
 	/** Group slug for entries that route to a group page instead of an object —
-	 *  e.g. a featured constellation (Starlink) in Earth's Satellites strip. */
+	 *  e.g. a featured constellation (Starlink) in Earth's Satellites strip. With
+	 *  `feature_id`: the group whose page stands in for that of the feature. */
 	group?: string;
 	/** With `group`: a figure of that culture, which the row opens. */
 	figure?: string;
-	/** IAU feature id for entries that route to a surface feature (feature-type
+	/** Feature id for entries that route to a surface feature (feature-type
 	 *  group members); `id` then holds the host body. Localized-name overrides
 	 *  key on `<id>:<feature_id>`. */
-	feature_id?: number;
+	feature_id?: FeatureId;
 	/** Equivalent-sphere diameter (members) or mean PCK-radii diameter (moons). */
 	diameter_km?: number;
 	/** Semi-axes (km), the lineup's render shape. `source` names the source
@@ -614,8 +616,8 @@ export interface GlobalObjectData extends BodyMassFields {
 	/** The eight planets only: the published sidereal period. Osculating
 	 *  elements of an outer planet swing with the pull of the others. */
 	orbital_period_days?: number;
-	/** True when this body has IAU planetary nomenclature features exported.
-	 *  Gates the per-body fetch of `v1/nomenclature/{positions,__global__}/{id}.*`. */
+	/** True when the export has surface features of this body. Gates the
+	 *  per-body fetch of `v1/nomenclature/{positions,labels,slugs}/`. */
 	has_nomenclature?: true;
 	/** Top surface features of this body (sitelinks, then diameter), same shape
 	 *  as a ft- page's members. Seeds the Features tab before search answers. */

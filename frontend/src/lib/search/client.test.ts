@@ -16,11 +16,14 @@ import { configureHost } from '#lib/host.ts';
 import {
 	endKeyHold,
 	isExtrasolarHit,
+	localizedName,
 	planetHostName,
 	searchBodies,
+	searchBodyFeatures,
 	searchEndpoints,
 	searchGroupMembers,
 	toHit,
+	type GroupHit,
 	type PlanetHit
 } from './client';
 import { dotted } from '#lib/format/bidi.ts';
@@ -266,6 +269,35 @@ describe('endpoint search', () => {
 		await searchGroupMembers('cat-solar-system', 0, 10, 'en');
 
 		expect(search.mock.lastCall?.[1].filter).toContain('object.type NOT IN ["star"');
+	});
+
+	it('orders features by launches first, which only launch sites have', async () => {
+		search.mockResolvedValue({ hits: [], estimatedTotalHits: 0 });
+		await searchBodyFeatures('naif-399', 0, 10, 'en');
+		expect(search.mock.lastCall?.[1].sort).toEqual([
+			'feature.launches:desc',
+			'sitelinks_count:desc',
+			'diameter_km:desc'
+		]);
+	});
+});
+
+describe('group hits', () => {
+	it('keeps the ground feature of a launch range, with its own names', () => {
+		const hit = toHit({
+			id: 'site-baikonur',
+			kind: 'group',
+			name: 'Baikonur Cosmodrome',
+			group: { slug: 'site-baikonur', type: 'launch_site' },
+			feature: {
+				feature_id: 'baikonur',
+				body_id: 'naif-399',
+				name: 'Baikonur',
+				name_fr: 'Baïkonour'
+			}
+		}) as GroupHit;
+		expect(hit.feature).toMatchObject({ feature_id: 'baikonur', body_id: 'naif-399' });
+		expect(localizedName(hit.feature!, 'fr')).toBe('Baïkonour');
 	});
 });
 

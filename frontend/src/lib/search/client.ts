@@ -24,6 +24,7 @@ import {
 } from '#lib/fetch/groups/registry.ts';
 import { DEFAULT_SKY_CULTURE, SUN_ID } from '#lib/constants.ts';
 import { READ_MS } from '#lib/lasting-toast.ts';
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import { tilesBase } from '#lib/fetch/data-base.ts';
 
 /** Pre-resolved thumbnail descriptor written by the search indexer.
@@ -45,9 +46,11 @@ interface BaseHit extends LocalizedHitFields {
 
 export interface FeatureHit extends BaseHit {
 	kind: 'feature';
-	feature_id: number;
+	feature_id: FeatureId;
 	body_id: string;
 	feature_type: string;
+	/** The group whose page stands in for that of the feature. */
+	group?: string;
 	center_lat: number;
 	center_lon: number;
 	diameter_km?: number;
@@ -106,6 +109,13 @@ export interface PlanetHit extends BaseHit {
 	diameter_km?: number;
 }
 
+/** The feature that a group's page stands in for: a launch range. */
+interface GroupFeature extends LocalizedHitFields {
+	feature_id: FeatureId;
+	body_id: string;
+	name: string;
+}
+
 /** Constellation / organization / asteroid-class collection. The Meili primary
  *  key is ``slug``; we mirror it into ``id`` so the rest of the search UI
  *  can treat all hit kinds uniformly. */
@@ -122,6 +132,7 @@ export interface GroupHit extends BaseHit {
 	figure?: string;
 	/** A family: the pages of the families that contain it, else its category. */
 	parents?: string[];
+	feature?: GroupFeature;
 }
 
 /** The page a group hit opens. */
@@ -129,30 +140,10 @@ export function groupHitPage(hit: GroupHit): { slug: string; figure?: string } {
 	return hit.culture ? { slug: hit.culture, figure: hit.figure } : { slug: hit.slug };
 }
 
-/**
- * A launch pad. Indexed to be departed from rather than to be read about, so
- * the hit carries where it is and which collection page it belongs to, and
- * nothing else — there is no pad page to send a reader to.
- */
-export interface PadHit extends BaseHit {
-	kind: 'pad';
-	/** The pad's own name, with the place it sits in trimmed off. */
-	name: string;
-	/** GCAT launch-point code, unique within its site. */
-	code: string;
-	/** The `site-` collection holding it, and what that place is called. */
-	site_slug: string;
-	site_name: string;
-	lat: number;
-	lon: number;
-	/** Distinct launches flown from it. Zero is common and real. */
-	launches: number;
-}
-
-export type SearchHit = FeatureHit | ObjectHit | GroupHit | PadHit | PlanetHit;
+export type SearchHit = FeatureHit | ObjectHit | GroupHit | PlanetHit;
 
 /** What a trip can start or end at: no collection, and nothing of another system. */
-export type EndpointHit = ObjectHit | FeatureHit | PadHit | PlanetHit;
+export type EndpointHit = ObjectHit | FeatureHit | PlanetHit;
 
 // A dead search bar is indistinguishable from a healthy site: the UI renders its
 // disabled state and nothing throws. Say why, once, so the cause is one console
@@ -299,9 +290,10 @@ function toFeatureHit(d: RawHit): FeatureHit {
 	return {
 		...d,
 		kind: 'feature',
-		feature_id: f.feature_id as number,
+		feature_id: f.feature_id as FeatureId,
 		body_id: f.body_id as string,
 		feature_type: f.type as string,
+		group: f.group as string | undefined,
 		center_lat: f.center_lat as number,
 		center_lon: f.center_lon as number
 	} as FeatureHit;
@@ -323,11 +315,6 @@ function toGroupHit(d: RawHit): GroupHit {
 	} as GroupHit;
 }
 
-function toPadHit(d: RawHit): PadHit {
-	const p = (d.pad ?? {}) as RawHit;
-	return { ...d, ...p, kind: 'pad', id: String(d.id) } as PadHit;
-}
-
 /** The planet's fields lift out of `planet`; its key is its scene id. */
 export function toPlanetHit(d: RawHit): PlanetHit {
 	const p = (d.planet ?? {}) as RawHit;
@@ -337,7 +324,6 @@ export function toPlanetHit(d: RawHit): PlanetHit {
 export function toHit(d: RawHit): SearchHit {
 	if (d.kind === 'group') return toGroupHit(d);
 	if (d.kind === 'feature') return toFeatureHit(d);
-	if (d.kind === 'pad') return toPadHit(d);
 	if (d.kind === 'planet') return toPlanetHit(d);
 	return toObjectHit(d);
 }
@@ -380,10 +366,9 @@ const NOT_EXTRASOLAR = `(object.type NOT IN ["star", "pulsar", "binary_pulsar", 
  * Everywhere a trip can start or end, for the planner's endpoint pickers.
  *
  * Collections are left out, because a trip cannot leave from one or go to
- * one. Pads stay, because a trip can leave from one. The stars, star systems,
- * planets, galaxies, star clusters, groups of galaxies and nebulae of the
- * extrasolar catalogue are trip ends only where the host serves the extrasolar
- * export.
+ * one. The stars, star systems, planets, galaxies, star clusters, groups of
+ * galaxies and nebulae of the extrasolar catalogue are trip ends only where the
+ * host serves the extrasolar export.
  */
 export async function searchEndpoints(
 	query: string,
@@ -468,13 +453,11 @@ export async function searchBodies(
 	return (res.hits ?? []).map((h) => toObjectHit(h as RawHit));
 }
 
-/** A group/moon member. A member can be any catalog kind but a pad: an
- *  earth-sat zone lists constellations, and a feature-type page features. */
-export type MemberHit = ObjectHit | GroupHit | FeatureHit | PlanetHit;
-
-/** One page of a group's members from the catalog index. */
+/** One page of a group's members from the catalog index. A member can be of any
+ *  kind: an earth-sat zone lists constellations, and a feature-type page
+ *  features. */
 export interface GroupMemberPage {
-	hits: MemberHit[];
+	hits: SearchHit[];
 	/** Capped at the index's maxTotalHits (1000). */
 	estimatedTotalHits: number;
 }
@@ -489,25 +472,26 @@ const MEMBER_SORT = [
 	'object.inception:asc'
 ];
 
+// Only launch sites and pads have launches.
+const FEATURE_SORT = ['feature.launches:desc', 'sitelinks_count:desc', 'diameter_km:desc'];
+
 async function searchMemberPage(
 	filter: string,
 	offset: number,
 	limit: number,
-	locale: string
+	locale: string,
+	sort = MEMBER_SORT
 ): Promise<GroupMemberPage> {
 	const c = await getClient();
 	if (!c) return { hits: [], estimatedTotalHits: 0 };
 	const res = await c.index(INDEX).search('', {
 		filter,
-		sort: MEMBER_SORT,
+		sort,
 		offset,
 		limit,
 		locales: [locale]
 	});
-	// A pad belongs to no group's member list, so one that comes back is a mis-tag.
-	const hits = (res.hits ?? [])
-		.map((h) => toHit(h as RawHit))
-		.filter((h): h is MemberHit => h.kind !== 'pad');
+	const hits = (res.hits ?? []).map((h) => toHit(h as RawHit));
 	return { hits, estimatedTotalHits: res.estimatedTotalHits ?? hits.length };
 }
 
@@ -547,14 +531,14 @@ export async function searchGroupMembers(
 		return searchMemberPage(`classes = ${quote(slug)}`, offset, limit, locale);
 	}
 	// Feature types tag no object — their members are the features themselves,
-	// matched on the IAU code the group index carries for the slug.
+	// matched on the type code the group index carries for the slug.
 	if (slug.startsWith(FEATURE_TYPE_SLUG_PREFIX)) {
 		const code = await featureTypeCode(slug);
 		if (!code) {
-			console.warn(`[search] No IAU code for ${slug} in the group index — no members.`);
+			console.warn(`[search] No type code for ${slug} in the group index — no members.`);
 			return { hits: [], estimatedTotalHits: 0 };
 		}
-		return searchMemberPage(`feature.type = "${code}"`, offset, limit, locale);
+		return searchMemberPage(`feature.type = "${code}"`, offset, limit, locale, FEATURE_SORT);
 	}
 	// Earth-sat zones (class-*) also surface the constellations that call them
 	// home, interleaved with sats by the shared sitelinks_count sort. (Small-body
@@ -566,7 +550,7 @@ export async function searchGroupMembers(
 	return searchMemberPage(filter, offset, limit, locale);
 }
 
-/** A paginated slice of a body's IAU surface features, ranked notable-first —
+/** A paginated slice of a body's surface features, ranked notable-first —
  *  the same order the feature's own `ft-` type page lists it in. `quad` narrows
  *  to one IAU quadrangle (the Surface tab's hero selection). */
 export function searchBodyFeatures(
@@ -577,7 +561,8 @@ export function searchBodyFeatures(
 	quad?: string,
 	featureType?: string
 ): Promise<GroupMemberPage> {
-	return searchMemberPage(bodyFeatureFilter(bodyId, quad, featureType), offset, limit, locale);
+	const filter = bodyFeatureFilter(bodyId, quad, featureType);
+	return searchMemberPage(filter, offset, limit, locale, FEATURE_SORT);
 }
 
 function bodyFeatureFilter(bodyId: string, quad?: string, featureType?: string): string {
@@ -587,7 +572,7 @@ function bodyFeatureFilter(bodyId: string, quad?: string, featureType?: string):
 	return parts.join(' AND ');
 }
 
-/** Feature counts per IAU type for one body, narrowed to a quadrangle when one
+/** Feature counts per type for one body, narrowed to a quadrangle when one
  *  is picked — the Surface tab's type chips and their tallies. */
 export async function bodyFeatureTypeCounts(
 	bodyId: string,
@@ -676,7 +661,7 @@ export const ARRAY_FACETS = {
 	moonHost: { attr: 'object.moon_host', token: 'mhost', faceted: true },
 	/** planetary | minor_planet */
 	moonClass: { attr: 'object.moon_class', token: 'mclass', faceted: true },
-	/** IAU feature-type codes. */
+	/** Feature-type codes. */
 	featureType: { attr: 'feature.type', token: 'ftype', faceted: true },
 	/** The body a surface feature sits on. */
 	featureBody: { attr: 'feature.body_id', token: 'fbody', faceted: true },
@@ -1062,10 +1047,13 @@ export async function fetchObjectNames(
 	return out;
 }
 
+/** A hit, or the feature that a group hit carries. */
+type NamedFields = LocalizedHitFields & { name: string };
+
 /** One localized field, or undefined when the hit has nothing for that locale.
  *  `locale` is a plain string: it arrives from the page, not from the union. */
 function localizedField(
-	hit: SearchHit,
+	hit: NamedFields,
 	prefix: 'name' | 'description',
 	locale: string
 ): string | undefined {
@@ -1074,7 +1062,7 @@ function localizedField(
 }
 
 /** Display name for a hit in the active locale, falling back to canonical. */
-export function localizedName(hit: SearchHit, locale: string): string {
+export function localizedName(hit: NamedFields, locale: string): string {
 	return localizedField(hit, 'name', locale) ?? hit.name;
 }
 

@@ -54,9 +54,13 @@
 
 	let types = $derived.by(() => {
 		void getLocale();
-		return Object.entries(counts)
-			.map(([code, n]) => ({ code, n, label: featureTypeLabel(slugByCode[code]) ?? code }))
-			.sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+		return (
+			Object.entries(counts)
+				// A type without a page is on no list of types.
+				.filter(([code]) => slugByCode[code])
+				.map(([code, n]) => ({ code, n, label: featureTypeLabel(slugByCode[code]) ?? code }))
+				.sort((a, b) => b.n - a.n || a.label.localeCompare(b.label))
+		);
 	});
 
 	let expanded = $state(false);

@@ -14,6 +14,7 @@ import {
 	isExtrasolarObjectId,
 	planetOfObjectId
 } from '#lib/fetch/extrasolar/ids.ts';
+import { parseFeatureId, type FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import { isIdNumber, type NavPlace } from './view';
 
 /** Path segment for an end of a trip that has not been chosen. The two ends are
@@ -49,20 +50,17 @@ export function systemOf(objectId: string): string {
 	return planet ? extrasolarObjectId(planet.host) : objectId;
 }
 
-/** Separator between a body id and the IAU feature refining it, mirroring the
- *  `/f/` segment of a feature's own page. A body id is `<prefix>-<number>`, so
- *  it can never contain this. */
+/** Separator between a body id and the feature refining it, mirroring the
+ *  `/f/` segment of a feature's own page. */
 const FEATURE_INFIX = '-f-';
 
-/**
- * Separator between a body id and a bare point on its surface.
- *
- * A launch pad is not in any gazetteer, so there is no id to name it by — but
- * a latitude and a longitude place it exactly, need no index to resolve, and
- * say the same thing on every body. Which is why an end is allowed to be a
- * point rather than only a thing.
- */
+/** Separator between a body id and a bare point on its surface: a latitude and
+ *  a longitude, which need no index to resolve. */
 const PLACE_INFIX = '-at-';
+
+/** A body id has neither separator in it, and a slug can have both, so the
+ *  first one ends the body id. */
+const REFINED_END = /^(.+?)-(f|at)-(.*)$/;
 
 /** Decimal places kept on a trip end's coordinates — about a metre, which is
  *  what a launch pad is known to. */
@@ -89,7 +87,7 @@ function parsePlace(raw: string): NavPlace | null {
  *  ways of naming a place on it. */
 export interface ParsedNavEnd {
 	bodyId: string;
-	featureId: number | null;
+	featureId: FeatureId | null;
 	place: NavPlace | null;
 }
 
@@ -98,7 +96,7 @@ export interface ParsedNavEnd {
  *  travels as one token rather than half in the path and half in the query. */
 export function formatNavEnd(
 	bodyId: string,
-	featureId: number | null,
+	featureId: FeatureId | null,
 	place: NavPlace | null = null
 ): string {
 	if (featureId !== null) return `${bodyId}${FEATURE_INFIX}${featureId}`;
@@ -108,21 +106,18 @@ export function formatNavEnd(
 /** Inverse of formatNavEnd; null for anything that isn't a well-formed end. An
  *  end outside the solar system has no features and no surface points. */
 export function parseNavEnd(segment: string): ParsedNavEnd | null {
-	const placeCut = segment.indexOf(PLACE_INFIX);
-	if (placeCut !== -1) {
-		const bodyId = segment.slice(0, placeCut);
-		const place = parsePlace(segment.slice(placeCut + PLACE_INFIX.length));
-		if (!isBodyId(bodyId) || !place) return null;
-		return { bodyId, featureId: null, place };
-	}
-	const cut = segment.indexOf(FEATURE_INFIX);
-	if (cut === -1) {
+	const refined = REFINED_END.exec(segment);
+	if (!refined) {
 		return isBodyId(segment) || isExtrasolarEndId(segment)
 			? { bodyId: segment, featureId: null, place: null }
 			: null;
 	}
-	const bodyId = segment.slice(0, cut);
-	const featureId = Number(segment.slice(cut + FEATURE_INFIX.length));
-	if (!isBodyId(bodyId) || !Number.isInteger(featureId) || featureId <= 0) return null;
-	return { bodyId, featureId, place: null };
+	const [, bodyId, kind, rest] = refined;
+	if (!isBodyId(bodyId)) return null;
+	if (kind === 'at') {
+		const place = parsePlace(rest);
+		return place && { bodyId, featureId: null, place };
+	}
+	const featureId = parseFeatureId(rest);
+	return featureId === null ? null : { bodyId, featureId, place: null };
 }

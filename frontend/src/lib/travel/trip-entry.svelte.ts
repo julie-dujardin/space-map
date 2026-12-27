@@ -4,6 +4,7 @@
 import { getContext } from 'svelte';
 import { isExtrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import type { AppState } from '#lib/state/app-state.svelte.ts';
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import type { BodyData } from '#lib/types/objects.ts';
 import { extrasolarTripTarget, travelEntry, type TravelEntry } from './travel-entry';
@@ -13,7 +14,7 @@ export class TripEntry {
 	readonly entry: TravelEntry | null;
 
 	/** Call during component init: it reads the scene and app contexts. */
-	constructor(target: () => BodyData, featureId: () => number | null = () => null) {
+	constructor(target: () => BodyData, featureId: () => FeatureId | null = () => null) {
 		const ctx = getContext<ContextManager | undefined>('ctx');
 		const appState = getContext<AppState | undefined>('appState');
 		const targetId = $derived(target().id);

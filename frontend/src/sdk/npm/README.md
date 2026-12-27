@@ -98,6 +98,9 @@ travelling:
 map.on('featureselect', (feature) => map.panTo({ body: feature.bodyId, feature }));
 ```
 
+Its `featureId` is the IAU's number, or a slug for a place of another source:
+`6163` is the crater Tycho, and `'baikonur'` is a launch site on Earth.
+
 To place the camera yourself, frame by frame, take it off the map's own
 controls:
 
@@ -117,7 +120,7 @@ hold.release();
 | --------------------------------- | -------------------------------------------------- |
 | `focuschange`                     | the camera settled on another object               |
 | `camera`                          | the camera came to rest                            |
-| `featureselect`                   | a nomenclature label was clicked                   |
+| `featureselect`                   | the label of a surface feature was clicked         |
 | `clock`                           | the date, play state, rate or direction changed    |
 | `loading` / `progress`            | data is coming in                                  |
 | `idle`                            | the camera is at rest and the view is fully loaded |

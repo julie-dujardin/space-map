@@ -12,6 +12,7 @@ import {
 	planetOfObjectId
 } from '#lib/fetch/extrasolar/ids.ts';
 import { SKY_CULTURE_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import type { ShelfPicture } from '#lib/fetch/objects/galleries.ts';
 
 /** URL path discriminator. Body types map 1:1 to ID prefix; Feature is a
@@ -25,7 +26,7 @@ export enum UrlType {
 	SmallBody = 's', // spkid-
 	EarthSatellite = 'e', // norad_satcat-
 	Probe = 'p', // probe-
-	Feature = 'f', // IAU nomenclature feature on a body
+	Feature = 'f', // named surface feature on a body
 	Group = 'g', // /g/<slug>/<name> — constellation / operator / asteroid class / ...
 	Extra = 'u', // /u/<id>/<name> — hand-authored extra object addressed by its id
 	Extrasolar = 'x', // /x/<id>/<name> — object of the extrasolar catalogue
@@ -116,11 +117,6 @@ export function figureOfRoute(slug: string, figure: string): string | null {
 	return slug.startsWith(SKY_CULTURE_SLUG_PREFIX) && FIGURE_SEGMENT.test(figure) ? figure : null;
 }
 
-/** The IAU feature id a feature route names, or null. */
-export function featureIdOfRoute(segment: string): number | null {
-	return isIdNumber(segment) && !segment.startsWith('-') ? Number(segment) : null;
-}
-
 /** Every detail-drawer tab, in the order the drawer's bar lists them;
  *  'overview' is the null default in URL state. The one list the tab type and
  *  the URL codec both derive from. */
@@ -172,8 +168,9 @@ export interface MapViewState {
 	/** Image gallery opened under the Images tab; null = the shelf index.
 	 *  Deep-linked as `&gal=`, and what `imageIndex` counts into. */
 	gallery: string | null;
-	/** IAU feature id when a surface feature is the active selection; null otherwise. */
-	featureId: number | null;
+	/** The surface feature the camera is on: the subject of its own page, or a
+	 *  place under a group's. */
+	featureId: FeatureId | null;
 	/** Slug when /g/<slug> is active; filters the group's applies_to category.
 	 *  `id` then holds the group's camera anchor, or the member the camera moved
 	 *  to — deep-linked as `&focus=` so the link reopens on that member. */
@@ -213,17 +210,17 @@ export interface MapViewState {
 	 *  are going. */
 	navFrom: string | null;
 	navTo: string | null;
-	/** IAU feature id when an end is a named place on its body's surface —
-	 *  a launch site, a landing site. Held apart from the body because that is
-	 *  what the trajectory is priced against; the two travel as one path segment
+	/** Feature id when an end is a named place on its body's surface, such as a
+	 *  crater or a launch pad. Held apart from the body because that is what the
+	 *  trajectory is priced against; the two travel as one path segment
 	 *  (`naif-301-f-3537`, see formatNavEnd) because together they are one end.
 	 *  A feature is always a surface endpoint, so it carries no mode. */
-	navFromFeature: number | null;
-	navToFeature: number | null;
-	/** Where an end stands when it stands on a bare point rather than on
-	 *  something named — a launch pad, which no gazetteer lists. Coordinates are
-	 *  the whole of it; `siteSlug` only says which collection they were taken
-	 *  from, for naming them and for offering the pads beside them. */
+	navFromFeature: FeatureId | null;
+	navToFeature: FeatureId | null;
+	/** Where an end stands when it stands on a bare point, as in links shared
+	 *  before a launch pad was a feature. Coordinates are the whole of it; `siteSlug` only
+	 *  says which collection they were taken from, for naming them and for
+	 *  offering the pads beside them. */
 	navFromPlace: NavPlace | null;
 	navToPlace: NavPlace | null;
 	/** What the trip asks for beyond its two ends — how it meets each one, when
@@ -297,7 +294,7 @@ export const DEFAULT_VIEW: MapViewState = {
 /** What the page of a view is about. */
 export type ViewPage =
 	| { kind: 'group'; slug: string; figure: string | null }
-	| { kind: 'feature'; bodyId: string; featureId: number }
+	| { kind: 'feature'; bodyId: string; featureId: FeatureId }
 	| { kind: 'object'; id: string };
 
 /** The page a view names. A page open over the view comes before the

@@ -2,6 +2,7 @@
 	import { getContext } from 'svelte';
 	import Link from './Link.svelte';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
+	import { parseFeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 	import type { EntityRef } from '#lib/fetch/objects/object-data.ts';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import type { FocusFeature, FocusObject } from '#lib/state/focusable.ts';
@@ -29,7 +30,7 @@
 		}
 		const id = `${ref.primary_type}-${ref.primary_id}`;
 		if (ref.secondary_type === 'feature' && ref.secondary_id) {
-			return { id, feature_id: parseInt(ref.secondary_id, 10) };
+			return { id, feature_id: parseFeatureId(ref.secondary_id) ?? undefined };
 		}
 		return { id };
 	}

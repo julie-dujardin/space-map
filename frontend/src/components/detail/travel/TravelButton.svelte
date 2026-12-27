@@ -10,6 +10,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { BodyData } from '#lib/types/objects.ts';
+	import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import { isModifiedClick } from '#lib/modified-click.ts';
 	import { TripEntry } from '#lib/travel/trip-entry.svelte.ts';
@@ -19,7 +20,7 @@
 		target: BodyData;
 		/** Set on a surface feature's panel: the trip ends in that named place,
 		 *  which also fixes the arrival to a landing. */
-		featureId?: number | null;
+		featureId?: FeatureId | null;
 	}
 	let { target, featureId = null }: Props = $props();
 

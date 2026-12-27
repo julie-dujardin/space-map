@@ -127,6 +127,7 @@ import { loadBodyTexture, unloadBodyTexture } from './objects/body/textures';
 import { syncSurfaceMap } from './objects/body/system';
 import { hasOwnNames, showsTerrain } from './objects/body/surface-choice';
 import { joinAwaitedNutation } from './objects/body/orientation-apply';
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import { onSystemsGlobalSettled } from '#lib/fetch/systems-global.ts';
 import { BodyAppearances, type BodyAppearance } from './objects/body/appearance';
 import { applyOrientation, bodyQuaternion } from '#lib/math/orientation.ts';
@@ -351,7 +352,7 @@ export class SceneRenderer {
 	private ctx: ContextManager;
 	private clock: SimClock;
 	private callbacks: Callbacks;
-	private selectedFeatureId: number | null = null;
+	private selectedFeatureId: FeatureId | null = null;
 
 	private bodyObjects = new Map<string, BodyObjects>();
 	private circleTexture = makeCircleTexture();
@@ -3060,17 +3061,10 @@ export class SceneRenderer {
 
 	private async attachFeatureLabels(bo: BodyObjects): Promise<void> {
 		if (!this.ctx.layers.skipped.has('nomenclature')) {
-			await attachNomenclatureLabels(
-				bo,
-				this.canvas,
-				(featureId, lat, lon, diameterM) => {
-					if (!this.featureSelectEnabled) return;
-					this.callbacks.onFeatureSelect?.(bo.body.data.id, featureId, lat, lon, diameterM);
-				},
-				(label) => {
-					if (this.featureSelectEnabled) this.callbacks.onLaunchSelect?.(label);
-				}
-			);
+			await attachNomenclatureLabels(bo, this.canvas, (featureId, lat, lon, diameterM) => {
+				if (!this.featureSelectEnabled) return;
+				this.callbacks.onFeatureSelect?.(bo.body.data.id, featureId, lat, lon, diameterM);
+			});
 		}
 		// `setSelectedFeature` may have run before the labels were there (URL load).
 		if (this.selectedFeatureId !== null) setActiveFeatureLabel(bo, this.selectedFeatureId);
@@ -3122,7 +3116,7 @@ export class SceneRenderer {
 	/** Update which surface-feature label renders as "active" (larger, bolder).
 	 *  Tracked on the renderer so a body's labels picked up after a fly-in still
 	 *  see the right selection. */
-	setSelectedFeature(featureId: number | null): void {
+	setSelectedFeature(featureId: FeatureId | null): void {
 		this.selectedFeatureId = featureId;
 		const nomId = this.focusController.current?.data.id;
 		const bo = nomId ? this.bodyObjects.get(nomId) : undefined;

@@ -39,7 +39,13 @@ vi.mock('#lib/fetch/bundle-cache.ts', () => ({
 		fetched.push(url);
 		return Promise.resolve(
 			url.includes('nomenclature')
-				? { 'naif-499:12': {}, 'naif-499:34': {} }
+				? {
+						'naif-399:baikonur': { group: 'site-baikonur' },
+						'naif-499:12': {},
+						'naif-399:mauna-kea': {},
+						'naif-499:34': {},
+						'naif-399:baikonur-lc1': { group: 'site-baikonur' }
+					}
 				: { 'spkid-1': { name: '2013 UR4' }, 'naif-599': { name: 'Jupiter' } }
 		);
 	}
@@ -93,6 +99,11 @@ describe('uniformRandomTarget', () => {
 		// Feature 12 is missing from the label file; the name segment is decoration.
 		draws(FEATURES, 0.5, 0);
 		await expect(uniformRandomTarget()).resolves.toMatchObject({ featureId: 12, name: '' });
+	});
+
+	it('draws a feature by its slug', async () => {
+		draws(FEATURES, 0.5, 0.5);
+		await expect(uniformRandomTarget()).resolves.toMatchObject({ featureId: 'mauna-kea' });
 	});
 
 	it('draws a collection page off the index, no bundle at all', async () => {

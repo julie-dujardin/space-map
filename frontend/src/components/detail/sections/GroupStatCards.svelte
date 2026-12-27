@@ -5,6 +5,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import StatCardRow from './kit/StatCardRow.svelte';
 	import type { Stat, StatSize } from './kit/StatCard.svelte';
+	import { parseFeatureId, type FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 	import type { GlobalGroupData, LocalizedGroupData } from '#lib/fetch/groups/details.ts';
 	import {
 		CAT_ASTEROIDS,
@@ -84,7 +85,7 @@
 	const focusObject = getContext<FocusObject | undefined>('focusObject');
 	const focusFeature = getContext<FocusFeature | undefined>('focusFeature');
 
-	function openFeature(bodyId: string, featureId: number, name: string, e: MouseEvent) {
+	function openFeature(bodyId: string, featureId: FeatureId, name: string, e: MouseEvent) {
 		if (isModifiedClick(e) || !focusFeature) return;
 		e.preventDefault();
 		focusFeature(bodyId, featureId, name);
@@ -467,9 +468,9 @@
 
 	function largestFeature(g: GlobalGroupData): Stat | null {
 		const largest = g.largest_feature;
-		if (!largest || !appState) return null;
+		const featureId = parseFeatureId(largest?.secondary_id ?? '');
+		if (!largest || featureId === null || !appState) return null;
 		const bodyId = `${largest.primary_type}-${largest.primary_id}`;
-		const featureId = parseInt(largest.secondary_id, 10);
 		const name = localized?.largest_feature_name ?? largest.name;
 		const reading = diameterReading(largest.diameter_km, { planet: true });
 		return {

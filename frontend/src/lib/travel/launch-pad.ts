@@ -7,18 +7,20 @@
  * its own pads, each good to metres. So a trip "from Baikonur" really leaves
  * from one of its pads, chosen here.
  *
- * Nothing here is an identity: a pad is a latitude and a longitude, and the
- * collection is only how it was found — see `NavPlace`.
+ * A pad is a surface feature of Earth, and a trip names it by its feature id.
+ * Older links carry a point instead: see `NavPlace` and `padAt`.
  */
 
 import { fetchGroupDetail } from '#lib/fetch/groups/details.ts';
 import type { GcatSite } from '#lib/fetch/groups/details.ts';
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 
 /** Slug prefix of the launch-site collections. */
 export const LAUNCH_SITE_SLUG_PREFIX = 'site-';
 
 /** One pad, flattened out of the site that holds it. */
 export interface LaunchPad {
+	featureId: FeatureId;
 	/** GCAT launch-point code, e.g. "LC39A" — unique within its site. */
 	code: string;
 	/** What to call it: the trimmed label the export ships, since GCAT's own
@@ -46,6 +48,7 @@ export function padsOf(sites: readonly GcatSite[] | undefined): LaunchPad[] {
 		for (const pad of site.pads ?? []) {
 			if (!isFinite(pad.lat) || !isFinite(pad.lon)) continue;
 			pads.push({
+				featureId: pad.feature_id,
 				code: pad.code,
 				name: pad.label || pad.name || pad.code,
 				latDeg: pad.lat,

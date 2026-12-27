@@ -13,6 +13,7 @@ import {
 	type Quadrangle,
 	type QuadrangleText
 } from '#lib/fetch/nomenclature/quadrangles.ts';
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import { featureTypeSlug } from '#lib/fetch/groups/registry.ts';
 import { featureTypeLabel } from '#lib/format/feature-type.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
@@ -37,8 +38,8 @@ export class SurfaceState {
 	 *  asynchronously; untracked so writing the result doesn't re-run the lookup. */
 	featureType = $state<{ slug: string; label: string } | null>(null);
 
-	// A body's own IAU surface features. The strip is the top few; the tab holds
-	// the full gazetteer for that body (Mars alone has ~2k).
+	// A body's own surface features. The strip is the top few; the tab holds them
+	// all (Mars alone has ~2k).
 	readonly notableFeatures: NotableMemberEntry[] | undefined;
 	readonly featureNames: Record<string, string> | undefined;
 	readonly featureTotal: number;
@@ -57,7 +58,7 @@ export class SurfaceState {
 	readonly selectedQuad: string | null;
 	readonly selectedQuadCount: number | undefined;
 	// Feature the list is hovering — the hero marks it on the map.
-	hoveredFeatureId = $state<number | null>(null);
+	hoveredFeatureId = $state<FeatureId | null>(null);
 	// Wikipedia intro for the picked chart. A quadrangle is a part of its body,
 	// not a page of its own, so this is all there is to say about one; the
 	// per-language file only loads once one is picked.

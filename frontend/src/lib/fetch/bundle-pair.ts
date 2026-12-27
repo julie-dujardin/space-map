@@ -1,5 +1,5 @@
 /**
- * Hash-bucketed `{global, localized}` bundle pairs — objects, IAU features and
+ * Hash-bucketed `{global, localized}` bundle pairs — objects, surface features and
  * collections all ship in this shape, so one descriptor per content class
  * drives both the client loaders and their SSR twins.
  *

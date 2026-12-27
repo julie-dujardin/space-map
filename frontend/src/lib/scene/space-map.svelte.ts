@@ -66,6 +66,7 @@ import {
 } from '#lib/fetch/coverage.ts';
 import { host } from '#lib/host.ts';
 import { pickSurface } from './objects/body/surface-choice';
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
 import type { LabelledPath, PathStep } from '#lib/travel/labelled-path.ts';
 import type { LabelledHazard } from '#lib/travel/hazards.ts';
@@ -194,11 +195,14 @@ function anglesOf(look: LookAngles): Required<CameraAngles> {
 
 /** A named surface feature, as a `featureselect` event carries it. */
 export interface FeatureRef {
-	featureId: number;
+	/** The IAU's number, or a slug for a feature of another source, as
+	 *  "cape-canaveral-lc39a" for a launch pad. */
+	featureId: FeatureId;
 	/** Planetographic degrees, IAU convention. */
 	lat: number;
 	lon: number;
-	/** IAU diameter in metres; 0 when it gives none. */
+	/** Diameter in metres; 0 when unknown. The size of the label where
+	 *  `featureId` is a slug. */
 	diameterM: number;
 }
 
@@ -236,18 +240,6 @@ export interface FocusChange {
 
 export interface FeatureSelect extends FeatureRef {
 	bodyId: string;
-}
-
-export interface LaunchSelect {
-	/** Collection page of the launch range, the same for all that is in it. */
-	slug: string;
-	/** English name of the range or the place, or a pad's code. */
-	name: string;
-	/** Midpoint of the ground it names, degrees. */
-	lat: number;
-	lon: number;
-	/** Extent of that ground. */
-	diameterM: number;
 }
 
 /** The clock as the host sees it, sent whenever any of it changes. */
@@ -318,10 +310,8 @@ export interface MapEvents {
 	focuschange: (e: FocusChange) => void;
 	/** The camera came to rest around the focused body. */
 	camera: (view: CameraState) => void;
-	/** A nomenclature label was clicked; carries what a fly-to needs. */
+	/** The label of a surface feature was clicked; carries what a fly-to needs. */
 	featureselect: (e: FeatureSelect) => void;
-	/** The label of a launch range, of a place in one, or of a pad was clicked. */
-	launchselect: (e: LaunchSelect) => void;
 	/** A constellation's name was clicked; `slug` is its collection page. */
 	constellationselect: (e: { slug: string; figure: string; name: string }) => void;
 	/** User-promoted bodies that can be cleared (the focused one excluded). */
@@ -471,8 +461,8 @@ export class SpaceMap {
 	readonly keyboard: GestureHandler;
 	/** Clicking an object to focus it. */
 	readonly bodySelect: GestureHandler;
-	/** Clicking a named surface feature or a launch site, which the map reports
-	 *  as a `featureselect` or a `launchselect` event. */
+	/** Clicking a named surface feature, which the map reports as a
+	 *  `featureselect` event. */
 	readonly featureSelect: GestureHandler;
 	/** The wheel and one finger belong to the page, not the map. */
 	readonly cooperativeGestures: GestureHandler;
@@ -516,7 +506,6 @@ export class SpaceMap {
 		focuschange: new Set(),
 		camera: new Set(),
 		featureselect: new Set(),
-		launchselect: new Set(),
 		constellationselect: new Set(),
 		userpromoted: new Set(),
 		contextlost: new Set(),
@@ -992,8 +981,6 @@ export class SpaceMap {
 			onUserPromotedChange: (count) => this.emit('userpromoted', count),
 			onFeatureSelect: (bodyId, featureId, lat, lon, diameterM) =>
 				this.emit('featureselect', { bodyId, featureId, lat, lon, diameterM }),
-			onLaunchSelect: ({ slug, name, lat, lon, diameter_m }) =>
-				this.emit('launchselect', { slug, name, lat, lon, diameterM: diameter_m }),
 			onConstellationSelect: (slug, figure, name) =>
 				this.emit('constellationselect', { slug, figure, name })
 		};
@@ -1622,7 +1609,7 @@ export class SpaceMap {
 	 *  so it never collapses or overshoots. */
 	focusOnFeature(
 		bodyId: string,
-		featureId: number | null,
+		featureId: FeatureId | null,
 		lat: number,
 		lon: number,
 		diameterM: number,
@@ -1878,7 +1865,7 @@ export class SpaceMap {
 	}
 
 	/** @internal */
-	setSelectedFeature(featureId: number | null): void {
+	setSelectedFeature(featureId: FeatureId | null): void {
 		this.renderer?.setSelectedFeature(featureId);
 	}
 

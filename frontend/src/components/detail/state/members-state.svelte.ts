@@ -31,6 +31,7 @@ export interface MembersStateDeps {
 export interface OverviewStrip {
 	members: NotableMemberEntry[];
 	localizedNames?: Record<string, string>;
+	localizedDescriptions?: Record<string, string>;
 	totalCount: number;
 	heading: string;
 	seeAllHref?: string;
@@ -267,6 +268,7 @@ export class MembersState {
 			return {
 				members: this.notableMembers,
 				localizedNames: this.memberNames,
+				localizedDescriptions: this.memberDescriptions,
 				// The Spacecraft page's sample is of Probes, not of its own total.
 				totalCount: cat.spacecraft ? childCount(CAT_PROBES) : this.memberTotal,
 				heading: this.membersHeading,

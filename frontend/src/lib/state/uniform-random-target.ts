@@ -23,6 +23,8 @@ import {
 } from '#lib/fetch/groups/registry.ts';
 import { categoryLabel } from '#lib/format/group.ts';
 import { fetchMetadata } from '#lib/fetch/metadata.ts';
+import type { FeatureGlobalData } from '#lib/fetch/nomenclature/details.ts';
+import { parseFeatureId, type FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import { fetchBodyNomenclature } from '#lib/fetch/nomenclature/fetch.ts';
 import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 import { getLocale, type Locale } from '#lib/paraglide/runtime.js';
@@ -108,29 +110,31 @@ async function drawObject(): Promise<RandomTarget | null> {
 	return { kind: 'object', id, name: bundle[id]?.name ?? id };
 }
 
-/** One landform, drawn the same way. Bundle keys are `${bodyId}:${featureId}`. */
+/** One feature with a page of its own, drawn the same way. Bundle keys are
+ *  `${bodyId}:${featureId}`. */
 async function drawFeature(locale: Locale): Promise<RandomTarget | null> {
 	const meta = await fetchMetadata();
 	const buckets = meta.feature_bundles?.global ?? 0;
 	if (buckets <= 0) return null;
 
-	const bundle = await fetchGzipBundle<unknown>(
+	const bundle = await fetchGzipBundle<FeatureGlobalData>(
 		versionedUrl(
 			`/v1/nomenclature/details/__global__/${randomIndex(buckets)}.json.gz`,
 			'nomenclature'
 		)
 	);
-	const keys = Object.keys(bundle);
+	const keys = Object.keys(bundle).filter((key) => !bundle[key].group);
 	if (keys.length === 0) return null;
 
 	const [bodyId, rawId] = keys[randomIndex(keys.length)].split(':');
-	const featureId = Number(rawId);
+	const featureId = parseFeatureId(rawId);
+	if (featureId === null) return null;
 	return { kind: 'feature', bodyId, featureId, name: await featureName(bodyId, featureId, locale) };
 }
 
 /** Feature names live in the per-body label file, not the detail bundle. An
  *  unnamed target still routes: the name segment is decoration. */
-async function featureName(bodyId: string, featureId: number, locale: Locale): Promise<string> {
+async function featureName(bodyId: string, featureId: FeatureId, locale: Locale): Promise<string> {
 	try {
 		const features = await fetchBodyNomenclature(bodyId, locale);
 		return features.find((f) => f.featureId === featureId)?.name ?? '';

@@ -407,6 +407,31 @@ describe('an object page open over the view', () => {
 		expect(serializeUrl(view)).not.toContain('focus=');
 	});
 
+	it('closes a feature onto itself, and a launch site onto its body', () => {
+		const pad = { bodyId: 'naif-399', featureId: 'baikonur-lc1', featureName: 'LC1' };
+		expect(applyClose(applyFeature(baseView, pad), 'naif-399')).toMatchObject({
+			type: 'f',
+			featureId: 'baikonur-lc1'
+		});
+		const onSite = applyFeature(baseView, { ...pad, group: 'site-baikonur' });
+		expect(applyClose(onSite, 'naif-399')).toMatchObject({
+			type: 'b',
+			groupSlug: null,
+			featureId: null
+		});
+	});
+
+	it('leaves the ground of a launch site with the page of the site', () => {
+		const pad = { bodyId: 'naif-399', featureId: 'baikonur-lc1', featureName: 'LC1' };
+		const onSite = applyFeature(baseView, { ...pad, group: 'site-baikonur' });
+		const onRocket = applyGroup(onSite, 'lv-soyuz', 'Soyuz');
+		expect(onRocket).toMatchObject({ id: 'naif-399', featureId: null });
+		expect(applyClose(onRocket, 'naif-399')).toMatchObject({ type: 'b', featureId: null });
+		expect(applyFocus(onSite, galaxy)).toMatchObject({ id: 'naif-399', featureId: null });
+		const onCrater = { ...baseView, type: 'f', id: 'naif-301', featureId: 6163 };
+		expect(applyGroup(onCrater, 'cat-moons', 'Moons').featureId).toBe(6163);
+	});
+
 	it('ends with the next object, feature, trip or close, and the camera stays in the link', () => {
 		const earth = { type: 'b', id: 'naif-399', name: 'Earth' };
 		expect(applyFocus(over, earth)).toMatchObject({ id: 'naif-399', pageId: null });
@@ -543,9 +568,38 @@ describe('parseUrl on a group', () => {
 
 	it('leaves a launch site unframed for its ground to frame, unless at= does', () => {
 		open('http://x/g/site-baikonur');
-		expect(parseUrl()).toMatchObject({ id: 'naif-399', framed: undefined });
+		expect(parseUrl()).toMatchObject({
+			id: 'naif-399',
+			featureId: 'baikonur',
+			framed: undefined
+		});
 		open('http://x/g/site-baikonur?at=now,46,63,0.0005');
 		expect(parseUrl()).toMatchObject({ latitude: 46, longitude: 63, framed: 'link' });
+	});
+
+	it('names the pad of a launch site that the camera is on, and not its ground', () => {
+		open('http://x/g/site-baikonur/Baikonur?focus=naif-399-f-baikonur-lc1');
+		const onPad = parseUrl()!;
+		expect(onPad).toMatchObject({ groupSlug: 'site-baikonur', featureId: 'baikonur-lc1' });
+		expect(serializeUrl(onPad)).toContain('&focus=naif-399-f-baikonur-lc1');
+		expect(serializeUrl({ ...onPad, featureId: 'baikonur' })).not.toContain('focus=');
+	});
+
+	it('opens a launch site with its name, and one of its pads without until it is read', () => {
+		const group = 'site-baikonur';
+		const site = { bodyId: 'naif-399', featureId: 'baikonur', featureName: 'Baikonur', group };
+		const onSite = applyFeature(baseView, site);
+		expect(onSite).toMatchObject({ groupSlug: group, name: 'Baikonur' });
+		const pad = { ...site, featureId: 'baikonur-lc1', featureName: 'LC1' };
+		expect(applyFeature(baseView, pad).name).toBe('');
+		expect(applyFeature(onSite, pad).name).toBe('Baikonur');
+	});
+
+	it('leaves the ground of a launch site for the whole Earth', () => {
+		open('http://x/g/site-baikonur/Baikonur?focus=naif-399');
+		const onEarth = parseUrl()!;
+		expect(onEarth).toMatchObject({ id: 'naif-399', featureId: null });
+		expect(serializeUrl(onEarth)).toMatch(/&focus=naif-399$/);
 	});
 
 	it('lands on the focus= member, unframed so it frames by size', () => {
@@ -634,13 +688,15 @@ describe('parseUrl on an object', () => {
 		}
 	});
 
-	it('reads no feature out of an id that is not a plain number', () => {
-		for (const featureId of ['abc', '-4', '4.5', '04']) {
+	it('reads no feature out of an id that is neither a plain number nor a slug', () => {
+		for (const featureId of ['Crater', '-4', '4.5', '04', 'lc39a-', 'lc--39a', '']) {
 			open({ type: 'b', id: '499', featureId });
 			expect(parseUrl(), featureId).toBeNull();
 		}
 		open({ type: 'b', id: '499', featureId: '4' });
 		expect(parseUrl()).toMatchObject({ id: 'naif-499', featureId: 4 });
+		open({ type: 'b', id: '399', featureId: 'mauna-kea' });
+		expect(parseUrl()).toMatchObject({ type: 'f', id: 'naif-399', featureId: 'mauna-kea' });
 	});
 });
 
@@ -719,8 +775,12 @@ describe('parseNavEnd', () => {
 			featureId: 15057,
 			place: null
 		});
-		// A pad: no id anywhere names it, so the coordinates are the end. The
-		// collection they came from rides the query, not this token.
+		expect(parseNavEnd(formatNavEnd('naif-399', 'cape-canaveral-lc39a'))).toEqual({
+			bodyId: 'naif-399',
+			featureId: 'cape-canaveral-lc39a',
+			place: null
+		});
+		// The collection of a point rides the query, not this token.
 		const pad = { latDeg: 51.88449, lonDeg: 128.33383, siteSlug: 'site-vostochny' };
 		expect(parseNavEnd(formatNavEnd('naif-399', null, pad))).toEqual({
 			bodyId: 'naif-399',
@@ -749,9 +809,19 @@ describe('parseNavEnd', () => {
 		});
 	});
 
+	it('reads a slug that has a separator in it', () => {
+		for (const slug of ['pad-at-sea', 'site-f-1', 'a-f-b-at-1', 'at-1', 'f-1']) {
+			expect(parseNavEnd(formatNavEnd('naif-399', slug)), slug).toEqual({
+				bodyId: 'naif-399',
+				featureId: slug,
+				place: null
+			});
+		}
+	});
+
 	it('rejects a malformed end', () => {
 		expect(parseNavEnd('naif-499-f-')).toBeNull();
-		expect(parseNavEnd('naif-499-f-crater')).toBeNull();
+		expect(parseNavEnd('naif-499-f-Crater')).toBeNull();
 		expect(parseNavEnd('naif-499-f-0')).toBeNull();
 		expect(parseNavEnd('cat-surface-features-f-1')).toBeNull();
 	});

@@ -24,6 +24,7 @@
 	import type { EndpointMode } from '#lib/travel/trip.ts';
 	import { altitudeScale, type OrbitChoice, type OrbitGroup } from '#lib/travel/orbits.ts';
 	import type { TravelEndpointPick } from '#lib/travel/endpoint.ts';
+	import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 	import type { LaunchPad } from '#lib/travel/launch-pad.ts';
 	import EndpointSearch from './EndpointSearch.svelte';
 	import FullscreenPicker from './FullscreenPicker.svelte';
@@ -74,8 +75,8 @@
 		onPick: (pick: TravelEndpointPick) => void;
 		/** Pads this end may stand on; empty otherwise. */
 		pads?: readonly LaunchPad[];
-		/** Which of them it stands on now, by GCAT code. */
-		padCode?: string | null;
+		/** Which of them it stands on now. */
+		padId?: FeatureId | null;
 		/** Line shown under the name when grounded — pad name, or coordinates. Null otherwise. */
 		groundLine?: TextLine | null;
 		onPadPick?: (pad: LaunchPad) => void;
@@ -108,7 +109,7 @@
 		excludeIds,
 		onPick,
 		pads = [],
-		padCode = null,
+		padId = null,
 		groundLine = null,
 		onPadPick,
 		fullscreen = false
@@ -375,8 +376,8 @@
 			<div class="flex flex-col gap-2 pe-2">
 				{#if showPads}
 					<!-- Busiest first — the launch tally shows a range's best-known pad. -->
-					{#each pads as pad (pad.code)}
-						{@const active = pad.code === padCode}
+					{#each pads as pad (pad.featureId)}
+						{@const active = pad.featureId === padId}
 						<button
 							type="button"
 							onclick={() => {

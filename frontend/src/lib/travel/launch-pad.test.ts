@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { busiestPad, isLaunchSiteSlug, padAt, padsOf } from './launch-pad';
-import type { GcatSite } from '#lib/fetch/groups/details.ts';
+import type { GcatPad, GcatSite } from '#lib/fetch/groups/details.ts';
+
+const pad = (fields: Omit<GcatPad, 'feature_id'>): GcatPad => ({
+	...fields,
+	feature_id: `cape-canaveral-${fields.code.toLowerCase()}`
+});
 
 /** The Eastern Range as the export describes it: one collection, three places,
  *  each with its own pads — which is the case a single pin would misrepresent. */
@@ -10,15 +15,21 @@ const EASTERN_RANGE: GcatSite[] = [
 		name: 'Cape Canaveral',
 		launches: 700,
 		pads: [
-			{
+			pad({
 				code: 'LC40',
 				name: 'Space Launch Complex 40, Cape Canaveral',
 				label: 'Space Launch Complex 40',
 				lat: 28.5619,
 				lon: -80.5772,
 				launches: 300
-			},
-			{ code: 'LC41', name: 'Cape Canaveral SLC-41', lat: 28.5833, lon: -80.5831, launches: 100 }
+			}),
+			pad({
+				code: 'LC41',
+				name: 'Cape Canaveral SLC-41',
+				lat: 28.5833,
+				lon: -80.5831,
+				launches: 100
+			})
 		]
 	},
 	{
@@ -26,11 +37,11 @@ const EASTERN_RANGE: GcatSite[] = [
 		name: 'Kennedy Space Center',
 		launches: 200,
 		pads: [
-			{ code: 'LC39A', name: 'Kennedy LC-39A', lat: 28.6084, lon: -80.6041, launches: 180 },
+			pad({ code: 'LC39A', name: 'Kennedy LC-39A', lat: 28.6084, lon: -80.6041, launches: 180 }),
 			// GCAT names pads it has never attributed a launch to, and one it cannot
 			// place at all.
-			{ code: 'LC39C', name: 'Kennedy LC-39C', lat: 28.6, lon: -80.62, launches: 0 },
-			{ code: 'X', name: 'Unplaced', lat: NaN, lon: NaN, launches: 5 }
+			pad({ code: 'LC39C', name: 'Kennedy LC-39C', lat: 28.6, lon: -80.62, launches: 0 }),
+			pad({ code: 'X', name: 'Unplaced', lat: NaN, lon: NaN, launches: 5 })
 		]
 	}
 ];
@@ -38,6 +49,10 @@ const EASTERN_RANGE: GcatSite[] = [
 describe('padsOf', () => {
 	it('flattens a range into its pads, busiest first', () => {
 		expect(padsOf(EASTERN_RANGE).map((p) => p.code)).toEqual(['LC40', 'LC39A', 'LC41', 'LC39C']);
+	});
+
+	it('names a pad by its feature', () => {
+		expect(padsOf(EASTERN_RANGE)[0].featureId).toBe('cape-canaveral-lc40');
 	});
 
 	it('drops a pad nobody can place — a trip cannot leave from nowhere', () => {
@@ -51,8 +66,8 @@ describe('padsOf', () => {
 	});
 
 	it('keeps the place a pad belongs to, not the range', () => {
-		const pad = padsOf(EASTERN_RANGE).find((p) => p.code === 'LC39A')!;
-		expect(pad.siteName).toBe('Kennedy Space Center');
+		const found = padsOf(EASTERN_RANGE).find((p) => p.code === 'LC39A');
+		expect(found?.siteName).toBe('Kennedy Space Center');
 	});
 
 	it('has nothing to say about a collection with no places', () => {
