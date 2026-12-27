@@ -800,6 +800,14 @@ class TestRaised:
     def test_without_a_shadow_there_is_none(self, raised):
         assert raised(shown=False) == -1
 
+    def test_what_the_configuration_gives_a_height_is_there(
+        self, raised, standing, monkeypatch
+    ):
+        given = ((standing.site.buildings[0]["id"], 17),)
+        structures = replace(standing.site.structures, by_eye=given)
+        monkeypatch.setattr(Site, "structures", structures)
+        assert raised(shown=False, height=17) == 17
+
     def test_an_outline_that_shows_without_a_shadow_can_be_one(
         self, raised, monkeypatch
     ):
@@ -807,6 +815,25 @@ class TestRaised:
         assert raised(shown=False) == 0
         # The photo shows the earth on a bunker too.
         assert raised(shown=False, **{"class": "bunker"}) == -1
+
+    @pytest.mark.parametrize(
+        ("lidar", "share", "extra", "found"),
+        [
+            (None, 0.1, {}, -1),
+            (None, 0.25, {}, 0),
+            (None, 0.1, {"num_floors": 2}, 0),
+            (None, 0.1, {"height": 4}, 0),
+            ("lidar", 0.1, {}, 0),
+        ],
+    )
+    def test_a_small_outline_that_hardly_shows_is_gone_without_lidar(
+        self, raised, standing, monkeypatch, lidar, share, extra, found
+    ):
+        structures = replace(standing.site.structures, lidar=lidar)
+        monkeypatch.setattr(Site, "structures", structures)
+        monkeypatch.setattr(shadows, "_WIDE_M2", np.inf)
+        monkeypatch.setattr(shadows.Shadows, "rim", lambda *_: share)
+        assert raised(shown=False, **{"num_floors": None} | extra) == found
 
     def test_one_that_is_not_ready_is_as_high_as_its_shadow(self, raised, standing):
         source = {"property": "", "update_time": "2025-12-01T00:00:00.000Z"}

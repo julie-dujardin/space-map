@@ -23,7 +23,7 @@ from space_map_data.ingest.providers.textures.earth_quarterly import QUARTERS
 from ..grid import Box
 from ..sites import BLOCK_LEVEL
 from ..store import Store, name_of
-from . import lidar, shadows
+from . import canopy, lidar, shadows
 from .config import Flight, Structures, Tower, WaterTower
 from .files import Block, block_box
 from .findings import Finding, measure, settled
@@ -192,6 +192,15 @@ class Site:
         return out
 
     @cached_property
+    def righted(self) -> np.ndarray:
+        """``raised`` for what the photo is changed by. Without lidar only the
+        pictures say how a building leans: where they do not, the photo stays."""
+        if self.structures.lidar or not self.found:
+            return self.raised
+        sure = self.found[self.structures.flights[0].year].sure
+        return np.where(sure | (self.raised < 0), self.raised, 0)
+
+    @cached_property
     def empty(self) -> np.ndarray:
         """The outlines on which the photo shows no building."""
         out = self.raised < 0
@@ -201,7 +210,8 @@ class Site:
             # tall one cannot be missed.
             low = self._evidence("high") < shadows.PLAIN_M
             seen = low & (self._evidence("rim") >= shadows.SHOWN)
-            out = out | (gone & ~seen)
+            given = [row["id"] in self.structures.given for row in self.buildings]
+            out = out | (gone & ~seen & ~np.array(given, bool))
         return out
 
     @cached_property
@@ -218,20 +228,24 @@ class Site:
         stands = np.zeros(len(self.buildings), bool)
         if self.found:
             stands = self._evidence("high") > 0
+            if not self.structures.lidar:
+                stands &= self.righted > 0
         return (~stands | self.renewed) & ~self.empty
 
     @cached_property
     def newer(self) -> np.ndarray:
         """The buildings that the map has with a height from after the photo. What
-        is ``bare`` is none, whatever the map says."""
+        is ``bare`` is none, whatever the map says, and what the configuration
+        gives a height is on the photo."""
         flight = self.structures.flights[0]
         frames = self.frames(flight)
         taken = frames.days[frames.number(*self.places), 1]
+        known = {*self.structures.bare, *self.structures.given}
         return np.array(
             [
                 bool(
                     row["height"]
-                    and row["id"] not in self.structures.bare
+                    and row["id"] not in known
                     and (time := measured(row))
                     and days_of(time) > day
                 )
@@ -245,6 +259,8 @@ class Site:
 
         def make() -> np.ndarray:
             box = block_box(block, self.sources.photo.level - 1)
+            if files := self.sources.structures.canopy:
+                return canopy.cells(files, box, self.structures.canopy_off or (0, 0))
             first, *others = self.sources.structures.lidar(box)
             found = lidar.cells(first, box)
             for older in others:
@@ -281,10 +297,14 @@ class Site:
 
     def colour(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
         """The middle colour that the map has over the year on the box around
-        some of its places, sRGB 0..1."""
+        some of its places, sRGB 0..1. Past the photo it is that of its edge."""
         photo = self.sources.blocks.box
         box = Box.over(photo.level, lon.min(), lat.min(), lon.max(), lat.max())
-        part = box.within(photo)
+        height, width = photo.shape
+        part = np.ix_(
+            np.clip(np.arange(box.y0, box.y1) - photo.y0, 0, height - 1),
+            np.clip(np.arange(box.x0, box.x1) - photo.x0, 0, width - 1),
+        )
         seasons = [self.store.get(f"joined-{quarter}")[part] for quarter in QUARTERS]
         colours = np.concatenate(seasons).reshape(-1, 3).astype(np.float32)
         return np.median(colours, 0) / 255

@@ -21,7 +21,14 @@ from space_map_data.utils.paths import SOURCES_POSITION_DIR
 
 from .cap import CapBox
 from .grid import CAP_LAT, DEGREE_M, TILE, Box, shrunk
-from .structures.config import CAPE_CANAVERAL, MASSEYS, STARBASE, Structures
+from .structures.config import (
+    CAPE_CANAVERAL,
+    MASSEYS,
+    STARBASE,
+    TANEGASHIMA,
+    UCHINOURA,
+    Structures,
+)
 
 log = logging.getLogger(__name__)
 
@@ -206,8 +213,14 @@ _PICTURED = {
             "Attribution 4.0 International licence. Colours changed.",
         ),
     ),
-    "tanegashima": _Pictured("Tanegashima Space Center", _gsi(2025, ("Q3", "Q4"))),
-    "uchinoura": _Pictured("Uchinoura Space Center", _gsi(2020, ("Q4",))),
+    "tanegashima": _Pictured(
+        "Tanegashima Space Center",
+        _gsi(2025, ("Q3", "Q4")),
+        structures=TANEGASHIMA,
+    ),
+    "uchinoura": _Pictured(
+        "Uchinoura Space Center", _gsi(2020, ("Q4",)), structures=UCHINOURA
+    ),
     # Not Space Port Kii: the last photo of it is from before it was built.
 }
 

@@ -4,6 +4,10 @@ On disk, in the folder of the site::
 
     overture-<level>-<tiles>/<kind>.parquet
         what is mapped on those tiles, with its release in the metadata
+    gsi-<level>-<tiles>/building.geojson
+        what the GSI has there, for a site in Japan
+    canopy-<level>-<tiles>/<quadkey>.tif
+        the heights of trees there, for a site without lidar
     lidar-<dataset>/<node>.laz, nodes.json
         the point cloud, and which of its files the site needs
     seams-<level>-<tiles>/<service>-<layer>.geojson
@@ -31,7 +35,7 @@ from space_map_data.export.sidecar_io import write_atomic
 
 from ..grid import Box
 from ..sites import BLOCK_LEVEL
-from . import frames, lidar, outlines
+from . import canopy, frames, gsi, lidar, outlines
 from .config import Flight, Model, Structures
 from .fetch import fetched
 from .terrain import HEIGHTS
@@ -79,6 +83,7 @@ class StructureFiles:
         """Whether all is there for the ground of ``blocks``."""
         return HEIGHTS.exists() and not (
             self._missing_outlines()
+            or not all(path.exists() for path in (*self._gsi, *self.canopy))
             or not all(self.seams(flight).exists() for flight in self._with_seams)
             or any(self._missing_nodes(cloud, blocks) for cloud in self._clouds)
             or self._missing_models()
@@ -92,6 +97,14 @@ class StructureFiles:
             found = outlines.fetch(client, self.structures.mapped)
             for kind, content in found.items():
                 write_atomic(self._outline(kind), content)
+        for path in self._gsi:
+            if force or not path.exists():
+                write_atomic(path, gsi.fetch(client, self.structures.mapped))
+        for path in self.canopy:
+            if force or not path.exists():
+                agent = client.headers["User-Agent"]
+                found = canopy.fetch(agent, path.stem, self.structures.mapped)
+                write_atomic(path, found)
         for flight in self.structures.flights:
             if flight.seams and (force or not self.seams(flight).exists()):
                 found = frames.fetch(client, flight.seams, self.structures.mapped)
@@ -124,6 +137,8 @@ class StructureFiles:
         """The files that the site reads. Some may be missing."""
         return [
             *map(self._outline, outlines.KINDS),
+            *self._gsi,
+            *self.canopy,
             *(
                 self._node(cloud, node)
                 for cloud in self._clouds
@@ -137,17 +152,25 @@ class StructureFiles:
 
     def outlines(self, kind: str) -> list[dict]:
         """The rows of Overture of a kind, with their ``geometry`` in shapely,
-        and the towers that it lacks."""
+        and the buildings of the GSI and the towers that it lacks."""
         rows = outlines.read(self._outline(kind))
-        heights = dict(self.structures.heights)
-        rows = [row | {"height": heights.get(row["id"], row["height"])} for row in rows]
         if kind == "building":
+            if whole := self.structures.parts:
+                rows = [row for row in rows if row["id"] not in whole]
+                rows += [
+                    row | {"class": None}
+                    for row in outlines.read(self._outline("building_part"))
+                    if row["building_id"] in whole
+                ]
+            for path in self._gsi:
+                rows = gsi.merged(rows, gsi.read(path.read_bytes()))
             rows += [
                 outlines.unmapped(tower.building, tower.height, *tower.foot)
                 for tower in self.structures.towers
                 if tower.foot
             ]
-        return rows
+        given = self.structures.given
+        return [row | {"height": given.get(row["id"], row["height"])} for row in rows]
 
     def built(self, blocks: list[Block]) -> list[Block]:
         """Those of ``blocks`` that a building can lean over or put in shadow."""
@@ -190,6 +213,21 @@ class StructureFiles:
             ]
             for cloud in self._clouds
         ]
+
+    @property
+    def _gsi(self) -> list[Path]:
+        """What the GSI has mapped, if the site takes it."""
+        folder = self.folder / f"gsi-{self._mapped}"
+        return [folder / "building.geojson"] if self.structures.gsi else []
+
+    @property
+    def canopy(self) -> list[Path]:
+        """The heights of the trees of a site without lidar."""
+        if self.structures.lidar:
+            return []
+        folder = self.folder / f"canopy-{self._mapped}"
+        keys = canopy.files_over(self.structures.mapped)
+        return [folder / f"{key}.tif" for key in keys]
 
     @property
     def _with_seams(self) -> list[Flight]:

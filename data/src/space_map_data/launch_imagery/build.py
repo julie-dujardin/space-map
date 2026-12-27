@@ -72,8 +72,13 @@ _LATER = {
     "older_lidar",
     "day",
     "leans",
+    "shadows",
     "heights",
     "rebuilt",
+    "gsi",
+    "parts",
+    "by_eye",
+    "canopy_off",
 }
 
 

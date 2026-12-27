@@ -1,4 +1,4 @@
-"""The trees of a block: one surface over their crowns, from the lidar."""
+"""The trees of a block: one surface over their crowns."""
 
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -18,8 +18,8 @@ from .survey import Survey
 from .terrain import Terrain
 from .unseamed import Unseamed
 
-# Metres of height of a tree, and the least area of a group of them.
-_LEAST_M, _MOST_M, _LEAST_M2 = 1.8, 25, 25
+# The least height of a tree, and the least area of a group of them.
+_LEAST_M, _LEAST_M2 = 1.8, 25
 # Degrees around an outline where what stands is part of the building.
 _BUILT_DEG = 3e-5
 # Squares of the surface along the side of a tile, at every level.
@@ -40,7 +40,8 @@ class Trees:
         """Metres of the trees on the cells of the survey, 0 for no tree."""
         box = self.survey.box
         heights = np.array(self.survey.heights)
-        heights = np.where(heights > _MOST_M, 0, cv2.medianBlur(heights, 3))
+        tall = heights > self.survey.most_tree_m
+        heights = np.where(tall, 0, cv2.medianBlur(heights, 3))
         near = shapely.box(*box.bounds)
         outlines = [
             shape.buffer(_BUILT_DEG)
@@ -129,9 +130,12 @@ class Trees:
         tall = heights.ravel()
         ground = self.terrain.ground(points)
         placed = self.terrain.placed(points, ground + np.where(tall > 0, tall, _RIM_M))
-        # The photo shows a crown to the side of its foot.
-        lean = self._frames.lean(lon.ravel(), lat.ravel())
-        shown = points + lean * tall[:, None]
+        shown = points
+        # The photo shows a crown to the side of its foot, but `canopy` has it
+        # where a picture does.
+        if self.survey.site.structures.lidar:
+            lean = self._frames.lean(lon.ravel(), lat.ravel())
+            shown = points + lean * tall[:, None]
         triangles = _triangles(squares, heights)
         edges = _edges(squares)
         under = edges + len(points)

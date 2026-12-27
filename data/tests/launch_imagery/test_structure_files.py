@@ -255,7 +255,7 @@ def test_a_tower_that_the_map_lacks_is_an_outline(tmp_path, monkeypatch):
     assert files._asked(BLOCKS) != without._asked(BLOCKS)
 
 
-LIDAR = CAPE_CANAVERAL.lidar
+LIDAR = str(CAPE_CANAVERAL.lidar)
 
 
 class TestStructureFiles:

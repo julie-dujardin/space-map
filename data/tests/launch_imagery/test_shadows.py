@@ -99,7 +99,8 @@ class TestEmpty:
         site = SimpleNamespace(
             raised=np.zeros(2),
             found={2025: SimpleNamespace(gone=np.array([True, False]))},
-            structures=SimpleNamespace(flights=[SimpleNamespace(year=2025)]),
+            structures=SimpleNamespace(flights=[SimpleNamespace(year=2025)], given={}),
+            buildings=[{"id": "a"}, {"id": "b"}],
             _evidence=evidence.get,
         )
         assert Site.__dict__["empty"].func(site).tolist() == [empty, False]

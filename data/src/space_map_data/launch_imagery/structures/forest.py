@@ -13,9 +13,9 @@ import numpy as np
 
 from ..grid import Box, blur, enlarged, shrunk
 
-# Metres of height of trees, and how far around a cell most of the ground must
-# have some.
-_LEAST_M, _MOST_M, _AROUND_M = 1, 25, 3
+# Metres of height of a tree at least, and how far around a cell most of the
+# ground must have some.
+_LEAST_M, _AROUND_M = 1, 3
 # How far around to look for leaves, and the least share of the trees there
 # that show some: shadow hides them.
 _LEAVES_M, _LEAVES = 20, 0.35
@@ -47,11 +47,16 @@ class Forest:
 
     @classmethod
     def of(
-        cls, heights: np.ndarray, built: np.ndarray, leaves: np.ndarray, box: Box
+        cls,
+        heights: np.ndarray,
+        most: float,
+        built: np.ndarray,
+        leaves: np.ndarray,
+        box: Box,
     ) -> Self:
-        """The forest in ``heights``, metres over the ground. ``leaves`` says
-        where the photo shows some."""
-        trees = (heights > _LEAST_M) & (heights < _MOST_M) & ~built
+        """The forest in ``heights``, metres over the ground, whose trees have
+        ``most`` of them. ``leaves`` says where the photo shows some."""
+        trees = (heights > _LEAST_M) & (heights < most) & ~built
         trees = trees.astype(np.float32)
         near = _AROUND_M / box.metres
         share = blur(trees, near)

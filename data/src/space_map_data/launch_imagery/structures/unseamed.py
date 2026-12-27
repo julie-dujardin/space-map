@@ -191,8 +191,13 @@ class Unseamed:
             slope = np.array(_SLOPES[best])
             found, sure = _peaks(pooled[best], LEANS)
             sure &= ~_odd(found, sure, places)
+            if not sure.any():
+                slope = np.zeros(2)
         falls, dark = _peaks(_pooled(shadows, blocks, _BLOCKS_KM, (0, 0)), SHADOWS)
-        if not sure.any() or not dark.any():
+        if flight.shadows:
+            blocks, falls = np.hsplit(np.array(flight.shadows), 2)
+            dark = np.ones(len(falls), bool)
+        if not (sure.any() or len(known)) or not dark.any():
             raise ValueError(
                 f"the buildings do not say how those of {flight.year} lean"
             )

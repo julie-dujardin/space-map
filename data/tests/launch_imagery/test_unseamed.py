@@ -1,3 +1,4 @@
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -163,6 +164,32 @@ class TestSettled:
         lean = _settled(places, leans, known).lean(lon, 0 * lon)
         assert np.allclose(lean[1:3], (-0.3, 0.5), atol=0.01)
         assert np.allclose(lean[[0, 3]], (0.2, 0.1), atol=0.05)
+
+    def test_known_shadows_and_leans_need_no_picture_that_says_them(self):
+        shadows = ((0, 0, -0.6, 0.8), (KM, 0, -0.4, 0.8))
+        known = np.array([(0, 0, 0.3, 0.1)])
+        nothing = np.zeros((1, len(LEANS), len(LEANS)))
+        dark = np.zeros((1, len(SHADOWS), len(SHADOWS)))
+        place = np.zeros((1, 2))
+        seen = Unseamed.settled(
+            replace(FLIGHT, shadows=shadows), place, nothing, place, dark, known
+        )
+        lon = np.array([0.4, 0.6]) * KM
+        assert np.allclose(seen.lean(lon, 0 * lon), (0.3, 0.1))
+        shadow = seen.shadow(lon, 0 * lon, np.zeros(1))
+        assert np.allclose(shadow, [(-0.6, 0.8), (-0.4, 0.8)])
+
+    def test_unsure_pictures_do_not_say_how_a_known_lean_changes(self):
+        places = np.array([(0, 0), (KM, 0)])
+        # Two ways that fit as well, and that a slope makes alike.
+        leans = np.stack(
+            [_hill((at - 0.4, 0)) + _hill((at + 0.2, 0)) for at in (0, 0.4)]
+        )
+        known = np.array([(0, 0, 0.3, 0.1)])
+        flight = replace(FLIGHT, shadows=((0, 0, -0.6, 0.8),))
+        dark = np.zeros((2, len(SHADOWS), len(SHADOWS)))
+        seen = Unseamed.settled(flight, places, leans, places, dark, known)
+        assert len(seen.leans) == 1 and not seen.slope.any()
 
     def test_a_best_lean_at_the_end_of_those_tried_is_none(self):
         leans = np.stack([_hill((0.9, 0))] * 3)

@@ -42,6 +42,8 @@ _LOOSE_DEG = 1.5e-5
 # The share of an outline that a building fills: on less stand a mast or the
 # rims of a deck.
 _FILLED = 0.5
+# Metres of the tallest tree in the lidar.
+_TREE_M = 25
 # Levels from the cells to those of the frames on them.
 _FRAME_LEVELS = 5
 # Levels from the cells to those of a grade, and the metres that set one.
@@ -148,6 +150,9 @@ class Survey:
                 here = part.within(self.box)
                 there = part.within(block_box(block, part.level))
                 cells[:, *here] = self.site.cells(block)[:, *there]
+            if not self.site.structures.lidar:
+                # Trees that hang over a building, or a fault of the model.
+                cells[0][self.owner >= 0] = 0
             return lidar.heights(*cells)
 
         return self.store.made("heights", make)
@@ -192,7 +197,7 @@ class Survey:
     @cached_property
     def solid(self) -> np.ndarray:
         """Metres over the ground of the buildings alone."""
-        return self.store.made("solid", lambda: self.standing(self.site.raised))
+        return self.store.made("solid", lambda: self.standing(self.site.righted))
 
     def standing(self, raised: np.ndarray) -> np.ndarray:
         """``measured`` with the buildings that are ``raised`` over nothing, and
@@ -238,10 +243,22 @@ class Survey:
         bright = self._infrared(photo) if infrared else colours[..., 1]
         return blur(bright, 4) > blur(colours[..., 0], 4)
 
+    @property
+    def most_tree_m(self) -> float:
+        """Metres of ``heights`` over which nothing is a tree. `canopy` has only
+        trees."""
+        return _TREE_M if self.site.structures.lidar else math.inf
+
     @cached_property
     def forest(self) -> Forest:
         def make() -> np.ndarray:
-            forest = Forest.of(self.heights, self.owner >= 0, self.leaves, self.box)
+            forest = Forest.of(
+                self.heights,
+                self.most_tree_m,
+                self.owner >= 0,
+                self.leaves,
+                self.box,
+            )
             return np.stack([forest.there, forest.height]).astype(np.float32)
 
         there, height = self.store.made("forest", make)

@@ -163,6 +163,7 @@ class _Survey(SimpleNamespace):
             inner=AREA.at(15).within(CELLS),
             heights=np.zeros(CELLS.shape, np.float32),
             known=np.ones(CELLS.shape, bool),
+            most_tree_m=25,
             own=np.ones(len(site.buildings), bool),
             sights=[sight],
         )
@@ -402,6 +403,19 @@ class TestBuildings:
         both = tiles._meshes(16, (0, 0), None, things[:1] * 2)
         assert [mesh.name for mesh in both] == ["walls"]
 
+    @pytest.mark.parametrize(
+        ("lidar", "casts"), [(None, [True, False, False]), ("cloud", [True] * 3)]
+    )
+    def test_only_what_the_photo_has_no_shadow_of_casts_one_without_lidar(
+        self, land, lidar, casts
+    ):
+        rows = [_row(_square(at, at, 20), height=9) for at in (-300, 100)]
+        tank = _row(_square(-100, -100, 20), **{"class": "storage_tank"})
+        survey = _Survey(rows, [tank])
+        survey.site.structures = replace(survey.site.structures, lidar=lidar)
+        survey.site.shaded[1] = True
+        assert [thing.casts for thing in self._things(survey, land)] == casts
+
     def test_a_water_tower_takes_the_place_of_what_is_mapped_there(self, land):
         tank = _square(-300, -300, 10)
         tower = _row(tank.centroid.buffer(1e-5), id="tower", height=88)
@@ -575,6 +589,19 @@ class TestTrees:
         leans = shown - (x - feet) - east
         assert leans.max() == pytest.approx(5, abs=0.6)
         assert leans.min() == pytest.approx(0, abs=0.6)
+
+    def test_without_lidar_they_lie_where_the_model_has_them(self, survey, land):
+        leaning = np.concatenate([p.lon for _, p in Trees(survey, land).tiles(16)])
+        survey.site.structures = replace(survey.site.structures, lidar=None)
+        upright = np.concatenate([p.lon for _, p in Trees(survey, land).tiles(16)])
+        east_m = (leaning - upright) / CELLS.degrees * CELLS.metres * CELLS.shrink
+        assert east_m.max() == pytest.approx(5, abs=0.6)
+
+    def test_what_is_too_tall_for_a_tree_is_none(self, survey, land):
+        survey.heights[survey.heights > 0] = 30
+        assert not dict(Trees(survey, land).tiles(16))
+        survey.most_tree_m = np.inf
+        assert dict(Trees(survey, land).tiles(16))
 
 
 class TestPhotoPlaces:

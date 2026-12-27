@@ -7,7 +7,7 @@ from space_map_data.launch_imagery.structures.forest import Forest
 
 BOX = Box(15, 9260000, 5723000, 9260400, 5723400)
 CELL_M = BOX.metres * BOX.shrink
-CROWNS_M, WALL_M = 10, 40
+CROWNS_M, WALL_M, MOST_M = 10, 40, 25
 SUNLIT = np.array((0.3, 0.42, 0.25), np.float32)
 SHADED = np.array((0.14, 0.2, 0.2), np.float32)
 
@@ -16,7 +16,7 @@ SHADED = np.array((0.14, 0.2, 0.2), np.float32)
 def forest() -> Forest:
     heights = np.full(BOX.shape, CROWNS_M, np.float32)
     nothing = np.zeros(BOX.shape, bool)
-    return Forest.of(heights, nothing, ~nothing, BOX)
+    return Forest.of(heights, MOST_M, nothing, ~nothing, BOX)
 
 
 def _crowns() -> np.ndarray:
@@ -41,7 +41,7 @@ class TestForest:
         built = np.zeros(BOX.shape, bool)
         built[90:110, 290:310] = True
         heights[60:70, 200:] = 0
-        there = Forest.of(heights, built, leaves, BOX).there
+        there = Forest.of(heights, MOST_M, built, leaves, BOX).there
         assert there[50, 300] and not there[100, 300]
         assert not there[65, 300]
         assert not there[50, 100] and not there[350, 300]

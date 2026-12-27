@@ -40,6 +40,9 @@ _USUAL, _KNOWN_CELLS = 0.45, 2000
 # there, the least change, as a share of the usual darkness, and the metres to
 # each side that are compared.
 SHOWN, _CHANGE, _ASIDE_M = 0.3, 0.35, 2
+# That share under which a small outline without lidar is gone or overgrown. Up
+# to SHOWN about half are roofs as dark as what is around them.
+_FAINT = 0.2
 # The share of an outline on which the lidar has something that says how high
 # it is.
 _PARTLY = 0.25
@@ -244,6 +247,9 @@ def raised(survey: Survey, seen: Shadows) -> np.ndarray:
         if tower:
             out[number] = tower.height or mapped
         elif area[number] < _WIDE_M2 and mapped < _TALL_M and not buried:
+            if not (site.structures.lidar or mapped or row["num_floors"]):
+                rim = seen.rim(number, row["geometry"], RIM_M)
+                out[number] = -1 if rim < _FAINT else 0
             continue
         # Of a frame of steel the shadow is faint, but it is there.
         if tower and not site.newer[number]:
@@ -251,7 +257,7 @@ def raised(survey: Survey, seen: Shadows) -> np.ndarray:
         height = seen.height(number, row["geometry"])
         if height is None and buried:
             out[number] = -1
-        elif height == 0:
+        elif height == 0 and row["id"] not in site.structures.given:
             tall = survey.heights[owner == number]
             part = tall > LEAST_M
             shown = seen.rim(number, row["geometry"], RIM_M) >= SHOWN

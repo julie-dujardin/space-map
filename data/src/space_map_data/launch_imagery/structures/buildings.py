@@ -1,7 +1,8 @@
 """The mapped buildings, tanks, towers and launch pads of a block as meshes.
 
 A building in the lidar has the heights of its roofs from there. The others
-have the height of the map, or one that is usual for their size.
+have the height of the map or of their shadow, or one that is usual for their
+floors or their size.
 """
 
 import logging
@@ -92,7 +93,7 @@ def check(site: Site) -> None:
         ),
         *(
             f"no outline {outline}"
-            for outline in (*structures.bare, *dict(structures.heights))
+            for outline in (*structures.bare, *structures.given)
             if outline not in {row["id"] for row in rows}
         ),
         *(
@@ -249,9 +250,16 @@ class Buildings:
             before = empty or site.raised[number] or site.renewed[number]
             roofs = [] if before else self._roofs(outline)
             if not roofs:
-                height, how = _usual(row, flat.area, float(site.raised[number]))
+                height, how = _usual(
+                    row,
+                    flat.area,
+                    float(site.raised[number]),
+                    self._sources.get(row["id"], "the map"),
+                )
                 self._found[how] += 1
-                yield from self._solids(flat, foot, height, shown=not empty)
+                yield from self._solids(
+                    flat, foot, height, shown=not empty, casts=self._casts(number)
+                )
                 continue
             self._found["buildings in the lidar"] += 1
             tall = max(height for _, height in roofs) > _TALL_M
@@ -273,7 +281,15 @@ class Buildings:
                 height = row["height"] or min(max(0.7 * across, 3), 14)
                 self._found["tanks"] += 1
                 foot = self._foot(flat.representative_point())
-                yield from self._solids(flat, foot, height)
+                yield from self._solids(flat, foot, height, casts=self._casts())
+
+    def _casts(self, number: int | None = None) -> bool:
+        """Whether a building, or a tank for None, casts a live shadow. With lidar
+        all do, even those whose shadow the photo has."""
+        site = self.survey.site
+        if site.structures.lidar:
+            return True
+        return number is not None and not site.shaded[number]
 
     def _solids(
         self,
@@ -283,6 +299,7 @@ class Buildings:
         picture: partial | None = None,
         *,
         shown: bool = True,
+        casts: bool = True,
     ) -> Iterator[Thing]:
         """``shape`` from the ground to a flat roof, on which the photo lies if
         the building is ``shown`` there."""
@@ -293,6 +310,7 @@ class Buildings:
         for whole in _outlines(shape):
             for outline in self._pieces(whole):
                 thing = self._thing(outline.representative_point(), whole.area, height)
+                thing.casts = casts
                 colour = self._colour(outline)
                 colour = _ROOF_SHARE * colour + (1 - _ROOF_SHARE) * _PLAIN
                 colour = to_linear(255 * colour)
@@ -312,6 +330,15 @@ class Buildings:
                     picture and partial(picture, height),
                 )
                 yield thing
+
+    @cached_property
+    def _sources(self) -> dict[str, str]:
+        """What gave the heights of the configuration, by building."""
+        structures = self.survey.site.structures
+        return {
+            **dict.fromkeys(dict(structures.heights), "a source"),
+            **dict.fromkeys(dict(structures.by_eye), "the photo, by eye"),
+        }
 
     @cached_property
     def _photos(self) -> WallPhotos:
@@ -383,11 +410,12 @@ def _tops(heights: np.ndarray, cell_m2: float, area: float) -> np.ndarray:
     return tops if len(tops) else np.array([np.median(heights)])
 
 
-def _usual(row: dict, area: float, raised: float) -> tuple[float, str]:
+def _usual(row: dict, area: float, raised: float, source: str) -> tuple[float, str]:
     """The height of a building that no lidar has, and how it is known.
-    ``raised`` is that of its shadow, or 0."""
+    ``raised`` is that of its shadow, or 0, and ``source`` has given that of the
+    row."""
     if row["height"]:
-        return row["height"], "with the height of the map"
+        return row["height"], f"with the height of {source}"
     if raised:
         return raised, "with the height of their shadow"
     if row["num_floors"]:
