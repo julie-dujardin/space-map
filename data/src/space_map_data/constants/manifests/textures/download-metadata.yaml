@@ -1591,9 +1591,9 @@ bodies:
   body_name: mars
   source: https://commons.wikimedia.org/wiki/File:PSM_V35_D060_Schiaparelli_map_of_mars.jpg
   download_url: https://upload.wikimedia.org/wikipedia/commons/e/e5/PSM_V35_D060_Schiaparelli_map_of_mars.jpg
-  organisation: Wikimedia Commons
+  organisation: Popular Science Monthly
   license: Public domain
-  attribution: "Map of Mars after Giovanni Schiaparelli, Popular Science Monthly, volume 35, 1889."
+  attribution: "Giovanni Schiaparelli, Schiaparelli's Map of Mars. Plate in The Strange Markings on Mars by Garrett P. Serviss, Popular Science Monthly, volume 35, May 1889, page 48."
   description: "Giovanni Schiaparelli's map of Mars, from his observations at Milan, as a magazine engraved it in 1889. He drew the dark lines and called them canali. Most of his names are still in use. South was up on such maps, so the names are upside down here. It stops at 70° of latitude."
   variant: schiaparelli-1889
   layer:
