@@ -33,7 +33,8 @@
 # that is stretched and has no unit. It needs `tiles: false`. For a
 # file that is not a GeoTIFF, `values` says how it is stored
 # (`_check_values`), and `grid` the files of one map, as rows from the north and
-# each from the west. `file` is then the first of them.
+# each from the west, or for a `band_depth` as rows of the files of a scan.
+# `file` is then the first of them.
 #
 # `lat_range` is the band of latitude that a map covers. The ground outside it
 # is grey, and so is ground at the `nodata` level of a grey map.
@@ -3271,6 +3272,42 @@ bodies:
   - file: Charon_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif
     source: https://astrogeology.usgs.gov/search/map/charon_new_horizons_lorri_mvic_global_mosaic_300m
     download_url: https://planetarymaps.usgs.gov/mosaic/Charon_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif
+- body: naif-901
+  body_name: charon
+  source: https://pds-smallbodies.astro.umd.edu/holdings/pds4-nh_derived:plutosystem_composition-v1.0/SUPPORT/dataset.shtml
+  download_dir: https://pds-smallbodies.astro.umd.edu/holdings/pds4-nh_derived:plutosystem_composition-v1.0/spec/charon
+  organisation: NASA
+  observers:
+  - id: probe-104804352  # New Horizons
+    instrument: LEISA
+  license: Public domain
+  attribution: "NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute. New Horizons LEISA image cubes of Charon, urn:nasa:pds:nh_derived:plutosystem_composition, NASA PDS Small Bodies Node, doi:10.26007/mc7j-ef52. Drawn by spacemap.co from the scans 0299175509 and 0299171308."
+  description: "Water ice on Charon, from how much infrared light the ground absorbs near 2 µm. The ice covers all of Charon, and the map shows where its absorption is stronger or weaker. It is strong around the crater Cora, and weak on the dark red ground around the north pole. New Horizons saw this side when it flew past on 14 July 2015. The rest was in darkness, out of view or seen at too low an angle, and has no data."
+  variant: water-ice
+  layer:
+    kind: composition
+    name: water-ice-charon
+    scale:
+      ends: [weaker, stronger]
+      colours: ['#440154', '#443a83', '#31688e', '#21908c', '#35b779', '#8fd744', '#fde725']
+  colour_from_scale: true
+  values:
+    shape: [720, 1440]
+    band_depth:
+      band_um: [1.97, 2.08]
+      continuum_um: [1.72, 1.87]
+      # 8.6 km, a detector pixel of the coarser scan.
+      filter_deg: 0.813
+      # From the difference of the two scans at this blur.
+      noise: [0.0109, 0.0148]
+    # 1.5 % of the map is below, and 2 % above.
+    ends: [0.565, 0.675]
+  grid:
+  - [0299175509_charon_cube.fit, 0299175509_charon_wavelengths.fit, 0299175509_charon_geometry.fit]
+  - [0299171308_charon_cube.fit, 0299171308_charon_wavelengths.fit, 0299171308_charon_geometry.fit]
+  file: 0299175509_charon_cube.fit
+  type: cylindrical
+  tiles: false
 - body: naif-902
   body_name: nix
   source: https://www.deviantart.com/askaniy/art/Nix-False-Color-Map-926588947
