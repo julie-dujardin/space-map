@@ -10,12 +10,16 @@ from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 
+import h5py
 import numpy as np
 import tifffile
+from astropy.io import fits
 from PIL import Image, ImageColor
+from scipy.spatial import KDTree
 
 from . import config
 from .encoding import linear_to_srgb
+from .harmonics import gravity_anomaly, magnetic_field
 
 log = logging.getLogger(__name__)
 
@@ -51,7 +55,15 @@ def _has_alpha(img: Image.Image) -> bool:
     return "A" in img.getbands() or "transparency" in img.info
 
 
-def _open_large_tiff(path: Path) -> Image.Image | None:
+def fill_nodata(grey: np.ndarray, nodata: int | None) -> np.ndarray:
+    """A grey band with the level that marks no data as the grey of unmapped
+    ground."""
+    if nodata is None:
+        return grey
+    return np.where(grey == nodata, np.uint8(config.NO_DATA_RGB[0]), grey)
+
+
+def _open_large_tiff(path: Path, nodata: int | None = None) -> Image.Image | None:
     """A plain 8-bit TIFF, of colour or one grey band, at least twice as wide
     as the widest tier, box-averaged to just above it. None for any other
     file. PIL would hold the whole image, at up to 4 bytes a pixel."""
@@ -64,6 +76,8 @@ def _open_large_tiff(path: Path) -> Image.Image | None:
         # Not a palette, and not a scan where white is zero.
         grey = page.axes == "YX" and page.photometric == tifffile.PHOTOMETRIC.MINISBLACK
         if factor < 2 or page.dtype != np.uint8 or not (planar or chunky or grey):
+            return None
+        if nodata is not None and not grey:
             return None
         samples = memmap_page(path, page)
     if samples is None:
@@ -79,21 +93,30 @@ def _open_large_tiff(path: Path) -> Image.Image | None:
     for top in range(0, rows, _AVERAGE_BAND_OUT_ROWS):
         band = out[top : top + _AVERAGE_BAND_OUT_ROWS]
         raw = samples[top * factor : (top + len(band)) * factor, : columns * factor]
-        blocks = raw.reshape(len(band), factor, columns, factor, bands)
+        blocks = fill_nodata(raw, nodata).reshape(
+            len(band), factor, columns, factor, bands
+        )
         band[:] = np.rint(blocks.mean(axis=(1, 3), dtype=np.float32))
     if grey:
         return Image.fromarray(out[..., 0]).convert("RGB")
     return Image.fromarray(out)
 
 
-def open_image(path: Path, keep_alpha: bool = False) -> Image.Image:
+def open_image(
+    path: Path, keep_alpha: bool = False, nodata: int | None = None
+) -> Image.Image:
     """Open an image as RGB, or as RGBA when ``keep_alpha`` and the source has one.
+    ``nodata`` is the level of no data in a grey TIFF wide enough to average.
 
     Cloud overlays carry their coverage mask in alpha, so flattening them to
     RGB renders the whole planet under an opaque sheet.
     """
-    if path.suffix.lower() in (".tif", ".tiff") and (large := _open_large_tiff(path)):
+    if path.suffix.lower() in (".tif", ".tiff") and (
+        large := _open_large_tiff(path, nodata)
+    ):
         return large
+    if nodata is not None:
+        raise ValueError(f"{path.name}: `nodata` is for a wide plain grey TIFF")
     try:
         img = Image.open(path)
     except Exception:
@@ -211,20 +234,87 @@ def _gdal_nodata(page: tifffile.TiffPage) -> float | None:
     return None
 
 
+def _open_dataset(path: Path, name: str, shape: tuple[int, int]) -> np.ndarray:
+    """A dataset of a netCDF-4 or HDF5 file."""
+    with h5py.File(path) as file:
+        dataset = file[name]
+        if not isinstance(dataset, h5py.Dataset) or dataset.shape != shape:
+            raise ValueError(f"{path.name}: `{name}` is not a dataset of {shape}")
+        return np.asarray(dataset, np.float32)
+
+
+def _sphere_points(lats: np.ndarray, lons: np.ndarray) -> np.ndarray:
+    lat, lon = np.radians(lats), np.radians(lons)
+    return np.stack(
+        [np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=-1
+    )
+
+
+def _open_facets(path: Path, column: str, shape: tuple[int, int]) -> np.ndarray:
+    """A value for each facet of a shape model as a map of the globe from
+    180° W: a cell takes the facet nearest to its centre."""
+    table = fits.getdata(path, 1)
+    # A k-d tree takes no big-endian samples.
+    lats, lons, values = (
+        np.asarray(table[name], np.float64)
+        for name in ("LATITUDE", "LONGITUDE", column)
+    )
+    rows, columns = shape
+    cell_lons, cell_lats = np.meshgrid(
+        (np.arange(columns) + 0.5) * 360 / columns - 180,
+        90 - (np.arange(rows) + 0.5) * 180 / rows,
+    )
+    tree = KDTree(_sphere_points(lats, lons))
+    return values[tree.query(_sphere_points(cell_lats, cell_lons))[1]]
+
+
+def _mean_of_corners(nodes: np.ndarray) -> np.ndarray:
+    """The cells of a grid with a value on each corner of them: the first and
+    last row are the poles, and the first and last column the same meridian."""
+    rows = (nodes[1:] + nodes[:-1]) / 2
+    return (rows[:, 1:] + rows[:, :-1]) / 2
+
+
+def _open_pds_grid(grid: list[list[Path]], shape: tuple[int, int]) -> np.ndarray:
+    """Adjoining PDS3 images as one raster of ``shape``, with equal shares of
+    its columns. An image can go on for a column past its share."""
+    share = shape[1] // len(grid[0])
+    joined = np.vstack(
+        [np.hstack([open_pds_image(p)[:, :share] for p in row]) for row in grid]
+    )
+    if joined.shape != shape:
+        raise ValueError(f"{grid[0][0].name}: the grid is {joined.shape}, not {shape}")
+    return joined
+
+
 def _open_values(
-    path: Path, layout: dict | None
+    path: Path, layout: dict | None, grid: list[list[Path]] | None = None
 ) -> tuple[np.ndarray, float, float, float | None]:
     """The samples of a raster of values, with their scale, offset and value
     for no data. ``layout`` is the `values` of its manifest entry, for a file
-    that does not say how it is stored."""
+    that does not say how it is stored, and ``grid`` its files if it has more
+    than one."""
     if layout is not None:
         rows, columns = layout["shape"]
         scale, nodata = layout.get("scale", 1.0), layout.get("nodata")
         if "column" in layout:
-            cells = np.loadtxt(
-                path, np.float32, delimiter=",", usecols=layout["column"]
-            )
+            with path.open() as lines:
+                cells = np.loadtxt(
+                    (line.replace(",", " ") for line in lines),
+                    np.float32,
+                    usecols=layout["column"],
+                )
             samples = cells.reshape(rows, columns)
+        elif "harmonics" in layout:
+            samples = magnetic_field(path, (rows, columns), **layout["harmonics"])
+        elif "gravity" in layout:
+            samples = gravity_anomaly(path, (rows, columns), **layout["gravity"])
+        elif "dataset" in layout:
+            samples = _open_dataset(path, layout["dataset"], (rows, columns))
+        elif "facets" in layout:
+            samples = _open_facets(path, layout["facets"], (rows, columns))
+        elif "label" in layout:
+            samples = _open_pds_grid(grid or [[path]], (rows, columns))
         else:
             samples = np.memmap(
                 path,
@@ -233,6 +323,10 @@ def _open_values(
                 offset=layout.get("header_bytes", 0),
                 shape=(rows, columns),
             )
+        if "dataset" in layout or layout.get("corners"):
+            samples = _mean_of_corners(samples)
+        if "max" in layout:
+            samples = np.where(samples > layout["max"], np.nan, samples)
         if layout.get("south_first"):
             samples = samples[::-1]
         return samples, scale, 0.0, nodata
@@ -286,13 +380,18 @@ def _enlarge(values: np.ndarray, width: int) -> np.ndarray:
     return filled / np.where(share < 0.5, np.nan, share)
 
 
-def scale_stops(scale: dict) -> list[list]:
-    """The `stops` of a layer's scale. The colours of a scale with `ends` are
-    spread evenly over the 256 levels of an 8-bit raster."""
+def scale_stops(scale: dict, layout: dict | None = None) -> list[list]:
+    """The `stops` of a layer's scale, ascending. The colours of a scale with
+    `ends` are spread evenly between the values that ``layout`` gives its two
+    ends, else over the 256 levels of an 8-bit raster."""
     if "stops" in scale:
         return scale["stops"]
+    first, last = (layout or {}).get("ends", (0, 255))
     colours = scale["colours"]
-    return [[255 * i / (len(colours) - 1), c] for i, c in enumerate(colours)]
+    steps = len(colours) - 1
+    return sorted(
+        [first + (last - first) * i / steps, c] for i, c in enumerate(colours)
+    )
 
 
 def colour_values(
@@ -300,25 +399,39 @@ def colour_values(
     scale: dict,
     layout: dict | None = None,
     lat_range: list[float] | None = None,
+    dead_columns: list[list[int]] | None = None,
+    grid: list[list[Path]] | None = None,
 ) -> Image.Image:
     """A single-band raster of values as RGB over the whole globe, coloured
-    with a layer's ``scale``. Thin gaps take the values around them. The other
-    ones are grey, and so is the ground outside ``lat_range``. A raster larger
-    or smaller than the tiers is resampled before it is coloured, so that values
-    are averaged and not colours."""
-    samples, factor, offset, nodata = _open_values(path, layout)
+    with a layer's ``scale``. ``grid`` has its files if it has more than one.
+    Thin gaps and the ``dead_columns`` of the file take the values around them.
+    Wide gaps are grey, and so are the `blank_lats` of ``layout`` and the ground
+    outside ``lat_range``. A raster larger or smaller than the tiers is resampled
+    before it is coloured, so that values are averaged and not colours."""
+    samples, factor, offset, nodata = _open_values(path, layout, grid)
     values = _box_average(
         samples, path.name, scale=factor, offset=offset, nodata=nodata
     )
+    block = samples.shape[1] // values.shape[1]
+    for first, last in dead_columns or []:
+        count = (last - first) % samples.shape[1] + 1
+        dead = (first + np.arange(count)) % samples.shape[1] // block
+        values[:, dead[dead < values.shape[1]]] = np.nan
     repair_thin_gaps(values, np.isfinite(values))
+    south, north = lat_range or (-90, 90)
+    lats = north - (np.arange(len(values)) + 0.5) * (north - south) / len(values)
+    for bottom, top in (layout or {}).get("blank_lats", []):
+        values[(lats > bottom) & (lats < top)] = np.nan
     if values.shape[1] < config.EXPORT_SIZES[0]:
         values = _enlarge(values, config.EXPORT_SIZES[0])
     rows, columns = values.shape
-    south, north = lat_range or (-90, 90)
     height = round(rows * 180 / (north - south))
     first = round((90 - north) / 180 * height)
-    stops = scale_stops(scale)
-    at = [value for value, _ in stops]
+    stops = scale_stops(scale, layout)
+    at = np.array([value for value, _ in stops], float)
+    if scale.get("log"):
+        at = np.log(at)
+        values = np.log(np.maximum(values, stops[0][0]))
     ramp = np.array([ImageColor.getrgb(colour) for _, colour in stops])
     out = np.full((height, columns, 3), config.NO_DATA_RGB, np.uint8)
     for top in range(0, rows, _VALUE_BAND_ROWS):

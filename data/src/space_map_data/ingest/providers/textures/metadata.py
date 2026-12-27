@@ -26,6 +26,8 @@ _DRAWING_KEYS = (
     "lat_range",
     "dead_column",
     "dead_columns",
+    "nodata",
+    "grid",
     "values",
     "height_unit",
     "height_scale",
@@ -124,8 +126,16 @@ def drawing_digest(entry: dict) -> str | None:
         drawing["blank"] = config.NO_DATA_RGB
     coloured = entry.get("colour_from_scale")
     if coloured:
-        drawing["stops"] = image_io.scale_stops(entry["layer"]["scale"])
-    if coloured or ("lat_range" in entry and not charts.is_chart(entry)):
+        drawing["stops"] = image_io.scale_stops(
+            entry["layer"]["scale"], entry.get("values")
+        )
+        if entry["layer"]["scale"].get("log"):
+            drawing["log"] = True
+    if (
+        coloured
+        or "nodata" in entry
+        or ("lat_range" in entry and not charts.is_chart(entry))
+    ):
         drawing["recipe"] = image_io.RECIPE
         drawing["blank"] = config.NO_DATA_RGB
     if not drawing:

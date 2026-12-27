@@ -48,6 +48,7 @@ from .image_io import (
     NODATA_THRESHOLD,
     ChunkedTiff,
     HeightRaster,
+    fill_nodata,
     mean_column,
     memmap_page,
     open_height_raster,
@@ -919,6 +920,8 @@ class Layer:
     # The colour of the ground outside a band of latitude. Without it the edge
     # rows of the band repeat there.
     blank: tuple[int, int, int] | None = None
+    # The level of a grey band that marks ground with no data.
+    nodata: int | None = None
 
     @property
     def height(self) -> int:
@@ -941,6 +944,7 @@ class Layer:
         if self.to_values is None:
             band = self._stored(y0, y1, c0, c1)
             if self.grey:
+                band = fill_nodata(band, self.nodata)
                 band = np.repeat(band[..., None], 3, axis=-1)
             return np.ascontiguousarray(band)
         # A dead edge column would otherwise sink to the fill height and cut a

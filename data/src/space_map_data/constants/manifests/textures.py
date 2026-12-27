@@ -43,6 +43,7 @@ _HEIGHT_TYPE = "cylindrical_displacement"
 # A `historical` map is an old one, shown for its history: better ones replaced it.
 LAYER_KINDS = (
     "visible",
+    "ultraviolet",
     "infrared",
     "radar",
     "composition",
@@ -66,10 +67,12 @@ def _is_text(value: object, pattern: re.Pattern[str]) -> bool:
 def _check_scale(scale: object, where: str) -> None:
     """Check what the colours of a layer mean: `stops` of ``[value,
     "#rrggbb"]`` in ascending order, with their `unit` unless they are pure
-    numbers. Or, for a ramp with no numbers, the slugs of its two `ends` with
-    its evenly spaced `colours`. Or, for a map of units, the `classes` that the
-    legend names: each has a `colour`, and a `label` as the source writes it."""
-    if isinstance(scale, dict) and set(scale) - {"unit"} == {"stops"}:
+    numbers. With `log: true` the colours between two stops, and the legend, go
+    by the logarithm of the value. Or, for a ramp with no numbers, the slugs of
+    its two `ends` with its evenly spaced `colours`. Or, for a map of units, the
+    `classes` that the legend names: each has a `colour`, and a `label` as the
+    source writes it."""
+    if isinstance(scale, dict) and set(scale) - {"unit", "log"} == {"stops"}:
         if "unit" in scale and not _is_text(scale["unit"], _UNIT):
             raise ValueError(f"{where}: scale unit {scale['unit']!r} is not a unit key")
         stops = scale["stops"]
@@ -84,6 +87,8 @@ def _check_scale(scale: object, where: str) -> None:
         values = [value for value, _ in stops]
         if any(low >= high for low, high in pairwise(values)):
             raise ValueError(f"{where}: the scale stops do not ascend")
+        if "log" in scale and (scale["log"] is not True or values[:1] <= [0]):
+            raise ValueError(f"{where}: a `log: true` scale has stops above 0")
         colours = [colour for _, colour in stops]
     elif isinstance(scale, dict) and set(scale) == {"ends", "colours"}:
         ends, colours = scale["ends"], scale["colours"]
@@ -116,21 +121,76 @@ def _check_scale(scale: object, where: str) -> None:
         raise ValueError(f"{where}: a scale needs two or more `#rrggbb` colours")
 
 
+_VALUE_FORMS = (
+    "sample",
+    "column",
+    "dataset",
+    "label",
+    "facets",
+    "harmonics",
+    "gravity",
+)
+_VALUE_OPTIONS = {
+    "scale",
+    "nodata",
+    "max",
+    "header_bytes",
+    "south_first",
+    "corners",
+    "blank_lats",
+    "ends",
+}
+
+
 def _check_values(layout: object, where: str) -> None:
     """Check how a file that is not a GeoTIFF stores its values: `shape` as
     rows and columns, with the numpy type of a `sample`, or the `column` of a
-    comma-separated text that has a line for each cell. Optional are `scale`,
-    `nodata`, the `header_bytes` before the samples, and `south_first` for rows
-    that start at the south pole."""
+    text that has a line for each cell, with commas or spaces, or the `dataset`
+    of a netCDF-4 file with a value on each corner of its cells, or `label: pds3`
+    for a file whose label says it, or the `facets` of a shape model: the column
+    of a FITS table that also has their LATITUDE and LONGITUDE. Or, for a model
+    of spherical harmonics, the `harmonics` of a magnetic field: the `radius_km`
+    of its sphere, and the `altitude_km` over it where the radial field is drawn,
+    or the strength of the whole field with `strength: true`. Or the `gravity` of
+    a PDS SHADR file: the `max_degree` that is drawn, as a free-air anomaly in
+    Gal.
+
+    Optional are `scale`, `nodata`, the `max` above which a stored value is no
+    data, the `header_bytes` before the samples, `south_first` for rows that
+    start at the south pole, `corners: true` for a `column` or a `sample` with a
+    value on each corner of the cells, `blank_lats` for the bands of latitude
+    that nothing saw, as [south, north], and the values at the `ends` of a scale
+    that has no numbers."""
     if (
         not isinstance(layout, dict)
-        or set(layout) - {"scale", "nodata", "header_bytes", "south_first"}
-        not in ({"shape", "sample"}, {"shape", "column"})
+        or set(layout) - _VALUE_OPTIONS
+        not in [{"shape", form} for form in _VALUE_FORMS]
         or len(layout["shape"]) != 2
     ):
         raise ValueError(
-            f"{where}: `values` has a `shape`, and a `sample` or a `column`"
+            f"{where}: `values` has a `shape`, and one of {', '.join(_VALUE_FORMS)}"
         )
+    if layout.get("label", "pds3") != "pds3":
+        raise ValueError(f"{where}: the `label` of `values` is `pds3`")
+    if "corners" in layout and not layout.keys() & {"column", "sample"}:
+        raise ValueError(f"{where}: `corners` is for a `column` or a `sample`")
+    if layout.keys() & {"corners", "dataset"} and layout.keys() & {"nodata", "max"}:
+        raise ValueError(
+            f"{where}: values on corners are averaged, so they take no `nodata` or `max`"
+        )
+    if any(south >= north for south, north in layout.get("blank_lats", [])):
+        raise ValueError(f"{where}: `blank_lats` are pairs of [south, north]")
+    if "harmonics" in layout and set(layout["harmonics"]) - {"strength"} != {
+        "radius_km",
+        "altitude_km",
+    }:
+        raise ValueError(f"{where}: `harmonics` has a `radius_km` and `altitude_km`")
+    if "gravity" in layout and set(layout["gravity"]) != {"max_degree"}:
+        raise ValueError(f"{where}: `gravity` has a `max_degree`")
+    if "ends" in layout and (
+        len(layout["ends"]) != 2 or layout["ends"][0] == layout["ends"][1]
+    ):
+        raise ValueError(f"{where}: the `ends` of `values` are two values")
 
 
 def _check_sheet(sheet: dict, where: str) -> None:
@@ -242,7 +302,7 @@ def check_layer(entry: dict, where: str) -> None:
     # The pyramid build mends one `dead_column` only.
     if "dead_columns" in entry and entry.get("tiles") is not False:
         raise ValueError(f"{where}: `dead_columns` needs `tiles: false`")
-    if coloured and entry.keys() & {"dead_column", "dead_columns"}:
+    if coloured and "dead_column" in entry:
         raise ValueError(f"{where}: gaps in values are their `nodata`")
     variant = entry.get("variant")
     # A slug has no underscore, so it cannot end in the suffix of a sibling.
@@ -268,6 +328,8 @@ def check_layer(entry: dict, where: str) -> None:
     if layer["kind"] == "relief":
         if scale is None or scale.get("unit") != "kilometre":
             raise ValueError(f"{where}: a relief layer needs a `scale` in kilometres")
+        if "log" in scale:
+            raise ValueError(f"{where}: the scale of a relief layer is not `log`")
         if entry.get("tiles") == TILES_ONLY:
             # The metadata of the bundle comes from the entry of the tiers.
             raise ValueError(f"{where}: a relief layer is on the entry of the tiers")
@@ -276,6 +338,10 @@ def check_layer(entry: dict, where: str) -> None:
         return
     if coloured and (scale is None or "classes" in scale):
         raise ValueError(f"{where}: `colour_from_scale` needs a `scale` of values")
+    if coloured and "grid" in entry and "label" not in entry.get("values", {}):
+        raise ValueError(f"{where}: a `grid` of values needs their `label`")
+    if "ends" in entry.get("values", {}) and "ends" not in (scale or {}):
+        raise ValueError(f"{where}: `ends` of `values` need a `scale` with `ends`")
     # The pyramid build reads the raw values.
     if coloured and entry.get("tiles") is not False:
         raise ValueError(f"{where}: `colour_from_scale` needs `tiles: false`")

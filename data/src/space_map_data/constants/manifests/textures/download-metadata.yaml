@@ -32,16 +32,19 @@
 # colours it with its `scale`, whose `ends` are 0 and 255 of an 8-bit raster
 # that is stretched and has no unit. It needs `tiles: false`. For a
 # file that is not a GeoTIFF, `values` says how it is stored
-# (`_check_values`).
+# (`_check_values`), and `grid` the files of one map, as rows from the north and
+# each from the west. `file` is then the first of them.
 #
 # `lat_range` is the band of latitude that a map covers. The ground outside it
-# is grey. For a scanned chart, `crop` is the box of the map on the sheet, in
-# pixels (left, top, right, bottom), and `projection: mercator` its projection.
+# is grey, and so is ground at the `nodata` level of a grey map.
+# For a scanned chart, `crop` is the box of the map on the sheet, in pixels
+# (left, top, right, bottom), and `projection: mercator` its projection.
 # `pole_lines` erases the meridians of a polar sheet, drawn `every` so many
 # degrees, `within` a distance of the pole: they get very wide here. With `match_tones`
 # the `sheets` of a chart take the colours of the ones before them.
 # `dead_columns` lists runs of columns with no picture, as [first, last]. They
-# take the colours on both sides, and it needs `tiles: false`.
+# take the colours on both sides, and it needs `tiles: false`. In a raster of
+# values a run is up to 8 columns wide.
 #
 # `tiles: false` builds no pyramid, for a map that the tiers hold whole.
 #

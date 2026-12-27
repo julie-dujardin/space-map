@@ -5,6 +5,7 @@ import os
 import shutil
 import time
 import zlib
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
@@ -205,6 +206,8 @@ class TestMemmapPage:
         band = layer.rows(2, 5)
         assert band.shape == (3, 16, 3)
         assert all(np.array_equal(band[..., c], grey[2:5]) for c in range(3))
+        gaps = replace(layer, nodata=40).rows(2, 3)[0, :, 0]
+        assert gaps.tolist() == [*range(32, 40), 72, *range(41, 48)]
 
     def test_source_too_large_to_decode_whole_is_refused(self, tmp_path, monkeypatch):
         Image.new("RGB", (64, 32)).save(tmp_path / "map.png")
@@ -1389,6 +1392,32 @@ class TestProcessTiles:
         assert json.loads(meta_path.read_text())["version"] != before
         seam = _stitch(tmp_path / "tiles" / "naif-499", 1)[:, [0, -1]].astype(int)
         assert np.abs(seam - [200, 90, 40]).max() < 12
+
+    def test_ground_with_no_data_is_grey_and_names_a_new_version(
+        self, tmp_path, monkeypatch
+    ):
+        entry = self._colour_entry(tmp_path)
+        entry["file"] = "mars.tif"
+        pixels = np.full((2 * TILE, 4 * TILE), 200, np.uint8)
+        pixels[:, :TILE] = 0
+        tifffile.imwrite(tmp_path / "raw" / "mars.tif", pixels)
+        proc = self._processor(monkeypatch, tmp_path, [entry])
+        meta_path = tmp_path / "meta" / "naif-499" / "metadata.json"
+        proc.process_tiles()
+        before = json.loads(meta_path.read_text())["version"]
+
+        entry["nodata"] = 0
+        proc.process_tiles()
+
+        assert json.loads(meta_path.read_text())["version"] != before
+        row = _stitch(tmp_path / "tiles" / "naif-499", 1)[TILE].astype(int)
+        assert np.abs(row[TILE // 2] - 72).max() < 6
+        assert np.abs(row[2 * TILE] - 200).max() < 6
+
+    def test_a_colour_map_takes_no_nodata(self, tmp_path, monkeypatch):
+        entry = self._colour_entry(tmp_path, nodata=0)
+        with pytest.raises(ValueError, match="plain grey TIFF"):
+            self._processor(monkeypatch, tmp_path, [entry]).process_tiles()
 
     def test_map_of_one_level_has_no_caps(self, tmp_path, monkeypatch):
         entry = self._colour_entry(tmp_path, tiles_max_level=0)

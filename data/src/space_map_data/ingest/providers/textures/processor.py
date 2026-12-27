@@ -678,11 +678,13 @@ class TextureProcessor:
                 entry["layer"]["scale"],
                 entry.get("values"),
                 entry.get("lat_range"),
+                entry.get("dead_columns"),
+                [[src.parent / name for name in row] for row in layer_grid(entry)],
             )
         elif "units" in entry:
             img = open_units(path, entry["units"])
         else:
-            img = open_image(path)
+            img = open_image(path, nodata=entry.get("nodata"))
         source_dims = (
             [img.width, img.height]
             if "units" in entry
@@ -692,7 +694,7 @@ class TextureProcessor:
         block, last = max(1, source_dims[0] // img.width), img.width - 1
         if "dead_column" in entry:
             img = mend_column(img, min(entry["dead_column"] // block, last))
-        if "dead_columns" in entry:
+        if "dead_columns" in entry and not entry.get("colour_from_scale"):
             runs = [
                 [min(column // block, last) for column in run]
                 for run in entry["dead_columns"]
@@ -997,6 +999,11 @@ class TextureProcessor:
                         else {}
                     ),
                     **({"blank": blank} if (blank := blank_of(spec)) else {}),
+                    **(
+                        {"nodata": [spec["nodata"], config.NO_DATA_RGB]}
+                        if "nodata" in spec
+                        else {}
+                    ),
                 }
                 for spec in base_specs
             ],
@@ -1165,6 +1172,12 @@ class TextureProcessor:
                         layer = tiles.softened(layer, sharpen_sigma)
                     if blank := blank_of(spec):
                         layer = replace(layer, blank=blank)
+                    if "nodata" in spec:
+                        if not layer.grey:
+                            raise ValueError(
+                                f"{path.name}: `nodata` is for a plain grey TIFF"
+                            )
+                        layer = replace(layer, nodata=spec["nodata"])
                     layers.append(layer)
             if max_level is None:
                 max_level = tiles.finest_level(

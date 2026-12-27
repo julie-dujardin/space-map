@@ -1,5 +1,6 @@
 """Tests for space_map_data.ingest.providers.textures."""
 
+import gzip
 import json
 import logging
 import os
@@ -7,9 +8,11 @@ import shutil
 from pathlib import Path
 from typing import Any, ClassVar
 
+import h5py
 import numpy as np
 import pytest
 import tifffile
+from astropy.io import fits
 from PIL import Image
 
 from space_map_data.constants.manifests.textures import layer_files, source_layers
@@ -30,6 +33,10 @@ from space_map_data.ingest.providers.textures import (
     image_io,
     processor,
     save_webp,
+)
+from space_map_data.ingest.providers.textures.harmonics import (
+    gravity_anomaly,
+    magnetic_field,
 )
 from space_map_data.ingest.providers.textures.image_io import (
     GAP_REPAIR_PASSES,
@@ -1304,6 +1311,18 @@ class TestOpenLargeTiff:
         monkeypatch.setattr(config, "WEBP_MAX", 3)
         assert np.asarray(open_image(path)).shape == (2, 4, 3)
 
+    def test_ground_with_no_data_is_grey(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(config, "WEBP_MAX", 2)
+        pixels = np.full((2, 4), 200, np.uint8)
+        pixels[:, :2] = 0
+        path = tmp_path / "a.tif"
+        tifffile.imwrite(path, pixels)
+        averaged = np.asarray(open_image(path, nodata=0)).tolist()
+        assert averaged == [[[72] * 3, [200] * 3]]
+        tifffile.imwrite(path, np.stack([pixels] * 3, -1), photometric="rgb")
+        with pytest.raises(ValueError, match="`nodata`"):
+            open_image(path, nodata=0)
+
 
 class TestPlaceOnGlobe:
     GREY: ClassVar[list[int]] = [72, 72, 72]
@@ -1398,6 +1417,32 @@ class TestColourFromScale:
         img = np.asarray(colour_values(path, self.SCALE, layout))
         assert img[:, 0].tolist() == [[100, 200, 0], [0, 0, 0]]
 
+    def test_reads_a_text_with_spaces(self, tmp_path):
+        path = tmp_path / "a.tab"
+        path.write_text("  0  -90.0   5.0E-001\n  1    0.0   7.0E-001\n")
+        img = colour_values(path, self.SCALE, {"shape": [1, 2], "column": 2})
+        assert np.asarray(img).tolist() == [[[0, 0, 0], [100, 200, 0]]]
+
+    def test_a_cell_takes_the_facet_nearest_to_it_on_the_globe(self, tmp_path):
+        """The facet at 350° E is the nearest one across the seams at 0° and
+        180°, and the one by the pole for a whole row. An empty facet is a gap."""
+        path = tmp_path / "a.fits"
+        facets = {
+            "LATITUDE": [80, 0, 0, 0, -45],
+            "LONGITUDE": [200, 350, 90, 180, 0],
+            "VALUE": [0.7, 0.5, 0.6, 0.55, np.nan],
+        }
+        columns = [fits.Column(k, "E", array=v) for k, v in facets.items()]
+        fits.BinTableHDU.from_columns(columns).writeto(path)
+        layout = {"shape": [3, 8], "facets": "VALUE"}
+        values = image_io._open_facets(path, "VALUE", (3, 8))
+        assert np.allclose(values[0], 0.7)
+        assert np.allclose(values[1], [0.55, 0.55, 0.5, 0.5, 0.5, 0.6, 0.6, 0.55])
+        assert np.isnan(values[2, 3:5]).all()
+        # The gap is thin, so the map has it filled.
+        img = np.asarray(colour_values(path, self.SCALE, layout))
+        assert img[1, [2, 5]].tolist() == [[0, 0, 0], [50, 100, 0]]
+
     def test_resamples_values_and_not_colours(self, tmp_path, monkeypatch):
         """A wide raster is averaged before it is coloured, and a narrow one
         is enlarged across the seam of the longitudes."""
@@ -1421,6 +1466,179 @@ class TestColourFromScale:
             [[0, 0, 0], [100, 50, 200]],
             [[20, 10, 40], [80, 40, 160]],
         ]
+
+    def test_ends_can_be_values_that_go_down(self, tmp_path):
+        """A count that is low where the ground has much of a thing."""
+        path = tmp_path / "a.txt"
+        path.write_text("10\n6\n2\n1\n")
+        layout = {"shape": [2, 2], "column": 0, "ends": [10, 2]}
+        scale = {"ends": ["less", "more"], "colours": ["#000000", "#6432c8"]}
+        assert np.asarray(colour_values(path, scale, layout)).tolist() == [
+            [[0, 0, 0], [50, 25, 100]],
+            [[100, 50, 200], [100, 50, 200]],
+        ]
+
+    def test_dead_columns_take_the_values_beside_them(self, tmp_path):
+        """A run can go over the edge of the file."""
+        values = np.full((4, 16), 500)
+        values[:, [14, 15, 0, 1]] = 900
+        path = self._raster(tmp_path / "a.tif", values)
+        img = np.asarray(colour_values(path, self.SCALE, dead_columns=[[14, 1]]))
+        assert (img == [50, 100, 0]).all()
+
+    def test_draws_the_magnetic_field_of_a_magnetic_model(self, tmp_path):
+        """In Schmidt's normalisation the terms of degree 1 are 2g sin(lat),
+        2g cos(lat) cos(lon) and 2h cos(lat) sin(lon), and fall with the cube
+        of the distance."""
+        path = tmp_path / "a.sh.gz"
+        terms = "2018 1\nn m g h\n1 0 3.0\n1 1 5.0 -7.0\n"
+        path.write_bytes(gzip.compress(terms.encode()))
+        lat = np.radians([[67.5], [22.5], [-22.5], [-67.5]])
+        lon = np.radians(np.arange(-157.5, 180, 45))
+        ground = 2 * (
+            3 * np.sin(lat) + np.cos(lat) * (5 * np.cos(lon) - 7 * np.sin(lon))
+        )
+        for altitude, share in ((0, 1), (100, 1 / 8)):
+            field = magnetic_field(path, (4, 8), radius_km=100, altitude_km=altitude)
+            assert np.allclose(field, ground * share, atol=1e-5)
+
+    def test_draws_the_strength_of_a_magnetic_field(self, tmp_path):
+        """A dipole along the axis has the strength g sqrt(1 + 3 sin²(lat)). A
+        turn of the axis to the equator turns the field with it."""
+        path = tmp_path / "a.sh.gz"
+        lat = np.radians([[67.5], [22.5], [-22.5], [-67.5]])
+        lon = np.radians(np.arange(-157.5, 180, 45))
+        for terms, along in (
+            ("0 0 9.0 0.0\n1 0 3.0 0.0\n1 1 0.0 0.0\n", np.sin(lat) + 0 * lon),
+            ("1 0 0.0\n1 1 0.0 3.0\n", np.cos(lat) * np.sin(lon)),
+        ):
+            path.write_bytes(gzip.compress(terms.encode()))
+            field = magnetic_field(
+                path, (4, 8), radius_km=100, altitude_km=0, strength=True
+            )
+            assert np.allclose(field, 3 * np.sqrt(1 + 3 * along**2), atol=1e-5)
+
+    def test_a_log_scale_goes_by_the_logarithm_of_the_value(self, tmp_path):
+        path = tmp_path / "a.txt"
+        path.write_text("10\n1\n0\n1000\n")
+        layout = {"shape": [2, 2], "column": 0}
+        scale = {"log": True, "stops": [[1, "#000000"], [100, "#6432c8"]]}
+        assert np.asarray(colour_values(path, scale, layout)).tolist() == [
+            [[50, 25, 100], [0, 0, 0]],
+            [[0, 0, 0], [100, 50, 200]],
+        ]
+
+    def test_joins_a_grid_of_pds_images_and_leaves_out_values_over_the_max(
+        self, tmp_path
+    ):
+        """One image has a column past its share, and a wide run of bad values
+        is grey."""
+        west, east = np.full((40, 41), 2, "<f4"), np.full((40, 40), 4, "<f4")
+        west[:, 40] = 3
+        east[:, 10:30] = 99
+        for name, samples in (("w.img", west), ("e.img", east)):
+            size = samples.shape[1] * 4
+            label = (
+                f"RECORD_BYTES = {size}\r\n^IMAGE = 2\r\n"
+                "SAMPLE_TYPE = PC_REAL\r\nSAMPLE_BITS = 32\r\n"
+                f"LINES = 40\r\nLINE_SAMPLES = {samples.shape[1]}\r\nEND\r\n"
+            )
+            (tmp_path / name).write_bytes(
+                label.encode().ljust(size) + samples.tobytes()
+            )
+        scale = {"stops": [[2, "#000000"], [4, "#6432c8"]]}
+        layout = {"shape": [40, 80], "label": "pds3", "max": 15}
+        grid = [[tmp_path / "w.img", tmp_path / "e.img"]]
+        img = np.asarray(colour_values(grid[0][0], scale, layout, grid=grid))
+        assert img[20, [39, 40, 60]].tolist() == [
+            [0, 0, 0],
+            [100, 50, 200],
+            [72, 72, 72],
+        ]
+        with pytest.raises(ValueError, match="the grid is"):
+            colour_values(grid[0][0], scale, layout | {"shape": [80, 80]}, grid=grid)
+
+    def test_a_cell_is_the_mean_of_the_corners_in_a_text(self, tmp_path):
+        path = tmp_path / "a.dat"
+        path.write_text("  0\n 400\n 0\n 200\n 200\n 200\n")
+        layout = {"shape": [2, 3], "column": 0, "corners": True}
+        scale = {"stops": [[0, "#000000"], [400, "#c86428"]]}
+        img = np.asarray(colour_values(path, scale, layout))
+        assert img.tolist() == [[[100, 50, 20]] * 2]
+
+    def test_a_cell_is_the_mean_of_the_corners_in_plain_samples(self, tmp_path):
+        path = tmp_path / "a.fits"
+        nodes = np.array([[0, 400, 0], [200, 200, 200]], ">f4")
+        path.write_bytes(b"head" + nodes.tobytes())
+        layout = {"shape": [2, 3], "sample": ">f4", "header_bytes": 4, "corners": True}
+        scale = {"stops": [[0, "#000000"], [400, "#c86428"]]}
+        img = np.asarray(colour_values(path, scale, layout))
+        assert img.tolist() == [[[100, 50, 20]] * 2]
+
+    def test_blank_latitudes_are_grey_inside_the_range_of_the_map(self, tmp_path):
+        """The rows are 30 degrees each, from 60 north. The bad values between
+        the equator and 30 south don't show in the rows beside them."""
+        path = tmp_path / "a.raw"
+        values = np.repeat(np.array([4, 4, 0, 4, 4], "u1"), 4)
+        path.write_bytes(values.tobytes())
+        layout = {"shape": [5, 4], "sample": "u1", "blank_lats": [[-30, 0]]}
+        scale = {"stops": [[0, "#000000"], [4, "#6432c8"]]}
+        img = np.asarray(colour_values(path, scale, layout, lat_range=[-90, 60]))
+        grey, seen = [72, 72, 72], [100, 50, 200]
+        assert img[:, 0].tolist() == [grey, seen, seen, grey, seen, seen]
+
+    def test_a_magnetic_model_has_all_its_terms(self, tmp_path):
+        path = tmp_path / "a.sh.gz"
+        path.write_bytes(gzip.compress(b"1 0 3.0\n2 0 5.0\n"))
+        with pytest.raises(ValueError, match="do not fill"):
+            magnetic_field(path, (4, 8), radius_km=100, altitude_km=0)
+
+    @staticmethod
+    def _gravity_model(path, normalised=1):
+        """GM / R² is 1 Gal. The terms of degree 1 and 3 must not show."""
+        terms = {(1, 0): (9, 0), (2, 0): (3, 0), (2, 2): (5, -7), (3, 1): (8, 8)}
+        head = f"MARK##1  100.0, 0.1, 0.0, 3, 3, {normalised}, 0.0, 0.0"
+        lines = ["LABEL = A, B", head]
+        for degree in range(1, 4):
+            for order in range(degree + 1):
+                c, s = terms.get((degree, order), (0, 0))
+                lines.append(f" {degree}, {order}, {c}.0E+00, {s}.0E+00, .1E-9, 0.0")
+        path.write_text("\r\n".join(lines))
+
+    def test_draws_the_free_air_anomaly_of_a_gravity_model(self, tmp_path):
+        """A term of degree 2 has the weight 2 - 1. Fully normalised, the mean
+        of its square over the sphere is 1."""
+        path = tmp_path / "a.a01"
+        self._gravity_model(path)
+        lat = np.radians([[67.5], [22.5], [-22.5], [-67.5]])
+        lon = np.radians(np.arange(-157.5, 180, 45))
+        zonal = np.sqrt(5) * (3 * np.sin(lat) ** 2 - 1) / 2
+        sectoral = np.sqrt(15) / 2 * np.cos(lat) ** 2
+        waves = 5 * np.cos(2 * lon) - 7 * np.sin(2 * lon)
+        anomaly = gravity_anomaly(path, (4, 8), max_degree=2)
+        assert np.allclose(anomaly, 3 * zonal + sectoral * waves, atol=1e-5)
+
+    def test_a_gravity_model_is_normalised_and_has_the_degree(self, tmp_path):
+        path = tmp_path / "a.a01"
+        self._gravity_model(path)
+        with pytest.raises(ValueError, match="no degree 4"):
+            gravity_anomaly(path, (4, 8), max_degree=4)
+        self._gravity_model(path, normalised=0)
+        with pytest.raises(ValueError, match="normalised"):
+            gravity_anomaly(path, (4, 8), max_degree=2)
+
+    def test_a_cell_is_the_mean_of_the_corners_in_a_netcdf_file(self, tmp_path):
+        path = tmp_path / "a.nc"
+        with h5py.File(path, "w") as file:
+            file["data"] = [[0.0, 400, 0], [200, 200, 200], [100, 300, 100]]
+        layout = {"shape": [3, 3], "dataset": "data"}
+        scale = {"stops": [[0, "#000000"], [400, "#c86428"]]}
+        assert np.asarray(colour_values(path, scale, layout)).tolist() == [
+            [[100, 50, 20]] * 2,
+            [[100, 50, 20]] * 2,
+        ]
+        with pytest.raises(ValueError, match="not a dataset"):
+            colour_values(path, scale, layout | {"shape": [2, 2]})
 
     def test_a_gap_keeps_its_size_when_the_raster_is_enlarged(
         self, tmp_path, monkeypatch
@@ -1460,6 +1678,8 @@ class TestColourFromScale:
             (chart, chart | {"sheets": [chart]}),
             (geology, geology | {"units": recoloured}),
             (geology, geology | {"dead_columns": [[0, 1]]}),
+            (entry, entry | {"nodata": 0}),
+            (entry, entry | {"grid": [["a.tif", "b.tif"]]}),
         ):
             existing = {"source_file": "a.tif", "drawing": drawing_digest(made)}
             assert stale_metadata_reason(existing, made) is None

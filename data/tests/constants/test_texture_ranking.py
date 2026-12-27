@@ -53,6 +53,7 @@ class TestCheckLayer:
         [
             {"unit": "metre", "stops": STOPS},
             {"stops": STOPS},
+            {"log": True, "stops": [[0.5, "#682667"], [300, "#f3fe26"]]},
             {"ends": ["iron-poor", "iron-rich"], "colours": ["#000000", "#ff0000"]},
             {"classes": CLASSES},
         ],
@@ -70,6 +71,13 @@ class TestCheckLayer:
                 check_layer(entry | {"layer": relief | bad}, "x")
         with pytest.raises(ValueError, match="on a height map"):
             check_layer(entry | {"layer": LAYER["layer"]}, "x")
+        with pytest.raises(ValueError, match="is not `log`"):
+            log = {
+                "unit": "kilometre",
+                "log": True,
+                "stops": [[1, "#000000"], [2, "#ffffff"]],
+            }
+            check_layer(entry | {"layer": relief | {"scale": log}}, "x")
         good = entry | {"layer": relief | {"scale": scale}}
         with pytest.raises(ValueError, match="entry of the tiers"):
             check_layer(good | {"tiles": "only"}, "x")
@@ -119,6 +127,7 @@ class TestCheckLayer:
             (_scaled({"unit": "metre", "stops": STOPS[:1]}), "two or more"),
             (_scaled({"unit": "metre", "stops": [["0", "#ffffff"]]}), "a scale stop"),
             (_scaled({"unit": "metre", "stops": [STOPS[0], [0, "red"]]}), "#rrggbb"),
+            (_scaled({"log": True, "stops": STOPS}), "stops above 0"),
             (_scaled({"ends": ["low"], "colours": ["#000000"] * 2}), "two slugs"),
             (_scaled({"classes": CLASSES[:1]}), "two or more"),
             (_scaled({"classes": [*CLASSES, {"colour": "#000000"}]}), "a scale class"),
@@ -129,8 +138,42 @@ class TestCheckLayer:
             ({"variant": None}, "needs a `variant`"),
             ({"colour_from_scale": True}, "needs a `scale`"),
             ({"layer": None, "colour_from_scale": True}, "is for a layer"),
-            ({"values": {"shape": [2, 4]}}, "a `sample` or a `column`"),
+            ({"values": {"shape": [2, 4]}}, "one of sample, column"),
             ({"values": {"shape": [2, 4], "sample": "<f4"}}, "`values` needs"),
+            ({"values": {"shape": [2, 4], "harmonics": {}}}, "a `radius_km`"),
+            ({"values": {"shape": [2, 4], "gravity": {}}}, "a `max_degree`"),
+            ({"values": {"shape": [2, 4], "label": "fits"}}, "is `pds3`"),
+            (
+                {"values": {"shape": [2, 4], "label": "pds3", "corners": True}},
+                "is for a `column`",
+            ),
+            *(
+                ({"values": {"shape": [2, 4]} | form | test}, "take no `nodata`")
+                for form in ({"dataset": "data"}, {"sample": "u1", "corners": True})
+                for test in ({"nodata": 0}, {"max": 9})
+            ),
+            (
+                {"values": {"shape": [2, 4], "sample": "u1", "blank_lats": [[9, 1]]}},
+                "pairs of",
+            ),
+            (
+                _scaled({"stops": STOPS})
+                | {"colour_from_scale": True, "tiles": False, "grid": [["a.tif"]]},
+                "needs their `label`",
+            ),
+            (
+                {"values": {"shape": [2, 4], "sample": "u1", "ends": [3, 3]}},
+                "are two values",
+            ),
+            (
+                _scaled({"stops": STOPS})
+                | {
+                    "colour_from_scale": True,
+                    "tiles": False,
+                    "values": {"shape": [2, 4], "sample": "u1", "ends": [9, 1]},
+                },
+                "a `scale` with `ends`",
+            ),
             ({"layer": {"kind": "relief", "name": "elevation"}}, "on a height map"),
             ({"tiles": "only"}, "with tiers"),
             ({"type": "cylindrical_monthly"}, "with tiers"),
