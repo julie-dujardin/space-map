@@ -74,11 +74,17 @@ _LATER = {
     "leans",
     "shadows",
     "heights",
+    "moved",
+    "wooded",
+    "tree_m",
     "rebuilt",
     "gsi",
     "parts",
     "by_eye",
     "canopy_off",
+    "place",
+    "tank",
+    "pillar",
 }
 
 

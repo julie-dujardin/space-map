@@ -154,6 +154,11 @@ class StructureFiles:
         """The rows of Overture of a kind, with their ``geometry`` in shapely,
         and the buildings of the GSI and the towers that it lacks."""
         rows = outlines.read(self._outline(kind))
+        moved = {name: metres for name, *metres in self.structures.moved}
+        rows = [
+            outlines.moved(row, *moved[row["id"]]) if row["id"] in moved else row
+            for row in rows
+        ]
         if kind == "building":
             if whole := self.structures.parts:
                 rows = [row for row in rows if row["id"] not in whole]
@@ -186,11 +191,18 @@ class StructureFiles:
                 tower.work,
                 tower.height,
                 *shapely.get_coordinates(row["geometry"].centroid)[0],
-                _LEGS_M,
+                tower.tank or _LEGS_M,
             )
             for row in self.outlines("infrastructure")
             for tower in self.structures.water_towers
             if tower.has(row)
+        ]
+        rows += [
+            outlines.unmapped(
+                tower.work, tower.height, *tower.place, tower.tank or _LEGS_M
+            )
+            for tower in self.structures.water_towers
+            if tower.place
         ]
         return [row for row in rows if not _reached(row["geometry"]).isdisjoint(blocks)]
 

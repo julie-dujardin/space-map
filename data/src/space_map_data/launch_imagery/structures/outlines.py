@@ -11,6 +11,7 @@ import httpx
 import pyarrow as pa
 import pyarrow.parquet as pq
 import shapely
+from shapely.affinity import translate
 
 from ..grid import DEGREE_M, Box
 from .fetch import fetched
@@ -40,10 +41,11 @@ def fetch(client: httpx.Client, box: Box) -> dict[str, bytes]:
     index = pq.read_table(pa.BufferReader(fetched(client, url))).to_pylist()
     out = {}
     for kind in KINDS:
+        files = [part for part in index if part["collection"] == kind]
+        near = [part for part in files if _touches(box, **part["bbox"])]
+        # Of a kind with none there, one file gives the columns.
         parts = [
-            _rows(client, part["assets"]["aws"], box)
-            for part in index
-            if part["collection"] == kind and _touches(box, **part["bbox"])
+            _rows(client, part["assets"]["aws"], box) for part in near or files[:1]
         ]
         table = pa.concat_tables(parts).sort_by("id")
         table = table.replace_schema_metadata(
@@ -60,6 +62,13 @@ def read(path: Path) -> list[dict]:
     rows = pq.read_table(path).to_pylist()
     shapes = shapely.from_wkb([row["geometry"] for row in rows])
     return [row | {"geometry": shape} for row, shape in zip(rows, shapes, strict=True)]
+
+
+def moved(row: dict, east: float, north: float) -> dict:
+    """``row`` with its outline some metres away."""
+    shape = row["geometry"]
+    across = DEGREE_M * math.cos(math.radians(shape.centroid.y))
+    return row | {"geometry": translate(shape, east / across, north / DEGREE_M)}
 
 
 def unmapped(name: str, height: float, lon: float, lat: float, across: float) -> dict:

@@ -1,7 +1,7 @@
 """The aerial photos, from the hosts that have them to the pyramid's grid.
 
 - NAIP is in the Planetary Computer, which signs its links with a token.
-- LINZ has a file for each 1:5000 sheet of New Zealand in a public bucket.
+- LINZ has a file for each sheet of New Zealand in a public bucket.
 - The GSI has the tiles of a web map, and no near infrared.
 - The NGS photographs the coasts of the United States before the storms, without
   near infrared: a public bucket has a file for each 45 seconds of arc.
@@ -54,11 +54,11 @@ _PLANETARY = "https://planetarycomputer.microsoft.com/api"
 _TOKEN_AGE = 1200
 
 _LINZ = "https://nz-imagery.s3.ap-southeast-2.amazonaws.com"
-# The sheets of New Zealand: width and height in metres of one at 1:5000, ten
-# by ten of which are one at 1:50 000, and the corner that those are counted
-# from, west and north. Their rows have two letters, and I and O are not used.
+# The sheets of New Zealand: width and height in metres of one at 1:50 000,
+# which the finer ones divide, and the corner that they are counted from, west
+# and north. Their rows have two letters, and I and O are not used.
 _NZ_GRID = "EPSG:2193"
-_NZ_WIDTH, _NZ_HEIGHT = 2400, 3600
+_NZ_SCALE, _NZ_WIDTH, _NZ_HEIGHT = 50_000, 24_000, 36_000
 _NZ_WEST, _NZ_NORTH = 988_000, 6_810_000
 _NZ_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
 
@@ -227,33 +227,39 @@ def _sheets(
         for link in response.json()["links"]
         if link["rel"] == "item"
     }
-    if not there.intersection(nz_sheets(ground)):
-        raise DownloadError(f"no sheet of {folder} on {ground}")
+    scales = sorted({int(name.split("_")[1]) for name in there})
 
     def files(tile: Box) -> Iterator[str]:
-        for sheet in nz_sheets(tile):
-            if sheet in there:
-                yield f"{folder}/{sheet}.tiff"
+        for scale in scales:
+            for sheet in nz_sheets(tile, scale):
+                if sheet in there:
+                    yield f"{folder}/{sheet}.tiff"
+
+    if not any(files(ground)):
+        raise DownloadError(f"no sheet of {folder} on {ground}")
 
     return files
 
 
-def nz_sheets(box: Box) -> list[str]:
-    """The names of the 1:5000 sheets of New Zealand that ``box`` touches."""
+def nz_sheets(box: Box, scale: int) -> list[str]:
+    """The names of the sheets of New Zealand of a scale that ``box`` touches."""
+    side = _NZ_SCALE // scale
+    width, height = _NZ_WIDTH // side, _NZ_HEIGHT // side
     west, south, east, north = transform_bounds(box.crs, _NZ_GRID, *box.bounds)
     columns = range(
-        int((west - _NZ_WEST) // _NZ_WIDTH), int((east - _NZ_WEST) // _NZ_WIDTH) + 1
+        int((west - _NZ_WEST) // width), int((east - _NZ_WEST) // width) + 1
     )
     rows = range(
-        int((_NZ_NORTH - north) // _NZ_HEIGHT),
-        int((_NZ_NORTH - south) // _NZ_HEIGHT) + 1,
+        int((_NZ_NORTH - north) // height),
+        int((_NZ_NORTH - south) // height) + 1,
     )
     names = []
     for row in rows:
-        first, second = divmod(row // 10, len(_NZ_LETTERS))
+        first, second = divmod(row // side, len(_NZ_LETTERS))
         letters = _NZ_LETTERS[first] + _NZ_LETTERS[second]
         names += [
-            f"{letters}{column // 10:02d}_5000_{row % 10 + 1:02d}{column % 10 + 1:02d}"
+            f"{letters}{column // side:02d}_{scale}_"
+            f"{row % side + 1:02d}{column % side + 1:02d}"
             for column in columns
         ]
     return names

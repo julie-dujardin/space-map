@@ -31,7 +31,12 @@ from space_map_data.launch_imagery.structures import (
 from space_map_data.launch_imagery.structures import (
     site as structure_site,
 )
-from space_map_data.launch_imagery.structures.config import Flight, Structures, Tower
+from space_map_data.launch_imagery.structures.config import (
+    Flight,
+    Structures,
+    Tower,
+    WaterTower,
+)
 from space_map_data.launch_imagery.structures.files import StructureFiles
 from space_map_data.launch_imagery.structures.forest import Forest
 from space_map_data.launch_imagery.structures.frames import Frames
@@ -872,6 +877,40 @@ class TestRaised:
             monkeypatch.setitem(vars(other), "found", {2025: gone})
             monkeypatch.setitem(vars(other), "empty", np.array([empty]))
             assert other.renewed[0] == (rebuilt and not empty)
+
+    def test_a_site_can_have_taller_trees(self, standing, monkeypatch):
+        assert standing.most_tree_m == survey._TREE_M
+        tall = replace(standing.site.structures, tree_m=38)
+        monkeypatch.setattr(Site, "structures", tall)
+        assert standing.most_tree_m == 38
+
+    @pytest.mark.parametrize("wide", [False, True])
+    def test_a_small_house_under_trees_is_low(self, standing, monkeypatch, wide):
+        assert _raised(standing) == 0
+        wooded = replace(standing.site.structures, wooded=(CELLS,))
+        monkeypatch.setattr(Site, "structures", wooded)
+        monkeypatch.delitem(vars(standing.site), "wooded")
+        monkeypatch.setattr(shadows, "_WIDE_M2", 0 if wide else 1e6)
+        assert _raised(standing) == (0 if wide else shadows._STOREY_M)
+
+    @pytest.mark.parametrize(
+        ("tower", "stays"),
+        [
+            (WaterTower("0", HEIGHT, since=2023), False),
+            (WaterTower("0", HEIGHT, since=2025), True),
+            (Tower("0", HEIGHT, (0, 0, 12)), False),
+            (Tower("0", HEIGHT, (0, 0, 1.6)), True),
+        ],
+    )
+    def test_new_water_towers_and_thin_masts_stay_in_the_photo(
+        self, standing, monkeypatch, tower, stays
+    ):
+        monkeypatch.setitem(vars(standing.site), "towers", {0: tower})
+        vars(standing.site).pop("kept", None)
+        view = standing.views[0]
+        assert view.cover.any() != stays
+        assert view.lit.all() == stays
+        assert standing.site.shaded[0] == stays
 
     def test_a_known_tower_is_as_high_as_it_is_known_to_be(self, standing, monkeypatch):
         """The lidar has it too, but lower."""

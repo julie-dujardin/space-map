@@ -23,10 +23,12 @@ from .cap import CapBox
 from .grid import CAP_LAT, DEGREE_M, TILE, Box, shrunk
 from .structures.config import (
     CAPE_CANAVERAL,
+    MAHIA,
     MASSEYS,
     STARBASE,
     TANEGASHIMA,
     UCHINOURA,
+    WALLOPS,
     Structures,
 )
 
@@ -139,6 +141,22 @@ def _naip(year: int, level: int, metres: float, seasons: tuple[str, ...]) -> Pho
     )
 
 
+def _linz(year: int, metres: float, seasons: tuple[str, ...], licensor: str) -> Photo:
+    return Photo(
+        collection=LINZ,
+        year=year,
+        level=16,
+        metres=metres,
+        seasons=seasons,
+        source="https://data.linz.govt.nz/data/category/aerial-photos/",
+        organisation="LINZ",
+        license="CC BY 4.0",
+        attribution=f"Sourced from the LINZ Data Service and licensed by {licensor} "
+        "for re-use under the Creative Commons Attribution 4.0 International "
+        "licence. Colours changed.",
+    )
+
+
 def _gsi(year: int, seasons: tuple[str, ...]) -> Photo:
     return Photo(
         collection=GSI,
@@ -188,7 +206,9 @@ _PICTURED = {
         also=((-80.6509, 28.5861),),
         structures=CAPE_CANAVERAL,
     ),
-    "wallops": _Pictured("Wallops Island", _naip(2025, 16, 0.3, ("Q2",))),
+    "wallops": _Pictured(
+        "Wallops Island", _naip(2025, 16, 0.3, ("Q2",)), structures=WALLOPS
+    ),
     "starbase": _Pictured(
         "Starbase",
         _NGS_2026,
@@ -199,18 +219,13 @@ _PICTURED = {
     ),
     "mahia": _Pictured(
         "Rocket Lab Launch Base",
-        Photo(
-            collection=LINZ,
-            year=2025,
-            level=16,
-            metres=0.2,
-            seasons=("Q4", "Q1"),
-            source="https://data.linz.govt.nz/data/category/aerial-photos/",
-            organisation="LINZ",
-            license="CC BY 4.0",
-            attribution="Sourced from the LINZ Data Service and licensed by "
-            "Hawke's Bay Regional Council for re-use under the Creative Commons "
-            "Attribution 4.0 International licence. Colours changed.",
+        _linz(2025, 0.2, ("Q4", "Q1"), "Hawke's Bay Regional Council"),
+        structures=MAHIA,
+        others=_linz(
+            2023,
+            0.25,
+            ("Q1", "Q4"),
+            "the National Institute of Water and Atmospheric Research",
         ),
     ),
     "tanegashima": _Pictured(

@@ -11,12 +11,14 @@ from PIL import Image
 from shapely import Polygon
 
 from ..grid import to_linear
-from .config import Tower
+from .config import Tower, WaterTower
 from .terrain import Terrain
 
 # Walls go this far under the lowest ground at their ends, which is not level
 # between them.
 _SUNK_M = 6
+# The frame of a mast has no more: they would be too low to see.
+_MOST_STAGES = 60
 _QUAD = np.array([(0, 1, 2), (0, 2, 3)])
 # Where on its picture each corner of a wall is.
 _CORNERS = np.array([(0, 1), (1, 1), (1, 0), (0, 0)], np.float64)
@@ -184,10 +186,11 @@ def framework(
     side = math.dist(corners[0], corners[1])
     tapers = tower.taper < 1
     stages = max(6, round(height / (side * (0.55 if tapers else 0.9))))
+    stages = min(stages, _MOST_STAGES)
     share = np.arange(stages + 1) / stages
     if tapers:
         share = np.sort(1 - (1 - share) ** 1.5)
-    width = 0.9 if tapers else 1.1
+    width = min(0.9 if tapers else 1.1, side / 3)
 
     def leg(number: int, share: np.ndarray) -> np.ndarray:
         """Places on a leg, from its foot at 0 to its top at 1."""
@@ -213,18 +216,24 @@ def framework(
 
 
 def water_tower(
-    terrain: Terrain, middle: np.ndarray, foot: float, height: float
+    terrain: Terrain, middle: np.ndarray, foot: float, height: float, tower: WaterTower
 ) -> list[Painted]:
-    """A tank 13 m wide and 10 m high, on eight legs and a pipe."""
+    """A tank, 13 m wide if nothing says it, on a pillar or on eight legs and a
+    pipe."""
+    size = (tower.tank or 13) / 13
+    up = foot + height - 5 * size
+    tank = _tank(terrain, middle, up, size)
+    pipe = np.array([(*middle, foot - _SUNK_M), (*middle, up)])
+    if tower.pillar:
+        return [beams(terrain, *pipe, 3, WHITE), tank]
     angles = np.arange(9) * math.pi / 4
-    around = np.stack([np.cos(angles), np.sin(angles)], 1)
+    around = np.stack([np.cos(angles), np.sin(angles)], 1) * size
 
     def ring(radius: float, up: float) -> np.ndarray:
         return np.column_stack([middle + around * radius, np.full(9, foot + up)])
 
-    low, high = ring(9, -_SUNK_M), ring(6, height - 5)
+    low, high = ring(9, -_SUNK_M), ring(6, height - 5 * size)
     rails = [ring(9 - 3 * share, height * share) for share in (0.33, 0.66)]
-    pipe = np.array([(*middle, foot - _SUNK_M), (*middle, foot + height - 5)])
     return [
         beams(terrain, low[:-1], high[:-1], 0.8, WHITE),
         beams(
@@ -235,12 +244,13 @@ def water_tower(
             WHITE,
         ),
         beams(terrain, *pipe, 2.4, WHITE),
-        _tank(terrain, middle, foot + height - 5),
+        tank,
     ]
 
 
-def _tank(terrain: Terrain, middle: np.ndarray, up: float) -> Painted:
-    """An ellipsoid whose middle is ``up`` over the sea."""
+def _tank(terrain: Terrain, middle: np.ndarray, up: float, size: float) -> Painted:
+    """An ellipsoid whose middle is ``up`` over the sea, ``size`` times one of
+    13 m."""
     columns, rows = 20, 10
     down, turn = np.meshgrid(
         np.linspace(0, math.pi, rows + 1),
@@ -254,7 +264,7 @@ def _tank(terrain: Terrain, middle: np.ndarray, up: float) -> Painted:
     first = (np.arange(rows)[:, None] * (columns + 1) + np.arange(columns)).ravel()
     under = first + columns + 1
     return Painted(
-        terrain.placed(middle + 6.5 * ball[:, :2], up + 5 * ball[:, 2]),
+        terrain.placed(middle + 6.5 * size * ball[:, :2], up + 5 * size * ball[:, 2]),
         normals / np.linalg.norm(normals, axis=1)[:, None],
         WHITE,
         np.concatenate(

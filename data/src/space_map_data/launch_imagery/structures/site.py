@@ -38,6 +38,8 @@ if TYPE_CHECKING:
 
 # Threads of OpenCV in each process with windows: more take more memory.
 _THREADS = 3
+# Metres across under which a mast hides less than the patch that would fill it.
+_MAST_M = 3
 # The names of what is kept of a flight without seams, as `Unseamed` takes it.
 _UNSEAMED = "seen-leans", "seen-slope", "seen-shadows"
 
@@ -82,6 +84,20 @@ class Site:
         }
 
     @cached_property
+    def kept(self) -> np.ndarray:
+        """The towers that stay in the photo, with their shadow: thin masts, and
+        water towers newer than the other flights, which show the ground of
+        before their pad."""
+        out = np.zeros(len(self.buildings), bool)
+        years = [flight.year for flight in self.structures.flights[1:]]
+        for number, tower in self.towers.items():
+            if isinstance(tower, WaterTower):
+                out[number] = tower.since > max(years, default=9999)
+            else:
+                out[number] = bool(tower.foot) and tower.foot[2] < _MAST_M
+        return out
+
+    @cached_property
     def works(self) -> list[dict]:
         """Overture's tanks, towers and launch pads."""
         return self.sources.structures.outlines("infrastructure")
@@ -103,6 +119,16 @@ class Site:
         rows = np.floor((90 - places[:, 1]) / side).astype(int).tolist()
         there = frozenset(zip(columns, rows, strict=True))
         return there.intersection(self.sources.blocks.all)
+
+    @cached_property
+    def wooded(self) -> np.ndarray:
+        """Which buildings stand under tall trees."""
+        lon, lat = self.places
+        out = np.zeros(len(lon), bool)
+        for box in self.structures.wooded:
+            west, south, east, north = box.bounds
+            out |= (lon > west) & (lon < east) & (lat > south) & (lat < north)
+        return out
 
     @cached_property
     def homes(self) -> np.ndarray:
@@ -230,7 +256,7 @@ class Site:
             stands = self._evidence("high") > 0
             if not self.structures.lidar:
                 stands &= self.righted > 0
-        return (~stands | self.renewed) & ~self.empty
+        return (~stands | self.renewed | self.kept) & ~self.empty
 
     @cached_property
     def newer(self) -> np.ndarray:

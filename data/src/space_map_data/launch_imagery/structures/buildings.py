@@ -89,11 +89,15 @@ def check(site: Site) -> None:
         *(
             f"no water tower {tower.work}"
             for tower in structures.water_towers
-            if tower.work not in known
+            if not tower.place and tower.work not in known
         ),
         *(
             f"no outline {outline}"
-            for outline in (*structures.bare, *structures.given)
+            for outline in (
+                *structures.bare,
+                *structures.given,
+                *(name for name, *_ in structures.moved),
+            )
             if outline not in {row["id"] for row in rows}
         ),
         *(
@@ -225,7 +229,7 @@ class Buildings:
             parts = framework(self.terrain, shape, foot, height, tower)
         else:
             at = shapely.get_coordinates(middle)[0]
-            parts = water_tower(self.terrain, at, foot, height)
+            parts = water_tower(self.terrain, at, foot, height, tower)
         thing.painted += parts
         self._found["towers"] += 1
         return thing
@@ -250,8 +254,10 @@ class Buildings:
             before = empty or site.raised[number] or site.renewed[number]
             roofs = [] if before else self._roofs(outline)
             if not roofs:
+                # The map has the crowns there too.
+                known = row | {"height": None} if site.wooded[number] else row
                 height, how = _usual(
-                    row,
+                    known,
                     flat.area,
                     float(site.raised[number]),
                     self._sources.get(row["id"], "the map"),

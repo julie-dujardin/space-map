@@ -25,13 +25,35 @@ def _client(answer) -> httpx.Client:
 
 
 @pytest.mark.parametrize(
-    ("lon", "lat", "sheet"),
-    [(177.8794, -39.2385, "BJ43_5000_0401"), (177.8544, -39.2716, "BJ42_5000_0510")],
+    ("lon", "lat", "scale", "sheet"),
+    [
+        (177.8794, -39.2385, 5000, "BJ43_5000_0401"),
+        (177.8544, -39.2716, 5000, "BJ42_5000_0510"),
+        (177.8652, -39.2616, 1000, "BJ42_1000_2150"),
+    ],
 )
-def test_a_place_in_new_zealand_is_on_its_sheet(lon, lat, sheet):
+def test_a_place_in_new_zealand_is_on_its_sheet(lon, lat, scale, sheet):
     degrees = Box(20, 0, 0, 1, 1).degrees
     x, y = int((lon + 180) / degrees), int((90 - lat) / degrees)
-    assert aerial.nz_sheets(Box(20, x, y, x + 1, y + 1)) == [sheet]
+    assert aerial.nz_sheets(Box(20, x, y, x + 1, y + 1), scale) == [sheet]
+
+
+def test_the_sheets_of_a_photo_have_the_scale_of_their_names():
+    ground = Box.over(14, 177.86, -39.265, 177.87, -39.26)
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        names = ("BJ42_10000_0305", "BJ42_10000_0101")
+        links = [{"rel": "item", "href": f"./{name}.json"} for name in names]
+        return httpx.Response(200, json={"links": links})
+
+    photo = sites._linz(2023, 0.25, ("Q1",), "NIWA")
+    with _client(answer) as client:
+        (link,) = aerial._sheets(photo, client, ground)(ground)
+        assert link.endswith(
+            "/hawkes-bay_2023-2024_0.25m/rgbnir/2193/BJ42_10000_0305.tiff"
+        )
+        with pytest.raises(DownloadError):
+            aerial._sheets(photo, client, Box.over(14, 176, -39.3, 176.1, -39.2))
 
 
 class TestTiles:

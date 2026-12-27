@@ -42,7 +42,7 @@ _LOOSE_DEG = 1.5e-5
 # The share of an outline that a building fills: on less stand a mast or the
 # rims of a deck.
 _FILLED = 0.5
-# Metres of the tallest tree in the lidar.
+# Metres of the tallest tree in the lidar, if the site does not say it.
 _TREE_M = 25
 # Levels from the cells to those of the frames on them.
 _FRAME_LEVELS = 5
@@ -247,7 +247,8 @@ class Survey:
     def most_tree_m(self) -> float:
         """Metres of ``heights`` over which nothing is a tree. `canopy` has only
         trees."""
-        return _TREE_M if self.site.structures.lidar else math.inf
+        structures = self.site.structures
+        return structures.tree_m or _TREE_M if structures.lidar else math.inf
 
     @cached_property
     def forest(self) -> Forest:
@@ -315,9 +316,16 @@ class Survey:
             solid,
             self.store.made(
                 f"cover-{flight.year}",
-                lambda: covered(solid, self.owner, found.lean, self.box)[0],
+                lambda: self._covered(solid, found.lean)[0],
             ),
         )
+
+    def _covered(
+        self, solid: np.ndarray, way: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """`covered`, without the towers that stay in the photo."""
+        stays = (self.owner >= 0) & self.site.kept[self.owner]
+        return covered(np.where(stays, 0, solid), self.owner, way, self.box)
 
     def _view(self, sight: Sight) -> View:
         def make() -> np.ndarray:
@@ -328,7 +336,7 @@ class Survey:
             # A roof past the edge of the photo has no data either.
             there = righted(there.astype(np.float32), lies, cv2.BORDER_CONSTANT)
             there = there > 0.99
-            cover, whose = covered(solid, owner, found.shadow, self.box)
+            cover, whose = self._covered(solid, found.shadow)
             lit = is_free(cover, solid, owner, found.shadow, self.box, 7)
             picture = grey(
                 shrunk(sight.sources.read_photo(self.area)[0], self.box.shape)

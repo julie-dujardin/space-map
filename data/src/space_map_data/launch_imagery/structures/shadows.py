@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 import shapely
 from rasterio.features import rasterize
+from scipy import ndimage
 
 from ..grid import Box, blur, grey, shrunk
 from .shade import LEAST_M, covered, log_light
@@ -32,6 +33,8 @@ _NEARLY = 0.95
 # Square metres, or metres of height on the map, from which a shadow is looked
 # for: that of a hut is too small to find.
 _WIDE_M2, _TALL_M = 600, 6
+# Under tall trees, a house is no higher than the first, and gets the second.
+_CROWN_M, _STOREY_M = 8, 4
 # Metres of a tree or a car, and of ground that says how light the sun is.
 _GROWN_M, _SUN_M = 1, 40
 # How dark a shadow is where few are known, and the cells of them that say.
@@ -234,12 +237,15 @@ def raised(survey: Survey, seen: Shadows) -> np.ndarray:
     # The lidar has gaps in a tower.
     has[[number for number, tower in site.towers.items() if tower.height]] = 0
     area = cells * survey.box.metres**2 * survey.box.shrink
+    high = ndimage.maximum(survey.measured, owner, np.arange(len(out)))
+    wooded = site.wooded & (area < _WIDE_M2) & (high > _CROWN_M)
     for number in np.flatnonzero(cells):
         row = site.buildings[number]
         if row["id"] in site.structures.bare:
             out[number] = -1
             continue
         if has[number]:
+            out[number] = _STOREY_M * wooded[number]
             continue
         mapped, tower = row["height"] or 0, site.towers.get(number)
         # The lidar takes the earth on one for the ground.

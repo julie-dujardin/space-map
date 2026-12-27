@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from ..grid import Box
 
 _FLORIDA, _TEXAS = "America/New_York", "America/Chicago"
+_VIRGINIA = "America/New_York"
 
 
 @dataclass(frozen=True)
@@ -79,14 +80,20 @@ class Tower:
 
 @dataclass(frozen=True)
 class WaterTower:
-    """A mapped tank on legs."""
+    """A tank on legs."""
 
-    # Its id in Overture.
+    # Its id in Overture, or a name for one that the map lacks.
     work: str
     # Metres to its top: the map has the foot of the tank, or nothing.
     height: float
     # The first year that it stood in.
     since: int = 0
+    # The longitude and the latitude of its foot, where the map lacks it.
+    place: tuple[float, float] | None = None
+    # Metres across of its tank, where that is known.
+    tank: float = 0
+    # Whether a pillar carries it, and not legs.
+    pillar: bool = False
 
     def has(self, row: dict) -> bool:
         """Whether it is a building of the outlines."""
@@ -154,6 +161,13 @@ class Structures:
     older_lidar: str | None = None
     # Metres of buildings in the photo, by id, where the map has another height.
     heights: tuple[tuple[str, float], ...] = ()
+    # Metres east and north from where the map has an outline, by id, to where the
+    # lidar has the building.
+    moved: tuple[tuple[str, float, float], ...] = ()
+    # Settlements of low houses under tall trees, whose crowns the lidar has.
+    wooded: tuple[Box, ...] = ()
+    # Metres of the tallest tree in the lidar, where they are over the usual 25.
+    tree_m: float = 0
     # Whether much was built in the place of what the lidar has.
     rebuilt: bool = False
     # Whether the map of the GSI has buildings that Overture lacks.
@@ -312,6 +326,201 @@ CAPE_CANAVERAL = Structures(
             heading=0,
             scale=48.8,
         ),
+    ),
+)
+
+WALLOPS = Structures(
+    lidar="USGS_LPC_VA_Eastern_ShoreBAA_2015_LAS_2017",
+    area=None,
+    mapped=Box.of_tiles(14, 9508, 4735, 9519, 4751),
+    flights=(
+        # The files have the day.
+        Flight(
+            2025,
+            day="2025-06-19",
+            walls_m=0.3,
+            # From their feet to their tops.
+            leans=(
+                ("Pad 0A water tower", -0.23, -0.39),
+                ("LC-3 water tower", -0.27, -0.42),
+                ("Pad 0B lightning mast 1", -0.25, -0.38),
+                ("Pad 0B lightning mast 2", -0.25, -0.4),
+                ("41017869-9b4d-4b78-a835-dccb5322f207", 0.02, 0.36),
+                ("bd679502-b9a4-4717-bfc8-0cdc3a660f0b", 0.04, 0.3),
+                # From the walls of the lidar to the roofs of the photo.
+                ("ccfb7a24-1e56-4fe8-a5a5-2bdbaab252fe", -0.02, 0.26),
+                ("54f566bd-4e3f-4f2e-84c8-c11c0101bb74", -0.02, 0.26),
+                ("5a022890-8d46-4aeb-8a21-45ac09e18da2", -0.02, 0.26),
+                ("4b54a68c-79e1-46bd-aed4-8ed23f09084b", -0.02, 0.26),
+                ("5a299f3d-4af2-4283-950a-431c52ac34a9", -0.02, 0.26),
+                ("00e8be8f-34c4-4c35-8180-ee01c5f9ee55", 0, 0.43),
+                ("ec2b3e95-f17d-4173-b367-f4396d863a26", 0, 0.43),
+                ("6a61bd6b-edc0-48eb-9e5a-f314292eec1f", -0.1, 0.35),
+                ("d97e3a07-8a85-4766-825e-72d7b3abbf83", 0.13, 0.45),
+                ("28f88872-4779-475e-a24d-0f819a464119", 0.13, 0.45),
+                ("e14b12eb-101c-4844-81f7-a539ae8fe708", -0.03, 0.4),
+                ("37e4a649-38e9-4063-baef-99d2235f5f83", -0.03, 0.4),
+                ("c20e8c8c-95c7-4e83-b36f-20dacdbb5821", -0.03, 0.4),
+                ("Mast of the dishes", -0.03, 0.4),
+                ("b06b91fa-62e0-4d0f-8a15-f7f0601db90e", -0.05, 0.46),
+                ("90d1478d-e63c-4b03-893f-713f0874f903", -0.05, 0.46),
+                ("ab5a3f14-f770-48c2-9677-917175695a91", -0.05, 0.46),
+                ("676d6813-2f48-4c7a-bb6f-c8f6a8a3aaca", -0.05, 0.46),
+                ("6fffadb0-5479-41c3-8881-3600357df49d", 0.12, 0.19),
+                ("60c7b6aa-39bd-49ba-bb21-8e6f96a75d7e", -0.01, -0.05),
+                ("c60dbeee-349d-4ed3-af3d-60d3d0d258fe", -0.13, -0.33),
+                ("1d32f5bb-e0e9-4f41-8f66-9876acb6c32d", -0.13, -0.33),
+                ("5e81664f-6c08-4057-a133-9478066fe92f", -0.1, 0.08),
+                ("cbeb5479-ab03-4a60-afdc-2313c8aa1594", -0.1, 0.08),
+                ("4094444a-f2e9-4f6b-8c09-62716ed107ac", 0.12, -0.02),
+                ("61c38c8a-90d3-4363-8f24-94704883ccc3", 0.05, -0.25),
+                ("Tower at the south end", 0.08, -0.23),
+                ("Mast of 2017", 0.12, -0.22),
+                ("Mast in the woods 3", 0.06, -0.28),
+                ("3d16a7ba-1281-3e5a-8bde-a2ab45ae9712", 0.12, 0.04),
+                ("faa8db0b-908a-3f2d-b758-de9c9f3347f0", -0.06, -0.15),
+                ("39a747e9-0fed-39a5-bd3c-6d68826a44a8", 0, -0.34),
+                ("1e965e0b-3470-3918-817d-16ecf2924d7c", 0.02, 0.15),
+                ("Tank by the runway", 0, -0.19),
+            ),
+        ),
+        Flight(
+            2023,
+            Seams("2023_Virginia_Image_Dates", _VIRGINIA),
+            height_km=9.5,
+            cost=0.3,
+            walls_m=0.6,
+        ),
+        Flight(2021, Seams("Seamlines_VA51_2021", _VIRGINIA), height_km=8, cost=0.5),
+        Flight(2016, Seams("Virginia2016Seamlines", "UTC"), height_km=7.6, cost=0.8),
+    ),
+    towers=(
+        # Where and as high as the lidar has them.
+        *(
+            Tower(f"Pad 0A lightning mast {number}", 63, (*place, 1.6))
+            for number, place in enumerate(
+                (
+                    (-75.487943, 37.833886),
+                    (-75.487621, 37.834047),
+                    (-75.487476, 37.833827),
+                    (-75.487739, 37.833703),
+                ),
+                1,
+            )
+        ),
+        Tower("Tower at the south end", 52, (-75.484889, 37.837828, 13), taper=0.7),
+        Tower("Mast in the woods 1", 62, (-75.476197, 37.929344, 4), taper=0.4),
+        Tower("Mast in the woods 2", 60, (-75.481669, 37.929465, 1.6)),
+        Tower("Mast in the woods 3", 45, (-75.471675, 37.916828, 1.6)),
+        Tower("Mast of the dishes", 46.6, (-75.460598, 37.946631, 1.6)),
+        # As high as their shadows are long.
+        *(
+            Tower(f"Pad 0B lightning mast {number}", 65, (*place, 1.6), since=2018)
+            for number, place in enumerate(
+                ((-75.491640, 37.830886), (-75.491185, 37.830889)), 1
+            )
+        ),
+        # From the obstacle file of the FAA. Its ropes are left out.
+        Tower("Mast of 2017", 227, (-75.481684, 37.841831, 2.5), since=2017),
+    ),
+    water_towers=(
+        # Pad 0A, which the map has 6 m too far west.
+        WaterTower("Pad 0A water tower", 87, place=(-75.488267, 37.833801), tank=13),
+        # LC-3. Its height is from the obstacle file of the FAA, and its foot from
+        # its pipe in the photo.
+        WaterTower("LC-3 water tower", 86.3, 2025, (-75.489731, 37.832265), 13),
+        # As the lidar has them.
+        WaterTower("39a747e9-0fed-39a5-bd3c-6d68826a44a8", 32, tank=11),
+        WaterTower("3d16a7ba-1281-3e5a-8bde-a2ab45ae9712", 35, tank=12, pillar=True),
+        WaterTower("faa8db0b-908a-3f2d-b758-de9c9f3347f0", 39, tank=10, pillar=True),
+        WaterTower("1e965e0b-3470-3918-817d-16ecf2924d7c", 44, tank=9, pillar=True),
+        WaterTower(
+            "Tank by the runway",
+            18.5,
+            place=(-75.476523, 37.924922),
+            tank=12,
+            pillar=True,
+        ),
+    ),
+    bare=(
+        # The foot of a launch tower that was taken down before 2021.
+        "a542091b-f011-4b8e-92ee-3d1ae3f5db07",
+        # Gone.
+        "cb6d6f4b-8770-4ce5-a9d9-422d027f36f7",
+        "154c92a8-46be-47cf-8741-c5532d4d2618",
+        # Dishes that turn: no block has their shape.
+        "e14b12eb-101c-4844-81f7-a539ae8fe708",
+        "37e4a649-38e9-4063-baef-99d2235f5f83",
+        "c20e8c8c-95c7-4e83-b36f-20dacdbb5821",
+        "a2e493e6-4de9-423a-abca-716b054c0050",
+        "12518045-a1e3-4df5-8e28-9c4ffe26a58d",
+    ),
+    tree_m=38,
+    wooded=(
+        Box.over(14, -75.4625, 37.951, -75.435, 37.968),
+        Box.over(14, -75.4975, 37.918, -75.4765, 37.9349),
+        Box.over(14, -75.4985, 37.941, -75.488, 37.953),
+        Box.over(14, -75.4827, 37.9407, -75.4821, 37.9412),
+    ),
+    rebuilt=True,
+    # The large ones that are more than 3 m off.
+    moved=(
+        ("ca3b052a-6694-455a-b9e2-9201965f92be", 4.2, -7.2),
+        ("a1a38af2-a0c9-480c-92ed-215e8537e71b", 3.8, -4.8),
+        ("6747d3da-6e7d-49f1-9bb2-3c38d665eec6", 2.4, -5.4),
+        ("28f88872-4779-475e-a24d-0f819a464119", 3.8, -6.0),
+        ("b801e4d4-0e80-4d6e-8800-ad48ecf7301f", 0.9, -3.6),
+        ("ec2b3e95-f17d-4173-b367-f4396d863a26", 3.8, -3.6),
+        ("d4065040-961b-4a55-a09c-522b22dc5f80", -0.5, -4.2),
+        ("b26324b0-3dc7-46d7-a554-991a1cee3b4e", 0.0, -4.8),
+        ("340beddd-ddbd-4369-8c7a-fa1bedf39a85", 0.5, -4.2),
+        ("4b54a68c-79e1-46bd-aed4-8ed23f09084b", 1.9, -5.4),
+        ("ccfb7a24-1e56-4fe8-a5a5-2bdbaab252fe", 4.7, -5.4),
+        ("99fd23fd-7fbf-488b-8b19-9f6abc736b9d", 1.9, -3.6),
+        ("54f566bd-4e3f-4f2e-84c8-c11c0101bb74", 5.7, -6.6),
+        ("c42be81e-5eda-49ee-9b21-38194afba55c", 1.9, -4.2),
+        ("475653e7-6898-4dfc-b009-ad4baad6443b", 3.3, -6.6),
+        ("9bb4200e-6341-41b3-9870-2f15736e4b5f", 1.9, -4.8),
+        ("3595366a-b938-41d8-ad65-59cf1647aaa6", 2.8, -4.8),
+        ("8ec9b8e2-b0fe-46f4-9a71-83a121cb069a", 3.8, -5.4),
+        ("cf7f2c23-aa00-4f7e-97bb-1a8aa0c844b1", 3.8, -6.6),
+        ("496501e6-eb44-42cb-bbba-9b0d2b1db1cb", 2.8, -5.4),
+        ("1e24f534-fe1c-4fb1-ab86-e32fbb0c18d9", 4.2, 2.4),
+    ),
+)
+
+MAHIA = Structures(
+    lidar="NZ23_Hawkes",
+    area=None,
+    mapped=Box.of_tiles(14, 32570, 11762, 32577, 11769),
+    flights=(
+        # Between 19 November 2025 and 1 April 2026. Both are finer than the
+        # pixels that are kept.
+        Flight(
+            2025,
+            day="2026-01-25",
+            walls_m=0.6,
+            # The outlines of the farm and the lighthouse are some metres off.
+            leans=(
+                ("c03d7c1a-1bc3-4c3c-ad20-1978836f52e9", 0.16, 0),
+                ("f8100268-eddc-42d5-b8fb-4a6db7042df7", 0.16, 0),
+                ("dc438361-60e9-464a-834b-66b8bae0dad7", 0.16, 0),
+                ("f9722411-4df4-4ed1-94f8-c8137666871f", 0.1, 0.04),
+                ("734cd084-77bf-4bee-bba6-fe5d99d014f0", -0.27, 0),
+            ),
+        ),
+        Flight(2023, day="2023-12-15", cost=0.3, walls_m=0.6),
+    ),
+    heights=(
+        # The launch tables, as the lidar has them. The map has the arms beside the
+        # rockets up, and they lie down in the photo.
+        ("0a518bde-142f-4c6c-8c95-a458e54fde34", 5),
+        ("21041f0d-0c0b-4231-933e-8ef82795b0c4", 5),
+    ),
+    moved=(
+        ("dfb1a739-bbae-4cc5-966c-189eb5d526ac", 0.0, -3.0),
+        ("c03d7c1a-1bc3-4c3c-ad20-1978836f52e9", 0.5, -2.4),
+        ("eed4d9e7-9db0-4a77-bfaa-14a84c98f26f", 1.4, -3.6),
     ),
 )
 

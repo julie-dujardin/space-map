@@ -1,10 +1,12 @@
-"""Heights over the ground from the USGS's point clouds.
+"""Heights over the ground from point clouds, in metres.
 
-They are octrees of LAZ files in web Mercator (Entwine Point Tiles), with
-heights in metres.
+Those of the USGS are octrees of LAZ files in web Mercator (Entwine Point
+Tiles). OpenTopography has those of New Zealand, a LAZ file for each sheet of
+its map.
 """
 
 import json
+import re
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
@@ -19,11 +21,15 @@ from shapely import Polygon
 
 from space_map_data.download.downloader import DownloadError
 
+from ..aerial import nz_sheets
 from ..grid import Box, blur
 from .fetch import fetched
 
 _BUCKET = "https://s3-us-west-2.amazonaws.com/usgs-lidar-public"
 _MERCATOR = "EPSG:3857"
+_SHEETS_BUCKET = "https://opentopography.s3.sdsc.edu/pc-bulk"
+# The clouds in sheets, with the scale of those and the names of their files.
+_SHEETS = {"NZ23_Hawkes": (1000, "CL2_{0}_2023_{1}_{2}")}
 # Classes of the points: the ground, and what is noise.
 _GROUND, _NOISE = 2, (7, 18)
 _CHUNK = 4_000_000
@@ -38,6 +44,8 @@ _GAP = 25
 
 
 def node_url(dataset: str, node: str) -> str:
+    if dataset in _SHEETS:
+        return f"{_SHEETS_BUCKET}/{dataset}/{node}.laz"
     return f"{_BUCKET}/{dataset}/ept-data/{node}.laz"
 
 
@@ -45,8 +53,11 @@ def listing(
     client: httpx.Client, dataset: str, ground: list[Box], built: np.ndarray
 ) -> dict:
     """The ``nodes`` of ``dataset`` with points over ``ground``, and the
-    ``bounds`` of the first of them. Only what is ``built``, some shapes in
-    degrees, has the smallest ones: they hold two of three points."""
+    ``bounds`` of the first of them, or the ``dataset`` for one in sheets. Only
+    what is ``built``, some shapes in degrees, has the smallest nodes: they hold
+    two of three points."""
+    if dataset in _SHEETS:
+        return {"dataset": dataset, "nodes": _sheets(client, dataset, ground)}
     root = f"{_BUCKET}/{dataset}"
     bounds = json.loads(fetched(client, f"{root}/ept.json"))["bounds"]
     wide = _tree([shapely.box(*box.bounds) for box in ground])
@@ -80,8 +91,29 @@ def listing(
     return {"bounds": bounds, "nodes": sorted(found)}
 
 
+def _sheets(client: httpx.Client, dataset: str, ground: list[Box]) -> list[str]:
+    """The files of ``dataset`` over ``ground``: the sea has none."""
+    wanted = {name for box in ground for name in _named(dataset, box)}
+    there: set[str] = set()
+    # Without the column of a name: a row has fewer files than an answer holds.
+    for row in sorted({name[:-2] for name in wanted}):
+        query = f"{_SHEETS_BUCKET}?list-type=2&prefix={dataset}/{row}"
+        there.update(re.findall(r"/(\w+)\.laz</Key>", fetched(client, query).decode()))
+    if not wanted & there:
+        raise DownloadError(f"{dataset} has no points there")
+    return sorted(wanted & there)
+
+
+def _named(dataset: str, box: Box) -> list[str]:
+    """The names of the files of ``dataset`` for the sheets on ``box``."""
+    scale, name = _SHEETS[dataset]
+    return [name.format(*sheet.split("_")) for sheet in nz_sheets(box, scale)]
+
+
 def nodes_over(listed: dict, box: Box) -> list[str]:
     """Those of a `listing` that can have points on ``box``."""
+    if "dataset" in listed:
+        return sorted({*listed["nodes"]}.intersection(_named(listed["dataset"], box)))
     ground = _tree([shapely.box(*box.bounds)])
     squares = [_square(listed["bounds"], node) for node in listed["nodes"]]
     return [listed["nodes"][index] for index in np.unique(ground.query(squares)[0])]
@@ -110,10 +142,11 @@ def cells(files: Iterable[Path], box: Box) -> np.ndarray:
     ``box``, in metres: -inf and inf where there is none."""
     top = np.full(box.shape, -np.inf, np.float32)
     low = np.full(box.shape, np.inf, np.float32)
-    to_degrees = Transformer.from_crs(_MERCATOR, box.crs, always_xy=True)
     west, _, _, north = box.bounds
     for path in files:
         with laspy.open(path) as file:
+            crs = file.header.parse_crs() or _MERCATOR
+            to_degrees = Transformer.from_crs(crs, box.crs, always_xy=True)
             for points in file.chunk_iterator(_CHUNK):
                 lon, lat = to_degrees.transform(np.asarray(points.x), points.y)
                 column = np.floor((lon - west) / box.degrees).astype(np.int64)

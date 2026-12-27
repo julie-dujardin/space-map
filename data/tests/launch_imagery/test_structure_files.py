@@ -1,5 +1,6 @@
 import io
 import json
+import math
 from dataclasses import replace
 
 import httpx
@@ -9,7 +10,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 import shapely
-from pyproj import Transformer
+from pyproj import CRS, Transformer
 
 from space_map_data.download.downloader import DownloadError
 from space_map_data.launch_imagery.grid import Box
@@ -91,8 +92,10 @@ class TestOutlines:
             return {"collection": kind, "bbox": bbox, "assets": {"aws": asset}}
 
         index = io.BytesIO()
-        parts = [part(kind, near, "near") for kind in outlines.KINDS]
-        parts.append(part("building", far, "far"))
+        # No part of a building is near.
+        kinds = [kind for kind in outlines.KINDS if kind != "building_part"]
+        parts = [part(kind, near, "near") for kind in kinds]
+        parts += [part("building", far, "far"), part("building_part", far, "near")]
         pq.write_table(pa.Table.from_pylist(parts), index)
         sent = []
 
@@ -112,6 +115,7 @@ class TestOutlines:
         with _client(answer) as client:
             found = outlines.fetch(client, GROUND)
         assert sum(sent) < len(rows)
+        assert len(pq.read_table(io.BytesIO(found["building_part"]))) <= 1
         path = tmp_path / "building.parquet"
         path.write_bytes(found["building"])
         assert pq.read_schema(path).metadata[b"release"] == b"2026-10-21.10"
@@ -120,13 +124,18 @@ class TestOutlines:
         assert row["geometry"].geom_type == "Polygon"
 
 
-def _cloud(path, points: list[tuple[float, float, float, int]]) -> None:
-    """Points of longitude, latitude, height and class."""
+def _cloud(
+    path, points: list[tuple[float, float, float, int]], crs: str | None = None
+) -> None:
+    """Points of longitude, latitude, height and class. A file that names no
+    ``crs`` is in web Mercator."""
     lon, lat, height, kind = map(np.array, zip(*points, strict=True))
     header = laspy.LasHeader(version="1.4", point_format=6)
     header.scales = np.full(3, 0.01)
     cloud = laspy.LasData(header)
-    to_metres = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True)
+    if crs:
+        cloud.header.add_crs(CRS(crs))
+    to_metres = Transformer.from_crs("EPSG:4326", crs or "EPSG:3857", always_xy=True)
     cloud.x, cloud.y = to_metres.transform(lon, lat)
     cloud.z, cloud.classification = height, kind
     cloud.write(path)
@@ -153,6 +162,29 @@ class TestLidar:
         assert listed["nodes"] == ["0-0-0-0", "1-0-1-0"]
         assert lidar.nodes_over(listed, AREA) == listed["nodes"]
         assert lidar.nodes_over(listed, Box.of_tiles(1, 3, 1, 3, 1)) == ["0-0-0-0"]
+
+    def test_a_cloud_in_sheets_has_those_on_the_ground_that_are_there(self):
+        ground = Box.over(14, 177.861, -39.263, 177.869, -39.260)
+        name = "CL2_BJ42_2023_1000_2150"
+        asked = []
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            asked.append(request.url.params["prefix"])
+            keys = "".join(
+                f"<Key>NZ23_Hawkes/{key}.la{kind}</Key>"
+                for key in (name, "CL2_BJ42_2023_1000_2101")
+                for kind in "xz"
+            )
+            return httpx.Response(200, text=keys)
+
+        with _client(answer) as client:
+            nothing = np.array([], object)
+            listed = lidar.listing(client, "NZ23_Hawkes", [ground], nothing)
+        assert "NZ23_Hawkes/CL2_BJ42_2023_1000_21" in asked
+        assert listed["nodes"] == [name]
+        assert lidar.nodes_over(listed, ground) == [name]
+        assert not lidar.nodes_over(listed, AREA)
+        assert lidar.node_url("NZ23_Hawkes", name).endswith(f"/NZ23_Hawkes/{name}.laz")
 
     def test_the_smallest_nodes_are_for_buildings_alone(self):
         west, south, east, north = AREA.bounds
@@ -190,7 +222,8 @@ class TestLidar:
         with _client(answer) as client, pytest.raises(DownloadError):
             lidar.listing(client, "cloud", [AREA], np.array([], object))
 
-    def test_heights_are_over_the_ground_and_without_noise(self, tmp_path):
+    @pytest.mark.parametrize("crs", [None, "EPSG:32617+5703"])
+    def test_heights_are_over_the_ground_and_without_noise(self, tmp_path, crs):
         x0, y0 = AREA.at(15).x0, AREA.at(15).y0
         box = Box(15, x0, y0, x0 + 40, y0 + 40)
         west, _, _, north = box.bounds
@@ -205,7 +238,7 @@ class TestLidar:
                 points.append((*place, 15.0 if roof else 5.0, 6 if roof else 2))
                 if row == column == 30:
                     points.append((*place, 900.0, 18))
-        _cloud(tmp_path / "a.laz", points)
+        _cloud(tmp_path / "a.laz", points, crs)
         heights = lidar.heights(*lidar.cells([tmp_path / "a.laz"], box))
         assert heights[14, 14] == pytest.approx(10, abs=0.05)
         assert np.abs(heights[25:]).max() < 0.05
@@ -233,6 +266,24 @@ def test_a_height_of_the_photo_is_before_that_of_the_map(tmp_path, monkeypatch):
     structures = replace(CAPE_CANAVERAL, towers=(), heights=(("frame", 20),))
     found = StructureFiles(structures, tmp_path).outlines("building")
     assert [row["height"] for row in found] == [20, 7]
+
+
+def test_an_outline_goes_to_where_the_building_is(tmp_path, monkeypatch):
+    rows = [
+        {"id": name, "height": 7.0, "geometry": shapely.box(-75.48, 38, -75.47, 38.01)}
+        for name in ("off", "other")
+    ]
+    monkeypatch.setattr(outlines, "read", lambda _path: rows)
+    structures = replace(CAPE_CANAVERAL, towers=(), moved=(("off", 30, -40),))
+    off, other = StructureFiles(structures, tmp_path).outlines("building")
+    assert other == rows[1]
+    metres = Transformer.from_crs("EPSG:4326", "EPSG:32618", always_xy=True)
+    ends = [
+        metres.transform(*row["geometry"].centroid.coords[0]) for row in (off, other)
+    ]
+    assert math.dist(*ends) == pytest.approx(50, rel=0.01)
+    assert off["geometry"].centroid.x > other["geometry"].centroid.x
+    assert off["geometry"].centroid.y < other["geometry"].centroid.y
 
 
 def test_a_tower_that_the_map_lacks_is_an_outline(tmp_path, monkeypatch):
@@ -333,13 +384,18 @@ class TestStructureFiles:
             }
             for share in (0.1, 0.9)
         ]
-        towers = (WaterTower("0.1", 88), WaterTower("0.9", 88))
+        towers = (
+            WaterTower("0.1", 88),
+            WaterTower("0.9", 88),
+            WaterTower("Unmapped", 80, place=(east, middle)),
+        )
         files = replace(
             files, structures=replace(files.structures, water_towers=towers)
         )
         monkeypatch.setattr(StructureFiles, "outlines", lambda _self, _kind: [*rows])
-        mapped, tower = files.standing({(9042, 5589)})
+        mapped, tower, unmapped = files.standing({(9042, 5589)})
         assert mapped == rows[0]
+        assert unmapped["id"] == "Unmapped" and unmapped["height"] == 80
         assert tower["id"] == "0.1" and tower["height"] == 88
 
     def test_a_missing_node_or_list_is_seen(self, files):

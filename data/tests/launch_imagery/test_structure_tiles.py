@@ -47,8 +47,10 @@ from space_map_data.launch_imagery.structures.shapes import (
     Painted,
     Thing,
     beams,
+    framework,
     roof,
     sides,
+    water_tower,
 )
 from space_map_data.launch_imagery.structures.terrain import Terrain
 from space_map_data.launch_imagery.structures.trees import Trees
@@ -106,6 +108,7 @@ class _Site(SimpleNamespace):
                 if tower.has(row)
             },
             raised=np.zeros(len(buildings)),
+            wooded=np.zeros(len(buildings), bool),
             empty=np.zeros(len(buildings), bool),
             newer=np.zeros(len(buildings), bool),
             renewed=np.zeros(len(buildings), bool),
@@ -278,6 +281,21 @@ class TestShapes:
             _facing(bars.points, bars.triangles), bars.normals[::2], atol=0.02
         )
 
+    def test_a_thin_mast_has_thin_beams_and_not_too_many(self, land):
+        mast = Tower("Mast", 200, (0, 0, 1.5))
+        parts = framework(land, shapely.box(0, 0, 1.5, 1.5), 0, 200, mast)
+        points = np.concatenate([part.points for part in parts])
+        assert np.ptp(points[:, 0]) < 3
+        assert sum(len(part.triangles) for part in parts) < 10_000
+
+    @pytest.mark.parametrize("pillar", [False, True])
+    def test_a_water_tower_has_its_tank_on_legs_or_on_a_pillar(self, land, pillar):
+        tower = WaterTower("id", 40, tank=26, pillar=pillar)
+        *carriers, tank = water_tower(land, np.zeros(2), 0, 40, tower)
+        assert np.ptp(tank.points[:, 0]) == pytest.approx(26, abs=0.1)
+        assert np.ptp(tank.points[:, 1]) == pytest.approx(20, abs=0.1)
+        assert len(carriers) == (1 if pillar else 3)
+
 
 class TestBuildings:
     def _things(self, survey, land):
@@ -313,6 +331,12 @@ class TestBuildings:
         rows = [_row(far, height=12), _row(far, num_floors=2), _row(far)]
         heights = [thing.height for thing in self._things(_Survey(rows), land)]
         assert heights == pytest.approx([12, 7.6, 5])
+
+    def test_a_house_under_trees_has_not_the_height_of_the_map(self, land):
+        survey = _Survey([_row(_square(600, 200, 60), height=17)])
+        survey.site.wooded[:] = True
+        (thing,) = self._things(survey, land)
+        assert thing.height < 17
 
     def test_what_is_underground_is_left_out(self, land):
         rows = [_row(_square(-300, -300, 40), is_underground=True)]
@@ -456,7 +480,7 @@ class TestCheck:
     SETTINGS: ClassVar[dict] = {
         "towers": (Tower("Gantry"),),
         "decks": (Deck("Pad", 9, 2, ()),),
-        "water_towers": (WaterTower("id", 88),),
+        "water_towers": (WaterTower("id", 88), WaterTower("own", 80, place=(0, 0))),
         "bare": ("id",),
     }
     BY_EYE = Flight(2026, day="2026-01-14", leans=(("Gantry", 0, 1), ("id", 0, 1)))
@@ -490,6 +514,11 @@ class TestCheck:
         site.buildings = [self.GANTRY | {"names": None}]
         with pytest.raises(ValueError, match="no building Gantry"):
             self._check(site)
+
+    def test_names_a_moved_outline_that_is_gone(self):
+        self._check(_Site([self.GANTRY], moved=(("id", 3, -4),)))
+        with pytest.raises(ValueError, match="no outline gone"):
+            self._check(_Site([self.GANTRY], moved=(("gone", 3, -4),)))
 
     def test_names_the_seams_that_do_not_fit_the_clock(self, tmp_path, monkeypatch):
         site = _Site([self.GANTRY], [self.PAD], **self.SETTINGS)
@@ -840,14 +869,18 @@ class TestCredits:
         return partial(self._files, monkeypatch)
 
     def _files(
-        self, monkeypatch, *datasets: str, licence: str | None = "ODbL-1.0"
+        self,
+        monkeypatch,
+        *datasets: str,
+        licence: str | None = "ODbL-1.0",
+        cloud: str = "cloud",
     ) -> StructureFiles:
         row = _row(
             shapely.Point(0, 0),
             sources=[{"dataset": name, "license": licence} for name in datasets],
         )
         settings = Structures(
-            "cloud",
+            cloud,
             (AREA,),
             MAPPED,
             self.FLIGHTS,
@@ -898,6 +931,15 @@ class TestCredits:
         line = photo_attribution(files_of("OpenStreetMap"), self._site(photo))
         for work in ("NAIP 2017 and 2025", "© OpenStreetMap", "USGS"):
             assert work in line
+
+    def test_names_the_owner_of_a_lidar_that_is_not_of_the_usgs(self, files_of):
+        site = self._site(_naip(2025, 16, 0.3, ("Q2",)))
+        files = files_of("OpenStreetMap", cloud="NZ23_Hawkes")
+        works = structure_credits(files, site)
+        named = {work["organisation"]: work["attribution"] for work in works}
+        assert "this work has been derived is owned by" in named["NIWA"]
+        assert "USGS" not in named
+        assert "lidar of NIWA (CC BY 4.0), edited" in photo_attribution(files, site)
 
     def test_a_photo_of_another_collection_has_its_own_years(self, files_of):
         photo = replace(_NGS_2026, year=2025, attribution="NGS, 2025.")

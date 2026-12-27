@@ -10,8 +10,27 @@ from .files import StructureFiles
 _OPENSTREETMAP = "OpenStreetMap"
 # That of the themes of Overture that the outlines are from.
 _ODBL = "ODbL 1.0"
-_LIDAR = "https://www.usgs.gov/3d-elevation-program"
 _CANOPY = "https://registry.opendata.aws/dataforgood-fb-forestsv2/"
+# What is known of a point cloud by its name, and of all others.
+_LIDARS = {
+    "NZ23_Hawkes": {
+        "organisation": "NIWA",
+        "source": "https://doi.org/10.5069/G9Q81B9R",
+        "license": "CC BY 4.0",
+        # NIWA gives the words for derived works.
+        "attribution": "Heights and trees: made from the lidar of Hawke's Bay, "
+        "New Zealand 2023 - 2024, through OpenTopography (CC BY 4.0). Copyright in "
+        "the underlying dataset from which this work has been derived is owned by "
+        "National Institute of Water and Atmospheric Research Limited (NIWA).",
+    },
+}
+_USGS = {
+    "organisation": "USGS",
+    "source": "https://www.usgs.gov/3d-elevation-program",
+    "license": "Public domain",
+    "attribution": "Heights and trees: U.S. Geological Survey, "
+    "3D Elevation Program lidar.",
+}
 
 
 def structure_credits(files: StructureFiles, site: ImagerySite) -> list[dict]:
@@ -40,13 +59,7 @@ def structure_credits(files: StructureFiles, site: ImagerySite) -> list[dict]:
             if files.structures.gsi
             else []
         ),
-        {
-            "organisation": "USGS",
-            "source": _LIDAR,
-            "license": "Public domain",
-            "attribution": "Heights and trees: U.S. Geological Survey, "
-            "3D Elevation Program lidar.",
-        }
+        _LIDARS.get(files.structures.lidar, _USGS)
         if files.structures.lidar
         else {
             "organisation": "Meta and World Resources Institute",
@@ -96,9 +109,12 @@ def structure_credits(files: StructureFiles, site: ImagerySite) -> list[dict]:
 def photo_attribution(files: StructureFiles, site: ImagerySite) -> str:
     """The credit line of a photo whose buildings are put upright."""
     outlines = ["© OpenStreetMap contributors (ODbL)", *_other_sources(files)]
+    lidar = "the USGS 3D Elevation Program"
+    if own := _LIDARS.get(files.structures.lidar):
+        lidar = f"{own['organisation']} ({own['license']}), edited"
     lines = " ".join(line for _, line in _pictures(files.structures, site))
     heights = (
-        ", and with lidar of the USGS 3D Elevation Program"
+        f", and with lidar of {lidar}"
         if files.structures.lidar
         else ", and with canopy heights of Meta and the World Resources Institute "
         "(CC BY 4.0), edited"
