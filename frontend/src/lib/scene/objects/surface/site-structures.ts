@@ -40,6 +40,7 @@ import {
 	skyInDirect,
 	type SunTransmittanceUniforms
 } from './sun-transmittance';
+import { pointUnderCamera } from './tile-chain';
 import { type GroundPhoto, attachGroundPhoto, updateGroundPhoto } from './tile-overlay';
 
 /** Distance from the camera under which a site's list of tiles loads. */
@@ -252,11 +253,10 @@ export class SiteStructures {
 	#seek(earth: BodyObjects, camera: PerspectiveCamera): void {
 		const patches = earth.surfaceTiles?.patches;
 		if (!patches) return;
-		const eye = this.#eye.copy(camera.position).sub(earth.root.position);
-		const height = eye.length() - earth.radiusScene;
-		if (height > kmToScene(LIST_KM)) return;
-		eye.applyQuaternion(this.#turn.copy(earth.mesh!.quaternion).invert()).normalize();
-		const nearest = nearestSite(patches, chartPoint(MAP, eye.x, eye.y, eye.z));
+		const height = this.#eye.copy(camera.position).sub(earth.root.position).length();
+		if (height - earth.radiusScene > kmToScene(LIST_KM)) return;
+		const over = pointUnderCamera(earth.mesh!, camera);
+		const nearest = nearestSite(patches, chartPoint(MAP, over.x, over.y, over.z));
 		if (!nearest || nearest.turns * EARTH_TURN_KM > LIST_KM) return;
 		if (nearest.patch === this.#site?.patch) return;
 		this.#leave(earth);

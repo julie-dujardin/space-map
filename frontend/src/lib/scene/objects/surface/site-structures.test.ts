@@ -155,6 +155,31 @@ describe('SiteStructures', () => {
 		expect(earth.structures?.group.children).toHaveLength(2);
 	});
 
+	it('tells neighbours apart on a flattened Earth', async () => {
+		const LAT = 0.45;
+		const at = (id: string, row: number): TilePatch => ({
+			...patchAt(id, 0),
+			max_level: 16,
+			x: [chartColumns(MAP, 16) / 2, chartColumns(MAP, 16) / 2],
+			y: [row, row]
+		});
+		const row = Math.floor((0.5 - LAT / Math.PI) * chartRows(MAP, 16));
+		// 4.6 km apart. Taken for a sphere, the camera would be 8 km south, nearer to the other.
+		earth.surfaceTiles = {
+			...earth.surfaceTiles!,
+			patches: [at('under', row), at('other', row + 15)]
+		};
+		const flat = 1 - 1 / 298;
+		earth.mesh!.scale.set(RADIUS, RADIUS * flat, RADIUS);
+		earth.semiAxesScene = [RADIUS, RADIUS * flat, RADIUS];
+		earth.mesh!.updateMatrixWorld();
+		const camera = cameraOver(0);
+		camera.position.set(Math.cos(LAT), flat * Math.sin(LAT), 0).multiplyScalar(RADIUS);
+		structures.update(earth, camera, 1000, renderer);
+		expect(asked('/under/')).toHaveLength(1);
+		expect(asked('/other/')).toHaveLength(0);
+	});
+
 	it('asks again for a list that failed, and gives up in the end', async () => {
 		fetched.mockRejectedValue(new Error('down'));
 		look();
