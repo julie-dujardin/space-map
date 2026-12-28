@@ -830,8 +830,9 @@ export interface GlobalObjectData extends BodyMassFields {
 	mpc_discovery?: {
 		/** YYYY-MM-DD. */
 		date: string;
-		/** As the MPC spells it, so one place can have several names. */
-		site?: string;
+		/** Named as the MPC spells it, so one place can have several names. Links
+		 *  to the page of the observatory where there is one. */
+		site?: EntityRef;
 		/** People ("E. W. Elst, G. Pizarro") or a survey ("Spacewatch"). */
 		discoverers: string;
 	};

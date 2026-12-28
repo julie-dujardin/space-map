@@ -620,6 +620,22 @@ class TestPlanetFields:
         found = asteroid(MPCDiscovery(date="2010-07-16", discoverers="WISE"))
         assert found["mpc_discovery"] == {"date": "2010-07-16", "discoverers": "WISE"}
         assert "mpc_discovery" not in asteroid(None)
+        sites = [
+            asteroid(MPCDiscovery(date="2004-11-04", site=site, discoverers="CSS"))[
+                "mpc_discovery"
+            ]["site"]
+            for site in ("Palermo", "Catalina")
+        ]
+        assert sites == [
+            {"name": "Palermo"},
+            {
+                "name": "Catalina",
+                "primary_type": "naif",
+                "primary_id": "399",
+                "secondary_type": "feature",
+                "secondary_id": "mount-bigelow",
+            },
+        ]
 
     def test_a_moon_carries_whether_the_db_names_it(self):
         """The page name of a moon can be a Wikidata label, so search reads

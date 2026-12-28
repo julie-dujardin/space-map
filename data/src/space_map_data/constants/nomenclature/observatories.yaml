@@ -5,6 +5,7 @@
   lat: 19.826
   lon: -155.4722
   mpc_code: "568"
+  mpc_sites: [Mauna Kea, Maunakea]
   sources:
     position: MPC observatory code 568
   telescopes:
@@ -50,6 +51,7 @@
       kind: optical
       aperture_m: 8.2
       mpc_code: T09
+      mpc_sites: [Subaru Telescope]
       operators: [Q1327713]
     - slug: gemini-north
       name: Gemini North
@@ -117,6 +119,7 @@
   qid: Q5641443
   lat: 20.7083
   lon: -156.2571
+  mpc_sites: [Haleakala, Haleakala-NEAT/GEO, "ATLAS-HKO, Haleaka"]
   operators: [Q604599]
   telescopes:
     - slug: inouye-solar-telescope
@@ -170,6 +173,7 @@
   qid: Q622590
   lat: 19.5361
   lon: -155.576
+  mpc_sites: [Mauna Loa, "ATLAS-MLO, Mauna L"]
   telescopes:
     - slug: amiba
       name: AMiBA
@@ -245,6 +249,7 @@
   lat: 33.35639
   lon: -116.865
   mpc_code: "675"
+  mpc_sites: [Palomar, Palomar Mountain]
   operators: [Q161562]
   telescopes:
     - slug: hale-telescope
@@ -289,6 +294,7 @@
   lat: 34.22503
   lon: -118.05719
   mpc_code: "672"
+  mpc_sites: [Mount Wilson]
   operators: [Q1043963]
   telescopes:
     - slug: hooker-telescope
@@ -352,6 +358,7 @@
   lat: 34.382
   lon: -117.682
   mpc_code: "673"
+  mpc_sites: [Wrightwood]
   operators: [Q189325]
 - slug: big-bear
   name: Big Bear Solar Observatory
@@ -510,6 +517,7 @@
   lat: 37.343
   lon: -121.6371
   mpc_code: "662"
+  mpc_sites: [Mount Hamilton]
   operators: [Q184478]
   sources:
     position: OpenStreetMap
@@ -610,6 +618,7 @@
   lat: 31.95833
   lon: -111.59667
   mpc_code: "695"
+  mpc_sites: [Kitt Peak]
   operators: [Q2867944]
   telescopes:
     - slug: vlba-kitt-peak
@@ -665,6 +674,7 @@
       aperture_m: 2.3
       first_light: "1969-06-23"
       mpc_code: V00
+      mpc_sites: [Kitt Peak-Bok]
       operators: [Q2120109]
       sources:
         mpc_code: "https://data.minorplanetcenter.net/api/obscodes"
@@ -713,6 +723,7 @@
       kind: optical
       aperture_m: 1.3
       mpc_code: "697"
+      mpc_sites: [McGraw-Hill]
       sources:
         mpc_code: "https://data.minorplanetcenter.net/api/obscodes"
     - slug: spacewatch-0-9m
@@ -743,6 +754,7 @@
   qid: Q612700
   lat: 32.70122
   lon: -109.89206
+  mpc_sites: [Mount Graham]
   operators: [Q2120109]
   telescopes:
     - slug: heinrich-hertz-telescope
@@ -781,6 +793,7 @@
   lat: 31.6811
   lon: -110.878
   mpc_code: "696"
+  mpc_sites: [Mount Hopkins, Whipple]
   sources:
     mpc_code: "https://data.minorplanetcenter.net/api/obscodes"
   telescopes:
@@ -845,6 +858,7 @@
   lat: 32.442
   lon: -110.789
   mpc_code: G84
+  mpc_sites: [Mount Lemmon, Mount Lemmon SkyCe]
   operators: [Q2120109]
   telescopes:
     - slug: mount-lemmon-survey
@@ -874,6 +888,7 @@
   lat: 32.417
   lon: -110.73256
   mpc_code: "693"
+  mpc_sites: [Catalina, Catalina Station, Mount Bigelow]
   operators: [Q2120109]
   telescopes:
     - slug: kuiper-telescope
@@ -902,6 +917,7 @@
   lat: 35.20278
   lon: -111.66444
   mpc_code: "690"
+  mpc_sites: [Flagstaff]
   operators: [Q138656842]
   telescopes:
     - slug: clark-telescope
@@ -927,6 +943,7 @@
   lat: 35.09694
   lon: -111.53583
   mpc_code: "688"
+  mpc_sites: [Anderson Mesa, Anderson Meas]
   telescopes:
     - slug: npoi
       name: Navy Precision Optical Interferometer
@@ -954,6 +971,7 @@
   lat: 35.18406
   lon: -111.74067
   mpc_code: "689"
+  mpc_sites: [Flagstaff USNO]
 - slug: apache-point
   name: Apache Point Observatory
   type: observatory
@@ -961,6 +979,7 @@
   lat: 32.78028
   lon: -105.82028
   mpc_code: "705"
+  mpc_sites: [Apache Point]
   operators: [Q1353248]
   telescopes:
     - slug: arc-3-5m
@@ -981,6 +1000,7 @@
       aperture_m: 2.5
       first_light: "1998-05"
       mpc_code: "645"
+      mpc_sites: [Sacramento Peak]
       operators: [Q1353248]
       sources:
         mpc_code: "https://data.minorplanetcenter.net/api/obscodes"
@@ -1023,6 +1043,7 @@
   lat: 33.9767
   lon: -107.185
   mpc_code: H01
+  mpc_sites: [Magdalena Ridge]
   operators: [Q1052208]
   telescopes:
     - slug: mro-2-4m
@@ -1066,6 +1087,7 @@
   lat: 33.81778
   lon: -106.65889
   mpc_code: "704"
+  mpc_sites: [Socorro]
 - slug: white-sands-ground-terminal
   name: White Sands Ground Terminal
   type: ground-station
@@ -1088,6 +1110,7 @@
   lat: 30.6714
   lon: -104.022
   mpc_code: "711"
+  mpc_sites: [Fort Davis]
   operators: [Q49213]
   telescopes:
     - slug: hobby-eberly-telescope
@@ -1344,6 +1367,7 @@
   lat: 42.505
   lon: -71.5583
   mpc_code: "801"
+  mpc_sites: [Harvard, Oak Ridge]
 - slug: harvard-college-observatory
   name: Harvard College Observatory
   type: observatory
@@ -1351,6 +1375,7 @@
   lat: 42.38146
   lon: -71.12837
   mpc_code: "802"
+  mpc_sites: [Cambridge]
   operators: [Q13371]
   telescopes:
     - slug: cfa-1-2m
@@ -1376,6 +1401,7 @@
   lat: 42.57028
   lon: -88.55667
   mpc_code: "754"
+  mpc_sites: [Williams Bay]
 - slug: usno-washington
   name: United States Naval Observatory
   type: observatory
@@ -1383,6 +1409,8 @@
   lat: 38.92139
   lon: -77.06694
   mpc_code: "786"
+  mpc_sites: [Washington]
+  mpc_sites_since: 1893
 - slug: goddard-geophysical-observatory
   name: Goddard Geophysical and Astronomical Observatory
   type: observatory
@@ -1574,6 +1602,7 @@
   lat: 48.51981
   lon: -123.41829
   mpc_code: "658"
+  mpc_sites: [Dominion]
 - slug: rothney
   name: Rothney Astrophysical Observatory
   type: observatory
@@ -1596,6 +1625,7 @@
   lat: 31.0439
   lon: -115.4637
   mpc_code: "679"
+  mpc_sites: [San Pedro Martir]
   telescopes:
     - slug: johnson-telescope
       name: Harold L. Johnson Telescope
@@ -1634,6 +1664,7 @@
   lat: -24.62722
   lon: -70.40417
   mpc_code: "309"
+  mpc_sites: [Cerro Paranal]
   operators: [Q151991]
   telescopes:
     - slug: very-large-telescope
@@ -1828,6 +1859,7 @@
   lat: -29.259
   lon: -70.7337
   mpc_code: "809"
+  mpc_sites: [La Silla]
   operators: [Q151991]
   sources:
     position: MPC observatory code 809
@@ -1953,6 +1985,7 @@
   lat: -29.01597
   lon: -70.69208
   mpc_code: "304"
+  mpc_sites: [Las Campanas, Cerro Las Campanas]
   operators: [Q1043963]
   telescopes:
     - slug: giant-magellan-telescope
@@ -2004,6 +2037,7 @@
   lat: -30.16966
   lon: -70.80652
   mpc_code: "807"
+  mpc_sites: [Cerro Tololo, Cerro Tololo-LCO A, Cerro Tololo-LCO B]
   operators: [Q2867944]
   telescopes:
     - slug: blanco-telescope
@@ -2015,6 +2049,7 @@
       aperture_m: 4.023
       first_light: "1976"
       mpc_code: W84
+      mpc_sites: [Cerro Tololo-DECam]
       operators: [Q99534494]
       sources:
         mpc_code: "https://data.minorplanetcenter.net/api/obscodes"
@@ -2137,6 +2172,7 @@
   type: observatory
   lat: -30.4725
   lon: -70.763
+  mpc_sites: ["ATLAS Chile, Rio H"]
   sources:
     position: set by hand
 - slug: pierre-auger
@@ -2287,6 +2323,7 @@
   lat: -20.71
   lon: -44.785
   mpc_code: Y00
+  mpc_sites: [SONEAR]
   sources:
     position: set by hand
     mpc_code: "https://data.minorplanetcenter.net/api/obscodes"
@@ -2304,6 +2341,7 @@
   lat: 28.76
   lon: -17.8824
   mpc_code: "950"
+  mpc_sites: [La Palma, La Palma-NEON, Roque de los Muchachos]
   operators: [Q1583495]
   sources:
     position: MPC observatory code 950
@@ -2392,6 +2430,7 @@
       kind: optical
       aperture_m: 2
       mpc_code: J13
+      mpc_sites: [La Palma-Liverpool]
       operators: [Q1627967]
     - slug: mercator-telescope
       name: Mercator Telescope
@@ -2442,6 +2481,7 @@
   lat: 28.3
   lon: -16.50972
   mpc_code: "954"
+  mpc_sites: [Mount Teide, Teide]
   operators: [Q1583495]
   telescopes:
     - slug: cosmosomas
@@ -2496,6 +2536,7 @@
       aperture_m: 1
       first_light: "1997"
       mpc_code: J04
+      mpc_sites: [ESA OGS, Tenerife]
       operators: [Q42262]
     - slug: themis
       name: THEMIS Solar Telescope
@@ -2597,6 +2638,7 @@
   lat: 37.2209
   lon: -2.5468
   mpc_code: "493"
+  mpc_sites: [Calar Alto, Calar Alto-CASADO]
   sources:
     position: OpenStreetMap
   telescopes:
@@ -2630,6 +2672,7 @@
       kind: optical
       aperture_m: 0.8
       mpc_code: Z84
+      mpc_sites: [Calar Alto-Schmidt]
       sources:
         position: OpenStreetMap
         aperture_m: "https://en.wikipedia.org/wiki/Calar_Alto_Observatory"
@@ -2641,6 +2684,7 @@
   lat: 37.0645
   lon: -3.389
   mpc_code: J86
+  mpc_sites: [Sierra Nevada]
   sources:
     position: set by hand
   telescopes:
@@ -2659,6 +2703,7 @@
   lat: 40.52521
   lon: -3.08873
   mpc_code: "491"
+  mpc_sites: [Yebes]
   telescopes:
     - slug: yebes-40m
       name: Yebes 40 m Radio Telescope
@@ -2786,6 +2831,7 @@
   lat: 37.98283
   lon: -2.56604
   mpc_code: J75
+  mpc_sites: [La Sagra]
 - slug: mallorca-observatory
   name: Astronomical Observatory of Mallorca
   type: observatory
@@ -2793,6 +2839,7 @@
   lat: 39.64253
   lon: 2.95052
   mpc_code: "620"
+  mpc_sites: [Costitx]
 - slug: pic-du-midi
   name: Pic du Midi Observatory
   type: observatory
@@ -2800,6 +2847,7 @@
   lat: 42.93668
   lon: 0.14166
   mpc_code: "586"
+  mpc_sites: [Pic du Midi, Pic du Midi de Bigorre]
   operators: [Q3348333]
   telescopes:
     - slug: bernard-lyot-telescope
@@ -2818,6 +2866,7 @@
   lat: 43.93083
   lon: 5.71333
   mpc_code: "511"
+  mpc_sites: [Haute Provence]
   telescopes:
     - slug: ohp-1-93m
       name: Haute-Provence 1.93 m Telescope
@@ -2899,6 +2948,7 @@
   lat: 43.75294
   lon: 6.9226
   mpc_code: "010"
+  mpc_sites: [Caussols]
 - slug: noema
   name: Northern Extended Millimeter Array
   type: telescope
@@ -2931,6 +2981,8 @@
   lat: 48.8362
   lon: 2.3364
   mpc_code: "007"
+  mpc_sites: [Paris]
+  mpc_sites_since: 1862
   sources:
     position: set by hand
     mpc_code: "https://data.minorplanetcenter.net/api/obscodes"
@@ -2962,6 +3014,8 @@
   lat: 43.30545
   lon: 5.39461
   mpc_code: "014"
+  mpc_sites: [Marseilles]
+  mpc_sites_since: 1869
 - slug: antares-neutrino-telescope
   name: ANTARES
   type: telescope
@@ -2981,6 +3035,7 @@
   lat: 43.72744
   lon: 7.29907
   mpc_code: "020"
+  mpc_sites: [Nice]
 - slug: aussaguel
   name: Issus Aussaguel Ground Station
   type: ground-station
@@ -3056,6 +3111,7 @@
   lat: 45.858
   lon: 11.548
   mpc_code: "043"
+  mpc_sites: [Cima Ekar]
   operators: [Q193510]
   sources:
     position: set by hand
@@ -3085,6 +3141,7 @@
   lat: 42.44416
   lon: 13.55788
   mpc_code: "599"
+  mpc_sites: [Campo Imperatore]
 - slug: loiano
   name: Loiano Observatory
   type: observatory
@@ -3092,6 +3149,7 @@
   lat: 44.25921
   lon: 11.33409
   mpc_code: "598"
+  mpc_sites: [Loiano]
 - slug: matera-observatory
   name: Giuseppe Colombo Centre for Space Geodesy
   type: observatory
@@ -3119,6 +3177,7 @@
   lat: 45.04129
   lon: 7.76513
   mpc_code: "022"
+  mpc_sites: [Pino Torinese]
 - slug: lisbon-observatory
   name: Astronomical Observatory of Lisbon
   type: observatory
@@ -3238,6 +3297,7 @@
   lat: 51.47783
   lon: -0.00139
   mpc_code: "000"
+  mpc_sites: [Greenwich]
   telescopes:
     - slug: greenwich-28-inch-refractor
       name: Greenwich 28-inch Refractor
@@ -3451,6 +3511,7 @@
   lat: 50.79818
   lon: 4.35863
   mpc_code: "012"
+  mpc_sites: [Uccle]
 - slug: redu
   name: Redu Station
   type: ground-station
@@ -3493,6 +3554,7 @@
   lat: 50.9801
   lon: 11.7112
   mpc_code: "033"
+  mpc_sites: [Tautenburg, Karl Schwarzschild]
   operators: [Q49738]
 - slug: wettzell
   name: Geodetic Observatory Wettzell
@@ -3515,6 +3577,7 @@
   lat: 53.48044
   lon: 10.24102
   mpc_code: "029"
+  mpc_sites: [Bergedorf]
 - slug: einstein-tower
   name: Einstein Tower
   type: telescope
@@ -3572,6 +3635,7 @@
   lat: 46.87667
   lon: 7.465
   mpc_code: "026"
+  mpc_sites: [Zimmerwald]
 - slug: sauverny
   name: Geneva Observatory
   type: observatory
@@ -3587,6 +3651,8 @@
   lat: 49.3986
   lon: 8.72083
   mpc_code: "024"
+  mpc_sites: [Heidelberg]
+  mpc_sites_since: 1898
   operators: [Q151510]
 - slug: berlin-observatory
   name: Berlin Observatory
@@ -3612,6 +3678,8 @@
   lat: 48.23188
   lon: 16.33417
   mpc_code: "045"
+  mpc_sites: [Vienna]
+  mpc_sites_since: 1880
   telescopes:
     - slug: vienna-great-refractor
       name: Vienna Great Refractor
@@ -3636,6 +3704,7 @@
   lat: 49.90925
   lon: 14.78142
   mpc_code: "557"
+  mpc_sites: [Ondrejov, Ondřejov]
   operators: [Q751993]
   telescopes:
     - slug: ondrejov-radio-telescope
@@ -3686,6 +3755,7 @@
   lat: 48.86391
   lon: 14.28466
   mpc_code: "046"
+  mpc_sites: [Klet, Kleť]
 - slug: skalnate-pleso
   name: Skalnaté Pleso Observatory
   type: observatory
@@ -3693,6 +3763,7 @@
   lat: 49.18938
   lon: 20.23382
   mpc_code: "056"
+  mpc_sites: [Skalnate Pleso]
 - slug: lomnicky-stit
   name: Lomnický Štít Observatory
   type: observatory
@@ -3709,6 +3780,7 @@
   lat: 48.37327
   lon: 17.27402
   mpc_code: "118"
+  mpc_sites: [Modra]
   operators: [Q2368460]
 - slug: piszkesteto
   name: Piszkéstető Station
@@ -3717,6 +3789,7 @@
   lat: 47.91807
   lon: 19.8943
   mpc_code: "461"
+  mpc_sites: [Piszkesteto, Piszkéstető, Piszkés-tető, "GINOP-KHK, Piszkes"]
 - slug: torun-observatory
   name: Institute of Astronomy, Toruń
   type: observatory
@@ -3724,6 +3797,7 @@
   lat: 53.09525
   lon: 18.56275
   mpc_code: "092"
+  mpc_sites: [Piwnice]
   operators: [Q1752712]
   telescopes:
     - slug: torun-32m
@@ -3761,6 +3835,7 @@
   lat: 41.69333
   lon: 24.73782
   mpc_code: "071"
+  mpc_sites: [Smolyan]
   operators: [Q1003730]
 - slug: onsala
   name: Onsala Space Observatory
@@ -3920,6 +3995,7 @@
   lat: 55.62466
   lon: 11.66474
   mpc_code: "054"
+  mpc_sites: [Brorfelde]
   telescopes:
     - slug: brorfelde-schmidt-telescope
       name: Brorfelde Schmidt Telescope
@@ -3956,6 +4032,7 @@
   lat: 55.31597
   lon: 25.56333
   mpc_code: "152"
+  mpc_sites: [Moletai, Molėtai]
   operators: [Q12677593]
 - slug: visnjan
   name: Višnjan Observatory
@@ -3964,6 +4041,7 @@
   lat: 45.2775
   lon: 13.72611
   mpc_code: "120"
+  mpc_sites: [Visnjan]
 - slug: sutherland
   name: Sutherland Observatory
   type: observatory
@@ -3971,6 +4049,7 @@
   lat: -32.3759
   lon: 20.8108
   mpc_code: K94
+  mpc_sites: [Sutherland, Sutherland-LCO A, Sutherland-LCO C]
   sources:
     position: OpenStreetMap
   telescopes:
@@ -4019,6 +4098,7 @@
       lon: 20.81106
       kind: optical
       mpc_code: K95
+      mpc_sites: [MASTER-SAAO]
     - slug: monet-south
       name: MONET South
       lat: -32.3792
@@ -4075,6 +4155,7 @@
   lat: -29.03883
   lon: 26.40472
   mpc_code: "074"
+  mpc_sites: [Bloemfontein]
   operators: [Q1678733]
 - slug: cape-observatory
   name: Royal Observatory, Cape of Good Hope
@@ -4100,6 +4181,7 @@
   lat: 31.20611
   lon: -7.86639
   mpc_code: J43
+  mpc_sites: [Oukaimeden, Oukaïmeden]
   operators: [Q151991, Q1334582, Q3886759]
   sources:
     mpc_code: "https://data.minorplanetcenter.net/api/obscodes"
@@ -4156,6 +4238,7 @@
   lat: -26.18425
   lon: 28.07423
   mpc_code: "078"
+  mpc_sites: [Johannesburg]
 - slug: malindi-station
   name: Malindi Ground Station
   type: ground-station
@@ -4170,6 +4253,7 @@
   lat: -31.2733
   lon: 149.0644
   mpc_code: "413"
+  mpc_sites: [Siding Spring, Siding Spring-LCO, ISON-SSO]
   sources:
     position: set by hand
   telescopes:
@@ -4313,6 +4397,7 @@
   lat: -35.32028
   lon: 149.00694
   mpc_code: "414"
+  mpc_sites: [Mount Stromlo]
   telescopes:
     - slug: mount-stromlo-74-inch
       name: Mount Stromlo 74-inch Reflector
@@ -4495,6 +4580,7 @@
   lat: -32.00781
   lon: 116.13579
   mpc_code: "319"
+  mpc_sites: [Bickley]
 - slug: zadko
   name: Zadko Observatory
   type: observatory
@@ -4502,6 +4588,7 @@
   lat: -31.35595
   lon: 115.71311
   mpc_code: D20
+  mpc_sites: [Zadko]
   operators: [Q1517021]
 - slug: yarragadee
   name: Yarragadee Geodetic Observatory
@@ -4557,6 +4644,7 @@
   lat: -43.98667
   lon: 170.465
   mpc_code: "474"
+  mpc_sites: [Lake Tekapo]
   telescopes:
     - slug: moa-telescope
       name: MOA Telescope
@@ -4818,6 +4906,7 @@
   lat: 35.79722
   lon: 137.62542
   mpc_code: "381"
+  mpc_sites: [Kiso]
 - slug: kamioka
   name: Kamioka Observatory
   type: observatory
@@ -4862,6 +4951,7 @@
   lat: 35.67546
   lon: 139.53769
   mpc_code: "388"
+  mpc_sites: [Mitaka, Tokyo]
   sources:
     mpc_code: "https://data.minorplanetcenter.net/api/obscodes"
   telescopes:
@@ -4955,6 +5045,7 @@
   lat: 24.37286
   lon: 124.13928
   mpc_code: D44
+  mpc_sites: [Ishigakijima]
 - slug: kashima-space-technology-center
   name: Kashima Space Technology Center
   type: ground-station
@@ -5072,6 +5163,7 @@
   lat: 34.67197
   lon: 133.54444
   mpc_code: "300"
+  mpc_sites: [Bisei, Bisei SG Center]
 - slug: fast
   name: Five-hundred-meter Aperture Spherical Telescope
   type: telescope
@@ -5088,6 +5180,7 @@
   lat: 40.39417
   lon: 117.575
   mpc_code: "327"
+  mpc_sites: [Xinglong, Xinglong County]
   operators: [Q844345]
   telescopes:
     - slug: lamost
@@ -5131,6 +5224,7 @@
       aperture_m: 2.5
       first_light: "2023-09-17"
       mpc_code: O18
+      mpc_sites: ["WFST, Lenghu"]
       operators: [Q530471, Q1074103, Q714352]
       sources:
         mpc_code: "https://data.minorplanetcenter.net/api/obscodes"
@@ -5301,6 +5395,7 @@
   lat: 32.06692
   lon: 118.82497
   mpc_code: "330"
+  mpc_sites: [Nanking]
 - slug: xuyi
   name: Xuyi Station
   type: observatory
@@ -5308,6 +5403,7 @@
   lat: 32.73711
   lon: 118.46387
   mpc_code: D29
+  mpc_sites: [XuYi, XuYi Statio, Purple Mountain]
   sources:
     position: OpenStreetMap
 - slug: gmrt
@@ -5407,6 +5503,7 @@
   lat: 12.5748
   lon: 78.82049
   mpc_code: "220"
+  mpc_sites: [Kavalur]
 - slug: byalalu
   name: Indian Deep Space Network
   type: ground-station
@@ -5455,6 +5552,7 @@
   lat: 23.46929
   lon: 120.87268
   mpc_code: D35
+  mpc_sites: [Lulin, Mount Lulin]
   operators: [Q714891]
   telescopes:
     - slug: lulin-widefield-telescope
@@ -5471,6 +5569,7 @@
   lat: 36.16477
   lon: 128.97658
   mpc_code: "344"
+  mpc_sites: [Bohyunsan, Mount Bohyeon]
   operators: [Q562943]
 - slug: sobaeksan
   name: Sobaeksan Optical Astronomy Observatory
@@ -5565,6 +5664,7 @@
   lat: 30.59729
   lon: 34.7623
   mpc_code: "097"
+  mpc_sites: [Wise]
   operators: [Q319239]
   telescopes:
     - slug: wise-1m
@@ -5589,6 +5689,7 @@
   lat: 36.82417
   lon: 30.33556
   mpc_code: A84
+  mpc_sites: [Bakırtepe]
   telescopes:
     - slug: rtt150
       name: RTT150
@@ -5714,6 +5815,7 @@
   lat: 43.742
   lon: 42.6619
   mpc_code: C20
+  mpc_sites: [Kislovodsk Mtn.]
   sources:
     position: MPC observatory code C20
 - slug: terskol
@@ -5723,6 +5825,7 @@
   lat: 43.27472
   lon: 42.50083
   mpc_code: B18
+  mpc_sites: [Terskol]
   operators: [Q33121198]
 - slug: svetloe-rt-32
   name: Svetloe Radio Telescope
@@ -5783,6 +5886,7 @@
   lat: 44.41228
   lon: 33.99129
   mpc_code: "094"
+  mpc_sites: [Simeis, Simeiz, Simeïs]
   sources:
     position: OpenStreetMap
   telescopes:
@@ -5811,6 +5915,7 @@
   lat: 44.72667
   lon: 34.01586
   mpc_code: "095"
+  mpc_sites: [Nauchnyj, Crimea-Nauchnyi]
   telescopes:
     - slug: shajn-telescope
       name: Shajn Telescope
@@ -5826,6 +5931,7 @@
   lat: 38.673
   lon: 66.8956
   mpc_code: "188"
+  mpc_sites: [Majdanak, Mount Maidanak, Maidanak]
   sources:
     position: MPC observatory code 188
 - slug: ulugh-beg

@@ -8,9 +8,14 @@ from typing import Literal, NamedTuple
 from urllib.parse import quote, urlparse
 
 from space_map_data.constants.countries import COUNTRY_BY_QID, COUNTRY_SLUG_PREFIX
+from space_map_data.constants.earth_sats.featured import EARTH_ID
 from space_map_data.constants.earth_sats.launch_vehicles import (
     LAUNCH_VEHICLE_SLUG_PREFIX,
     launch_vehicle_slug_for_qid,
+)
+from space_map_data.constants.nomenclature.observatories import (
+    discovery_place,
+    slug_by_qid,
 )
 from space_map_data.constants.stars.constellations import (
     MODERN_IAU_CONSTELLATIONS,
@@ -478,6 +483,28 @@ def attach_launch_vehicle_group_link(ref: EntityRef, qid: str) -> None:
         return
     ref.primary_type = "group"
     ref.primary_id = f"{LAUNCH_VEHICLE_SLUG_PREFIX}{slug}"
+
+
+def _point_at_place(ref: EntityRef, slug: str) -> None:
+    ref.primary_type, ref.primary_id = _split_object_id(EARTH_ID)
+    ref.secondary_type = "feature"
+    ref.secondary_id = slug
+
+
+def attach_ground_place_link(ref: EntityRef, qid: str) -> None:
+    """If ``qid`` is an observatory, a ground station or a telescope of ours,
+    point the ref at its page on Earth."""
+    if slug := slug_by_qid().get(qid):
+        _point_at_place(ref, slug)
+
+
+def mpc_site_ref(site: str, date: str) -> EntityRef:
+    """The site of a discovery on ``date``, under the name the Minor Planet
+    Center gives it."""
+    ref = EntityRef(name=site)
+    if slug := discovery_place(site, date):
+        _point_at_place(ref, slug)
+    return ref
 
 
 def _shortest_ref_name(label: str, lang: str, wd: WikidataEntity) -> str | None:

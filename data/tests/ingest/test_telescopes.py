@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from space_map_data.constants.nomenclature.observatories import (
     GroundPlace,
     TelescopeKind,
+    discovery_place,
     ground_places,
 )
 from space_map_data.ingest.providers.earth_places import place_row, replace_places
@@ -75,11 +76,33 @@ class TestGroundPlace:
             TELESCOPE | {"first_light": "1990", "under_construction": True},
             SITE | {"under_construction": True},
             SITE | {"parent": "other"},
+            SITE | {"mpc_sites_since": 1898},
         ],
     )
     def test_a_bad_entry_fails(self, bad):
         with pytest.raises(ValueError, match="bad entry"):
             GroundPlace(**bad)
+
+
+class TestDiscoveryPlace:
+    """The page of a site that the Minor Planet Center names."""
+
+    @pytest.mark.parametrize(
+        ("site", "date", "slug"),
+        [
+            ("Kitt Peak", "1981-02-01", "kitt-peak"),
+            ("Mauna Kea", "2001-02-01", "maunakea"),
+            ("Kitt Peak-Bok", "2020-02-01", "bok-telescope"),
+            # The satellite, not the Wise Observatory.
+            ("WISE", "2010-07-16", None),
+            ("Wise", "2007-07-16", "wise"),
+            # From the private observatory of Max Wolf until 1897.
+            ("Heidelberg", "1891-12-22", None),
+            ("Heidelberg", "1898-09-11", "heidelberg-konigstuhl"),
+        ],
+    )
+    def test_a_site_has_the_place_of_its_time(self, site, date, slug):
+        assert discovery_place(site, date) == slug
 
 
 class TestRows:

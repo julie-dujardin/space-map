@@ -5,7 +5,7 @@ import { discoveryRecord } from './discovery-record.ts';
 const record = (global: Partial<GlobalObjectData>, localized: Partial<LocalizedObjectData> = {}) =>
 	discoveryRecord(global as GlobalObjectData, localized as LocalizedObjectData);
 
-const kaichi = { date: '2011-08-04', site: 'Haleakala', discoverers: 'Pan-STARRS 1' };
+const kaichi = { date: '2011-08-04', site: { name: 'Haleakala' }, discoverers: 'Pan-STARRS 1' };
 
 describe('discoveryRecord', () => {
 	it("takes the MPC's record for a numbered asteroid without a Wikidata item", () => {
@@ -14,7 +14,7 @@ describe('discoveryRecord', () => {
 			firstObserved: undefined,
 			discoverers: 'Pan-STARRS 1',
 			severalDiscoverers: false,
-			site: 'Haleakala'
+			site: [{ name: 'Haleakala' }]
 		});
 	});
 
@@ -22,7 +22,7 @@ describe('discoveryRecord', () => {
 		const piazzi = [{ name: 'Giuseppe Piazzi' }];
 		const found = record(
 			{
-				mpc_discovery: { date: '1801-01-01', site: 'Palermo', discoverers: 'G. Piazzi' },
+				mpc_discovery: { date: '1801-01-01', site: { name: 'Palermo' }, discoverers: 'G. Piazzi' },
 				wikidata: { discovery_date: ['+1801-01-02T00:00:00Z'] }
 			},
 			{ discoverers: piazzi }
@@ -30,25 +30,34 @@ describe('discoveryRecord', () => {
 		expect(found).toMatchObject({
 			discovered: '1801-01-01',
 			discoverers: piazzi,
-			site: 'Palermo'
+			site: [{ name: 'Palermo' }]
 		});
 	});
 
 	it("takes the MPC's site over Wikidata's, which fills in where the MPC has none", () => {
 		const wise = [{ name: 'Wise Observatory' }];
-		const keck = { ...kaichi, site: 'Mauna Kea' };
-		expect(record({ mpc_discovery: keck }, { discovery_site: wise }).site).toBe('Mauna Kea');
+		const keck = { ...kaichi, site: { name: 'Mauna Kea' } };
+		expect(record({ mpc_discovery: keck }, { discovery_site: wise }).site).toEqual([keck.site]);
 		expect(record({}, { discovery_site: wise }).site).toBe(wise);
 	});
 
 	it('leaves out a site that the MPC gives the same text as the discoverer', () => {
-		const survey = { mpc_discovery: { date: '2010-02-01', site: 'WISE', discoverers: 'WISE' } };
+		const survey = {
+			mpc_discovery: { date: '2010-02-01', site: { name: 'WISE' }, discoverers: 'WISE' }
+		};
 		const wikidata = {
 			discoverers: [{ name: 'Wide-field Infrared Survey Explorer' }],
 			discovery_site: [{ name: 'Wise Observatory' }]
 		};
 		expect(record(survey)).toMatchObject({ discoverers: 'WISE', site: undefined });
 		expect(record(survey, wikidata).site).toBeUndefined();
+	});
+
+	it('keeps such a site where it links to the page of an observatory', () => {
+		const page = { primary_type: 'naif', primary_id: '399', secondary_type: 'feature' };
+		const site = { name: 'La Silla', ...page, secondary_id: 'la-silla' };
+		const found = { date: '2010-02-01', site, discoverers: 'La Silla' };
+		expect(record({ mpc_discovery: found }).site).toEqual([site]);
 	});
 
 	it('gives the first observation only where no discovery is known', () => {

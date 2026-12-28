@@ -15,6 +15,7 @@ from typing import NamedTuple
 
 from sqlalchemy import delete, insert, select
 
+from space_map_data.constants.nomenclature.observatories import discovery_place
 from space_map_data.ingest.providers.objects.ssodnet import SPKID_OFFSET
 from space_map_data.models.object import MPCDiscovery, Object
 from space_map_data.utils.db import get_session
@@ -133,8 +134,10 @@ def ingest(download_dir: Path) -> None:
         session.execute(insert(MPCDiscovery), rows[start : start + _BATCH])
     session.commit()
     logger.info(
-        "MPC discoveries: %d ingested (%d of no known body, %d malformed rows)",
+        "MPC discoveries: %d ingested, %d from a site with a page "
+        "(%d of no known body, %d malformed rows)",
         len(rows),
+        sum(bool(r["site"] and discovery_place(r["site"], r["date"])) for r in rows),
         unmatched,
         malformed,
     )

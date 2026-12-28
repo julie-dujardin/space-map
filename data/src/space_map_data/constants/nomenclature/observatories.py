@@ -16,6 +16,10 @@ The fields of an entry:
 - ``mpc_code``: the observatory code of the Minor Planet Center, on the
   telescope that has it, else on the site. Codes of one telescope of a pair
   (Keck, Magellan, Pan-STARRS) or of one survey are not listed.
+- ``mpc_sites``: the names of the place in the Minor Planet Center's list of
+  discoveries, as `MPCDiscovery.site` has them.
+- ``mpc_sites_since``: the year of the first discovery made here, where an older
+  one with the same name is from another place in the city.
 - ``operators``: the Wikidata items of the organizations that run it.
 
 Those of a telescope only:
@@ -98,6 +102,8 @@ class GroundPlace:
     ended: str | None = None
     under_construction: bool = False
     mpc_code: str | None = None
+    mpc_sites: list[str] = field(default_factory=list)
+    mpc_sites_since: int | None = None
     operators: list[str] = field(default_factory=list)
     sources: dict[str, str] = field(default_factory=dict)
 
@@ -123,6 +129,7 @@ class GroundPlace:
             and not (self.under_construction and dates)
             and all(_QID.fullmatch(q) for q in qids)
             and (self.mpc_code is None or _MPC_CODE.fullmatch(self.mpc_code))
+            and (self.mpc_sites_since is None or self.mpc_sites)
             and -90 <= self.lat <= 90
             and -180 <= self.lon <= 180
             and self.sources.keys() <= sourced
@@ -144,7 +151,9 @@ def _entries() -> Iterator[GroundPlace]:
 def ground_places() -> tuple[GroundPlace, ...]:
     """Every entry, each after the site that holds it."""
     places = tuple(_entries())
-    ids = Counter(i for p in places for i in (p.qid, p.mpc_code) if i)
+    ids = Counter(
+        i for p in places for i in (p.qid, p.mpc_code, *p.mpc_sites) if i is not None
+    )
     if shared := [i for i, n in ids.items() if n > 1]:
         raise ValueError(f"{_MANIFEST.name}: two entries have {shared}")
     types = {p.slug: p.type for p in places}
@@ -153,6 +162,25 @@ def ground_places() -> tuple[GroundPlace, ...]:
     ]:
         raise ValueError(f"{_MANIFEST.name}: inside a telescope: {inside}")
     return places
+
+
+@cache
+def slug_by_qid() -> dict[str, str]:
+    return {place.qid: place.slug for place in ground_places() if place.qid}
+
+
+@cache
+def _by_mpc_site() -> dict[str, GroundPlace]:
+    return {site: place for place in ground_places() for site in place.mpc_sites}
+
+
+def discovery_place(mpc_site: str, date: str) -> str | None:
+    """The slug of the place that the Minor Planet Center names as the site of a
+    discovery on this ISO date, None for a place that is not listed."""
+    place = _by_mpc_site().get(mpc_site)
+    if place is None or int(date[:4]) < (place.mpc_sites_since or 0):
+        return None
+    return place.slug
 
 
 def operator_qids() -> set[str]:

@@ -71,6 +71,7 @@ from space_map_data.export.names import (
 from space_map_data.export.objects.wikidata_claims import (
     STAR_ENTITY_REF_CLAIMS,
     STAR_GLOBAL_CLAIMS,
+    attach_ground_place_link,
     attach_sky_constellation_group_link,
     extract_claims,
     make_body_entityref,
@@ -573,6 +574,7 @@ def _ref(
         if ref is None:
             return None
         attach_sky_constellation_group_link(ref, qid, lang, homes)
+        attach_ground_place_link(ref, qid)
         return ref.to_dict()
     return make_body_entityref(page.obj_id, page.names.get(lang)).to_dict()
 

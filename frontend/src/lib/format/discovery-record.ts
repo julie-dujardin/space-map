@@ -27,7 +27,7 @@ export interface DiscoveryRecord<R extends Named = EntityRef> {
 	firstObserved?: string;
 	discoverers?: Credit<R>;
 	severalDiscoverers: boolean;
-	site?: Credit<R>;
+	site?: Credit<R | EntityRef>;
 }
 
 /** A second person starts with initials, unlike the rest of the name of a survey
@@ -36,6 +36,10 @@ const SEVERAL = /(?:, | and )\S{1,5}\.(?:[ ,]|$)|et al/;
 
 const orText = <R>(refs: R[] | undefined, text: string | undefined): Credit<R> | undefined =>
 	refs?.length ? refs : text;
+
+/** The MPC writes a survey such as WISE as its own site. */
+const mpcSite = (site: EntityRef, discoverers: string): EntityRef[] | undefined =>
+	site.primary_id || site.name !== discoverers ? [site] : undefined;
 
 /** Who found the body, when and where. The date is the MPC's for a numbered
  *  asteroid and JPL's for a moon, else Wikidata's, else Johnston's for an
@@ -54,14 +58,14 @@ export function discoveryRecord<R extends Named = EntityRef>(
 			? sameYearDate(global.discovery_year, claimed)
 			: (earliestDate(claimed) ?? johnston?.discovery_date));
 	const discoverers = orText(localized?.discoverers, mpc?.discoverers ?? johnston?.discoverers);
-	const site = mpc?.site ?? orText(localized?.discovery_site, johnston?.discovery_facility);
 	return {
 		discovered,
 		firstObserved: discovered ? undefined : global?.sbdb?.first_obs,
 		discoverers,
 		severalDiscoverers:
 			typeof discoverers === 'string' ? SEVERAL.test(discoverers) : (discoverers?.length ?? 0) > 1,
-		// The MPC writes a survey such as WISE as its own site.
-		site: mpc && site === mpc.discoverers ? undefined : site
+		site: mpc?.site
+			? mpcSite(mpc.site, mpc.discoverers)
+			: orText(localized?.discovery_site, johnston?.discovery_facility)
 	};
 }

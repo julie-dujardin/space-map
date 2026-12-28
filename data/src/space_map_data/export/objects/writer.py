@@ -83,9 +83,11 @@ from space_map_data.export.objects.wikidata_claims import (
     ENTITY_REF_CLAIMS,
     GLOBAL_CLAIMS,
     attach_country_group_link,
+    attach_ground_place_link,
     attach_launch_vehicle_group_link,
     drop_covered_qids,
     extract_claims,
+    mpc_site_ref,
     resolve_entity_ref,
     resolve_unit,
 )
@@ -745,10 +747,12 @@ def _build_global(
         sbdb_data = build_sbdb(sbdb, units)
         if sbdb_data:
             data["sbdb"] = sbdb_data
-        if obj.mpc_discovery is not None:
-            data["mpc_discovery"] = pick_attrs(
-                obj.mpc_discovery, ("date", "site", "discoverers")
-            )
+        if (found := obj.mpc_discovery) is not None:
+            data["mpc_discovery"] = pick_attrs(found, ("date", "discoverers"))
+            if found.site is not None:
+                data["mpc_discovery"]["site"] = mpc_site_ref(
+                    found.site, found.date
+                ).to_dict()
 
     # Asteroid-moon providers, one block each: SBDB says a moon exists,
     # AsterSat says where it is, Johnston says what it is and who found it.
@@ -852,6 +856,7 @@ def _build_localized(
                         continue
                     attach_country_group_link(ref, qid)
                     attach_launch_vehicle_group_link(ref, qid)
+                    attach_ground_place_link(ref, qid)
                     refs.append(ref.to_dict())
                 if refs:
                     data[claim.key] = refs
@@ -861,6 +866,7 @@ def _build_localized(
                 if ref:
                     attach_country_group_link(ref, qid)
                     attach_launch_vehicle_group_link(ref, qid)
+                    attach_ground_place_link(ref, qid)
                     data[claim.key] = ref.to_dict()
 
     if obj.norad_cat_id is not None and obj.satcat is not None:

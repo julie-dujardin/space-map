@@ -411,7 +411,7 @@ interface GlobalObjectData {
   };
   mpc_discovery?: {      // numbered minor planets: the official discovery circumstances of the Minor Planet Center
     date: string;        // YYYY-MM-DD, the discovery observation: later than `sbdb.first_obs` where the orbit uses older plates, and earlier than the find itself where the plates were read later (Pluto)
-    site?: string;       // the MPC's spelling, which varies for one place ("Mauna Kea", "Maunakea") and can be cut at 18 characters
+    site?: EntityRef;    // links to the observatory's page on Earth where there is one. `name` is the MPC's spelling, which varies for one place ("Mauna Kea", "Maunakea") and can be cut at 18 characters
     discoverers: string; // "E. W. Elst, G. Pizarro", or a survey or an observatory
   };
   celestrak?: {                       // SATCAT metadata for CelesTrak-sourced satellites
@@ -1252,7 +1252,8 @@ as `EntityRef`:
   direction of the sky.
 
 A reference to a star or a planet with an entry links to its page
-(`primary_type` `x`) under the name that page takes. `space-map-export --only
+(`primary_type` `x`) under the name that page takes, and one to an observatory
+or a telescope to its page on Earth (nomenclature.md). `space-map-export --only
 star-objects` rewrites the star, galaxy and planet entries in the written
 bundles, with the bundle counts as they are.
 
@@ -1348,7 +1349,7 @@ interface LocalizedObjectData {
   instance_of?: EntityRef[];
   discoverers?: EntityRef[];
   named_after?: EntityRef;
-  discovery_site?: EntityRef;
+  discovery_site?: EntityRef;     // links to the page on Earth where the site has one, as every reference to one of those observatories does
   minor_planet_group?: EntityRef;
   spectral_type?: EntityRef;
   asteroid_family?: EntityRef;

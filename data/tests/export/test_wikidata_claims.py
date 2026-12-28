@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from space_map_data.export.objects.wikidata_claims import (
+    EntityRef,
     _all_entity_qids,
     _all_strings,
     _all_times,
@@ -18,6 +19,7 @@ from space_map_data.export.objects.wikidata_claims import (
     _single_quantity,
     _single_time,
     _stmt_value,
+    attach_ground_place_link,
     discovery_date_from_claims,
     discovery_year_from_claims,
     extract_claims,
@@ -1327,3 +1329,18 @@ class TestDiscoveryDate:
 
     def test_none_without_p575(self):
         assert discovery_date_from_claims({}) is None
+
+
+class TestAttachGroundPlaceLink:
+    def test_an_observatory_links_to_its_page_on_earth(self):
+        listed, other = EntityRef(name="Kitt Peak"), EntityRef(name="Palermo")
+        attach_ground_place_link(listed, "Q592248")
+        attach_ground_place_link(other, "Q999")
+        assert listed.to_dict() == {
+            "name": "Kitt Peak",
+            "primary_type": "naif",
+            "primary_id": "399",
+            "secondary_type": "feature",
+            "secondary_id": "kitt-peak",
+        }
+        assert other.to_dict() == {"name": "Palermo"}
