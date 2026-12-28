@@ -69,19 +69,18 @@ _MAX_TILES = 64
 # Pads that GCAT places worse than this are left out.
 _PAD_ERROR_DEG = 0.01
 
-# Collections of photos: LINZ's of a region, the GSI's yearly tiles, the part of
-# the NGS's survey of the coasts that has the south of Texas, Spain's, France's,
-# NOAA's copy of NAIP for Hawaii, Switzerland's with the first year of its near
-# infrared, that of a state of Germany, the finer one of the Netherlands,
-# Wallonia's of a spring, Flanders' of a summer, Géomont's of the Estrie in Quebec, and
-# the capture of December 2025 of the Australian Capital Territory.
-LINZ, GSI, NGS, PNOA = "hawkes-bay", "nendophoto", "GC2601a", "PNOA"
-BD_ORTHO, ORTHO_HR = "bd-ortho", "orthoHR"
-PRINTEMPS, OMZ = "ortho-printemps", "OMZ"
-NAIP_HAWAII = "HI_NAIP_2021_9668"
+# Collections of photos: `aerial` says what each is. LINZ has one for each region.
+LINZ = "hawkes-bay", "mackenzie", "auckland", "invercargill"
+GSI, ACT = "nendophoto", "ACT_Aerial_Imagery_202512"
+# The part of the survey of the coasts that has the south of Texas.
+NGS, NAIP_HAWAII = "GC2601a", "HI_NAIP_2021_9668"
+PNOA, BD_ORTHO = "PNOA", "bd-ortho"
+# With the first year of its near infrared.
 SWISSIMAGE, _SWISS_INFRARED = "swissimage-dop10", 2026
-NRW, ESTRIE = "dop10-nw", "geomont-estrie"
-ACT = "ACT_Aerial_Imagery_202512"
+NRW = "dop10-nw"
+# The Netherlands' finer one, Wallonia's of a spring, and Flanders' of a summer.
+ORTHO_HR, PRINTEMPS, OMZ = "orthoHR", "ortho-printemps", "OMZ"
+ESTRIE = "geomont-estrie"
 # The projects of Ontario, with the years of the service that has each.
 ONTARIO = {
     "ALGONQUIN2015": "2013to2017",
@@ -180,9 +179,11 @@ def _naip(
     )
 
 
-def _linz(year: int, metres: float, seasons: tuple[str, ...], licensor: str) -> Photo:
+def _linz(
+    region: str, year: int, metres: float, seasons: tuple[str, ...], licensor: str
+) -> Photo:
     return Photo(
-        collection=LINZ,
+        collection=region,
         year=year,
         level=16,
         metres=metres,
@@ -408,9 +409,10 @@ _PICTURED = {
     ),
     "mahia": _Pictured(
         "Rocket Lab Launch Base",
-        _linz(2025, 0.2, ("Q4", "Q1"), "Hawke's Bay Regional Council"),
+        _linz("hawkes-bay", 2025, 0.2, ("Q4", "Q1"), "Hawke's Bay Regional Council"),
         structures=MAHIA,
         others=_linz(
+            "hawkes-bay",
             2023,
             0.25,
             ("Q1", "Q4"),

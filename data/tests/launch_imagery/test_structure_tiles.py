@@ -1140,14 +1140,25 @@ class TestCredits:
         for work in ("NAIP 2017 and 2025", "© OpenStreetMap", "USGS"):
             assert work in line
 
-    def test_names_the_owner_of_a_lidar_that_is_not_of_the_usgs(self, files_of):
+    @pytest.mark.parametrize(
+        ("cloud", "owner"),
+        [
+            ("NZ23_Hawkes", "NIWA"),
+            ("NZ16_Canterbury", "Environment Canterbury"),
+            ("NZ24_Auckland2", "Auckland Council"),
+            ("NZ21_South", "Environment Southland"),
+        ],
+    )
+    def test_names_the_owner_of_a_lidar_that_is_not_of_the_usgs(
+        self, files_of, cloud, owner
+    ):
         site = self._site(_naip(2025, 16, 0.3, ("Q2",)))
-        files = files_of("OpenStreetMap", cloud="NZ23_Hawkes")
+        files = files_of("OpenStreetMap", cloud=cloud)
         works = structure_credits(files, site)
         named = {work["organisation"]: work["attribution"] for work in works}
-        assert "this work has been derived is owned by" in named["NIWA"]
+        assert "this work has been derived is owned by" in named[owner]
         assert "USGS" not in named
-        assert "lidar of NIWA (CC BY 4.0), edited" in photo_attribution(files, site)
+        assert f"lidar of {owner} (CC BY 4.0), edited" in photo_attribution(files, site)
 
     def test_knows_a_cloud_of_any_year_by_its_name(self, files_of):
         files = files_of("OpenStreetMap", cloud="swisssurface3d-2022")

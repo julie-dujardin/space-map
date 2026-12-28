@@ -198,9 +198,9 @@ def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], B
     if photo.collection in ONTARIO:
         return _exports(photo, client, ground)
     known = {
-        LINZ: _sheets,
         NGS: _squares,
         NAIP_HAWAII: _quarters,
+        **dict.fromkeys(LINZ, _sheets),
         **dict.fromkeys(PHOTOS, _kilometres),
     }
     files = known.get(photo.collection, _items)
@@ -323,8 +323,14 @@ def _sheets(
     photo: Photo, client: httpx.Client, ground: Box
 ) -> Callable[[Box], Iterator[str]]:
     """The links of LINZ's files on a tile."""
-    region, year = photo.collection, photo.year
-    folder = f"{_LINZ}/{region}/{region}_{year}-{year + 1}_{photo.metres}m/rgbnir/2193"
+    response = client.get(f"{_LINZ}/catalog.json", timeout=120)
+    response.raise_for_status()
+    # Some surveys have two years in their name, and all have a folder of a region.
+    survey = f"{photo.collection}_{photo.year}"
+    name = rf"[\w-]+/{survey}(-\d+)?_{photo.metres}m/rgbnir/2193"
+    if not (found := re.search(name, response.text)):
+        raise DownloadError(f"{_LINZ} has no {survey} of {photo.metres} m")
+    folder = f"{_LINZ}/{found[0]}"
     response = client.get(f"{folder}/collection.json", timeout=120)
     response.raise_for_status()
     there = {

@@ -12,49 +12,89 @@ _OPENSTREETMAP = "OpenStreetMap"
 # That of the themes of Overture that the outlines are from.
 _ODBL = "ODbL 1.0"
 _CANOPY = "https://registry.opendata.aws/dataforgood-fb-forestsv2/"
-_CANELEVATION = {
-    "organisation": "Natural Resources Canada",
-    "source": "https://open.canada.ca/data/en/dataset/"
-    "7069387e-9986-4297-9f55-0288e9676947",
-    "license": "OGL-Canada 2.0",
+
+
+def _lidar(organisation: str, source: str, license: str, words: str) -> dict[str, str]:
+    return {
+        "organisation": organisation,
+        "source": source,
+        "license": license,
+        "attribution": f"Heights and trees: {words}",
+    }
+
+
+def _new_zealand(organisation: str, owner: str, name: str, doi: str) -> dict[str, str]:
+    return _lidar(
+        organisation,
+        f"https://doi.org/10.5069/{doi}",
+        "CC BY 4.0",
+        # The owners give the words for derived works.
+        f"made from the lidar of {name}, through OpenTopography (CC BY 4.0). Copyright "
+        "in the underlying dataset from which this work has been derived is owned by "
+        f"{owner}.",
+    )
+
+
+_CANELEVATION = _lidar(
+    "Natural Resources Canada",
+    "https://open.canada.ca/data/en/dataset/7069387e-9986-4297-9f55-0288e9676947",
+    "OGL-Canada 2.0",
     # The words that the licence asks for.
-    "attribution": "Heights and trees: Natural Resources Canada, CanElevation Series. "
-    "Contains information licensed under the Open Government Licence – Canada.",
-}
+    "Natural Resources Canada, CanElevation Series. Contains information licensed "
+    "under the Open Government Licence – Canada.",
+)
 # What is known of a point cloud by its name, without its year, and of all others.
 _LIDARS = {
-    "NZ23_Hawkes": {
-        "organisation": "NIWA",
-        "source": "https://doi.org/10.5069/G9Q81B9R",
-        "license": "CC BY 4.0",
-        # NIWA gives the words for derived works.
-        "attribution": "Heights and trees: made from the lidar of Hawke's Bay, "
-        "New Zealand 2023 - 2024, through OpenTopography (CC BY 4.0). Copyright in "
-        "the underlying dataset from which this work has been derived is owned by "
-        "National Institute of Water and Atmospheric Research Limited (NIWA).",
-    },
-    "swisssurface3d": {
-        "organisation": "swisstopo",
-        "source": "https://www.swisstopo.admin.ch/en/height-model-swisssurface3d",
-        "license": "OGD swisstopo",
-        "attribution": "Heights and trees: ©swisstopo, swissSURFACE3D. Edited by "
-        "Space Map.",
-    },
-    "3dm_nw": {
-        "organisation": "Geobasis NRW",
-        "source": "https://www.opengeodata.nrw.de/produkte/geobasis/hm/3dm_l_las/",
-        "license": "dl-de/zero-2-0",
-        "attribution": "Heights and trees: Geobasis NRW, 3D-Messdaten. Edited by "
-        "Space Map.",
-    },
+    "NZ23_Hawkes": _new_zealand(
+        "NIWA",
+        "National Institute of Water and Atmospheric Research Limited (NIWA)",
+        "Hawke's Bay, New Zealand 2023 - 2024",
+        "G9Q81B9R",
+    ),
+    "NZ16_Canterbury": _new_zealand(
+        "Environment Canterbury",
+        "Environment Canterbury Regional Council",
+        "Canterbury, New Zealand 2016 - 2017",
+        "G9707ZJH",
+    ),
+    "NZ24_Auckland2": _new_zealand(
+        "Auckland Council",
+        "Auckland Council",
+        "Auckland Part 2, New Zealand 2024",
+        "G9M906V9",
+    ),
+    "NZ21_South": _new_zealand(
+        "Environment Southland",
+        "Environment Southland",
+        "Southland, New Zealand 2020 - 2024",
+        "G9TM78B1",
+    ),
+    act.DATASET: _lidar(
+        "ACT Government",
+        "https://thredds.nci.org.au/thredds/catalog/rr1/Elevation/http/ACT2015/catalog.html",
+        "CC BY 4.0",
+        "made from “ACT Elevation Acquisition 2015” ©Australian Capital Territory, "
+        "through the NCI.",
+    ),
+    "swisssurface3d": _lidar(
+        "swisstopo",
+        "https://www.swisstopo.admin.ch/en/height-model-swisssurface3d",
+        "OGD swisstopo",
+        "©swisstopo, swissSURFACE3D. Edited by Space Map.",
+    ),
+    "3dm_nw": _lidar(
+        "Geobasis NRW",
+        "https://www.opengeodata.nrw.de/produkte/geobasis/hm/3dm_l_las/",
+        "dl-de/zero-2-0",
+        "Geobasis NRW, 3D-Messdaten. Edited by Space Map.",
+    ),
     **{
-        ahn: {
-            "organisation": "AHN",
-            "source": "https://www.ahn.nl/dataroom",
-            "license": "CC BY 4.0",
-            "attribution": f"Heights and trees: Actueel Hoogtebestand Nederland, "
-            f"{ahn}. Edited by Space Map.",
-        }
+        ahn: _lidar(
+            "AHN",
+            "https://www.ahn.nl/dataroom",
+            "CC BY 4.0",
+            f"Actueel Hoogtebestand Nederland, {ahn}. Edited by Space Map.",
+        )
         for ahn in ("AHN5", "AHN6")
     },
     "GTA_2023": _CANELEVATION,
@@ -64,30 +104,21 @@ _LIDARS = {
         "source": "https://open.canada.ca/data/en/dataset/"
         "957782bf-847c-4644-a757-e383c0057995"
     },
-    "fri_spl": {
-        "organisation": "Ontario MNR",
-        "source": "https://geohub.lio.gov.on.ca/maps/"
+    "fri_spl": _lidar(
+        "Ontario MNR",
+        "https://geohub.lio.gov.on.ca/maps/"
         "lio::forest-resources-inventory-leaf-on-lidar/about",
-        "license": "OGL-Ontario 1.0",
-        "attribution": "Heights and trees: Ontario Ministry of Natural Resources, "
-        "Forest Resources Inventory. Contains information licensed under the Open "
-        "Government Licence – Ontario.",
-    },
-    act.DATASET: {
-        "organisation": "ACT Government",
-        "source": "https://thredds.nci.org.au/thredds/catalog/rr1/Elevation/http/ACT2015/catalog.html",
-        "license": "CC BY 4.0",
-        "attribution": "Heights and trees: made from “ACT Elevation Acquisition "
-        "2015” ©Australian Capital Territory, through the NCI.",
-    },
+        "OGL-Ontario 1.0",
+        "Ontario Ministry of Natural Resources, Forest Resources Inventory. Contains "
+        "information licensed under the Open Government Licence – Ontario.",
+    ),
 }
-_USGS = {
-    "organisation": "USGS",
-    "source": "https://www.usgs.gov/3d-elevation-program",
-    "license": "Public domain",
-    "attribution": "Heights and trees: U.S. Geological Survey, "
-    "3D Elevation Program lidar.",
-}
+_USGS = _lidar(
+    "USGS",
+    "https://www.usgs.gov/3d-elevation-program",
+    "Public domain",
+    "U.S. Geological Survey, 3D Elevation Program lidar.",
+)
 
 
 def structure_credits(files: StructureFiles, site: ImagerySite) -> list[dict]:

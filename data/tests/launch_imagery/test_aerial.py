@@ -40,22 +40,49 @@ def test_a_place_in_new_zealand_is_on_its_sheet(lon, lat, scale, sheet):
     assert aerial.nz_sheets(Box(20, x, y, x + 1, y + 1), scale) == [sheet]
 
 
-def test_the_sheets_of_a_photo_have_the_scale_of_their_names():
-    ground = Box.over(14, 177.86, -39.265, 177.87, -39.26)
+class TestSheets:
+    GROUND = Box.over(14, 177.86, -39.265, 177.87, -39.26)
 
-    def answer(request: httpx.Request) -> httpx.Response:
-        names = ("BJ42_10000_0305", "BJ42_10000_0101")
-        links = [{"rel": "item", "href": f"./{name}.json"} for name in names]
-        return httpx.Response(200, json={"links": links})
-
-    photo = sites._linz(2023, 0.25, ("Q1",), "NIWA")
-    with _client(answer) as client:
-        (link,) = aerial._sheets(photo, client, ground)(ground)
-        assert link.endswith(
-            "/hawkes-bay_2023-2024_0.25m/rgbnir/2193/BJ42_10000_0305.tiff"
+    def _client(self) -> httpx.Client:
+        """A catalogue of three surveys, with the same two sheets each."""
+        surveys = (
+            "hawkes-bay/hawkes-bay_2023-2024_0.25m/rgb/2193",
+            "hawkes-bay/hawkes-bay_2023-2024_0.25m/rgbnir/2193",
+            "southland/invercargill_2022_0.1m/rgbnir/2193",
         )
-        with pytest.raises(DownloadError):
-            aerial._sheets(photo, client, Box.over(14, 176, -39.3, 176.1, -39.2))
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/catalog.json":
+                links = [
+                    {"rel": "child", "href": f"./{survey}/collection.json"}
+                    for survey in surveys
+                ]
+            else:
+                names = ("BJ42_10000_0305", "BJ42_10000_0101")
+                links = [{"rel": "item", "href": f"./{name}.json"} for name in names]
+            return httpx.Response(200, json={"links": links})
+
+        return _client(answer)
+
+    @pytest.mark.parametrize(
+        ("region", "year", "metres", "folder"),
+        [
+            ("hawkes-bay", 2023, 0.25, "hawkes-bay/hawkes-bay_2023-2024_0.25m"),
+            ("invercargill", 2022, 0.1, "southland/invercargill_2022_0.1m"),
+        ],
+    )
+    def test_have_the_scale_of_their_names(self, region, year, metres, folder):
+        photo = sites._linz(region, year, metres, ("Q1",), "a council")
+        with self._client() as client:
+            (link,) = aerial._sheets(photo, client, self.GROUND)(self.GROUND)
+            assert link.endswith(f".com/{folder}/rgbnir/2193/BJ42_10000_0305.tiff")
+            with pytest.raises(DownloadError):
+                aerial._sheets(photo, client, Box.over(14, 176, -39.3, 176.1, -39.2))
+
+    def test_a_year_without_a_survey_is_refused(self):
+        photo = sites._linz("invercargill", 2016, 0.1, ("Q1",), "a council")
+        with self._client() as client, pytest.raises(DownloadError, match="_2016"):
+            aerial._sheets(photo, client, self.GROUND)
 
 
 def test_the_newer_file_of_a_quarter_of_a_sheet_comes_first():

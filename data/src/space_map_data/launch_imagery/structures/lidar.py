@@ -34,7 +34,12 @@ _BUCKET = "https://s3-us-west-2.amazonaws.com/usgs-lidar-public"
 _MERCATOR = "EPSG:3857"
 _SHEETS_BUCKET = "https://opentopography.s3.sdsc.edu/pc-bulk"
 # The clouds in sheets, with the scale of those and the names of their files.
-_SHEETS = {"NZ23_Hawkes": (1000, "CL2_{0}_2023_{1}_{2}")}
+_SHEETS = {
+    "NZ23_Hawkes": (1000, "CL2_{0}_2023_{1}_{2}"),
+    "NZ16_Canterbury": (2000, "CL2_{0}_2016_{1}_{2}"),
+    "NZ24_Auckland2": (1000, "CL2_{0}_2024_{1}_{2}"),
+    "NZ21_South": (1000, "CL2_{0}_2020_{1}_{2}"),
+}
 _ZIP = b"PK"
 # Classes of the points: the ground, and what is noise.
 _GROUND, _NOISE = 2, (7, 18)
