@@ -84,6 +84,8 @@ BEV = {"bev-2023250": "20240625/2023250", "bev-2024460": "20250415/2024460"}
 # The Netherlands' finer one, Wallonia's of a spring, and Flanders' of a summer.
 ORTHO_HR, PRINTEMPS, OMZ = "orthoHR", "ortho-printemps", "OMZ"
 ESTRIE = "geomont-estrie"
+# With the last year of its near infrared.
+MAARUUM, _ESTONIAN_INFRARED = "maaruum-ortofoto", 2024
 # The projects of Ontario, with the years of the service that has each.
 ONTARIO = {
     "ALGONQUIN2015": "2013to2017",
@@ -116,6 +118,8 @@ class Photo:
     def has_infrared(self) -> bool:
         if self.collection == SWISSIMAGE:
             return self.year >= _SWISS_INFRARED
+        if self.collection == MAARUUM:
+            return self.year <= _ESTONIAN_INFRARED
         return self.collection not in (GSI, NGS, PNOA, ESTRIE, ACT, BAVARIA, *BEV)
 
     @property
@@ -362,6 +366,23 @@ def _omz(year: int, seasons: tuple[str, ...]) -> Photo:
         # The words that the record of the data asks for.
         attribution=f"Bron: Luchtopnamen Digitaal Vlaanderen, {year}. "
         "Edited by Space Map.",
+    )
+
+
+def _maaruum(year: int, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=MAARUUM,
+        year=year,
+        level=16,
+        metres=0.2,
+        seasons=seasons,
+        source="https://geoportaal.maaruum.ee/eng/spatial-data/orthophotos-p662.html",
+        organisation="Maa- ja Ruumiamet",
+        license="Estonian open data licence",
+        # The licence asks for the title, the year, its owner and its own address.
+        attribution=f"Imagery: orthophoto {year}, Republic of Estonia Land and Spatial "
+        "Development Board (geoportaal.maaruum.ee/opendata-licence). Edited by Space "
+        "Map.",
     )
 
 

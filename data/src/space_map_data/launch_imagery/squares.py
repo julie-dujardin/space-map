@@ -1,8 +1,8 @@
 """Photos and point clouds in files of a square, most of a kilometre: those of
-swisstopo, of the states of Germany, of the Netherlands, of Canada and of the Australian
-Capital Territory, and squares of the height models of Canada, Austria and France. Each
-state of Germany has a host of its own: one more is an entry in ``PHOTOS`` and one in
-``CLOUDS``."""
+swisstopo, of the states of Germany, of the Netherlands, of Estonia, of Canada and of
+the Australian Capital Territory, and squares of the height models of Canada, Austria
+and France. Each state of Germany has a host of its own: one more is an entry in
+``PHOTOS`` and one in ``CLOUDS``."""
 
 import json
 import re
@@ -14,7 +14,7 @@ import httpx
 from rasterio.warp import transform_bounds
 
 from .grid import Box
-from .sites import BAVARIA, BRANDENBURG, NRW, SWISSIMAGE
+from .sites import BAVARIA, BRANDENBURG, MAARUUM, NRW, SWISSIMAGE
 from .structures import act, bdtopo
 from .structures.fetch import fetched
 
@@ -31,6 +31,8 @@ _ONTARIO_FOREST = (
     "https://services1.arcgis.com/TJH5KDher0W13Kgo/arcgis/rest/services/"
     "FRI_Data_Access/FeatureServer/0/query"
 )
+# It finds nothing without a language and a page.
+_MAARUUM = "https://geoportaal.maaruum.ee/index.php?lang_id=2&page_id=662"
 
 
 # West, south, east, north.
@@ -60,8 +62,11 @@ class Product:
     # The names of the models of the surface and of the ground, where the links are
     # those of height models. They leave the name open, and have the square after a #.
     models: tuple[str, ...] = ()
-    # Whether the point clouds do not say their projection.
+    # Whether the point clouds do not say their projection, or not well.
     bare: bool = False
+    # Whether the near infrared of a photo is in a file of its own, before the red and
+    # the green: its link has CIR for RGB.
+    apart: bool = False
 
     def files(self, client: httpx.Client, *ground: Box) -> list[File]:
         """Those on ``ground``, of every year."""
@@ -189,6 +194,26 @@ def _lidar_hd(client: httpx.Client, bounds: Bounds) -> Iterator[str]:
         yield f"{link}#{east}_{north - 1}_{said['date_edition'][:10]}"
 
 
+def _estonia(
+    kind: str, name: str, side: int, client: httpx.Client, bounds: Bounds
+) -> Iterator[str]:
+    """The files of a ``kind`` of Estonia, whose ``name`` has a day after the number of
+    the sheet. The square and the day are after a #."""
+    for x, y in sorted(_squares(_EST97, side, bounds)):
+        east, north = x * side // 1000, y * side // 1000
+        sheet = f"{north - 6000}{east}"
+        if side == _SHEET:
+            # Squares of 100 km, 10 km and 5 km, the last counted from the south-west.
+            sheet = (
+                f"{north // 100 - 59}{east // 100 - 2}{north // 10 % 10}"
+                f"{east // 10 % 10}{y % 2 * 2 + x % 2 + 1}"
+            )
+        url = f"{_MAARUUM}&plugin_act=otsing&andmetyyp={kind}&kaardiruut={sheet}"
+        page = fetched(client, url).decode()
+        for file, day in re.findall(rf"f=({sheet}_{name})", page):
+            yield f"{url}&dl=1&f={file}#{x}_{y}_{day}"
+
+
 def _unlisted(
     crs: str,
     link: Callable[[int, int], str],
@@ -204,6 +229,7 @@ _ATLAS, _CSRS_17, _LAEA = "EPSG:3979", "EPSG:2958", "EPSG:3035"
 _LV95, _RD = "EPSG:2056", "EPSG:28992"
 _UTM_32, _UTM_33 = "EPSG:25832", "EPSG:25833"
 _LAMBERT_93, _REUNION = "EPSG:2154", "EPSG:2975"
+_EST97, _SHEET = "EPSG:3301", 5000
 _SQUARE = r"(?P<east>\d+)[-_](?P<north>\d+)"
 _AHN_SQUARE = r"C_(?P<east>\d+)000_(?P<north>\d+)000"
 PHOTOS = {
@@ -219,13 +245,25 @@ PHOTOS = {
     ),
     BAVARIA: Product(_UTM_32, rf"32{_SQUARE}", partial(_metalink, "dop20rgb")),
     BRANDENBURG: Product(_UTM_33, rf"dop_33{_SQUARE}", partial(_page, "dop/rgbi_tif")),
+    MAARUUM: Product(
+        _EST97,
+        rf"{_SQUARE}_(?P<year>\d{{4}})[\d_-]*$",
+        partial(
+            _estonia,
+            "ortofoto_eesti_rgb",
+            r"OF_RGB_GeoTIFF_(\d{4}[\d_-]*)\.zip",
+            _SHEET,
+        ),
+        side=_SHEET,
+        apart=True,
+    ),
 }
 HRDEM, BEV_ALS = "hrdem_GrandMtl", "bev_als"
 # The LiDAR HD of the mainland of France, and of La Réunion.
 LIDAR_HD, LIDAR_HD_REUNION = "LHD_FXX", "LHD_REU"
 _EDITION = r"(?P<east>\d+)_(?P<north>\d+)_\d{4}-\d\d-\d\d$"
-# The heights are over the sea, as those of the USGS: LN02, DHHN2016, NAP, AHD, EVRF2000
-# in Austria, CGVD2013 in Canada, IGN69 in France and REUN89 on La Réunion.
+# The heights are over the sea, as those of the USGS: LN02, DHHN2016, NAP, EH2000, AHD,
+# EVRF2000 in Austria, CGVD2013 in Canada, IGN69 in France and REUN89 on La Réunion.
 CLOUDS = {
     "swisssurface3d": Product(
         _LV95,
@@ -257,6 +295,13 @@ CLOUDS = {
             _RD,
             lambda x, y: f"{_AHN}/AHN5_KM/01_LAZ/AHN5_C_{x:03}000_{y:03}000.COPC.LAZ",
         ),
+    ),
+    # The flights of Estonia at the usual height, before the leaves.
+    "maaruum_tava": Product(
+        _EST97,
+        rf"{_SQUARE}_(?P<year>\d{{4}})$",
+        partial(_estonia, "lidar_laz_tava", r"(\d{4})_tava\.laz", 1000),
+        bare=True,
     ),
     act.DATASET: Product(
         act.CRS_1994,

@@ -50,7 +50,8 @@ _LIDAR_HD = _lidar(
     # The licence asks for the source and its date.
     "IGN, LiDAR HD, {date}. Edited by Space Map.",
 )
-# What is known of a point cloud by its name, without its year, and of all others.
+# What is known of a point cloud by its name, without its year, and of all others. A
+# credit can have a place for its {date}, a day or that year.
 _LIDARS = {
     "NZ23_Hawkes": _new_zealand(
         "NIWA",
@@ -130,6 +131,15 @@ _LIDARS = {
         "source": "https://open.canada.ca/data/en/dataset/"
         "957782bf-847c-4644-a757-e383c0057995"
     },
+    "maaruum_tava": _lidar(
+        "Maa- ja Ruumiamet",
+        "https://geoportaal.maaruum.ee/eng/spatial-data/elevation-data/"
+        "download-elevation-data-p664.html",
+        "Estonian open data licence",
+        # The licence asks for the title, the year, its owner and its own address.
+        "elevation data {date}, Republic of Estonia Land and Spatial Development Board "
+        "(geoportaal.maaruum.ee/opendata-licence). Edited by Space Map.",
+    ),
     LIDAR_HD: _LIDAR_HD,
     LIDAR_HD_REUNION: _LIDAR_HD,
     "fri_spl": _lidar(
@@ -272,10 +282,10 @@ def photo_attribution(files: StructureFiles, site: ImagerySite) -> str:
 
 def _own_lidar(files: StructureFiles) -> dict | None:
     """What is known of its point cloud, if that is not of the USGS."""
-    known = _LIDARS.get((files.structures.lidar or "").partition("-")[0])
-    if not known:
+    name, _, year = (files.structures.lidar or "").partition("-")
+    if not (known := _LIDARS.get(name)):
         return None
-    line = known["attribution"].replace("{date}", files.lidar_updated)
+    line = known["attribution"].replace("{date}", files.lidar_updated or year)
     return known | {"attribution": line}
 
 

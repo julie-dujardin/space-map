@@ -19,19 +19,23 @@
 - Quebec has a WMS with those that Géomont made of the Estrie, without.
 - The Australian Capital Territory has tiles on the grid of its zone, without near
   infrared.
+- Estonia has files of 5 km in zip archives, and others with the near infrared.
 """
 
 import io
 import json
 import math
 import re
+import shutil
+import tempfile
 import threading
 import time
 import zipfile
 from collections.abc import Callable, Generator, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
-from functools import lru_cache, partial
+from functools import cached_property, lru_cache, partial
+from pathlib import Path
 
 import cv2
 import httpx
@@ -49,6 +53,7 @@ from rasterio.vrt import WarpedVRT
 from rasterio.warp import reproject, transform_bounds
 
 from space_map_data.download.downloader import DownloadError, transient_wait
+from space_map_data.utils.paths import CACHE_DIR
 
 from .grid import Box, shrunk
 from .sites import (
@@ -172,8 +177,11 @@ _TIFF = b"II*\0"
 # Files that are kept for the next blocks: two rows of a site.
 _KEPT = 20
 
-# The links of the files of a photo on a tile, or the files.
-Files = Callable[[Box], Iterator[str | io.BytesIO]]
+# A link to a file, or the file.
+Source = str | io.BytesIO | Path
+# The files of a photo on a tile, or pairs of one in colour and one with the near
+# infrared, the red and the green.
+Files = Callable[[Box], Iterator[Source | tuple[Source, Source]]]
 # The red, green and blue of a block with the number of the file that each pixel
 # is from, 0 for none; then its green and near infrared if the photo has them.
 Block = list[np.ndarray]
@@ -218,13 +226,16 @@ def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], B
 
 
 def _from_files(photo: Photo, agent: str, files: Files, tile: Box) -> Block:
-    """Files of red, green, blue and near infrared if the photo has it: where
-    they overlap the first one with data shows."""
+    """Files of red, green, blue and near infrared if the photo has it, which can be
+    in others: where they overlap the first one with data shows."""
     box, coarse = tile.at(photo.level), tile.at(photo.edge_level)
     colour = np.zeros((4, *box.shape), np.uint8)
     infrared = np.zeros((2, *coarse.shape), np.uint8)
     step = box.shape[0] // coarse.shape[0]
-    for number, link in enumerate(files(tile), 1):
+    for number, found in enumerate(files(tile), 1):
+        apart = isinstance(found, tuple)
+        shown, unseen = found if isinstance(found, tuple) else (found, None)
+        four = photo.has_infrared and not apart
         with (
             rasterio.Env(
                 GDAL_HTTP_USERAGENT=agent,
@@ -232,13 +243,11 @@ def _from_files(photo: Photo, agent: str, files: Files, tile: Box) -> Block:
                 # Each of the workers has its own.
                 **{**GDAL, "GDAL_HTTP_MAX_TOTAL_CONNECTIONS": 1},
             ),
-            _opened(
-                f"/vsicurl/{link}" if isinstance(link, str) else link,
-                photo.has_infrared,
-            ) as source,
+            _opened(_named(shown), four) as source,
+            _opened(_named(unseen), False) if unseen else nullcontext(source) as other,
         ):
             # A file has alpha as its last band, or no more than its colours.
-            alpha = source.count == (4 if photo.has_infrared else 3)
+            alpha = source.count == (4 if four else 3)
             with warped(source, box, Resampling.cubic, alpha) as view:
                 values = view.read([1, 2, 3, view.count])
             take = (values[3] >= 128) & (colour[3] == 0)
@@ -248,13 +257,21 @@ def _from_files(photo: Photo, agent: str, files: Files, tile: Box) -> Block:
             colour[3, take] = number
             if not photo.has_infrared:
                 continue
-            with warped(source, coarse, Resampling.average, False) as view:
-                values = view.read([2, 4])
+            with warped(other, coarse, Resampling.average, False) as view:
+                values = view.read([3, 1] if apart else [2, 4])
             take = colour[3, ::step, ::step] == number
             infrared[:, take] = values[:, take]
         if colour[3].all():
             break
     return [colour, infrared] if photo.has_infrared else [colour]
+
+
+def _named(file: Source) -> str | io.BytesIO:
+    """What GDAL calls it."""
+    if isinstance(file, str):
+        return f"/vsicurl/{file}"
+    # Without the mask of those of Estonia, which has shade as no data.
+    return f"GTIFF_DIR:1:{file}" if isinstance(file, Path) else file
 
 
 @contextmanager
@@ -402,38 +419,60 @@ def _kilometres(photo: Photo, client: httpx.Client, ground: Box) -> Files:
     }
 
     whole, one = lru_cache(_KEPT)(partial(fetched, client)), threading.Lock()
+    archives = _Archives(client)
 
-    def files(tile: Box) -> Iterator[str | io.BytesIO]:
+    def files(tile: Box) -> Iterator[Source | tuple[Source, Source]]:
         for square in sorted(product.squares(tile) & newest.keys()):
             link = newest[square]
-            if not link.endswith((".jp2", ".zip")):
+            if ".zip" in link:
+                links = [link]
+                if product.apart and photo.has_infrared:
+                    links.append(link.replace("rgb", "cir").replace("RGB", "CIR"))
+                with one:
+                    paths = tuple(map(archives.file, links))
+                yield paths if len(paths) == 2 else paths[0]
+                continue
+            if not link.endswith(".jp2"):
                 yield link
                 continue
             # GDAL would read such a file over and over at the host. One at a
             # time: a file takes much memory.
             with one:
-                content = whole(link)
-                photograph = (
-                    _unpacked(content)
-                    if link.endswith(".zip")
-                    else _decoded(content, photo, tile)
-                )
+                photograph = _decoded(whole(link), photo, tile)
             yield photograph
 
     return files
+
+
+class _Archives:
+    """The photos in some zip archives, on disk: one can be 200 MB."""
+
+    def __init__(self, client: httpx.Client) -> None:
+        self._client = client
+        self._there: dict[str, Path] = {}
+
+    @cached_property
+    def _folder(self) -> tempfile.TemporaryDirectory:
+        # Gone with the last reader. The usual folder for these can be in memory.
+        CACHE_DIR.mkdir(exist_ok=True)
+        return tempfile.TemporaryDirectory(prefix="photos-", dir=CACHE_DIR)
+
+    def file(self, link: str) -> Path:
+        if link not in self._there:
+            path = Path(self._folder.name, f"{len(self._there)}.tif")
+            archive = io.BytesIO(fetched(self._client, link))
+            with zipfile.ZipFile(archive) as files, path.open("wb") as out:
+                (name,) = (n for n in files.namelist() if n.endswith(".tif"))
+                with files.open(name) as file:
+                    shutil.copyfileobj(file, out)
+            self._there[link] = path
+        return self._there[link]
 
 
 def _flight(photo: Photo, _client: httpx.Client, _ground: Box) -> Files:
     """The one file of a flight of the BEV, for any tile."""
     link = f"{_BEV}/{BEV[photo.collection]}_Mosaik_RGB.tif"
     return lambda _tile: iter([link])
-
-
-def _unpacked(archive: bytes) -> io.BytesIO:
-    """The TIFF in a zip archive, which also has files about it."""
-    with zipfile.ZipFile(io.BytesIO(archive)) as files:
-        (name,) = (name for name in files.namelist() if name.endswith(".tif"))
-        return io.BytesIO(files.read(name))
 
 
 def _decoded(content: bytes, photo: Photo, tile: Box) -> io.BytesIO:

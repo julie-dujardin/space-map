@@ -240,7 +240,8 @@ class TestPhotos:
         assert not photo.has_infrared
         assert [*files(WETTZELL)] == links[:1]
 
-    def test_a_file_of_brandenburg_is_in_an_archive(self):
+    def test_a_file_of_brandenburg_is_in_an_archive(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(aerial, "CACHE_DIR", tmp_path)
         product = PHOTOS[sites.BRANDENBURG]
         ((east, north),) = product.squares(POTSDAM)
         archive = _zipped(
