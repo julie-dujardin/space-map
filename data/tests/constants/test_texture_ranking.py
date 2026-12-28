@@ -290,10 +290,15 @@ class TestCheckLayer:
             ({"crop": BOX, "lat_range": [0, 9], "centre": [0, 0]}, "a round map"),
             ({"crop": BOX, "lat_range": [0, 9], "turn": 20}, "by any angle"),
             ({"crop": BOX, "lat_range": [0, 9], "sheets": [{}]}, "`crop` box"),
-            ({"dead_columns": [[0, 1]]}, "needs `tiles: false`"),
+            ({"dead_columns": [[0, 1]], "tiles": False}, "a map of values"),
+            (
+                _scaled({"stops": STOPS})
+                | {"colour_from_scale": True, "dead_columns": [[0, 1]]},
+                "with `tiles: false`",
+            ),
             ({"crop": BOX, "lat_range": [0, 9], "insets": []}, "no `insets`"),
             ({"crop": BOX, "lat_range": [0, 9], "brightness": []}, "no `brightness`"),
-            ({"layer": None, "dead_columns": [[0, 1]]}, "needs `tiles: false`"),
+            ({"blank_columns": [[0, 1]]}, "`crop` box"),
             (
                 _scaled({"stops": STOPS})
                 | {"colour_from_scale": True, "dead_column": 0},

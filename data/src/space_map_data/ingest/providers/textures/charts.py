@@ -20,13 +20,14 @@ import tifffile
 from PIL import Image
 
 from . import config
+from .image_io import fill_nodata
 
 log = logging.getLogger(__name__)
 
 # Bump when the drawing changes, so that every chart is drawn again.
 RECIPE = 1
-# The manifest values that place a sheet.
-_PLACEMENT = (
+# The manifest values that place a sheet, and those that blank a part of it.
+_SHEET_KEYS = (
     "file",
     "crop",
     "projection",
@@ -35,6 +36,8 @@ _PLACEMENT = (
     "turn",
     "centre",
     "reach",
+    "nodata",
+    "blank_columns",
 )
 # Pixels drawn at once, along each axis. OpenCV takes no 32768 samples.
 _BLOCK = 1024
@@ -58,9 +61,9 @@ def is_chart(entry: dict) -> bool:
 
 
 def chart_sheets(entry: dict) -> list[dict]:
-    """The sheets of a chart, each with the values that place it."""
+    """The sheets of a chart, each with the values that draw it."""
     return [
-        {key: sheet[key] for key in _PLACEMENT if key in sheet}
+        {key: sheet[key] for key in _SHEET_KEYS if key in sheet}
         for sheet in (entry, *(entry.get("sheets") or []))
     ]
 
@@ -307,6 +310,10 @@ def compose(entry: dict, source_dir: Path) -> Path:
             name = sheet["file"]
             with Image.open(source_dir / name) as img:
                 scan = np.array(img if img.mode == "RGB" else img.convert("RGB"))
+        scan = fill_nodata(scan, sheet.get("nodata"))
+        for first, last in sheet.get("blank_columns", []):
+            columns = first + np.arange((last - first) % scan.shape[1] + 1)
+            scan[:, columns % scan.shape[1]] = config.NO_DATA_RGB
         tone = None
         if matching:
             image, shown = _small_map(sheet, scan)

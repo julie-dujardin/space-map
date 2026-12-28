@@ -924,7 +924,7 @@ class Layer:
     # The colour of the ground outside a band of latitude. Without it the edge
     # rows of the band repeat there.
     blank: tuple[float, ...] | None = None
-    # The level of a grey band that marks ground with no data.
+    # The highest level of ground with no data, in every band of a picture.
     nodata: int | None = None
     # Give the values as the fields of a ``ValueCoding``, with their gaps.
     shares: bool = False
@@ -950,9 +950,8 @@ class Layer:
         if self.to_values is None:
             band = self._stored(y0, y1, c0, c1)
             if self.grey:
-                band = fill_nodata(band, self.nodata)
                 band = np.repeat(band[..., None], 3, axis=-1)
-            return np.ascontiguousarray(band)
+            return np.ascontiguousarray(fill_nodata(band, self.nodata))
         if self.shares:
             band = self.to_values(self._stored(y0, y1, c0, c1))
             known = np.isfinite(band)

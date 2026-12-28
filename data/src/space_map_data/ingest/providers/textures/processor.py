@@ -47,7 +47,6 @@ from .image_io import (
     colour_ramp,
     colour_values,
     mend_column,
-    mend_columns,
     open_displacement_source,
     open_height_raster,
     open_image,
@@ -686,6 +685,8 @@ class TextureProcessor:
             )
         elif "units" in entry:
             img = open_units(path, entry["units"])
+        elif charts.is_chart(entry):
+            img = open_image(path)
         else:
             img = open_image(path, nodata=entry.get("nodata"))
         source_dims = (
@@ -693,16 +694,10 @@ class TextureProcessor:
             if "units" in entry
             else raster_size(path, entry.get("values"))
         )
-        # The manifest counts the columns of the file. A wide file is averaged.
-        block, last = max(1, source_dims[0] // img.width), img.width - 1
         if "dead_column" in entry:
-            img = mend_column(img, min(entry["dead_column"] // block, last))
-        if "dead_columns" in entry and not entry.get("colour_from_scale"):
-            runs = [
-                [min(column // block, last) for column in run]
-                for run in entry["dead_columns"]
-            ]
-            img = mend_columns(img, runs)
+            # The manifest counts the columns of the file. A wide file is averaged.
+            block = max(1, source_dims[0] // img.width)
+            img = mend_column(img, min(entry["dead_column"] // block, img.width - 1))
         if (
             "lat_range" in entry
             and not entry.get("colour_from_scale")
@@ -1192,10 +1187,6 @@ class TextureProcessor:
                     if blank := blank_of(spec):
                         layer = replace(layer, blank=blank)
                     if "nodata" in spec:
-                        if not layer.grey:
-                            raise ValueError(
-                                f"{path.name}: `nodata` is for a plain grey TIFF"
-                            )
                         layer = replace(layer, nodata=spec["nodata"])
                     layers.append(layer)
             if max_level is None:

@@ -196,7 +196,12 @@ class TestMemmapPage:
         layer = tiles.open_colour_layer(tmp_path / "map.tif", tiles.Placement())
         assert isinstance(layer.pixels, np.memmap) and layer.planar
         assert (layer.width, layer.height) == (16, 8)
-        assert np.array_equal(layer.rows(0, 8), np.moveaxis(planes, 0, -1))
+        colour = np.moveaxis(planes, 0, -1)
+        assert np.array_equal(layer.rows(0, 8), colour)
+        # The first pixel is [0, 128, 0], and the next ones are brighter.
+        gaps = replace(layer, nodata=128).rows(0, 8)
+        assert gaps[0, 0].tolist() == [72] * 3
+        assert np.array_equal(gaps[0, 1:], colour[0, 1:])
 
     def test_grey_band_is_mapped_and_read_as_colour(self, tmp_path):
         """A greyscale mosaic of a whole planet must not be decoded to RGB at
@@ -209,7 +214,7 @@ class TestMemmapPage:
         assert band.shape == (3, 16, 3)
         assert all(np.array_equal(band[..., c], grey[2:5]) for c in range(3))
         gaps = replace(layer, nodata=40).rows(2, 3)[0, :, 0]
-        assert gaps.tolist() == [*range(32, 40), 72, *range(41, 48)]
+        assert gaps.tolist() == [72] * 9 + [*range(41, 48)]
 
     def test_source_too_large_to_decode_whole_is_refused(self, tmp_path, monkeypatch):
         Image.new("RGB", (64, 32)).save(tmp_path / "map.png")
@@ -1415,11 +1420,6 @@ class TestProcessTiles:
         row = _stitch(tmp_path / "tiles" / "naif-499", 1)[TILE].astype(int)
         assert np.abs(row[TILE // 2] - 72).max() < 6
         assert np.abs(row[2 * TILE] - 200).max() < 6
-
-    def test_a_colour_map_takes_no_nodata(self, tmp_path, monkeypatch):
-        entry = self._colour_entry(tmp_path, nodata=0)
-        with pytest.raises(ValueError, match="plain grey TIFF"):
-            self._processor(monkeypatch, tmp_path, [entry]).process_tiles()
 
     def test_map_of_one_level_has_no_caps(self, tmp_path, monkeypatch):
         entry = self._colour_entry(tmp_path, tiles_max_level=0)

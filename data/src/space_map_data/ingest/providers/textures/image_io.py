@@ -58,12 +58,13 @@ def _has_alpha(img: Image.Image) -> bool:
     return "A" in img.getbands() or "transparency" in img.info
 
 
-def fill_nodata(grey: np.ndarray, nodata: int | None) -> np.ndarray:
-    """A grey band with the level that marks no data as the grey of unmapped
-    ground."""
+def fill_nodata(pixels: np.ndarray, nodata: int | None) -> np.ndarray:
+    """``pixels``, with their bands last, and those with no band over ``nodata``
+    in the grey of unmapped ground."""
     if nodata is None:
-        return grey
-    return np.where(grey == nodata, np.uint8(config.NO_DATA_RGB[0]), grey)
+        return pixels
+    blank = (pixels <= nodata).all(-1, keepdims=True)
+    return np.where(blank, np.uint8(config.NO_DATA_RGB[0]), pixels)
 
 
 def _open_large_tiff(path: Path, nodata: int | None = None) -> Image.Image | None:
@@ -79,8 +80,6 @@ def _open_large_tiff(path: Path, nodata: int | None = None) -> Image.Image | Non
         # Not a palette, and not a scan where white is zero.
         grey = page.axes == "YX" and page.photometric == tifffile.PHOTOMETRIC.MINISBLACK
         if factor < 2 or page.dtype != np.uint8 or not (planar or chunky or grey):
-            return None
-        if nodata is not None and not grey:
             return None
         samples = memmap_page(path, page)
     if samples is None:
@@ -109,7 +108,7 @@ def open_image(
     path: Path, keep_alpha: bool = False, nodata: int | None = None
 ) -> Image.Image:
     """Open an image as RGB, or as RGBA when ``keep_alpha`` and the source has one.
-    ``nodata`` is the level of no data in a grey TIFF wide enough to average.
+    ``nodata`` is the highest level of no data, in a TIFF wide enough to average.
 
     Cloud overlays carry their coverage mask in alpha, so flattening them to
     RGB renders the whole planet under an opaque sheet.
@@ -119,7 +118,7 @@ def open_image(
     ):
         return large
     if nodata is not None:
-        raise ValueError(f"{path.name}: `nodata` is for a wide plain grey TIFF")
+        raise ValueError(f"{path.name}: `nodata` is for a wide plain TIFF")
     try:
         img = Image.open(path)
     except Exception:
@@ -195,23 +194,6 @@ def mend_column(img: Image.Image, column: int) -> Image.Image:
     pixels[:, column] = mean_column(
         pixels[:, (column - 1) % width], pixels[:, (column + 1) % width]
     )
-    return Image.fromarray(pixels)
-
-
-def mend_columns(img: Image.Image, runs: list[list[int]]) -> Image.Image:
-    """``img`` with each run of columns, ``[first, last]``, faded from the
-    column on one side of it to the one on the other. A run whose ``first`` is
-    past its ``last`` goes over the seam."""
-    pixels = np.array(img)
-    width = pixels.shape[1]
-    for first, last in runs:
-        count = (last - first) % width + 1
-        west = pixels[:, (first - 1) % width].astype(np.float32)
-        east = pixels[:, (last + 1) % width].astype(np.float32)
-        for step in range(count):
-            share = (step + 1) / (count + 1)
-            mixed = west + (east - west) * share
-            pixels[:, (first + step) % width] = np.rint(mixed)
     return Image.fromarray(pixels)
 
 

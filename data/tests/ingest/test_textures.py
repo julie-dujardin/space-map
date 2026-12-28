@@ -41,7 +41,6 @@ from space_map_data.ingest.providers.textures.harmonics import (
 )
 from space_map_data.ingest.providers.textures.image_io import (
     colour_values,
-    mend_columns,
     open_image,
     place_on_globe,
     repair_thin_gaps,
@@ -527,11 +526,8 @@ class TestProcessSingleFrame:
             first = np.asarray(image.convert("RGB"))[:, 0].astype(int)
         assert np.abs(first - 120).max() < 12
 
-    @pytest.mark.parametrize(
-        "dead", [{"dead_column": 510}, {"dead_columns": [[508, 511]], "tiles": False}]
-    )
-    def test_a_wide_file_keeps_its_size_and_the_place_of_its_dead_columns(
-        self, tmp_path, monkeypatch, dead
+    def test_a_wide_file_keeps_its_size_and_the_place_of_its_dead_column(
+        self, tmp_path, monkeypatch
     ):
         """The picture is averaged to 128 px, the numbers are of the file."""
         entry = {
@@ -542,7 +538,7 @@ class TestProcessSingleFrame:
             "attribution": "Test attribution",
             "file": "mercury.tif",
             "type": "cylindrical",
-            **dead,
+            "dead_column": 510,
         }
         proc = TestProcessMonthly._make_processor(monkeypatch, tmp_path, entry)
         monkeypatch.setattr(config, "WEBP_MAX", 128)
@@ -1320,8 +1316,20 @@ class TestOpenLargeTiff:
         averaged = np.asarray(open_image(path, nodata=0)).tolist()
         assert averaged == [[[72] * 3, [200] * 3]]
         tifffile.imwrite(path, np.stack([pixels] * 3, -1), photometric="rgb")
+        assert np.asarray(open_image(path, nodata=0)).tolist() == averaged
+        monkeypatch.setattr(config, "WEBP_MAX", 3)
         with pytest.raises(ValueError, match="`nodata`"):
             open_image(path, nodata=0)
+
+    def test_colour_has_no_data_where_every_band_is_dark(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(config, "WEBP_MAX", 2)
+        pixels = np.zeros((2, 4, 3), np.uint8)
+        pixels[:, :2] = [5, 0, 3]
+        pixels[:, 2:] = [5, 0, 6]
+        path = tmp_path / "a.tif"
+        tifffile.imwrite(path, pixels, photometric="rgb")
+        img = np.asarray(open_image(path, nodata=5))
+        assert img.tolist() == [[[72] * 3, [5, 0, 6]]]
 
 
 class TestPlaceOnGlobe:
@@ -1334,15 +1342,6 @@ class TestPlaceOnGlobe:
         assert img[:, 0].tolist() == [self.GREY, *[[200] * 3] * 2, *[[0] * 3] * 2] + [
             self.GREY
         ]
-
-
-class TestMendColumns:
-    def test_a_run_fades_between_its_sides(self):
-        """The second run goes over the seam."""
-        row = [9, 40, 9, 9, 10, 50, 9]
-        img = Image.fromarray(np.array([[[v] * 3 for v in row]], np.uint8))
-        mended = np.asarray(mend_columns(img, [[2, 3], [6, 0]]))
-        assert mended[0, :, 0].tolist() == [43, 40, 30, 20, 10, 50, 47]
 
 
 class TestColourFromScale:
@@ -1767,7 +1766,8 @@ class TestColourFromScale:
             (chart, chart | {"turn": 180}),
             (chart, chart | {"sheets": [chart]}),
             (geology, geology | {"units": recoloured}),
-            (geology, geology | {"dead_columns": [[0, 1]]}),
+            (chart, chart | {"nodata": 0}),
+            (chart, chart | {"blank_columns": [[0, 1]]}),
             (entry, entry | {"nodata": 0}),
             (entry, entry | {"grid": [["a.tif", "b.tif"]]}),
         ):

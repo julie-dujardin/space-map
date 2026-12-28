@@ -139,6 +139,24 @@ class TestCompose:
         assert np.ptp(far.mean((0, 1))) < 3
         assert far.std() > 20
 
+    def test_blank_parts_of_a_sheet_are_grey(self, tmp_path):
+        """The second run of columns goes over the edge of the sheet."""
+        scan = np.full((200, 400, 3), 200, np.uint8)
+        scan[:, 100:140] = 0
+        scan[:, 200:240] = [0, 0, 90]
+        Image.fromarray(scan).save(tmp_path / "a.png")
+        entry = {
+            "file": "a.png",
+            "crop": [0, 0, 400, 200],
+            "lat_range": [-90, 90],
+            "nodata": 0,
+            "blank_columns": [[300, 309], [390, 9]],
+        }
+        row = tifffile.imread(charts.compose(entry, tmp_path))[100].tolist()
+        grey = list(config.NO_DATA_RGB)
+        assert all(row[x] == grey for x in (0, 7, 120, 305, 392, 399))
+        assert row[220] == [0, 0, 90] and row[280] == row[20] == [200] * 3
+
     def test_a_changed_value_replaces_the_map(self, tmp_path):
         entry = self._entry(tmp_path)
         first = charts.compose(entry, tmp_path)

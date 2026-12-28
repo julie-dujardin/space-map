@@ -288,7 +288,8 @@ def _check_sheet(sheet: dict, where: str) -> None:
     `orthographic`, half of the globe as seen from far away, or `stereographic`
     about a pole, down to the other end of its `lat_range`. The ground near the
     limb of an orthographic map is a few pixels wide: `reach` is how far from
-    the centre, in degrees, the map is used."""
+    the centre, in degrees, the map is used. `blank_columns` are runs of columns
+    of the sheet that hold no map, as [first, last]."""
     projection = sheet.get("projection")
     if "crop" not in sheet or len(sheet["crop"]) != 4:
         raise ValueError(f"{where}: a chart needs the `crop` box of its map")
@@ -314,7 +315,13 @@ def _check_chart(entry: dict, where: str) -> None:
     """Check a map that is drawn from scanned sheets. Each of its other
     `sheets` fills the ground that the ones before it leave blank, in their
     colours with `match_tones`."""
-    if not entry.keys() & {"crop", "projection", "sheets", "match_tones"}:
+    if not entry.keys() & {
+        "crop",
+        "projection",
+        "sheets",
+        "match_tones",
+        "blank_columns",
+    }:
         return
     if entry.get("colour_from_scale"):
         raise ValueError(f"{where}: a chart has its own colours")
@@ -395,9 +402,10 @@ def check_layer(entry: dict, where: str) -> None:
         raise ValueError(f"{where}: `masks` are files, for a map of values")
     _check_chart(entry, where)
     _check_units(entry, where)
-    # The pyramid build mends one `dead_column` only.
-    if "dead_columns" in entry and entry.get("tiles") is not False:
-        raise ValueError(f"{where}: `dead_columns` needs `tiles: false`")
+    if "dead_columns" in entry and not (coloured and entry.get("tiles") is False):
+        raise ValueError(
+            f"{where}: `dead_columns` is for a map of values with `tiles: false`"
+        )
     if coloured and "dead_column" in entry:
         raise ValueError(f"{where}: gaps in values are their `nodata`")
     variant = entry.get("variant")

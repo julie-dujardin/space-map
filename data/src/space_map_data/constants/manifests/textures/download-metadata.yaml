@@ -45,14 +45,14 @@
 # other maps on the same grid: ground with no value in one of them has none here.
 #
 # `lat_range` is the band of latitude that a map covers. The ground outside it
-# is grey, and so is ground at the `nodata` level of a grey map.
+# is grey, and so is ground where no band of a picture is over `nodata`.
 # For a scanned chart, `crop` is the box of the map on the sheet, in pixels
 # (left, top, right, bottom), and `projection: mercator` its projection. With
 # `match_tones` the `sheets` of a chart take the colours of the ones before
-# them.
-# `dead_columns` lists runs of columns with no picture, as [first, last]. They
-# take the colours on both sides, and it needs `tiles: false`. In a raster of
-# values a run is up to 8 columns wide.
+# them. `blank_columns` lists runs of columns of a sheet that hold no map, as
+# [first, last]: they are grey.
+# `dead_columns` lists runs of up to 8 columns with wrong values in a raster of
+# values. They take the values on both sides, and it needs `tiles: false`.
 #
 # `tiles: false` builds no pyramid, for a map that the tiers hold whole.
 #
@@ -1086,6 +1086,8 @@ bodies:
     name: colour-ratio
   file: Lunar_Clementine_UVVIS_Warp_ClrRatio_Global_200m.tif
   type: cylindrical
+  # The black of the gaps is noisy. The darkest ground has a band at 114.
+  nodata: 18
 
 # Moon LRO LOLA height map lives in its own asset dir (displacement/moon/),
 # like night/ and bathymetry/.
@@ -2083,8 +2085,11 @@ bodies:
     name: colour-ratio
   file: Vesta_Dawn_HAMO_MinRatio_DLR_global_74ppd_IAU.tif
   type: cylindrical
-  # The seam of the original sheet, and the white border of this one.
-  dead_columns: [[24408, 24433], [26633, 22]]
+  # Red and blue are inverse ratios, so all ground has a band at 120 or more.
+  # The edges of the gaps are blurred: under half of that is mostly gap.
+  nodata: 60
+  # The blurred seam of the original sheet, and the white border of this one.
+  blank_columns: [[24415, 24427], [26635, 20]]
   crop: [0, 1, 26640, 13308]
   lat_range: [-89.8378, 89.9865]
   tiles: false
