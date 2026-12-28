@@ -28,8 +28,22 @@ const maps = {
 		absolute_radius: true
 	},
 	layers: [
-		{ ...credit, id: 'thorium', kind: 'composition', name: 'thorium', tiers: ['low'] },
-		{ ...credit, id: 'elevation', kind: 'relief', name: 'elevation', from: 'displacement' }
+		{
+			...credit,
+			id: 'thorium',
+			map_type: 'thorium',
+			kind: 'composition',
+			name: 'thorium',
+			tiers: ['low']
+		},
+		{
+			...credit,
+			id: 'elevation',
+			map_type: 'elevation',
+			kind: 'relief',
+			name: 'elevation',
+			from: 'displacement'
+		}
 	]
 } as unknown as SurfaceMaps;
 const radii = { a: 289, b: 280, c: 229 };

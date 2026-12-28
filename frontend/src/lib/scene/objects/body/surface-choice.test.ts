@@ -8,7 +8,12 @@ vi.mock('#lib/scene/settings.svelte.ts', () => ({ sceneSettings: () => chosen })
 
 const best = { id: 'naif-499' };
 const other = { id: 'naif-499_alt', distribution: 'site-only' as const };
-const relief = { id: 'naif-499_displacement', kind: 'relief', name: 'elevation' };
+const relief = {
+	id: 'naif-499_displacement',
+	map_type: 'elevation',
+	kind: 'relief',
+	name: 'elevation'
+};
 const pick = () => pickSurface('naif-499', [best, other], [relief])?.id;
 
 describe('pickSurface', () => {
@@ -52,10 +57,35 @@ describe('pickSurface', () => {
 		configureHost({ textures: 'site-only' });
 		expect(ariel()).toEqual(albers);
 	});
+
+	describe('with a choice of its own', () => {
+		const own = (choice?: string | null) =>
+			pickSurface('naif-499', [best, other], [relief, gravity], choice)?.id;
+		const gravity = { id: 'g', map_type: 'gravity', kind: 'fields', name: 'gravity-mars' };
+
+		it('takes a type or an id', () => {
+			expect(own('gravity')).toBe(gravity.id);
+			expect(own(relief.id)).toBe(relief.id);
+		});
+
+		it('draws the best map for a type it does not have or may not serve', () => {
+			expect(own('gravity-mars')).toBe(best.id);
+			const barred = { ...gravity, distribution: 'site-only' as const };
+			expect(pickSurface('naif-499', [best], [barred], 'gravity')).toEqual(best);
+		});
+
+		it('puts it before the settings, also where it is the best map', () => {
+			chosen.surfaceMaps = { 'naif-499': relief.id };
+			expect(own('gravity')).toBe(gravity.id);
+			expect(own('hydrogen')).toBe(best.id);
+			expect(own(null)).toBe(best.id);
+			expect(own()).toBe(relief.id);
+		});
+	});
 });
 
 it('shows the terrain under the look and the height of the ground alone', () => {
-	const layer = (kind: string) => ({ id: kind, kind, name: kind });
+	const layer = (kind: string) => ({ id: kind, map_type: kind, kind, name: kind });
 	const shown = [undefined, {}, layer('visible'), relief];
 	expect(shown.map((map) => showsTerrain(map))).toEqual(shown.map(() => true));
 	const others = ['infrared', 'radar', 'composition', 'fields', 'historical', 'geology', 'new'];

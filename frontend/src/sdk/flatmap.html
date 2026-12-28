@@ -80,6 +80,7 @@
 				flex: 1 1 0;
 			}
 			#projection,
+			#surfacemap,
 			#body {
 				width: 100%;
 			}
@@ -173,6 +174,9 @@
 				<option value="naif-502">Europa</option>
 			</select>
 
+			<label for="surfacemap">Surface map</label>
+			<select id="surfacemap"></select>
+
 			<label for="projection">Projection</label>
 			<select id="projection"></select>
 
@@ -232,9 +236,17 @@
 		</aside>
 
 		<script type="module">
-			import { createFlatMap, dateToJD, graticule, pathFor, PROJECTION_IDS } from './spacemap.js';
+			import {
+				createFlatMap,
+				dateToJD,
+				fetchSurfaceMapTypes,
+				graticule,
+				pathFor,
+				PROJECTION_IDS
+			} from './spacemap.js';
 
 			// ?data=<export root> ?lang=<bcp47> ?body=<object id> ?projection=<id> ?nc=1
+			// ?map=<type>                         a surface map, such as gravity
 			// ?tiles=<tile host>                  surface tiles past the whole-body maps
 			// ?zoom= ?lat= ?lon= ?clip=<degrees>  the opening view
 			// ?date=<iso>                         which monthly or dated picture
@@ -272,6 +284,7 @@
 			if (dataUrl) options.dataUrl = dataUrl;
 			if (tilesUrl) options.tilesUrl = tilesUrl;
 			if (params.has('lang')) options.locale = params.get('lang');
+			if (params.has('map')) options.surfaceMap = params.get('map');
 			if (params.has('projection')) options.projection = params.get('projection');
 			for (const [param, key] of [
 				['zoom', 'zoom'],
@@ -304,6 +317,36 @@
 
 			$('body').value = options.body;
 			$('projection').value = map.viewState.projection;
+
+			const showMap = () => ($('surfacemap').value = map.surfaceMap ?? '');
+
+			// The types this body has, by group. A type outlasts a change of body: the
+			// select shows what is drawn, which is the default map where there is none.
+			const listMaps = async (body) => {
+				const groups = new Map([['', [new Option('Default', '')]]]);
+				for (const { type, kind } of await fetchSurfaceMapTypes(body)) {
+					if (!groups.has(kind)) groups.set(kind, []);
+					groups.get(kind).push(new Option(type, type));
+				}
+				$('surfacemap').replaceChildren(
+					...[...groups].map(([label, options]) => {
+						const group = Object.assign(document.createElement('optgroup'), { label });
+						group.append(...options);
+						return group;
+					})
+				);
+				showMap();
+			};
+			listMaps(options.body).catch(fail);
+			$('surfacemap').onchange = async () => {
+				try {
+					await map.setSurfaceMap($('surfacemap').value || null);
+					$('error').hidden = true;
+				} catch (e) {
+					fail(e);
+					showMap();
+				}
+			};
 
 			// Layers are whatever the body actually has: Earth ships clouds and
 			// night lights, Mars neither. Rebuilt whenever that set changes.
@@ -390,6 +433,7 @@
 			$('body').onchange = async () => {
 				try {
 					await map.setBody($('body').value);
+					await listMaps($('body').value);
 					$('error').hidden = true;
 				} catch (e) {
 					fail(e);

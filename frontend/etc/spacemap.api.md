@@ -186,6 +186,15 @@ export interface CirclePointsOptions {
 }
 
 // @public
+export interface ClassScale {
+	// (undocumented)
+	classes: readonly {
+		colour: string;
+		label: string;
+	}[];
+}
+
+// @public
 export interface ClockState {
 	// (undocumented)
 	date: Date;
@@ -403,6 +412,9 @@ export function fetchPanoramaIndex(
 // @public
 export function fetchPanoramas(bodyId: string): Promise<PanoramaEntry[]>;
 
+// @public
+export function fetchSurfaceMapTypes(bodyId?: string): Promise<SurfaceMapType[]>;
+
 // @public (undocumented)
 export function findPanorama(entries: PanoramaEntry[], at: string | null): PanoramaEntry | null;
 
@@ -509,9 +521,11 @@ export class FlatMap {
 	setLimits(limits: FlatMapLimits): this;
 	// (undocumented)
 	setProjection(id: ProjectionId, options?: ProjectionOptions): void;
+	setSurfaceMap(type: string | null): Promise<void>;
 	setTime(jd: number): void;
 	// (undocumented)
 	setView(view: Partial<FlatViewState>): void;
+	get surfaceMap(): string | null;
 	// @internal
 	tileStepDeg(lon: number, lat: number): number | null;
 	// @internal
@@ -574,6 +588,7 @@ export interface FlatMapOptions {
 	limits?: FlatMapLimits;
 	// (undocumented)
 	projection?: ProjectionId;
+	surfaceMap?: string | null;
 	zoom?: number;
 }
 
@@ -803,6 +818,7 @@ export interface LayerInfo {
 	kind: 'raster' | 'vector';
 	// (undocumented)
 	label: string;
+	surfaceMap?: SurfaceMapInfo;
 	// (undocumented)
 	visible: boolean;
 }
@@ -913,6 +929,9 @@ export interface MapOptions extends CommonOptions, SpaceMapOptions {
 	};
 }
 
+// @public (undocumented)
+export type MapScale = NumericScale | WordScale | ClassScale;
+
 // @public
 export interface Marker {
 	// (undocumented)
@@ -964,6 +983,14 @@ export type Notice =
 
 // @public (undocumented)
 export type NoticeTopic = Notice['topic'];
+
+// @public
+export interface NumericScale {
+	log?: true;
+	// (undocumented)
+	stops: readonly (readonly [number, string])[];
+	unit?: string;
+}
 
 // @public
 export type OffsetKm = readonly [number, number, number];
@@ -1797,6 +1824,17 @@ export interface SurfaceCircleOptions extends ShapeStyle {
 	steps?: number;
 }
 
+// @public
+export interface SurfaceMapInfo extends SurfaceMapType {
+	scale?: MapScale;
+}
+
+// @public
+export interface SurfaceMapType {
+	kind: string;
+	type: string;
+}
+
 // @public (undocumented)
 export interface SurfacePolygonOptions extends SurfaceShapeOptions {
 	fill?: string;
@@ -1989,6 +2027,12 @@ export interface ViewState {
 	// (undocumented)
 	centerY: number;
 	zoom: number;
+}
+
+// @public
+export interface WordScale {
+	colours: readonly string[];
+	ends: readonly [string, string];
 }
 
 // (No @packageDocumentation comment for this package)

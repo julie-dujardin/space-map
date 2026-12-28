@@ -17,7 +17,7 @@ export interface MapObserver {
 
 /** Values against colours: linear in sRGB between the stops, flat past them. */
 export interface NumericScale {
-	/** The unit's message slug; absent for a pure number. */
+	/** A slug such as `kilometre`; absent for a pure number. */
 	unit?: string;
 	/** The ramp goes by the logarithm of the value. Never on a relief. */
 	log?: true;
@@ -26,7 +26,9 @@ export interface NumericScale {
 
 /** A ramp with no numbers, only a word at each end. */
 export interface WordScale {
+	/** Slugs, such as `less` and `more`. */
 	ends: readonly [string, string];
+	/** Evenly spaced from the first end to the second. */
 	colours: readonly string[];
 }
 
@@ -45,8 +47,23 @@ export interface HeightDatum {
 	polar_radius_km: number;
 }
 
+/** The kinds of a layer, in the order that a list shows them. */
+export const LAYER_KINDS = [
+	'visible',
+	'ultraviolet',
+	'infrared',
+	'radar',
+	'composition',
+	'relief',
+	'fields',
+	'geology',
+	'historical'
+] as const;
+
 /** What the block of a layer has besides its picture and its credit. */
 export interface LayerFields {
+	/** What it shows, in one word for all worlds. `type` is its projection. */
+	map_type: string;
 	kind: string;
 	name: string;
 	scale?: MapScale;
@@ -56,10 +73,11 @@ export interface LayerFields {
 	datum?: HeightDatum;
 }
 
-/** A map in the index. A default or an alternate has no kind and no name. */
+/** A map in the index. Only a layer has a type, a kind and a name. */
 export interface SurfaceMapEntry {
 	id: string;
 	role: 'default' | 'alternate' | 'layer';
+	map_type?: string;
 	kind?: string;
 	name?: string;
 	observers?: readonly MapObserver[];
@@ -95,18 +113,52 @@ export function chosenMap(
 	return world.choices.find((map) => map.id === chosen[world.bodyId]);
 }
 
-let index: Promise<MappedWorld[]> | null = null;
+/** Kept as the export has it: what this embed may serve can change. */
+let index: Promise<Record<string, SurfaceMapEntry[]>> | null = null;
 
 /** The worlds that have a choice of maps. Empty for an export with no index. */
-export function fetchMappedWorlds(): Promise<MappedWorld[]> {
+export async function fetchMappedWorlds(): Promise<MappedWorld[]> {
 	index ??= (async () => {
 		const response = await fetch(`${dataBase()}/v1/surface-maps.json`);
-		if (response.status === 404) return [];
+		if (response.status === 404) return {};
 		if (!response.ok) throw new Error(`surface-maps.json: ${response.status}`);
-		return mappedWorlds(await response.json());
+		return response.json();
 	})().catch((err) => {
 		index = null;
 		throw err;
 	});
-	return index;
+	return mappedWorlds(await index);
+}
+
+/** What a surface map shows, as {@link fetchSurfaceMapTypes} lists it. */
+export interface SurfaceMapType {
+	/** What it shows, such as `gravity`, `elevation` or `cassini-1679`. A world
+	 *  has one map of a type at most. */
+	type: string;
+	/** The group to list it under: `visible`, `ultraviolet`, `infrared`,
+	 *  `radar`, `composition`, `relief`, `fields`, `geology` or `historical`. */
+	kind: string;
+}
+
+/** A kind that is newer than this build goes last. */
+function kindRank(kind: string): number {
+	const rank = (LAYER_KINDS as readonly string[]).indexOf(kind);
+	return rank < 0 ? LAYER_KINDS.length : rank;
+}
+
+/** The types of surface map that the world `bodyId` has besides its default
+ *  map, or that any world has where it is left out. Group by group, and by name
+ *  in a group. Empty for a world with its default map alone. Leaves out the maps
+ *  this page may not draw: see `includeNonCommercial`. */
+export async function fetchSurfaceMapTypes(bodyId?: string): Promise<SurfaceMapType[]> {
+	const types = new Map<string, SurfaceMapType>();
+	for (const world of await fetchMappedWorlds()) {
+		if (bodyId !== undefined && world.bodyId !== bodyId) continue;
+		for (const { map_type: type, kind } of world.choices) {
+			if (type && kind) types.set(type, { type, kind });
+		}
+	}
+	return [...types.values()].sort(
+		(a, b) => kindRank(a.kind) - kindRank(b.kind) || (a.type < b.type ? -1 : 1)
+	);
 }

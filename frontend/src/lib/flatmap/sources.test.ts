@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dateToJD } from '#lib/time/jd.ts';
+import { layerInfo, surfaceMapInfo } from './layers';
 import {
 	bestTier,
 	bundleUrl,
@@ -136,5 +137,72 @@ describe('a body of a system file', () => {
 			'/v1/textures/naif-399_clouds/low_2026121918.webp'
 		);
 		expect(stackedAt(bundle, at18)).toBe(false);
+	});
+});
+
+describe('a body with a choice of maps', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	const credit = { source: 'https://example.org', organisation: 'NASA', type: 'cylindrical' };
+	const scale = {
+		unit: 'milligal',
+		stops: [[-500, '#000000'] as const, [500, '#ffffff'] as const]
+	};
+	const night = { ...credit, id: 'night', tiers: ['low'] };
+	const world = (id: string, types: string[]) => ({
+		[id]: {
+			texture: credit,
+			tiers: ['low'],
+			night,
+			layers: types.map((map_type) => ({
+				...credit,
+				id: `${id}_layer-${map_type}`,
+				tiers: ['low'],
+				map_type,
+				kind: 'fields',
+				name: `${map_type}-${id}`,
+				scale
+			}))
+		}
+	});
+	const files: Record<string, object> = {
+		'naif-3': world('naif-301', ['gravity', 'iron']),
+		'naif-4': world('naif-499', ['gravity']),
+		'naif-6': world('naif-606', ['radar'])
+	};
+	const stub = () =>
+		vi.stubGlobal('fetch', async (url: string) =>
+			Response.json(files[/(naif-\d)\.json/.exec(url)![1]])
+		);
+
+	it('finds the map of one type on each body, and the default one without it', async () => {
+		stub();
+		const drawn = async (bodyId: string) => (await loadBodySources(bodyId, 'gravity')).surface;
+		expect(await drawn('naif-301')).toMatchObject({ id: 'naif-301_layer-gravity', chosen: true });
+		expect(await drawn('naif-499')).toMatchObject({ id: 'naif-499_layer-gravity', chosen: true });
+		const titan = await loadBodySources('naif-606', 'gravity');
+		expect(titan.surface?.id).toBe('naif-606');
+		expect(titan.surface?.chosen).toBeUndefined();
+		expect(titan.night).toBeDefined();
+	});
+
+	it('tells a host what a map of a type shows, and nothing of the default one', async () => {
+		stub();
+		const info = async (choice: string | null) => {
+			const surface = (await loadBodySources('naif-301', choice)).surface!;
+			return layerInfo({
+				kind: 'raster',
+				id: 'surface',
+				label: 'Surface',
+				visible: true,
+				opacity: 1,
+				blend: 'normal',
+				tiers: surface.tiers,
+				url: () => '',
+				surfaceMap: surfaceMapInfo(surface)
+			});
+		};
+		expect((await info('gravity')).surfaceMap).toEqual({ type: 'gravity', kind: 'fields', scale });
+		expect(await info(null)).not.toHaveProperty('surfaceMap');
 	});
 });

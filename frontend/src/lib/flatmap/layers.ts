@@ -10,6 +10,7 @@
 import { isIauFeature } from '#lib/fetch/nomenclature/feature-id.ts';
 import { fetchBodyNomenclature } from '#lib/fetch/nomenclature/fetch.ts';
 import { graticule, pathFor, worldOutline } from './geometry';
+import type { LayerFields, MapScale, SurfaceMapType } from '#lib/fetch/surface-maps.ts';
 import type { BundleMeta } from './sources';
 import type { Viewport } from './view';
 import type { ReliefColours } from './relief-picture';
@@ -24,6 +25,12 @@ export interface LayerCredit {
 	attribution?: string;
 }
 
+/** What the surface shows in place of the default map, for a legend. */
+export interface SurfaceMapInfo extends SurfaceMapType {
+	/** What its colours mean. Absent where the source does not say. */
+	scale?: MapScale;
+}
+
 /** A layer as a host sees it. */
 export interface LayerInfo {
 	id: string;
@@ -31,6 +38,8 @@ export interface LayerInfo {
 	kind: 'raster' | 'vector';
 	visible: boolean;
 	credit?: LayerCredit;
+	/** On the surface alone, while it draws a map of a type. */
+	surfaceMap?: SurfaceMapInfo;
 }
 
 export interface RasterLayer {
@@ -51,6 +60,7 @@ export interface RasterLayer {
 	cover?(jd: number): boolean;
 	/** The colours of a picture that holds heights. */
 	relief?: ReliefColours;
+	surfaceMap?: SurfaceMapInfo;
 }
 
 export interface VectorLayer {
@@ -75,8 +85,18 @@ export function layerInfo(layer: Layer): LayerInfo {
 		label: layer.label,
 		kind: layer.kind,
 		visible: layer.visible,
-		credit: layer.credit
+		credit: layer.credit,
+		...(layer.kind === 'raster' && layer.surfaceMap && { surfaceMap: layer.surfaceMap })
 	};
+}
+
+/** Undefined for a map with no type: the default one, or one that stands in for it. */
+export function surfaceMapInfo({
+	map_type: type,
+	kind,
+	scale
+}: Partial<LayerFields>): SurfaceMapInfo | undefined {
+	return type && kind ? { type, kind, ...(scale && { scale }) } : undefined;
 }
 
 export function creditOf(bundle: BundleMeta): LayerCredit {

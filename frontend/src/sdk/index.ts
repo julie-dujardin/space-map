@@ -505,7 +505,21 @@ export type { Interpolation, LonLat } from '#lib/flatmap/geometry.ts';
 export { boxRing, graticule, pathFor, smallCircle } from '#lib/flatmap/geometry.ts';
 export { Viewport } from '#lib/flatmap/view.ts';
 export type { FlatMapLimits, ViewState } from '#lib/flatmap/view.ts';
-export type { Layer, LayerCredit, LayerInfo, VectorLayer } from '#lib/flatmap/layers.ts';
+export type {
+	Layer,
+	LayerCredit,
+	LayerInfo,
+	SurfaceMapInfo,
+	VectorLayer
+} from '#lib/flatmap/layers.ts';
+export type {
+	ClassScale,
+	MapScale,
+	NumericScale,
+	SurfaceMapType,
+	WordScale
+} from '#lib/fetch/surface-maps.ts';
+export { fetchSurfaceMapTypes } from '#lib/fetch/surface-maps.ts';
 // The flat map's shapes are named apart from the scene's: a host can hold both
 // maps on one page, and `Marker` there is an element pinned in three
 // dimensions, not a dot on a surface. Where the two maps draw the same thing,

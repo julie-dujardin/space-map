@@ -1,21 +1,25 @@
 /** What a surface map is called: its kind, and its own name. */
 
-import type { LayerFields } from '#lib/fetch/surface-maps.ts';
+import { LAYER_KINDS, type LayerFields } from '#lib/fetch/surface-maps.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { ucfirst } from './quantities.ts';
 
-/** The kinds of a layer, in the order that a list shows them. */
-export const MAP_KINDS: readonly (readonly [string, () => string])[] = [
-	['visible', m.surface_map_kind_visible],
-	['ultraviolet', m.surface_map_kind_ultraviolet],
-	['infrared', m.surface_map_kind_infrared],
-	['radar', m.surface_map_kind_radar],
-	['composition', m.surface_map_kind_composition],
-	['relief', m.surface_map_kind_relief],
-	['fields', m.surface_map_kind_fields],
-	['geology', m.surface_map_kind_geology],
-	['historical', m.surface_map_kind_historical]
-];
+const KIND_LABELS: Record<(typeof LAYER_KINDS)[number], () => string> = {
+	visible: m.surface_map_kind_visible,
+	ultraviolet: m.surface_map_kind_ultraviolet,
+	infrared: m.surface_map_kind_infrared,
+	radar: m.surface_map_kind_radar,
+	composition: m.surface_map_kind_composition,
+	relief: m.surface_map_kind_relief,
+	fields: m.surface_map_kind_fields,
+	geology: m.surface_map_kind_geology,
+	historical: m.surface_map_kind_historical
+};
+
+/** The kinds of a layer with their labels, in the order that a list shows them. */
+export const MAP_KINDS: readonly (readonly [string, () => string])[] = LAYER_KINDS.map(
+	(kind) => [kind, KIND_LABELS[kind]] as const
+);
 
 /** Two worlds can have maps of one name. Each has its own slug where the hint
  *  differs: it says when the map was made, or how to read it there. */

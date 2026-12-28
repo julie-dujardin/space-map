@@ -9,7 +9,11 @@ import { dataBase, versionedUrl } from '#lib/fetch/data-base.ts';
 import { fetchObjectDetail, type GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 import type { LayerFields } from '#lib/fetch/surface-maps.ts';
 import type { TextureDistribution } from '#lib/host.ts';
-import { pickSurface } from '#lib/scene/objects/body/surface-choice.ts';
+import {
+	pickSurface,
+	type PickFields,
+	type SurfaceChoice
+} from '#lib/scene/objects/body/surface-choice.ts';
 import { isNumeric } from '#lib/scene/objects/surface/colour-ramp.ts';
 import type { DisplacementMeta } from '#lib/scene/objects/surface/displacement.ts';
 import {
@@ -49,17 +53,18 @@ const TIER_ORDER = ['low', 'medium', 'high'];
 /** The kinds of picture a body's surface is exported as, each its own bundle. */
 export type BundleKind = 'surface' | 'clouds' | 'night';
 
-/** The bundles behind one body's flat map. `monthlyFrames` only ever arrives on
- *  a seasonal surface, and `stack` on clouds, but the kinds are otherwise one
- *  shape. */
+/** The bundles behind one body's flat map. `monthlyFrames` and the fields of a
+ *  picked map only ever arrive on a surface, and `stack` on clouds, but the kinds
+ *  are otherwise one shape. */
 export type BodySources = {
-	[K in BundleKind]?: BundleMeta & {
-		monthlyFrames?: number;
-		/** The snapshots of the clouds that have heights, in the stacked set. */
-		stack?: CloudStackMeta;
-		/** The colours of a surface that is drawn from its heights. */
-		relief?: ReliefColours;
-	};
+	[K in BundleKind]?: BundleMeta &
+		PickFields & {
+			monthlyFrames?: number;
+			/** The snapshots of the clouds that have heights, in the stacked set. */
+			stack?: CloudStackMeta;
+			/** The colours of a surface that is drawn from its heights. */
+			relief?: ReliefColours;
+		};
 } & {
 	/** Mean radius in kilometres, where the export states the body's figure.
 	 *  Lets a distance along the surface be turned into an angle. */
@@ -129,16 +134,22 @@ async function tiersOf(bundleId: string): Promise<string[]> {
 }
 
 /**
- * The surface to draw of the maps a body has: the one the settings choose, or
- * the best one this viewer may serve. A relief layer is the heights of the
- * body, with the colours of its scale.
+ * The surface to draw of the maps a body has: the one of `choice`, or the best
+ * one this viewer may serve. A relief layer is the heights of the body, with the
+ * colours of its scale.
  */
 function surfaceBundle(
 	bodyId: string,
-	maps: Pick<SystemEntry, 'texture' | 'tiers' | 'alternates' | 'layers' | 'displacement'>
+	maps: Pick<SystemEntry, 'texture' | 'tiers' | 'alternates' | 'layers' | 'displacement'>,
+	choice: SurfaceChoice
 ) {
 	const best = maps.texture && { ...maps.texture, id: bodyId, tiers: maps.tiers };
-	const picked = pickSurface<MapBlock>(bodyId, [best, ...(maps.alternates ?? [])], maps.layers);
+	const picked = pickSurface<MapBlock>(
+		bodyId,
+		[best, ...(maps.alternates ?? [])],
+		maps.layers,
+		choice
+	);
 	if (!picked?.from) return picked;
 	const heights = maps.displacement;
 	if (!heights || !isNumeric(picked.scale)) return undefined;
@@ -155,10 +166,11 @@ function surfaceBundle(
 export async function fromRecord(
 	bodyId: string,
 	record: StandaloneRecord | null | undefined,
-	tiers: (bundleId: string) => Promise<string[]> = tiersOf
+	tiers: (bundleId: string) => Promise<string[]> = tiersOf,
+	choice?: SurfaceChoice
 ): Promise<BodySources> {
 	if (!record?.map_texture_available || !record.texture) return {};
-	const surface = surfaceBundle(bodyId, record);
+	const surface = surfaceBundle(bodyId, record, choice);
 	if (!surface) return {};
 	const written = surface.tiers ?? (await tiers(surface.id));
 	if (written.length === 0) return {};
@@ -170,23 +182,26 @@ export async function fromRecord(
 	};
 }
 
-async function fromBundle(bodyId: string): Promise<BodySources> {
+async function fromBundle(bodyId: string, choice: SurfaceChoice): Promise<BodySources> {
 	const detail = await fetchObjectDetail(bodyId, false).catch(() => null);
-	return fromRecord(bodyId, detail?.global);
+	return fromRecord(bodyId, detail?.global, tiersOf, choice);
 }
 
 /** Every picture the export has of this body's surface. Empty when it has no
  *  map at all, which is most of the catalogue. */
-export async function loadBodySources(bodyId: string): Promise<BodySources> {
+export async function loadBodySources(
+	bodyId: string,
+	choice?: SurfaceChoice
+): Promise<BodySources> {
 	const systemId = systemIdFor(bodyId);
-	if (!systemId) return fromBundle(bodyId);
+	if (!systemId) return fromBundle(bodyId, choice);
 	const system = await fetchJson<Record<string, SystemEntry>>(
 		`${dataBase()}/v1/systems/${systemId}.json`
 	);
 	const entry = system?.[bodyId];
-	if (!entry?.texture || !entry.tiers?.length) return fromBundle(bodyId);
-	const surface = surfaceBundle(bodyId, entry);
-	if (!surface?.tiers) return fromBundle(bodyId);
+	if (!entry?.texture || !entry.tiers?.length) return fromBundle(bodyId, choice);
+	const surface = surfaceBundle(bodyId, entry, choice);
+	if (!surface?.tiers) return fromBundle(bodyId, choice);
 	const { frames, tiers, ...bundle } = surface;
 	const radii = entry.radii;
 	return {

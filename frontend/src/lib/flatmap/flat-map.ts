@@ -14,6 +14,7 @@ import { tileCredit, patchCredits } from '#lib/credits/tile-credit.ts';
 import { tilesBase } from '#lib/fetch/data-base.ts';
 import { host, textureAllowed, type CoreMessages } from '#lib/host.ts';
 import { textureFrameForJd } from '#lib/scene/objects/body/textures.ts';
+import type { SurfaceChoice } from '#lib/scene/objects/body/surface-choice.ts';
 import { watchSurfaceMaps } from '#lib/scene/settings.svelte.ts';
 import { dateToJD } from '#lib/time/jd.ts';
 import {
@@ -21,6 +22,7 @@ import {
 	graticuleLayer,
 	layerInfo,
 	nomenclatureLayer,
+	surfaceMapInfo,
 	SVG_NS,
 	type Layer,
 	type LayerCredit,
@@ -98,6 +100,11 @@ export interface FlatMapOptions {
 	/** The moment the map is of, which picks the cloud snapshot and the month
 	 *  of a seasonal surface. Now when left out. */
 	jd?: number;
+	/** The type of surface map to draw, one of {@link fetchSurfaceMapTypes}, or
+	 *  the id of a map. The default map where the body has none of it. When left
+	 *  out, the map follows the page-wide setting; `null` forces the default map.
+	 *  See {@link FlatMap.setSurfaceMap}. */
+	surfaceMap?: string | null;
 	/** Which layers start switched on, by id. The surface always is. */
 	layers?: Record<string, boolean>;
 	/** Whether the reader may move the map at all. True unless it is said
@@ -217,8 +224,21 @@ const RASTER_LAYERS: readonly {
 	}
 ];
 
+function noMapError(bodyId: string): Error {
+	return new Error(
+		`spacemap: no map texture for ${bodyId}: it has none, it did not load, or its default map may not be served here`
+	);
+}
+
 function isRaster(layer: Layer): layer is RasterLayer {
 	return layer.kind === 'raster';
+}
+
+/** A choice of surface map, with the one to go back to if it fails. */
+interface MapChoice {
+	type: SurfaceChoice;
+	before?: MapChoice;
+	failed?: boolean;
 }
 
 /** The listener each `once` wrapper stands in for, so `off` can find it. */
@@ -238,6 +258,7 @@ export class FlatMap {
 	readonly overlay: Overlay;
 
 	private bodyId: string;
+	private choice: MapChoice;
 	private sources: BodySources = {};
 	private layerList: Layer[] = [];
 	private projection: Projection;
@@ -259,10 +280,10 @@ export class FlatMap {
 	 *  shared store. Other maps of the same body claim the same pictures. */
 	private readonly bitmaps = new Map<string, { key: string; bitmap: ImageBitmap }>();
 	private readonly rasters = new Map<string, { key: string; raster: RasterImage }>();
-	private readonly pending = new Set<string>();
+	private readonly pending = new Map<string, Promise<void>>();
 	/** Pictures the export does not have. Remembered, or every pan would ask
 	 *  for them again and report the same failure. */
-	private readonly missing = new Set<string>();
+	private readonly missing = new Map<string, Error>();
 	/** The tile windows of each picture layer that has a pyramid. */
 	private readonly tiles = new Map<Layer, LayerTiles>();
 	/** `performance.now()` of the last tile plan. */
@@ -312,6 +333,7 @@ export class FlatMap {
 
 	constructor(options: FlatMapOptions = {}) {
 		this.bodyId = options.body ?? DEFAULT_BODY;
+		this.choice = { type: options.surfaceMap };
 		this.projectionId = options.projection ?? 'equirectangular';
 		this.projectionOptions = {
 			centerLon: options.centerLon ?? 0,
@@ -361,9 +383,7 @@ export class FlatMap {
 		this.resizeObserver = new ResizeObserver(() => this.renderMoving());
 		this.resizeObserver.observe(this.root);
 		this.unwatch = watchSurfaceMaps(() => {
-			this.following = this.following
-				.then(() => this.followChoice())
-				.catch((cause) => this.changeFailed(cause));
+			this.followChoice().catch((cause) => this.changeFailed(cause));
 		});
 		this.attachInteraction();
 	}
@@ -426,19 +446,62 @@ export class FlatMap {
 	 * to have a map at all, so asking for a body that has none leaves the map as
 	 * it was and rejects, rather than emptying it first.
 	 */
-	private async adopt(bodyId: string): Promise<void> {
-		const taken = this.following.then(async () => {
-			const sources = await loadBodySources(bodyId);
+	private adopt(bodyId: string): Promise<void> {
+		return this.inTurn(async () => {
+			const sources = await loadBodySources(bodyId, this.choice.type);
 			if (this.disposed) return null;
 			if (!sources.surface) {
-				const error = new Error(`spacemap: no map texture for ${bodyId}`);
+				const error = noMapError(bodyId);
 				this.emit('error', error);
 				throw error;
 			}
 			if (bodyId !== this.bodyId) this.release();
 			return { shown: this.show(bodyId, sources) };
 		});
-		// The next choice waits for the pick, and not for its pictures.
+	}
+
+	private changeFailed(cause: unknown): void {
+		this.emit('error', new Error('spacemap: could not change map', { cause }));
+	}
+
+	/** Draw the map of `made`, or else of the choice at its turn. Only `made`
+	 *  makes a failed surface picture a rejection. */
+	private followChoice(made?: MapChoice): Promise<void> {
+		return this.inTurn(async () => {
+			const { bodyId } = this;
+			const sources = await loadBodySources(bodyId, (made ?? this.choice).type);
+			if (this.disposed) return null;
+			if (!sources.surface) throw noMapError(bodyId);
+			let shown: Promise<void>;
+			if (sources.surface.id === this.sources.surface?.id) {
+				this.missing.delete(this.surfaceUrl());
+				shown = this.loadVisible();
+			} else {
+				this.release();
+				shown = this.show(bodyId, sources);
+			}
+			return { shown: made ? this.surfaceDrawn(shown) : shown };
+		});
+	}
+
+	/** Wait for `shown`, and reject if the surface picture failed. A map that has
+	 *  since given way to another one cannot fail. */
+	private async surfaceDrawn(shown: Promise<void>): Promise<void> {
+		const { generation } = this;
+		await shown;
+		const failure = this.missing.get(this.surfaceUrl());
+		if (failure && generation === this.generation) throw failure;
+	}
+
+	private surfaceUrl(): string {
+		const surface = this.layerList.filter(isRaster).find((layer) => layer.id === 'surface');
+		return surface ? surface.url(this.jd, this.tier(surface)) : '';
+	}
+
+	/** Run `pick` after the picks before it, and wait for its pictures. The next
+	 *  pick waits for this one, and not for its pictures. */
+	private async inTurn(pick: () => Promise<{ shown: Promise<void> } | null>): Promise<void> {
+		const taken = this.following.then(pick);
 		this.following = taken.then(
 			() => {},
 			() => {}
@@ -446,21 +509,6 @@ export class FlatMap {
 		await (
 			await taken
 		)?.shown;
-	}
-
-	private changeFailed(cause: unknown): void {
-		this.emit('error', new Error('spacemap: could not change map', { cause }));
-	}
-
-	/** Start to draw the map that the settings choose now, where it is another
-	 *  one. Does not wait for its pictures: the next choice must not. */
-	private async followChoice(): Promise<void> {
-		const { bodyId } = this;
-		const sources = await loadBodySources(bodyId);
-		if (this.disposed || bodyId !== this.bodyId) return;
-		if (!sources.surface || sources.surface.id === this.sources.surface?.id) return;
-		this.release();
-		this.show(bodyId, sources).catch((cause) => this.changeFailed(cause));
 	}
 
 	private async show(bodyId: string, sources: BodySources): Promise<void> {
@@ -506,7 +554,8 @@ export class FlatMap {
 				tiers: bundle.tiers,
 				url: (jd, tier) => bundleUrl(bundle, tier, jd),
 				cover: (jd) => stackedAt(bundle, jd),
-				relief: bundle.relief
+				relief: bundle.relief,
+				surfaceMap: surfaceMapInfo(bundle)
 			};
 			layers.push(layer);
 			if (!bundle.tiles) continue;
@@ -746,6 +795,42 @@ export class FlatMap {
 		await this.adopt(bodyId);
 	}
 
+	/**
+	 * Draw the surface map of `type`, one of {@link fetchSurfaceMapTypes}, or the
+	 * map with that id. `null` is the default map. Resolves once it is drawn, or
+	 * once a later choice replaces it. Rejects when the data or the picture does
+	 * not load, and the map goes back to the choice before. `null` also rejects
+	 * where this page may not draw the default map, as for Uranus without
+	 * `includeNonCommercial`.
+	 *
+	 * The choice stays for the bodies that come after. A body with no map of the
+	 * type draws its default map: {@link surfaceMap} then says `null`. Clouds and
+	 * night lights are layers of the default map alone.
+	 */
+	async setSurfaceMap(type: string | null): Promise<void> {
+		const made: MapChoice = { type, before: this.choice };
+		this.choice = made;
+		try {
+			await this.followChoice(made);
+			made.before = undefined;
+		} catch (cause) {
+			made.failed = true;
+			if (this.choice === made) {
+				// A choice before this one can have failed since.
+				while (this.choice.failed && this.choice.before) this.choice = this.choice.before;
+				await this.followChoice().catch(() => {});
+			}
+			throw cause;
+		}
+	}
+
+	/** The type of the surface map on screen, or its id where it has none. `null`
+	 *  for the default map of the body. */
+	get surfaceMap(): string | null {
+		const { surface } = this.sources;
+		return surface?.chosen ? (surface.map_type ?? surface.id) : null;
+	}
+
 	/** Screen pixel for the visible copy of a place. */
 	project(lon: number, lat: number): [number, number] | null {
 		const viewport = this.viewport();
@@ -911,31 +996,42 @@ export class FlatMap {
 				({ url, tier, cover }) =>
 					this.bitmaps.get(url)?.key !== textureKey(url, this.decodeWidth(tier), cover)
 			)
-			.filter(({ url }) => !this.pending.has(url) && !this.missing.has(url))
-			.map(async ({ url, tier, cover, relief }) => {
-				this.pending.add(url);
-				const generation = this.generation;
-				try {
-					const held = await acquireBitmap(url, this.decodeWidth(tier), { cover, relief });
-					if (!held) return;
-					if (this.disposed || generation !== this.generation) {
-						releaseBitmap(held.key);
-						return;
-					}
-					this.hold(this.bitmaps, url, held, releaseBitmap);
-					this.render();
-				} catch (cause) {
-					if (generation !== this.generation) return;
-					this.missing.add(url);
-					this.emit('error', new Error(`spacemap: could not load ${url}`, { cause }));
-				} finally {
-					// Since then the same URL can be on its way again.
-					if (generation === this.generation) this.pending.delete(url);
-				}
+			.filter(({ url }) => !this.missing.has(url))
+			.map((picture) => {
+				const loading = this.pending.get(picture.url) ?? this.loadPicture(picture);
+				this.pending.set(picture.url, loading);
+				return loading;
 			});
 		await Promise.all([...prepares, ...fetches]);
 		// Read again, because the view can move while the pictures load.
 		this.dropUnused(new Set(this.picturesInUse().map(({ url }) => url)));
+	}
+
+	private async loadPicture({
+		url,
+		tier,
+		cover,
+		relief
+	}: { url: string; tier: string } & DecodeOptions): Promise<void> {
+		const { generation } = this;
+		try {
+			const held = await acquireBitmap(url, this.decodeWidth(tier), { cover, relief });
+			if (!held) return;
+			if (this.disposed || generation !== this.generation) {
+				releaseBitmap(held.key);
+				return;
+			}
+			this.hold(this.bitmaps, url, held, releaseBitmap);
+			this.render();
+		} catch (cause) {
+			if (generation !== this.generation) return;
+			const error = new Error(`spacemap: could not load ${url}`, { cause });
+			this.missing.set(url, error);
+			this.emit('error', error);
+		} finally {
+			// Since then the same URL can be on its way again.
+			if (generation === this.generation) this.pending.delete(url);
+		}
 	}
 
 	/** Release the pictures of a tier the view has left behind. */
