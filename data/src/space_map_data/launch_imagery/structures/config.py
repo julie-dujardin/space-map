@@ -7,6 +7,7 @@ from ..grid import Box
 _FLORIDA, _TEXAS = "America/New_York", "America/Chicago"
 _VIRGINIA, _ARIZONA = "America/New_York", "America/Phoenix"
 _CALIFORNIA, _NEW_MEXICO = "America/Los_Angeles", "America/Denver"
+_DSN_34M = "Deep Space Network 34-meter/Deep Space Network 34-meter.glb"
 
 
 @dataclass(frozen=True)
@@ -171,15 +172,28 @@ class Deck:
 
 
 @dataclass(frozen=True)
-class Model:
-    """A model of NASA's 3D Resources, placed by hand."""
+class Stood:
+    """A round space with a dish in it, or a part of one, in the photo of a year:
+    dishes turn, and some move. The photo then shows the ground without it."""
 
-    # Below their "3D Models".
+    year: int
+    lon: float
+    lat: float
+    # Metres across, and from the ground to its top.
+    across: float
+    height: float
+
+
+@dataclass(frozen=True)
+class Model:
+    """A 3D model, placed by hand."""
+
+    # Below the "3D Models" of NASA's 3D Resources, or one of `prints.PRINTS`.
     file: str
     lon: float
     lat: float
-    # Metres over the sea.
-    height: float
+    # Metres over the sea, or None for the ground that the renderer draws there.
+    height: float | None
     # Where its x axis points, in degrees from north to east.
     heading: float
     # Metres for one of its units.
@@ -187,6 +201,9 @@ class Model:
     # The longitude, the latitude and the metres across of the ground on which the
     # photo shows the real thing.
     pictured: tuple[float, float, float] | None = None
+    # Degrees that its dish is tipped down from how the file has it, on its x axis:
+    # the dish then faces 90 degrees clockwise of ``heading``.
+    tip: float = 0
 
 
 @dataclass(frozen=True)
@@ -210,6 +227,7 @@ class Structures:
     # its edges: launch tables, ledges, slabs, yards.
     bare: tuple[str, ...] = ()
     models: tuple[Model, ...] = ()
+    stood: tuple[Stood, ...] = ()
     # The point cloud for the ground that ``lidar`` lacks.
     older_lidar: str | None = None
     # Metres of buildings in the photo, by id, where the map has another height.
@@ -915,7 +933,7 @@ KITT_PEAK = Structures(
     # place and the ground, and the photo the heading.
     models=(
         Model(
-            "Deep Space Network 34-meter/Deep Space Network 34-meter.glb",
+            _DSN_34M,
             lon=-111.6124145,
             lat=31.9562988,
             height=1918,
@@ -1294,6 +1312,105 @@ APACHE_POINT = Structures(
         Box.over(14, -105.8198, 32.7805, -105.8196, 32.7807),
     ),
     tree_m=40,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
+
+# The place and the metres across of the dishes of 26, 20 and 14 m, which all point
+# up in the photo.
+_GREEN_BANK_DISHES = (
+    (-79.828173, 38.435872, 25.9),
+    (-79.843352, 38.429542, 25.9),
+    (-79.852448, 38.425740, 25.9),
+    (-79.825516, 38.436839, 20.0),
+    (-79.822396, 38.433297, 13.7),
+)
+# The dish of the 100 m telescope, and its arm in steps up to the receivers.
+_GBT_STOOD = (
+    Stood(2022, -79.83993, 38.43309, 110, 70),
+    Stood(2022, -79.83937, 38.43325, 50, 97),
+    Stood(2022, -79.83966, 38.43317, 34, 120),
+    Stood(2022, -79.83985, 38.43311, 30, 136),
+    Stood(2020, -79.83981, 38.43292, 106, 70),
+    Stood(2020, -79.83983, 38.43308, 106, 70),
+    Stood(2020, -79.83986, 38.43344, 54, 97),
+    Stood(2020, -79.83984, 38.43325, 34, 120),
+    Stood(2020, -79.83983, 38.43308, 30, 136),
+    Stood(2016, -79.83993, 38.43309, 110, 70),
+    Stood(2016, -79.83937, 38.43325, 50, 97),
+    Stood(2016, -79.83966, 38.43317, 34, 120),
+    Stood(2016, -79.83985, 38.43311, 30, 136),
+)
+
+GREEN_BANK = Structures(
+    lidar="USGS_LPC_WV_FEMA_R3_East_2016_LAS_2018",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 9112, 4690, 9121, 4697),
+    flights=(
+        Flight(
+            2022,
+            Seams("Seamlines_wv54_2022", _VIRGINIA),
+            height_km=3.3,
+            off_km=0.3,
+        ),
+        Flight(
+            2020,
+            Seams("2020_West_Virginia_Image_Dates", _VIRGINIA),
+            height_km=4.4,
+            cost=0.4,
+        ),
+        Flight(
+            2016, Seams("WestVirginia2016Seamlines", "UTC"), height_km=6.5, cost=0.7
+        ),
+    ),
+    # On the rails beside the dish of 43 m.
+    towers=(Tower("Service tower", height=20, foot=(-79.83498, 38.43783, 10)),),
+    water_towers=(
+        WaterTower("b011bcd5-b3c6-3887-b483-ea00c67f1f25", height=39, tank=11),
+    ),
+    # The dishes, each of which is a model or only in the photo.
+    bare=(
+        "b16af0da-d3d9-40c1-87f4-d09705457844",
+        "bb7298af-a6b7-48d0-8af9-392d96df8372",
+        "4f784c41-1f82-4543-b48f-3a7f10cbc21c",
+        "2339875b-3d83-4a1f-91cd-bfb629999266",
+        "42e9d473-96e2-4dd2-8b67-417c60d7ad43",
+        "4993e153-e18d-4503-bfcf-8c82cb9275cd",
+        "f3e65d2c-91dc-4d14-ac41-bdbf7c4fa371",
+        "1ac76c94-ea19-48e3-bdbc-b17bfe1e92af",
+        "bdce0372-c9d8-4706-acd6-7aa4afb19bad",
+        "4b0da48b-bd9e-4266-a624-84e9d3db7515",
+    ),
+    models=(
+        Model(
+            "Green Bank Telescope.glb",
+            lon=-79.83983,
+            lat=38.43312,
+            height=None,
+            heading=160,
+            scale=1,
+            tip=-12,
+        ),
+        *(
+            Model(_DSN_34M, lon, lat, height=None, heading=0, scale=across / 34)
+            for lon, lat, across in _GREEN_BANK_DISHES
+        ),
+    ),
+    stood=(
+        *_GBT_STOOD,
+        *(
+            Stood(year, lon, lat, across + 2, across)
+            for year in (2022, 2020, 2016)
+            for lon, lat, across in _GREEN_BANK_DISHES
+        ),
+        # In the lidar, these are no trees. That of 43 m stays in the photo.
+        Stood(2018, -79.83983, 38.43312, across=180, height=148),
+        Stood(2018, -79.83584, 38.43756, across=60, height=48),
+    ),
+    moved=(("b011bcd5-b3c6-3887-b483-ea00c67f1f25", 7.3, -2.6),),
+    tree_m=42,
     fitted=True,
     hilly=True,
     domes=True,

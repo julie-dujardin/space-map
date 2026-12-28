@@ -3,7 +3,7 @@
 from collections import defaultdict
 
 from ..sites import ImagerySite, Photo
-from . import bdtopo, gsi
+from . import bdtopo, gsi, prints
 from .config import Structures
 from .files import StructureFiles
 
@@ -118,11 +118,11 @@ def structure_credits(files: StructureFiles, site: ImagerySite) -> list[dict]:
                 "through Overture Maps.",
             },
         )
-    if files.structures.models:
-        # Each model is in a folder of its name.
-        names = dict.fromkeys(
-            model.file.partition("/")[0] for model in files.structures.models
-        )
+    placed = dict.fromkeys(model.file for model in files.structures.models)
+    # Each of NASA's is in a folder of its name.
+    if names := dict.fromkeys(
+        file.partition("/")[0] for file in placed if file not in prints.PRINTS
+    ):
         credits.append(
             {
                 "organisation": "NASA",
@@ -131,6 +131,17 @@ def structure_credits(files: StructureFiles, site: ImagerySite) -> list[dict]:
                 "attribution": f"{', '.join(names)}: NASA 3D Resources.",
             }
         )
+    credits += [
+        {
+            "organisation": own.author,
+            "source": own.source,
+            "license": own.license,
+            "attribution": f"3D model of the {own.name}: {own.author} ({own.license}). "
+            "Edited by Space Map.",
+        }
+        for file, own in prints.PRINTS.items()
+        if file in placed
+    ]
     return credits
 
 

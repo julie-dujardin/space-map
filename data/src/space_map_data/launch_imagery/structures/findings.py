@@ -60,6 +60,8 @@ class Finding:
     dark: np.ndarray
     # The buildings whose lean is that of their own edges, or known by eye.
     sure: np.ndarray
+    # How each frame was flown, as `Frames.shadow` takes it.
+    heading: np.ndarray
 
 
 def measure(survey: Survey) -> dict[str, np.ndarray]:
@@ -269,4 +271,4 @@ def _found(
     shadow = frames.shadow(*site.places, heading).astype(np.float32)
     sure = trace > 0
     sure[list(site.by_eye(flight))] = True
-    return Finding(lean, shadow, gone, darker, sure)
+    return Finding(lean, shadow, gone, darker, sure, heading)

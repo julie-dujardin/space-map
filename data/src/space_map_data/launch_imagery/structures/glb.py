@@ -21,9 +21,16 @@ class Mesh:
     attributes: dict[str, np.ndarray]
     triangles: np.ndarray
     picture: Image.Image | None = None
+    # Where its node is, which then has its name.
+    hinge: tuple[float, float, float] | None = None
 
 
 def write(path: Path, meshes: list[Mesh]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(binary(meshes))
+
+
+def binary(meshes: list[Mesh]) -> bytes:
     blob = bytearray()
     views, accessors, images, materials = [], [], [], []
 
@@ -71,7 +78,11 @@ def write(path: Path, meshes: list[Mesh]) -> None:
         "asset": {"version": "2.0"},
         "scene": 0,
         "scenes": [{"nodes": list(count)}],
-        "nodes": [{"mesh": number} for number in count],
+        "nodes": [
+            {"mesh": number}
+            | ({"name": mesh.name, "translation": mesh.hinge} if mesh.hinge else {})
+            for number, mesh in enumerate(meshes)
+        ],
         "meshes": entries,
         "materials": materials,
         "accessors": accessors,
@@ -83,8 +94,7 @@ def write(path: Path, meshes: list[Mesh]) -> None:
         document["textures"] = [{"source": number} for number in range(len(images))]
     text = json.dumps(document).encode()
     text += b" " * (-len(text) % 4)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(
+    return (
         struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(blob))
         + struct.pack("<I4s", len(text), b"JSON")
         + text

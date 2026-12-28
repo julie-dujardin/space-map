@@ -18,6 +18,7 @@ from space_map_data.launch_imagery.structures import fetch, lidar, outlines
 from space_map_data.launch_imagery.structures import files as structures_files
 from space_map_data.launch_imagery.structures.config import (
     CAPE_CANAVERAL,
+    Stood,
     Tower,
     WaterTower,
 )
@@ -337,7 +338,7 @@ class TestStructureFiles:
         structures = replace(CAPE_CANAVERAL, area=(AREA,), mapped=GROUND)
         files = StructureFiles(structures, tmp_path)
         paths = [files._outline(kind) for kind in outlines.KINDS]
-        paths += [files.model(model) for model in structures.models]
+        paths += [files.model(model.file) for model in structures.models]
         paths += map(files.seams, structures.flights)
         paths += [files._node(LIDAR, node) for node in ("0-0-0-0", "1-0-0-0")]
         for path in paths:
@@ -394,6 +395,10 @@ class TestStructureFiles:
         monkeypatch.setattr(StructureFiles, "outlines", lambda _self, _kind: rows)
         blocks = [(x, y) for y in (5588, 5589, 5590) for x in (9041, 9042, 9043)]
         assert files.built(blocks) == [(9042, 5589), (9043, 5589)]
+        spot = Stood(2025, east - 5e-4, north - 5e-4, 25, 28)
+        settings = replace(files.structures, stood=(spot,))
+        beside = replace(files, structures=settings).built(blocks)
+        assert set(beside) == {(x, y) for x in (9042, 9043) for y in (5588, 5589)}
 
     def test_only_what_can_reach_a_block_stands_there(self, files, monkeypatch):
         west, south, east, north = AREA.bounds

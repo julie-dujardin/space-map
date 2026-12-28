@@ -33,7 +33,19 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 	'meshopt.encoder': MeshoptEncoder
 });
 
-async function addModel(document, { file, matrix, up }) {
+const HALF_TURN = Math.PI / 360;
+
+/** Adds a model to the scene of `document`. One of the same file and pose, which
+ *  `added` has, shares its meshes. */
+async function addModel(document, { path: file, matrix, up, tip, faceted, added }) {
+	const pose = `${file} ${tip}`;
+	const place = () => document.createNode('model').setMatrix(matrix);
+	if (added.has(pose)) {
+		const node = place();
+		for (const child of added.get(pose).listChildren()) node.addChild(copied(document, child));
+		document.getRoot().listScenes()[0].addChild(node);
+		return;
+	}
 	const model = await io.read(file);
 	const root = model.getRoot();
 	for (const animation of root.listAnimations()) animation.dispose();
@@ -43,6 +55,12 @@ async function addModel(document, { file, matrix, up }) {
 	await model.transform(fn.dequantize());
 	if (up) {
 		const side = MODEL_TEXTURE >> up;
+		if (faceted) {
+			// Corners with a normal for each face hold every edge in place.
+			for (const mesh of root.listMeshes()) {
+				for (const primitive of mesh.listPrimitives()) primitive.setAttribute('NORMAL', null);
+			}
+		}
 		await model.transform(
 			fn.weld(),
 			fn.simplify({
@@ -52,13 +70,25 @@ async function addModel(document, { file, matrix, up }) {
 			}),
 			fn.textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [side, side] })
 		);
+		if (faceted) await model.transform(fn.unweld(), fn.normals(), fn.weld());
 	}
+	const dish = tip && root.listNodes().find((item) => item.getName() === 'elevation');
+	if (dish) dish.setRotation([Math.sin(tip * HALF_TURN), 0, 0, Math.cos(tip * HALF_TURN)]);
 	fn.mergeDocuments(document, model);
 	const [scene, extra] = document.getRoot().listScenes();
-	const node = document.createNode('model').setMatrix(matrix);
+	const node = place();
 	for (const child of extra.listChildren()) node.addChild(child);
 	scene.addChild(node);
 	extra.dispose();
+	added.set(pose, node);
+}
+
+/** A node and those under it, with the same meshes. */
+function copied(document, node) {
+	const copy = document.createNode(node.getName()).setMesh(node.getMesh());
+	copy.setMatrix(node.getMatrix());
+	for (const child of node.listChildren()) copy.addChild(copied(document, child));
+	return copy;
 }
 
 async function pack(name) {
@@ -72,9 +102,11 @@ async function pack(name) {
 		// The border meets that of the next tile.
 		fn.simplifyPrimitive(primitive, { simplifier: MeshoptSimplifier, ...TREES, lockBorder: true });
 	}
-	for (const { path: file, matrix, tile } of models) {
-		const up = tile[0] - level;
-		if (tile[1] >> up === x && tile[2] >> up === y) await addModel(document, { file, matrix, up });
+	const added = new Map();
+	for (const model of models) {
+		const [finest, column, row] = model.tile;
+		const up = finest - level;
+		if (column >> up === x && row >> up === y) await addModel(document, { ...model, up, added });
 	}
 	// Trees and roofs both show the photo: one draw.
 	const photo = named(root.listMaterials(), 'photo');
@@ -107,12 +139,5 @@ async function pack(name) {
 const packed = {};
 const names = fs.readdirSync(raw, { recursive: true }).filter((name) => name.endsWith('.glb'));
 for (const name of names.sort()) packed[name.replace('.glb', '')] = await pack(name);
-for (const { path: file, tile } of models) {
-	for (const level of new Set(names.map((name) => parseInt(name)))) {
-		const up = tile[0] - level;
-		const under = `${level}/${tile[1] >> up}/${tile[2] >> up}`;
-		if (!packed[under]) throw new Error(`${file} stands on ${under}, which has no other mesh`);
-	}
-}
 // The packages print to stdout.
 fs.writeFileSync(path.join(raw, 'packed.json'), JSON.stringify(packed));

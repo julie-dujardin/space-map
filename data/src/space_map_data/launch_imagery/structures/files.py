@@ -15,8 +15,8 @@ On disk, in the folder of the site::
     seams-<level>-<tiles>/<service>-<layer>.geojson
         the parts of the mosaic of a year that touch those tiles, with their
         times
-    nasa-3d-<commit>/<name>.glb
-        models placed by hand
+    nasa-3d-<commit>/<name>.glb, 3d/<name>.glb
+        models placed by hand, of NASA and of others
 """
 
 import hashlib
@@ -37,8 +37,8 @@ from space_map_data.export.sidecar_io import write_atomic
 
 from ..grid import Box
 from ..sites import BLOCK_LEVEL
-from . import bdtopo, canopy, frames, gsi, lidar, outlines
-from .config import Flight, Model, Structures
+from . import bdtopo, canopy, frames, gsi, lidar, outlines, prints
+from .config import Flight, Structures
 from .fetch import fetched
 from .terrain import HEIGHTS
 
@@ -116,9 +116,13 @@ class StructureFiles:
             if flight.seams and (force or not self.seams(flight).exists()):
                 found = frames.fetch(client, flight.seams, self.structures.mapped)
                 write_atomic(self.seams(flight), found)
-        for model in self.structures.models if force else self._missing_models():
-            url = f"{_NASA}/{model.file}"
-            write_atomic(self.model(model), fetched(client, quote(url, safe=":/")))
+        for file in self._models if force else self._missing_models():
+            if own := prints.PRINTS.get(file):
+                content = prints.converted(fetched(client, own.url), own)
+            else:
+                url = quote(f"{_NASA}/{file}", safe=":/")
+                content = fetched(client, url)
+            write_atomic(self.model(file), content)
         for cloud in self._clouds:
             if force or not self._lists(cloud, blocks):
                 listed = lidar.listing(
@@ -155,7 +159,7 @@ class StructureFiles:
                 for node in self._listed(cloud)["nodes"]
             ),
             *map(self.seams, self._with_seams),
-            *map(self.model, self.structures.models),
+            *map(self.model, self._models),
             HEIGHTS,
         ]
 
@@ -201,8 +205,10 @@ class StructureFiles:
         ]
 
     def built(self, blocks: list[Block]) -> list[Block]:
-        """Those of ``blocks`` that a building can lean over or put in shadow."""
-        near = set().union(*map(_reached, self._buildings()))
+        """Those of ``blocks`` that a building or a dish can lean over or put in
+        shadow."""
+        dishes = [shapely.Point(spot.lon, spot.lat) for spot in self.structures.stood]
+        near = set().union(*map(_reached, (*self._buildings(), *dishes)))
         return [block for block in blocks if block in near]
 
     def standing(self, blocks: Collection[Block]) -> list[dict]:
@@ -286,9 +292,14 @@ class StructureFiles:
         name = f"{flight.seams.service}-{flight.seams.layer}.geojson"
         return self.folder / f"seams-{self._mapped}" / name
 
-    def model(self, model: Model) -> Path:
-        folder = self.folder / f"nasa-3d-{_NASA_COMMIT[:10]}"
-        return folder / model.file.rpartition("/")[2]
+    @property
+    def _models(self) -> list[str]:
+        """The files of the models: one can stand in many places."""
+        return [*dict.fromkeys(model.file for model in self.structures.models)]
+
+    def model(self, file: str) -> Path:
+        source = "3d" if file in prints.PRINTS else f"nasa-3d-{_NASA_COMMIT[:10]}"
+        return self.folder / source / file.rpartition("/")[2]
 
     def _outline(self, kind: str) -> Path:
         return self.folder / f"overture-{self._mapped}" / f"{kind}.parquet"
@@ -328,10 +339,8 @@ class StructureFiles:
     def _missing_outlines(self) -> bool:
         return not all(self._outline(kind).exists() for kind in outlines.KINDS)
 
-    def _missing_models(self) -> list[Model]:
-        return [
-            model for model in self.structures.models if not self.model(model).exists()
-        ]
+    def _missing_models(self) -> list[str]:
+        return [file for file in self._models if not self.model(file).exists()]
 
     def _missing_nodes(self, cloud: str, blocks: list[Block]) -> list[str]:
         """The files of a point cloud that are missing, or its list."""

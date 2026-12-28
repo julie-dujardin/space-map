@@ -33,6 +33,7 @@ from space_map_data.launch_imagery.structures import (
 )
 from space_map_data.launch_imagery.structures.config import (
     Flight,
+    Stood,
     Structures,
     Tower,
     WaterTower,
@@ -190,6 +191,38 @@ class TestStraighten:
         infrared, _ = files.read_infrared(INNER)
         assert np.median(infrared[210:250, 210:250]) == pytest.approx(190, abs=4)
         assert np.median(infrared[210:250, 266:290]) == pytest.approx(110, abs=6)
+
+    def test_a_dish_goes_with_its_shadow_and_no_tree_stands_on_it(
+        self, made, monkeypatch
+    ):
+        site = made(AREA, (ROWS, COLUMNS), trees=np.s_[400:410, 400:410])
+        lon, lat = _outline(INNER, *np.s_[400:410, 400:410]).centroid.coords[0]
+        spots = tuple(Stood(year, lon, lat, 20, 30) for year in (2025, 2023))
+        settings = site.structures
+        folder = site.store.folder / "own"
+
+        def seen(*stood: Stood) -> Survey:
+            shutil.rmtree(folder, ignore_errors=True)
+            folder.mkdir()
+            own = replace(settings, stood=stood)
+            monkeypatch.setattr(type(site), "structures", own)
+            return Survey(site, BLOCK, Store(folder))
+
+        middle = 405 + PAD, 405 + PAD
+        # It leans to the east in the photo, and to the west in the other.
+        leans = round(0.6 * 25 / CELL_M)
+        beside = middle[0], middle[1] + leans
+        survey = seen(spots[0])
+        first, other = survey.views
+        assert not first.seen[middle] and not first.seen[beside]
+        assert other.seen[middle] and other.seen[beside]
+        assert not survey.repainted.any() and not survey.forest.there[middle]
+        assert upright._best(survey)[beside] == 1
+        survey = seen(*spots)
+        assert survey.repainted[middle] and not survey.repainted[beside]
+        far = first.found.shadow[0] * 20 / (CELL_M, -CELLS.metres)
+        fallen = middle[0] + round(far[1]), middle[1] + round(far[0])
+        assert not survey.views[0].lit[fallen]
 
     def test_leaves_the_rest_as_the_flight_took_it(self, standing):
         files = standing.sources

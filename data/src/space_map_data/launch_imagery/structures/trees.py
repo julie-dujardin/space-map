@@ -51,7 +51,7 @@ class Trees:
         built = np.zeros(box.shape, np.uint8)
         if outlines:
             built = rasterize(outlines, box.shape, transform=box.transform)
-        trees = (heights > _LEAST_M) & (built == 0)
+        trees = (heights > _LEAST_M) & (built == 0) & ~self.survey.dishes
         if not trees.any():
             return np.zeros(box.shape, np.float32)
         trees &= self.survey.plants(self.survey.sources)

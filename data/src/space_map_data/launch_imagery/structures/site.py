@@ -24,7 +24,7 @@ from ..grid import Box
 from ..sites import BLOCK_LEVEL
 from ..store import Store, name_of
 from . import canopy, lidar, shadows
-from .config import Flight, Structures, Tower, WaterTower
+from .config import Flight, Stood, Structures, Tower, WaterTower
 from .files import Block, block_box
 from .findings import Finding, measure, settled
 from .fitting import fitted
@@ -173,6 +173,11 @@ class Site:
     @cached_property
     def terrain(self) -> Terrain:
         return Terrain(self.structures.mapped, self.on_map)
+
+    def round(self, spot: Stood) -> shapely.Polygon:
+        """The ground under a dish, on the plane."""
+        middle = self.terrain.plane(np.array(spot.lon), np.array(spot.lat))
+        return shapely.Point(middle).buffer(spot.across / 2)
 
     @cached_property
     def found(self) -> dict[int, Finding]:

@@ -25,6 +25,7 @@ from .grid import CAP_LAT, DEGREE_M, TILE, Box, shrunk
 from .structures.config import (
     APACHE_POINT,
     CAPE_CANAVERAL,
+    GREEN_BANK,
     HALEAKALA,
     KITT_PEAK,
     LICK,
@@ -484,6 +485,22 @@ _WITHOUT_PAD = (
         ),
         _pnoa(2024, 0.2, ("Q1",)),
         lava=True,
+    ),
+    ImagerySite(
+        "green-bank",
+        "Green Bank Observatory",
+        (
+            # The 100 m, the 43 m, the three of 26 m, and the visitor centre.
+            (-79.83983, 38.43312),
+            (-79.83584, 38.43756),
+            (-79.82808, 38.43589),
+            (-79.84333, 38.42956),
+            (-79.85247, 38.42572),
+            (-79.81790, 38.43020),
+        ),
+        _naip(2022, 16, 0.6, ("Q4",)),
+        GREEN_BANK,
+        near_km=2,
     ),
 )
 

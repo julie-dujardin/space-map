@@ -219,8 +219,9 @@ class Survey:
     @cached_property
     def repainted(self) -> np.ndarray:
         """The ground that takes the colour of that around it: under the tubes of
-        solar telescopes, and where the photo shows what a model stands for. No
-        roof that is drawn takes those from the photo."""
+        solar telescopes, where the photo shows what a model stands for, and under
+        a dish that hides it from all flights. No roof that is drawn takes those
+        from the photo."""
         site, shapes = self.site, []
         for telescope in site.structures.solar_telescopes:
             (row,) = (row for row in site.buildings if row["id"] == telescope.building)
@@ -231,15 +232,56 @@ class Survey:
                 lon, lat, across = model.pictured
                 middle = site.terrain.plane(np.array(lon), np.array(lat))
                 shapes.append(shapely.Point(middle).buffer(across / 2))
-        if not shapes:
-            return np.zeros(self.box.shape, bool)
+        out = np.zeros(self.box.shape, bool)
+        if shapes:
+            out = self._cells(shapes) > 0
+        if site.structures.stood:
+            sight = self.sights[0]
+            under = self._dishes(sight.flight, sight.found, shadow=False) > 0
+            seen = np.any([view.seen for view in self.views], 0)
+            out |= under & ~seen & (self.solid == 0)
+        return out
+
+    def _cells(self, shapes: list[shapely.Geometry]) -> np.ndarray:
+        """The number of the shape on each cell, from 1, for ``shapes`` on the
+        plane."""
         degrees = shapely.transform(
-            shapes, lambda points: np.stack(site.terrain.degrees(points), -1)
+            shapes, lambda points: np.stack(self.site.terrain.degrees(points), -1)
         )
-        cells = rasterize(
-            degrees, self.box.shape, transform=self.box.transform, dtype="uint8"
+        return rasterize(
+            [(shape, number) for number, shape in enumerate(degrees, 1)],
+            self.box.shape,
+            transform=self.box.transform,
+            dtype="int32",
         )
-        return cells > 0
+
+    @cached_property
+    def dishes(self) -> np.ndarray:
+        """Where a dish stands in a photo or in the lidar, which is no tree."""
+        spots = self.site.structures.stood
+        if not spots:
+            return np.zeros(self.box.shape, bool)
+        return self._cells([*map(self.site.round, spots)]) > 0
+
+    def _dishes(self, flight: Flight, found: Finding, *, shadow: bool) -> np.ndarray:
+        """The greatest height of a dish that lies on each cell of a flight, or whose
+        shadow does."""
+        out = np.zeros(self.box.shape, np.float32)
+        frames = self.site.frames(flight)
+        for spot in self.site.structures.stood:
+            if spot.year != flight.year:
+                continue
+            place = np.array([spot.lon]), np.array([spot.lat])
+            owner = self._cells([self.site.round(spot)]) - 1
+            if (owner < 0).all():
+                continue
+            way = (
+                frames.shadow(*place, found.heading) if shadow else frames.lean(*place)
+            )
+            solid = np.where(owner == 0, np.float32(spot.height), 0)
+            lies, _ = covered(solid, owner, way, self.box, self.relief)
+            np.maximum(out, lies, out=out)
+        return out
 
     @cached_property
     def solid(self) -> np.ndarray:
@@ -301,10 +343,11 @@ class Survey:
     @cached_property
     def forest(self) -> Forest:
         def make() -> np.ndarray:
+            stands = (self.owner >= 0) | self.dishes
             forest = Forest.of(
                 self.heights,
                 self.most_tree_m,
-                self.owner >= 0,
+                stands,
                 self.leaves,
                 self.box,
             )
@@ -364,7 +407,10 @@ class Survey:
             solid,
             self.store.made(
                 f"cover-{flight.year}",
-                lambda: self._covered(solid, found.lean)[0],
+                lambda: np.maximum(
+                    self._covered(solid, found.lean)[0],
+                    self._dishes(flight, found, shadow=False),
+                ),
             ),
         )
 
@@ -387,6 +433,8 @@ class Survey:
             there = righted(there.astype(np.float32), lies, cv2.BORDER_CONSTANT)
             there = there > 0.99
             cover, whose = self._covered(solid, found.shadow)
+            dishes = self._dishes(sight.flight, found, shadow=True)
+            cover = np.maximum(cover, dishes)
             lit = is_free(cover, solid, owner, found.shadow, self.box, 7)
             picture = grey(
                 shrunk(sight.sources.read_photo(self.area)[0], self.box.shape)

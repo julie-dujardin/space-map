@@ -101,6 +101,8 @@ _LATER = {
     "solar_telescopes",
     "cones",
     "pictured",
+    "tip",
+    "stood",
 }
 
 

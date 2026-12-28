@@ -32,7 +32,7 @@ from space_map_data.export.sidecar_io import write_atomic
 from ..grid import TILE, Box
 from ..sites import BLOCK_LEVEL
 from ..store import name_of
-from . import pack
+from . import pack, prints
 from .buildings import Buildings
 from .config import Model
 from .files import Block
@@ -213,8 +213,6 @@ def _joined_tiles(
     placed = [tuple(model["tile"]) for model in models]
     standing = standing_on(things, surfaces, placed)
     if not standing:
-        if models:
-            raise ValueError(f"{models[0]['path']} stands where nothing else does")
         return {}
     for (level, x, y), there in standing.items():
         write(
@@ -229,27 +227,34 @@ def _joined_tiles(
 def standing_on(
     things: list[Thing], grown: Collection[Tile], placed: Collection[Tile]
 ) -> dict[Tile, list[Thing]]:
-    """The things on each tile to write: every one that has things or is of
-    ``grown``, but none under a tile that already has all as the finest level
+    """The things on each tile to write: every one that has things or a model or is
+    of ``grown``, but none under a tile that already has all as the finest level
     does. The trees of the tiles ``grown`` and the models on those ``placed``
     differ at every level."""
-    differ = {
-        (above, x >> level - above, y >> level - above)
-        for level, x, y in (*grown, *placed)
-        for above in range(min(_LEVELS), level + 1)
-    }
+
+    def above(tiles: Collection[Tile]) -> set[Tile]:
+        """Those and all over them."""
+        return {
+            (over, x >> level - over, y >> level - over)
+            for level, x, y in tiles
+            for over in range(min(_LEVELS), level + 1)
+        }
+
+    modelled = above(placed)
+    differ = above(grown) | modelled
     out, whole = {}, set()
     for level, rule in sorted(_LEVELS.items()):
         there = defaultdict(list)
         for thing in things:
             there[level, *tile_of(level, *thing.place)].append(thing)
-        for tile in there.keys() | {tile for tile in grown if tile[0] == level}:
+        shown = {tile for tile in (*grown, *modelled) if tile[0] == level}
+        for tile in there.keys() | shown:
             _, x, y = tile
             if (level - 1, x >> 1, y >> 1) in whole:
                 whole.add(tile)
                 continue
             found = [thing for thing in there[tile] if rule.has(thing)]
-            if found or tile in grown:
+            if found or tile in shown:
                 out[tile] = found
             if tile not in differ and all(map(rule.whole, there[tile])):
                 whole.add(tile)
@@ -313,13 +318,18 @@ def _placed(model: Model, site: Site) -> dict:
     matrix[:3, 0] = np.array((east, 0, -north)) * model.scale
     matrix[:3, 1] = np.array((0, 1, 0)) * model.scale
     matrix[:3, 2] = np.array((north, 0, east)) * model.scale
-    matrix[:3, 3] = terrain.placed(spot, model.height)
+    height = model.height
+    if height is None:
+        height = terrain.ground(spot[None])[0]
+    matrix[:3, 3] = terrain.placed(spot, height)
     finest = max(_LEVELS)
     lon, lat = terrain.shown(spot)
     return {
-        "path": str(site.sources.structures.model(model)),
+        "path": str(site.sources.structures.model(model.file)),
         "tile": [finest, *tile_of(finest, float(lon), float(lat))],
         "matrix": matrix.T.ravel().tolist(),
+        "tip": model.tip,
+        "faceted": model.file in prints.PRINTS,
     }
 
 

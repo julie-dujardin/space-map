@@ -36,6 +36,7 @@ from space_map_data.launch_imagery.structures.config import (
     Model,
     Ramp,
     SolarTelescope,
+    Stood,
     Structures,
     Tower,
     WaterTower,
@@ -56,6 +57,7 @@ from space_map_data.launch_imagery.structures.shapes import (
     sides,
     water_tower,
 )
+from space_map_data.launch_imagery.structures.site import Site
 from space_map_data.launch_imagery.structures.survey import Survey
 from space_map_data.launch_imagery.structures.terrain import Terrain
 from space_map_data.launch_imagery.structures.trees import Trees
@@ -96,9 +98,11 @@ def _row(shape: shapely.Geometry, **extra) -> dict:
 class _Site(SimpleNamespace):
     """What the meshes read of a site, with a photo of one colour."""
 
+    round = Site.round
+
     def __init__(self, buildings=(), works=(), **structures) -> None:
         settings = Structures("cloud", (AREA,), MAPPED, (FLIGHT,), **structures)
-        files = SimpleNamespace(model=lambda model: Path(model.file))
+        files = SimpleNamespace(model=Path)
         places = [row["geometry"].centroid.coords[0] for row in buildings]
         super().__init__(
             structures=settings,
@@ -151,6 +155,9 @@ _FOUND = SimpleNamespace(
 
 class _Survey(SimpleNamespace):
     """The same of a window."""
+
+    _cells = Survey._cells
+    dishes = property(Survey.dishes.func)
 
     def __init__(self, buildings=(), works=(), **structures) -> None:
         site = _Site(buildings, works, **structures)
@@ -250,6 +257,17 @@ class TestTerrain:
         spot = np.array([(30.0, 70.0)])
         rises = land.ground(spot) - flat.ground(spot)
         assert rises == pytest.approx(SHIFT[1] * PIXEL.degrees * 1200, rel=1e-3)
+
+    def test_a_model_without_a_height_stands_on_the_ground(self, land):
+        site = _Survey().site
+        lon, lat = land.origin
+        model = Model("a.glb", lon, lat, 0, 0, 1)
+        low, own = (
+            tiles._placed(each, site)["matrix"][13]
+            for each in (model, replace(model, height=None))
+        )
+        ground = land.ground(np.zeros((1, 2)))[0]
+        assert own - low == pytest.approx(ground, rel=1e-3)
 
 
 class TestShapes:
@@ -801,6 +819,13 @@ class TestTrees:
         east_m = (leaning - upright) / CELLS.degrees * CELLS.metres * CELLS.shrink
         assert east_m.max() == pytest.approx(5, abs=0.6)
 
+    def test_a_dish_in_the_lidar_is_none(self, survey, land):
+        middle = _square(400, 400, 200).centroid
+        # As wide as the wood from corner to corner, and in a year without a photo.
+        spot = Stood(2000, middle.x, middle.y, 300 * CELLS.metres, 30)
+        survey.site.structures = replace(survey.site.structures, stood=(spot,))
+        assert not dict(Trees(survey, land).tiles(16))
+
     def test_what_is_too_tall_for_a_tree_is_none(self, survey, land):
         survey.heights[survey.heights > 0] = 30
         assert not dict(Trees(survey, land).tiles(16))
@@ -852,6 +877,11 @@ class TestStandingOn:
             14: [2],
         }
 
+    def test_a_model_has_a_tile_at_every_level_though_it_stands_alone(self):
+        tile = tiles.tile_of(16, *self._thing(0.5, 0).place)
+        placed = [(16, *tile)]
+        assert self._levels([], placed=placed) == {13: [0], 14: [0], 15: [0], 16: [0]}
+
     def test_a_tile_whose_parent_lacks_a_thing_stays_with_those_beside_it(self):
         assert self._levels([self._thing(0.5, 40), self._thing(2.5, 3)]) == {
             13: [1],
@@ -861,7 +891,7 @@ class TestStandingOn:
 
     @pytest.mark.parametrize(
         ("column", "grown", "placed"),
-        [(0.5, {16: [1, 1]}, {16: [1, 1]}), (2.5, {16: [0]}, {})],
+        [(0.5, {16: [1, 1]}, {16: [1, 1]}), (2.5, {16: [0]}, {15: [2, 0], 16: [0]})],
     )
     def test_trees_and_models_keep_what_is_under_them(self, column, grown, placed):
         things = [self._thing(0.5, 40), self._thing(1.5, 40)]
@@ -947,10 +977,11 @@ class TestCut:
         assert block["tiles"] == len(files)
         assert site["top"] == 13 and site["error"]["16"] == 0
         # The hall, the wood and the hut are in three tiles, under one that the
-        # wood makes coarser.
+        # wood makes coarser, and the model stands alone.
         assert {name for name in files if name.startswith("16/")} == {
             "16/36168/22356",
             "16/36168/22357",
+            "16/36168/22358",
             "16/36169/22357",
         }
         meshes = {
@@ -996,15 +1027,10 @@ class TestCut:
             whole[2] - whole[0], rel=0.01
         )
 
-    @pytest.mark.parametrize(
-        ("lon", "fault"), [(-80.655, "nothing else"), (-70, "past the site")]
-    )
-    def test_a_model_on_nothing_is_an_error(self, survey, packed, tmp_path, lon, fault):
-        model = Model("launcher.glb", lon, 28.59, 10, 0, 2)
+    def test_a_model_past_the_site_is_an_error(self, survey, packed, tmp_path):
+        model = Model("launcher.glb", -70, 28.59, 10, 0, 2)
         survey.site.structures = replace(survey.site.structures, models=(model,))
-        survey.heights[:] = 0
-        survey.site.mapped = set()
-        with pytest.raises(ValueError, match=fault):
+        with pytest.raises(ValueError, match="past the site"):
             tiles.cut(survey.site, tmp_path / "out")
 
     def test_goes_on_after_a_stop(self, survey, packed, tmp_path, monkeypatch):
@@ -1086,6 +1112,12 @@ class TestCredits:
         assert "Microsoft ML Buildings" in credits[1]["attribution"]
         assert "NAIP 2017 and 2025." in credits[3]["attribution"]
         assert credits[4]["attribution"] == "Tower: NASA 3D Resources."
+        own = Model("Green Bank Telescope.glb", 0, 0, 0, 0, 1)
+        settings = replace(files.structures, models=(own, own))
+        files = replace(files, structures=settings)
+        *_, usda, print_ = structure_credits(files, self._site(photo))
+        assert usda["organisation"] == "USDA"
+        assert (print_["organisation"], print_["license"]) == ("somnbody", "CC BY 4.0")
         # The frontend knows the photo's own work by it.
         assert credits[3]["source"] == photo.source
 
