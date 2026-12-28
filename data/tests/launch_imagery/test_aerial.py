@@ -244,13 +244,14 @@ class TestOrthos:
         assert not colour[:, :, : width // 4 - 4].any()
         assert not infrared[:, :, : width // 8 - 4].any()
         assert colour[:, height // 2 + 1, width // 2 + 1].tolist() == [255] * 3 + [1]
-        assert colour[3, :, width // 4 + 4 :].all()
+        assert colour[3, :, width // 4 + 16 :].all()
 
     def test_a_year_without_the_department_is_refused(self):
         with pytest.raises(DownloadError, match="no bd-ortho of 2023"):
             self._read(2026, set())
 
 
+_SIDES = "WIDTH", "HEIGHT"
 _SPRING = "/arcgis/services/IMAGERIE/ORTHO_2026_PRINTEMPS"
 
 
@@ -291,6 +292,25 @@ class TestLayered:
         assert colour[3].all()
         assert colour[:3, 9, 9].tolist() == pytest.approx([90, 80, 70], abs=2)
         assert infrared[:, 9, 9].tolist() == pytest.approx([80, 200], abs=2)
+
+    def test_a_blurred_edge_of_the_photo_is_no_photo(self):
+        west, _, east, _ = WESTERBORK.bounds
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            left, _, right, _ = map(float, request.url.params["BBOX"].split(","))
+            width, height = (int(request.url.params[side]) for side in _SIDES)
+            share = np.linspace(left - west, right - west, width) / (east - west)
+            row = np.full((width, 3), 255, np.uint8)
+            row[share > 0.249] = 252
+            row[share > 0.25] = 90
+            file = io.BytesIO()
+            Image.fromarray(np.tile(row, (height, 1, 1))).save(file, "png")
+            return httpx.Response(200, content=file.getvalue())
+
+        photo = sites._ortho_hr(2025, ("Q1",))
+        colour, _ = aerial.reader(photo, _client(answer), WESTERBORK)(WESTERBORK)
+        assert colour[0].max() == 90
+        assert colour[3, :, colour.shape[2] // 4 + 16 :].all()
 
 
 class TestFromFiles:

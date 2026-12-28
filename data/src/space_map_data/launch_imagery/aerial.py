@@ -141,8 +141,9 @@ _WMS = {
 _OPAQUE = ORTHO_HR, PRINTEMPS, OMZ
 _GEOPF = "https://data.geopf.fr"
 _ORTHO = "ORTHOIMAGERY.ORTHOPHOTOS"
-# Pixels of white that are no roof, but ground without a photo.
-_WHITE = 25
+# Pixels of white that are no roof, but ground without a photo, and the least value of
+# white: a JPEG blurs its edge.
+_WHITE, _LEAST_WHITE = 25, 250
 
 _ONTARIO = (
     "https://ws.geoservices.lrc.gov.on.ca/arcgis5/rest/services/AerialImagery/"
@@ -646,10 +647,12 @@ def _layered(
         step = box.shape[0] // coarse.shape[0]
         if opaque:
             # Snow is as white, but not in the near infrared.
-            white = (infrared[0][0] == 255).repeat(step, 0).repeat(step, 1)
-            white = (white & np.equal(colour, 255).all(0)).astype(np.uint8)
+            white = (infrared[0][0] >= _LEAST_WHITE).repeat(step, 0).repeat(step, 1)
+            white &= np.greater_equal(colour, _LEAST_WHITE).all(0)
             square = np.ones((_WHITE, _WHITE))
-            seen = 1 - cv2.morphologyEx(white, cv2.MORPH_OPEN, square)
+            empty = cv2.erode(white.astype(np.uint8), square)
+            # Once more than it shrank, for what is left of the blur.
+            seen = 1 - cv2.dilate(empty, square, iterations=2)
         return [
             np.stack([*(band * seen for band in colour), seen]),
             *(bands[[2, 0]] * seen[::step, ::step] for bands in infrared),
