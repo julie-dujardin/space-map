@@ -419,6 +419,19 @@ _WITHOUT_PAD = (
         _pnoa(2024, 0.2, ("Q2",)),
         lava=True,
     ),
+    ImagerySite(
+        "teide",
+        "Teide Observatory",
+        (
+            # GREGOR, THEMIS, the ground station of ESA, and the Two-meter Twin.
+            (-16.51072, 28.30180),
+            (-16.50883, 28.30336),
+            (-16.51183, 28.30100),
+            (-16.50956, 28.29878),
+        ),
+        _pnoa(2024, 0.2, ("Q1",)),
+        lava=True,
+    ),
 )
 
 
