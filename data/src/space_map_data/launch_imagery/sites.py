@@ -68,9 +68,9 @@ _MAX_TILES = 64
 _PAD_ERROR_DEG = 0.01
 
 # Collections of photos: LINZ's of a region, the GSI's yearly tiles, the part of
-# the NGS's survey of the coasts that has the south of Texas, and NOAA's copy of
-# NAIP for Hawaii.
-LINZ, GSI, NGS = "hawkes-bay", "nendophoto", "GC2601a"
+# the NGS's survey of the coasts that has the south of Texas, Spain's, and NOAA's
+# copy of NAIP for Hawaii.
+LINZ, GSI, NGS, PNOA = "hawkes-bay", "nendophoto", "GC2601a", "PNOA"
 NAIP_HAWAII = "HI_NAIP_2021_9668"
 # The finest level that the edge of the water is read at.
 _EDGE_LEVEL = 15
@@ -96,7 +96,7 @@ class Photo:
 
     @property
     def has_infrared(self) -> bool:
-        return self.collection not in (GSI, NGS)
+        return self.collection not in (GSI, NGS, PNOA)
 
     @property
     def edge_level(self) -> int:
@@ -189,6 +189,21 @@ def _gsi(year: int, seasons: tuple[str, ...]) -> Photo:
         license="PDL 1.0",
         attribution="Source: website of the Geospatial Information Authority of "
         f"Japan, aerial photos of {year}. Edited by Space Map.",
+    )
+
+
+def _pnoa(year: int, metres: float, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=PNOA,
+        year=year,
+        level=16,
+        metres=metres,
+        seasons=seasons,
+        source="https://pnoa.ign.es/",
+        organisation="IGN",
+        license="CC BY 4.0",
+        # The words that the IGN asks for on derived works.
+        attribution=f"Obra derivada de PNOA {year} CC-BY 4.0 scne.es.",
     )
 
 

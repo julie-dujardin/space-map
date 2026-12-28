@@ -7,6 +7,7 @@
   near infrared: a public bucket has a file for each 45 seconds of arc.
 - NOAA has NAIP for Hawaii. The Planetary Computer lacks Maui, and has an older
   mosaic of Maunakea, half of it under snow.
+- The IGN of Spain has a WMS with a layer for each year, without near infrared.
 """
 
 import io
@@ -34,7 +35,7 @@ from rasterio.warp import reproject, transform_bounds
 from space_map_data.download.downloader import DownloadError, transient_wait
 
 from .grid import Box
-from .sites import GSI, LINZ, NAIP_HAWAII, NGS, Photo
+from .sites import GSI, LINZ, NAIP_HAWAII, NGS, PNOA, Photo
 
 # The photo hosts get two connections at most.
 WORKERS = 2
@@ -79,6 +80,15 @@ _MERCATOR = "EPSG:3857"
 # Half the width of the web map, in its metres.
 _MERCATOR_EDGE = math.pi * 6_378_137
 
+_IGN = "https://www.ign.es/wms/pnoa-historico"
+# Pixels along a window: the service fails at a whole block.
+_IGN_SIDE = 1024
+# Seconds before a window is asked for again.
+_IGN_RETRY = 5
+# The level that says whether a year has some ground: its blocks have 16 pixels.
+_IGN_LEVEL = 8
+_PNG = b"\x89PNG"
+
 # The red, green and blue of a block with the number of the file that each pixel
 # is from, 0 for none; then its green and near infrared if the photo has them.
 Block = list[np.ndarray]
@@ -103,6 +113,8 @@ def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], B
     """What fetches a block of ``photo``, which is a tile on ``ground``."""
     if photo.collection == GSI:
         return _Tiles(photo, client)
+    if photo.collection == PNOA:
+        return _windows(photo, client, ground)
     known = {LINZ: _sheets, NGS: _squares, NAIP_HAWAII: _quarters}
     files = known.get(photo.collection, _items)
     return partial(
@@ -412,3 +424,58 @@ class _Tiles:
                 reason = f"HTTP {response.status_code}"
             time.sleep(pause)
         raise DownloadError(f"{url} did not answer: {reason}")
+
+
+def _windows(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], Block]:
+    """The PNOA of a year, which has only some of the regions of Spain."""
+
+    def window(box: Box) -> np.ndarray:
+        height, width = box.shape
+        asked = {
+            "SERVICE": "WMS",
+            "VERSION": "1.1.1",
+            "REQUEST": "GetMap",
+            "LAYERS": f"{PNOA}{photo.year}",
+            "STYLES": "",
+            "SRS": box.crs,
+            "BBOX": ",".join(map(str, box.bounds)),
+            "WIDTH": width,
+            "HEIGHT": height,
+            "FORMAT": "image/png",
+            "TRANSPARENT": "TRUE",
+        }
+        reason = ""
+        for attempt in range(_ATTEMPTS):
+            # Its cache keeps an error for a year, under the address that had it.
+            query = asked | ({"TRY": attempt} if attempt else {})
+            try:
+                response = client.get(_IGN, params=query, timeout=60)
+            except httpx.TransportError as error:
+                reason, pause = type(error).__name__, float(_IGN_RETRY)
+            else:
+                pause = transient_wait(response, _IGN_RETRY)
+                if pause is None:
+                    response.raise_for_status()
+                    # Some errors have the status of a picture.
+                    if not response.content.startswith(_PNG):
+                        raise DownloadError(f"{response.url}: {response.text[:200]}")
+                    with Image.open(io.BytesIO(response.content)) as image:
+                        return np.asarray(image.convert("RGBA")).transpose(2, 0, 1)
+                reason = f"HTTP {response.status_code}"
+            time.sleep(pause)
+        raise DownloadError(f"{_IGN} did not send {box}: {reason}")
+
+    if not window(ground.at(_IGN_LEVEL))[3].any():
+        raise DownloadError(f"no {PNOA} of {photo.year} on {ground}")
+
+    def read(tile: Box) -> Block:
+        box = tile.at(photo.level)
+        colour = np.zeros((4, *box.shape), np.uint8)
+        for y in range(box.y0, box.y1, _IGN_SIDE):
+            for x in range(box.x0, box.x1, _IGN_SIDE):
+                part = Box(box.level, x, y, x + _IGN_SIDE, y + _IGN_SIDE)
+                colour[:, *part.within(box)] = window(part)
+        colour[3] = colour[3] >= 128
+        return [colour * colour[3]]
+
+    return read

@@ -119,6 +119,75 @@ class TestTiles:
             read(TANEGASHIMA)
 
 
+class TestWindows:
+    PHOTO = sites._pnoa(2024, 0.2, ("Q2",))
+    LA_PALMA = Box.of_tiles(14, 14755, 5574, 14755, 5574)
+
+    @pytest.fixture(autouse=True)
+    def _no_waiting(self, monkeypatch):
+        monkeypatch.setattr(aerial, "_IGN_RETRY", 0)
+
+    def test_puts_each_window_on_the_ground_it_shows(self):
+        """Windows whose red is their longitude and green their latitude, and no
+        photo in the west."""
+        west, south, east, north = self.LA_PALMA.bounds
+        middle = (west + east) / 2
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            asked = request.url.params
+            assert asked["LAYERS"] == "PNOA2024"
+            left, bottom, right, top = map(float, asked["BBOX"].split(","))
+            width, height = int(asked["WIDTH"]), int(asked["HEIGHT"])
+            assert max(width, height) <= 1024
+            lon = np.linspace(left, right, width)
+            lat = np.linspace(top, bottom, height)
+            pixels = np.zeros((height, width, 4), np.uint8)
+            pixels[..., 0] = (lon - west) / (east - west) * 250
+            pixels[..., 1] = ((lat - south) / (north - south) * 250)[:, None]
+            pixels[..., 3] = (lon > middle) * 255
+            file = io.BytesIO()
+            Image.fromarray(pixels).save(file, "png")
+            return httpx.Response(200, content=file.getvalue())
+
+        read = aerial.reader(self.PHOTO, _client(answer), self.LA_PALMA)
+        (colour,) = read(self.LA_PALMA)
+        height, width = self.LA_PALMA.at(16).shape
+        assert colour.shape == (4, height, width)
+        x, y = np.arange(width), np.arange(height)
+        half = width // 2 + 2
+        assert np.abs(colour[0, 9, half:] - x[half:] / width * 250).max() < 2
+        assert np.abs(colour[1, :, -9] - (1 - y / height) * 250).max() < 2
+        assert colour[3, :, half:].all()
+        assert not colour[:, :, : half - 4].any()
+
+    def test_a_year_without_the_region_is_refused(self):
+        file = io.BytesIO()
+        Image.new("RGBA", (16, 16)).save(file, "png")
+        client = _client(lambda _: httpx.Response(200, content=file.getvalue()))
+        with pytest.raises(DownloadError, match="no PNOA of 2024"):
+            aerial.reader(self.PHOTO, client, self.LA_PALMA)
+
+    def test_a_failed_window_is_asked_for_at_another_address(self):
+        """The cache of the host answers the first one with the same error."""
+        file = io.BytesIO()
+        Image.new("RGBA", (16, 16), (9, 9, 9, 255)).save(file, "png")
+        asked = []
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            asked.append(request.url)
+            if asked.count(request.url) > 1 or len(asked) == 1:
+                return httpx.Response(500)
+            return httpx.Response(200, content=file.getvalue())
+
+        aerial.reader(self.PHOTO, _client(answer), self.LA_PALMA)
+        assert len(asked) == 2
+
+    def test_an_error_with_the_status_of_a_picture_is_an_error(self):
+        client = _client(lambda _: httpx.Response(200, content=b"<ServiceException>"))
+        with pytest.raises(DownloadError, match="ServiceException"):
+            aerial.reader(self.PHOTO, client, self.LA_PALMA)
+
+
 class TestFromFiles:
     def test_the_first_file_with_data_shows(self, tmp_path, monkeypatch):
         """Two files of New Zealand's grid, the first with a hole."""
