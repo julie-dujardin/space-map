@@ -23,6 +23,7 @@ import hashlib
 import json
 import logging
 import math
+import re
 from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -271,6 +272,19 @@ class StructureFiles:
     def bdtopo_updated(self) -> str:
         """The day of the last change to it, or nothing."""
         return "".join(bdtopo.updated(path.read_bytes()) for path in self._bdtopo)
+
+    @property
+    def lidar_updated(self) -> str:
+        """The day of the newest edition of its point cloud, or nothing where the names
+        of the files do not say it."""
+        names = (
+            name
+            for cloud in self._clouds
+            if self._list(cloud).exists()
+            for name in self._listed(cloud)["nodes"]
+        )
+        days = (re.search(r"\d{4}-\d\d-\d\d$", name) for name in names)
+        return max((day[0] for day in days if day), default="")
 
     @property
     def canopy(self) -> list[Path]:

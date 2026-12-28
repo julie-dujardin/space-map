@@ -3,46 +3,65 @@
 import io
 import math
 
+import httpx
 import laspy
 import numpy as np
 import rasterio
 from pyproj import CRS
-from rasterio.transform import xy
+from rasterio.transform import Affine, xy
 from rasterio.windows import Window
 
+from space_map_data.download.downloader import DownloadError
+
 from ..aerial import GDAL
+from ..squares import Product
+from .fetch import fetched
 
 # The classes of the points: of the surface, and of the ground.
 _KINDS = 1, 2
 _SIDE = 1000
+_TIFF = b"II*\0"
 
 
-def cloud(agent: str, link: str, models: tuple[str, ...]) -> bytes:
+def cloud(client: httpx.Client, link: str, product: Product) -> bytes:
     """The LAZ file of a square kilometre of a ``link`` of `squares`: a point for each
-    pixel of its ``models``, that of the surface and that of the ground."""
+    pixel of its models, that of the surface and that of the ground."""
     url, _, square = link.partition("#")
-    west, south = (int(edge) * _SIDE for edge in square.split("_"))
-    parts = []
-    with rasterio.Env(GDAL_HTTP_USERAGENT=agent, **GDAL):
-        for model, kind in zip(models, _KINDS, strict=True):
-            with rasterio.open(f"/vsicurl/{url.format(model)}") as source:
-                crs = source.crs
-                window = _window(source, west, south)
-                heights = source.read(1, window=window, masked=True)
-                placed = source.window_transform(window)
-            row, column = np.nonzero(~np.ma.getmaskarray(heights))
-            height = heights.data[row, column]
-            parts.append((*xy(placed, row, column), height, np.full(row.size, kind)))
-    x, y, z, kinds = map(np.concatenate, zip(*parts, strict=True))
+    west, south = (int(edge) * _SIDE for edge in square.split("_")[:2])
     header = laspy.LasHeader(version="1.4", point_format=6)
     header.offsets, header.scales = np.array([west, south, 0]), np.full(3, 0.01)
-    header.add_crs(CRS(crs))
-    points = laspy.LasData(header)
-    points.x, points.y, points.z = x, y, z
-    points.classification = kinds
+    header.add_crs(CRS(product.crs))
     out = io.BytesIO()
-    points.write(out, do_compress=True)
+    with laspy.open(out, "w", header=header, do_compress=True, closefd=False) as target:
+        for model, kind in zip(product.models, _KINDS, strict=True):
+            # A link can have it twice.
+            heights, placed = _heights(client, url.format(model, model), west, south)
+            row, column = np.nonzero(~np.ma.getmaskarray(heights))
+            points = laspy.ScaleAwarePointRecord.zeros(row.size, header=header)
+            points.x, points.y = xy(placed, row, column)
+            points.z = heights.data[row, column]
+            points.classification[:] = kind
+            target.write_points(points)
     return out.getvalue()
+
+
+def _heights(
+    client: httpx.Client, url: str, west: int, south: int
+) -> tuple[np.ma.MaskedArray, Affine]:
+    """The heights of a square, and where they are."""
+    agent = client.headers["User-Agent"]
+    with rasterio.Env(GDAL_HTTP_USERAGENT=agent, **GDAL):
+        # A picture has the square alone, with its pixels around the whole metres.
+        if "?" in url:
+            content = fetched(client, url)
+            if not content.startswith(_TIFF):
+                raise DownloadError(f"{url}: {content[:200]!r}")
+            with rasterio.open(io.BytesIO(content)) as source:
+                return source.read(1, masked=True), source.transform
+        with rasterio.open(f"/vsicurl/{url}") as source:
+            window = _window(source, west, south)
+            heights = source.read(1, window=window, masked=True)
+            return heights, source.window_transform(window)
 
 
 def _window(source: rasterio.DatasetReader, west: int, south: int) -> Window:

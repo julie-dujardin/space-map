@@ -1,17 +1,24 @@
-"""What the sites in France have of their own: the buildings of the BD TOPO."""
+"""What the sites in France have of their own: the buildings of the BD TOPO, and the
+height models of the LiDAR HD."""
 
 import json
 from dataclasses import asdict, replace
 
 import httpx
+import laspy
+import numpy as np
 import pytest
 import shapely
+from pyproj import CRS
+from rasterio.io import MemoryFile
+from rasterio.transform import from_origin
 
 from space_map_data.download.downloader import DownloadError
 from space_map_data.launch_imagery import build, sites
 from space_map_data.launch_imagery.grid import Box
 from space_map_data.launch_imagery.sites import ImagerySite
-from space_map_data.launch_imagery.structures import bdtopo, outlines
+from space_map_data.launch_imagery.squares import LIDAR_HD, LIDAR_HD_REUNION
+from space_map_data.launch_imagery.structures import bdtopo, lidar, outlines
 from space_map_data.launch_imagery.structures import files as structure_files
 from space_map_data.launch_imagery.structures.config import Flight, Structures
 from space_map_data.launch_imagery.structures.credits import (
@@ -152,3 +159,103 @@ def test_a_site_without_the_bd_topo_does_not_say_so():
     said = asdict(replace(CALERN, bdtopo=False), dict_factory=build._said)
     assert "bdtopo" not in said
     assert asdict(CALERN, dict_factory=build._said)["bdtopo"]
+
+
+def _model(height: float) -> bytes:
+    """A picture of a square of the summit, flat but for one pixel without a height."""
+    heights = np.full((2000, 2000), height, np.float32)
+    heights[0, 1] = -9999
+    with MemoryFile() as memory:
+        with memory.open(
+            driver="GTiff",
+            width=2000,
+            height=2000,
+            count=1,
+            dtype="float32",
+            nodata=-9999,
+            transform=from_origin(465999.75, 6209000.25, 0.5, 0.5),
+        ) as file:
+            file.write(heights, 1)
+        return memory.read()
+
+
+class TestHeights:
+    SUMMIT = Box.over(20, 0.14166, 42.93668, 0.14167, 42.93669)
+
+    @staticmethod
+    def _square(corner: str, day: str, **said) -> dict:
+        link = f"https://host/?LAYERS=LIDAR-HD_MNS_ELEVATION&FILENAME=a_{day}_MNS_O.tif"
+        models = {"url_mns": link, "url_mnt": link.replace("MNS", "MNT")}
+        named = {"coordonnees_nw": corner, "date_edition": f"{day}Z"}
+        return {"properties": named | models | said}
+
+    def _listed(self, *squares: dict, dataset: str = LIDAR_HD, box: Box = SUMMIT):
+        page = {"features": squares, "numberMatched": len(squares)}
+        transport = httpx.MockTransport(lambda _: httpx.Response(200, json=page))
+        with httpx.Client(transport=transport) as client:
+            return lidar.listing(client, dataset, [box], np.array([], object))
+
+    def test_a_square_is_named_by_its_other_corner_and_newest_edition(self):
+        listed = self._listed(
+            self._square("0466-6209", "2024-01-09"),
+            self._square("0466-6209", "2025-04-03"),
+            self._square("0467-6209", "2025-04-03"),
+        )
+        assert listed["nodes"] == ["466_6208_2025-04-03"]
+        assert "a_2025-04-03_{}_O.tif" in listed["links"]["466_6208_2025-04-03"]
+        assert lidar.nodes_over(listed, self.SUMMIT) == listed["nodes"]
+
+    def test_la_reunion_has_a_projection_of_its_own(self):
+        makes = Box.over(20, 55.40974, -21.19904, 55.40975, -21.19903)
+        square = self._square("0334-7655", "2025-03-13")
+        listed = self._listed(square, dataset=LIDAR_HD_REUNION, box=makes)
+        assert listed["nodes"] == ["334_7654_2025-03-13"]
+
+    def test_a_square_without_models_is_left_out(self):
+        with pytest.raises(DownloadError):
+            self._listed(self._square("0466-6209", "2025-04-03", url_mnt=None))
+
+    def test_the_pictures_become_a_cloud(self, tmp_path):
+        listed = self._listed(self._square("0466-6209", "2025-04-03"))
+        (node,) = listed["nodes"]
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            surface = "_MNS_" in request.url.params["LAYERS"]
+            assert ("_MNS_" in request.url.params["FILENAME"]) == surface
+            return httpx.Response(200, content=_model(2870 if surface else 2860))
+
+        with httpx.Client(transport=httpx.MockTransport(answer)) as client:
+            content = lidar.fetch(client, LIDAR_HD, listed, node)
+        path = tmp_path / f"{node}.laz"
+        path.write_bytes(content)
+        cloud = laspy.read(path)
+        assert cloud.header.parse_crs() == CRS("EPSG:2154")
+        assert len(cloud.points) == 2 * (2000 * 2000 - 1)
+        # The points are on the half metres.
+        assert cloud.xyz[0] == pytest.approx((466000, 6209000, 2870))
+        assert cloud.header.mins == pytest.approx((466000, 6208000.5, 2860))
+        around = self.SUMMIT.at(16).grown(20)
+        cells = lidar.cells([path], around)
+        heights = lidar.heights(cells[0], lidar.ground(cells[1]))
+        assert heights == pytest.approx(np.full(around.shape, 10), abs=0.02)
+
+    def test_an_answer_that_is_no_picture_is_an_error(self):
+        listed = self._listed(self._square("0466-6209", "2025-04-03"))
+        said = httpx.MockTransport(lambda _: httpx.Response(200, text="<Exception/>"))
+        with httpx.Client(transport=said) as client, pytest.raises(DownloadError):
+            lidar.fetch(client, LIDAR_HD, listed, *listed["nodes"])
+
+    def test_the_credit_has_the_newest_edition(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(outlines, "read", lambda _: [])
+        surveyed = replace(CALERN, lidar=LIDAR_HD, bdtopo=False)
+        files = StructureFiles(surveyed, tmp_path)
+        listed = self._listed(self._square("0466-6209", "2025-04-03"))
+        files._list(LIDAR_HD).parent.mkdir()
+        files._list(LIDAR_HD).write_text(json.dumps(listed))
+        site = ImagerySite("c", "C", ((6.92, 43.75),), sites._bd_ortho(2023, ("Q3",)))
+        lines = [work["attribution"] for work in structure_credits(files, site)]
+        assert "Heights and trees: IGN, LiDAR HD, 2025-04-03. Edited by Space Map." in (
+            lines
+        )
+        line = photo_attribution(files, site)
+        assert "lidar of IGN France (Licence Ouverte 2.0, 2025-04-03), edited" in line

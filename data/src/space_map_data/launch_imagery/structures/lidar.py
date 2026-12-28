@@ -62,7 +62,7 @@ def fetch(client: httpx.Client, dataset: str, listed: dict, node: str) -> bytes:
     if "links" in listed:
         product, link = CLOUDS[dataset.partition("-")[0]], listed["links"][node]
         if product.models:
-            return rasters.cloud(client.headers["User-Agent"], link, product.models)
+            return rasters.cloud(client, link, product)
         content = fetched(client, link)
         if product.bare or content.startswith(_ZIP):
             return _placed(content, product)

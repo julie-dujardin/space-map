@@ -3,7 +3,7 @@
 from collections import defaultdict
 
 from ..sites import ImagerySite, Photo
-from ..squares import BEV_ALS, HRDEM
+from ..squares import BEV_ALS, HRDEM, LIDAR_HD, LIDAR_HD_REUNION
 from . import act, bdtopo, gsi, prints
 from .config import Structures
 from .files import StructureFiles
@@ -42,6 +42,13 @@ _CANELEVATION = _lidar(
     # The words that the licence asks for.
     "Natural Resources Canada, CanElevation Series. Contains information licensed "
     "under the Open Government Licence – Canada.",
+)
+_LIDAR_HD = _lidar(
+    "IGN France",
+    "https://www.data.gouv.fr/datasets/mns-lidar-hd",
+    bdtopo.LICENSE,
+    # The licence asks for the source and its date.
+    "IGN, LiDAR HD, {date}. Edited by Space Map.",
 )
 # What is known of a point cloud by its name, without its year, and of all others.
 _LIDARS = {
@@ -123,6 +130,8 @@ _LIDARS = {
         "source": "https://open.canada.ca/data/en/dataset/"
         "957782bf-847c-4644-a757-e383c0057995"
     },
+    LIDAR_HD: _LIDAR_HD,
+    LIDAR_HD_REUNION: _LIDAR_HD,
     "fri_spl": _lidar(
         "Ontario MNR",
         "https://geohub.lio.gov.on.ca/maps/"
@@ -180,7 +189,7 @@ def structure_credits(files: StructureFiles, site: ImagerySite) -> list[dict]:
             if (day := files.bdtopo_updated)
             else []
         ),
-        (_own_lidar(files.structures) or _USGS)
+        (_own_lidar(files) or _USGS)
         if files.structures.lidar
         else {
             "organisation": "Meta and World Resources Institute",
@@ -242,8 +251,9 @@ def photo_attribution(files: StructureFiles, site: ImagerySite) -> str:
     """The credit line of a photo whose buildings are put upright."""
     outlines = ["© OpenStreetMap contributors (ODbL)", *_other_sources(files)]
     lidar = "the USGS 3D Elevation Program"
-    if own := _own_lidar(files.structures):
-        lidar = f"{own['organisation']} ({own['license']}), edited"
+    if own := _own_lidar(files):
+        said = ", ".join(filter(None, (own["license"], files.lidar_updated)))
+        lidar = f"{own['organisation']} ({said}), edited"
     lines = " ".join(line for _, line in _pictures(files.structures, site))
     heights = (
         f", and with lidar of {lidar}"
@@ -260,9 +270,13 @@ def photo_attribution(files: StructureFiles, site: ImagerySite) -> str:
     )
 
 
-def _own_lidar(structures: Structures) -> dict | None:
+def _own_lidar(files: StructureFiles) -> dict | None:
     """What is known of its point cloud, if that is not of the USGS."""
-    return _LIDARS.get((structures.lidar or "").partition("-")[0])
+    known = _LIDARS.get((files.structures.lidar or "").partition("-")[0])
+    if not known:
+        return None
+    line = known["attribution"].replace("{date}", files.lidar_updated)
+    return known | {"attribution": line}
 
 
 def _pictures(structures: Structures, site: ImagerySite) -> list[tuple[Photo, str]]:

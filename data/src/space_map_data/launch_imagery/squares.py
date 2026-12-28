@@ -1,7 +1,7 @@
 """Photos and point clouds in files of a square, most of a kilometre: those of
 swisstopo, of the states of Germany, of the Netherlands, of Canada and of the Australian
-Capital Territory, and squares of the height models of Canada and Austria. Each state of
-Germany has a host of its own: one more is an entry in ``PHOTOS`` and one in
+Capital Territory, and squares of the height models of Canada, Austria and France. Each
+state of Germany has a host of its own: one more is an entry in ``PHOTOS`` and one in
 ``CLOUDS``."""
 
 import json
@@ -15,7 +15,7 @@ from rasterio.warp import transform_bounds
 
 from .grid import Box
 from .sites import BAVARIA, BRANDENBURG, NRW, SWISSIMAGE
-from .structures import act
+from .structures import act, bdtopo
 from .structures.fetch import fetched
 
 _SWISSTOPO = "https://data.geo.admin.ch/api/stac/v0.9/collections/ch.swisstopo"
@@ -174,6 +174,21 @@ def _forest(client: httpx.Client, bounds: Bounds) -> Iterator[str]:
         yield tile["attributes"]["Download_LAZ"]
 
 
+def _lidar_hd(client: httpx.Client, bounds: Bounds) -> Iterator[str]:
+    """The pictures of the height models from the LiDAR HD of the IGN, which refuses
+    the points. The square and the day of its edition are after a #."""
+    layer = "IGNF_LIDAR-HD_METADONNEE:metadata"
+    newest = {}
+    for square in bdtopo.features(client, layer, "date_edition", bounds):
+        said = square["properties"]
+        if said["url_mns"] and said["url_mnt"]:
+            newest[said["coordonnees_nw"]] = said
+    for corner, said in newest.items():
+        east, north = map(int, corner.split("-"))
+        link = said["url_mns"].replace("_MNS_", "_{}_")
+        yield f"{link}#{east}_{north - 1}_{said['date_edition'][:10]}"
+
+
 def _unlisted(
     crs: str,
     link: Callable[[int, int], str],
@@ -188,6 +203,7 @@ def _unlisted(
 _ATLAS, _CSRS_17, _LAEA = "EPSG:3979", "EPSG:2958", "EPSG:3035"
 _LV95, _RD = "EPSG:2056", "EPSG:28992"
 _UTM_32, _UTM_33 = "EPSG:25832", "EPSG:25833"
+_LAMBERT_93, _REUNION = "EPSG:2154", "EPSG:2975"
 _SQUARE = r"(?P<east>\d+)[-_](?P<north>\d+)"
 _AHN_SQUARE = r"C_(?P<east>\d+)000_(?P<north>\d+)000"
 PHOTOS = {
@@ -205,8 +221,11 @@ PHOTOS = {
     BRANDENBURG: Product(_UTM_33, rf"dop_33{_SQUARE}", partial(_page, "dop/rgbi_tif")),
 }
 HRDEM, BEV_ALS = "hrdem_GrandMtl", "bev_als"
+# The LiDAR HD of the mainland of France, and of La Réunion.
+LIDAR_HD, LIDAR_HD_REUNION = "LHD_FXX", "LHD_REU"
+_EDITION = r"(?P<east>\d+)_(?P<north>\d+)_\d{4}-\d\d-\d\d$"
 # The heights are over the sea, as those of the USGS: LN02, DHHN2016, NAP, AHD, EVRF2000
-# in Austria, and CGVD2013 in Canada.
+# in Austria, CGVD2013 in Canada, IGN69 in France and REUN89 on La Réunion.
 CLOUDS = {
     "swisssurface3d": Product(
         _LV95,
@@ -282,4 +301,8 @@ CLOUDS = {
         ),
         models=("DSM", "DTM"),
     ),
+    **{
+        name: Product(crs, _EDITION, _lidar_hd, models=("MNS", "MNT"))
+        for name, crs in ((LIDAR_HD, _LAMBERT_93), (LIDAR_HD_REUNION, _REUNION))
+    },
 }

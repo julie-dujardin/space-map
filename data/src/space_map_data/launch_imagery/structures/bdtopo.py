@@ -17,7 +17,7 @@ SOURCE = "https://geoservices.ign.fr/bdtopo"
 DATASET = "BD TOPO"
 LICENSE = "Licence Ouverte 2.0"
 _WFS = "https://data.geopf.fr/wfs/ows"
-# Buildings in an answer.
+# Features in an answer.
 _PAGE = 1000
 # States of what does not stand yet.
 _PLANNED = "En projet", "En construction"
@@ -25,16 +25,31 @@ _PLANNED = "En projet", "En construction"
 
 def fetch(client: httpx.Client, box: Box) -> bytes:
     """The buildings that touch ``box``, as GeoJSON."""
-    west, south, east, north = box.bounds
+    found = features(client, "BDTOPO_V3:batiment", "cleabs", box.bounds)
+    if not found:
+        raise DownloadError(f"the {DATASET} has no building on {box}")
+    log.info("%d buildings of the %s", len(found), DATASET)
+    return json.dumps({"type": "FeatureCollection", "features": found}).encode()
+
+
+def features(
+    client: httpx.Client,
+    layer: str,
+    order: str,
+    bounds: tuple[float, float, float, float],
+) -> list[dict]:
+    """What a layer of the WFS of the IGN has on some degrees, in the ``order`` of a
+    property."""
+    west, south, east, north = bounds
     query = httpx.QueryParams(
         {
             "SERVICE": "WFS",
             "VERSION": "2.0.0",
             "REQUEST": "GetFeature",
-            "TYPENAMES": "BDTOPO_V3:batiment",
+            "TYPENAMES": layer,
             "SRSNAME": "EPSG:4326",
             "BBOX": f"{south},{west},{north},{east},urn:ogc:def:crs:EPSG::4326",
-            "SORTBY": "cleabs",
+            "SORTBY": order,
             "COUNT": _PAGE,
             "OUTPUTFORMAT": "application/json",
         }
@@ -46,13 +61,9 @@ def fetch(client: httpx.Client, box: Box) -> bytes:
         )
         found += page["features"]
         if len(found) >= page["numberMatched"]:
-            break
+            return found
         if not page["features"]:
-            raise DownloadError(f"{_WFS} has no more after {len(found)} buildings")
-    if not found:
-        raise DownloadError(f"the {DATASET} has no building on {box}")
-    log.info("%d buildings of the %s", len(found), DATASET)
-    return json.dumps({"type": "FeatureCollection", "features": found}).encode()
+            raise DownloadError(f"{_WFS} has no more of {layer} after {len(found)}")
 
 
 def read(content: bytes) -> list[dict]:
