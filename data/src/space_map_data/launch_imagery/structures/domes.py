@@ -5,6 +5,7 @@ that has the most of those over its own ground. Its rim can be anywhere on the
 upper half of the ball.
 """
 
+import math
 from dataclasses import dataclass
 from typing import Self
 
@@ -21,6 +22,10 @@ _RADIUS_M, _HIGH_M = (1.5, 40), 1.4
 # What a point off the ball counts beside one on it. None can be over a dome, but
 # through its open slot the lidar sees what is in it.
 _OVER, _IN = 3, 0.75
+# The shutters of a dome with at least so many metres of radius can stand this share
+# of it over the ball. Its own rim is this near to the middle of the ball at least: a
+# lower one can be a roof with many sides.
+_LARGE_M, _SHUTTERS, _DEEP = 8, 0.17, 0.95
 # Only the highest point counts on each square of so many metres: others are on
 # the walls, or on what is inside.
 _CELL_M = 0.5
@@ -72,6 +77,29 @@ class Dome:
         """The dome among the points of a building, if there is one. ``places``
         and the ``outline`` are on the plane. ``whole`` says that there is one, as
         wide as the outline: its shutters can stand far off the ball."""
+        radius = math.sqrt(outline.area / math.pi)
+        if whole:
+            return cls._found(outline, places, heights, least=_WHOLE * radius)
+        found = cls._found(outline, places, heights)
+        if found or radius < _LARGE_M:
+            return found
+        found = cls._found(outline, places, heights, over=_SHUTTERS)
+        if not found or found.radius < max(_LARGE_M, _DEEP * found.ball):
+            return None
+        return found
+
+    @classmethod
+    def _found(
+        cls,
+        outline: Polygon,
+        places: np.ndarray,
+        heights: np.ndarray,
+        *,
+        over: float = 0,
+        least: float = 0,
+    ) -> Self | None:
+        """The dome, if points can be ``over`` it by this share of its radius. With a
+        ``least`` radius, there is one."""
         down = np.argsort(-heights)
         cells = np.floor(places[down] / _CELL_M)
         points = np.column_stack([places, heights])
@@ -81,15 +109,14 @@ class Dome:
         start = points.mean(0)
         points = points - start
         room = translate(outline.buffer(_PAST_M), *-start[:2])
-        least = _WHOLE * np.sqrt(outline.area / np.pi) if whole else 0
         chance = np.random.default_rng(0)
         some = points[chance.permutation(len(points))[:_SOME]]
         balls = _balls(some[_groups(some[:, :2], chance)])
-        worth = np.array([_worth(ball, some, room, least)[0] for ball in balls])
+        worth = np.array([_worth(ball, some, room, over, least)[0] for ball in balls])
         found = [
-            (*_worth(ball, points, room, least), ball)
+            (*_worth(ball, points, room, over, least), ball)
             for first in balls[np.argsort(-worth)[:_FITS]]
-            for ball in _again(first, points, room, least)
+            for ball in _again(first, points, room, over, least)
         ]
         if not found:
             return None
@@ -97,7 +124,7 @@ class Dome:
         under = np.hypot(*(points[:, :2] - middle[:2]).T) < rim * radius
         rise = radius * np.sqrt(1 - rim**2)
         share = _LOW_SHARE if radius - rise < _LOW_M else _SHARE
-        enough = -np.inf if whole else max(_POINTS, share * under.sum())
+        enough = -np.inf if least else max(_POINTS, share * under.sum())
         if worth < enough or not np.isfinite(worth):
             return None
         x, y, up = start + middle
@@ -131,12 +158,15 @@ def _off(ball: np.ndarray, points: np.ndarray) -> np.ndarray:
 
 
 def _worth(
-    ball: np.ndarray, points: np.ndarray, room: Polygon, least: float
+    ball: np.ndarray, points: np.ndarray, room: Polygon, over: float, least: float
 ) -> tuple[float, float]:
     """How many points are on the dome of a ball, less those off it, with the rim
-    in the ``room`` that is best for it, of the ``least`` radius or more."""
+    in the ``room`` that is best for it, of the ``least`` radius or more. Those
+    ``over`` it by up to this share of its radius say nothing."""
     off, radius = _off(ball, points), ball[3]
     counts = np.where(off > 1, -_OVER, np.where(off < -1, -_IN, 1))
+    shutters = over * radius / (_OFF_M + _OFF * radius)
+    counts = np.where((off > 1) & (off < shutters), 0, counts)
     # The wall under a rim that hangs over it says nothing. On a dome that is known,
     # it would let a ball float over all points.
     wall = -_IN if least else 0
@@ -152,12 +182,12 @@ def _worth(
 
 
 def _again(
-    ball: np.ndarray, points: np.ndarray, room: Polygon, least: float
+    ball: np.ndarray, points: np.ndarray, room: Polygon, over: float, least: float
 ) -> list[np.ndarray]:
     """``ball``, and what fits its own points better and better."""
     out = [ball]
     for _ in range(4):
-        rim = _worth(ball, points, room, least)[1]
+        rim = _worth(ball, points, room, over, least)[1]
         far = np.hypot(*(points[:, :2] - ball[:2]).T)
         own = (np.abs(_off(ball, points)) < 1) & (far < rim * ball[3])
         if own.sum() < _POINTS:

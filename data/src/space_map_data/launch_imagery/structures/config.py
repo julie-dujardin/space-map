@@ -6,6 +6,7 @@ from ..grid import Box
 
 _FLORIDA, _TEXAS = "America/New_York", "America/Chicago"
 _VIRGINIA, _ARIZONA = "America/New_York", "America/Phoenix"
+_CALIFORNIA = "America/Los_Angeles"
 
 
 @dataclass(frozen=True)
@@ -1009,6 +1010,46 @@ HALEAKALA = Structures(
         ("332dbd14-0eae-4df5-a754-0c581911d1ac", 5, 0.7),  # Pan-STARRS
         ("fe55c41a-d3df-4801-9973-6189ea823111", 5, 0.7),
     ),
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
+
+PALOMAR = Structures(
+    lidar="CA_SanDiego_2015_C17_1",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 5742, 5152, 5751, 5160),
+    flights=(
+        Flight(
+            2022,
+            Seams("Seamlines_ca06_2022", _CALIFORNIA),
+            height_km=2.5,
+        ),
+        Flight(
+            2024,
+            Seams("2024_California_Image_Dates", _CALIFORNIA),
+            height_km=2.8,
+            cost=0.3,
+        ),
+        Flight(
+            2020,
+            Seams("2020_California_Image_Dates", _CALIFORNIA),
+            height_km=4.3,
+            cost=0.5,
+        ),
+        Flight(
+            2018,
+            Seams("2018_California_Image_Dates", _CALIFORNIA),
+            height_km=3.5,
+            cost=0.6,
+        ),
+    ),
+    water_towers=(
+        WaterTower("Water tower", 30, place=(-116.862051, 33.358072), tank=7.6),
+    ),
+    bare=("92fd43d3-b891-4bdd-b09d-070979947f23",),  # the large tank again
+    tree_m=40,
     fitted=True,
     hilly=True,
     domes=True,

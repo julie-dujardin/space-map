@@ -47,6 +47,18 @@ class TestDome:
         dome = Dome.of(HALL, points, heights)
         assert dome and dome.top == pytest.approx(17, abs=0.3)
 
+    def test_the_shutters_of_a_large_one_stand_over_it(self):
+        points = 44 * np.random.default_rng(3).random((8000, 2)) - 22
+        points = points[np.hypot(*points.T) < 22]
+        far = np.hypot(*points.T)
+        heights = 9 + np.sqrt(np.maximum(21**2 - far**2, 0))
+        heights += np.random.default_rng(4).normal(0, 0.3, len(points))
+        heights[(np.abs(points[:, 0]) < 7) & (far < 19)] += 1.8
+        dome = Dome.of(Point(0, 0).buffer(22), points, heights)
+        assert dome
+        assert dome.radius == pytest.approx(21, abs=0.6)
+        assert dome.top == pytest.approx(30, abs=0.6)
+
     @pytest.mark.parametrize("roof", ["flat", "gable", "crowns", "few"])
     def test_another_roof_has_none(self, roof):
         points = _points(20 if roof == "few" else 8000)

@@ -29,6 +29,7 @@ from .structures.config import (
     MAHIA,
     MASSEYS,
     MAUNAKEA,
+    PALOMAR,
     STARBASE,
     TANEGASHIMA,
     UCHINOURA,
@@ -312,6 +313,19 @@ _WITHOUT_PAD = (
         _naip(2022, 16, 0.6, ("Q1",), NAIP_HAWAII),
         HALEAKALA,
         lava=True,
+    ),
+    ImagerySite(
+        "palomar",
+        "Palomar Observatory",
+        (
+            # Hale, Samuel Oschin and the 60-inch, then the interferometer.
+            (-116.86489, 33.35628),
+            (-116.85978, 33.35731),
+            (-116.85975, 33.34839),
+            (-116.86400, 33.35710),
+        ),
+        _naip(2022, 16, 0.6, ("Q2",)),
+        PALOMAR,
     ),
 )
 

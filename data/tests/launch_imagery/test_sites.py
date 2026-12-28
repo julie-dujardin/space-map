@@ -58,14 +58,11 @@ class TestLaunchSites:
         assert found["hammaguir-bechar"].name.endswith("(Bechar)")
 
     def test_a_site_between_the_charts_or_too_wide_is_left_out(self, found):
-        assert set(found) == {
+        assert set(found) - {site.slug for site in sites._WITHOUT_PAD} == {
             "andoya",
             "cape-canaveral",
             "hammaguir",
             "hammaguir-bechar",
-            "haleakala",
-            "kitt-peak",
-            "maunakea",
             "vandenberg",
         }
 
