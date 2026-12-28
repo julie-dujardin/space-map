@@ -9,6 +9,7 @@ import {
 	type Chart
 } from '#lib/scene/lod/tile-window.ts';
 import {
+	NO_DATA_GREY,
 	RAMP_SIZE,
 	bakeRamp,
 	datumTerms,
@@ -18,11 +19,13 @@ import { loadHeightTile } from '#lib/scene/relief/client.ts';
 import type { TilesBlock } from '#lib/scene/types.ts';
 
 /** The scale that colours a picture of heights, and its heights: a value from
- *  0 to 1 is `bias_km + scale_km · value`, less the radius of `datum`. */
+ *  0 to 1 is `bias_km + scale_km · value`, less the radius of `datum`.
+ *  `null_km` is there if some of the ground is unmapped, which is grey. */
 export interface ReliefColours {
 	scale: NumericScale;
 	scale_km: number;
 	bias_km: number;
+	null_km?: number;
 	datum?: HeightDatum;
 }
 
@@ -37,8 +40,8 @@ export interface ReliefTile {
 
 /** The colours of the tiles of a picture. Their values have their own range. */
 export function tileColours(picture: ReliefColours, tiles: TilesBlock): ReliefColours {
-	const { scale_km = picture.scale_km, bias_km = picture.bias_km } = tiles;
-	return { ...picture, scale_km, bias_km };
+	const { scale_km = picture.scale_km, bias_km = picture.bias_km, null_km } = tiles;
+	return { ...picture, scale_km, bias_km, null_km };
 }
 
 /** Reads a baked ramp: `index` gives the byte of the colour of `value`, from 0
@@ -57,7 +60,8 @@ function rampReader({ scale, scale_km, bias_km, datum }: ReliefColours) {
 }
 
 /** Turn grey heights into their colours, in place, RGBA. `data` is the strip
- *  from row `top` of a whole-body picture of `width` by `height`. */
+ *  from row `top` of a whole-body picture of `width` by `height`. Its alpha is
+ *  the part of a pixel that is mapped ground. */
 export function reliefPixels(
 	colours: ReliefColours
 ): (data: Uint8ClampedArray, width: number, height: number, top: number) => void {
@@ -70,16 +74,18 @@ export function reliefPixels(
 			for (let grey = 0; grey < 256; grey++) byGrey[grey] = index(grey / 255, offset);
 			for (const end = i + width * 4; i < end; i += 4) {
 				const at = byGrey[data[i]];
-				data[i] = ramp[at];
-				data[i + 1] = ramp[at + 1];
-				data[i + 2] = ramp[at + 2];
+				const known = data[i + 3] / 255;
+				for (let c = 0; c < 3; c++) {
+					data[i + c] = NO_DATA_GREY + (ramp[at + c] - NO_DATA_GREY) * known;
+				}
+				data[i + 3] = 255;
 			}
 		}
 	};
 }
 
 /** RGBA bytes of a tile of 16-bit steps, north row first. `heights` has its
- *  south row first. */
+ *  south row first, and NaN on unmapped ground. */
 export function reliefTilePixels(
 	heights: ArrayLike<number>,
 	size: number,
@@ -100,6 +106,11 @@ export function reliefTilePixels(
 		let offset = offsetOf(0, row);
 		for (let column = 0; column < size; column++, src++, dst += 4) {
 			if (!oneLatitude) offset = offsetOf(column, row);
+			if (Number.isNaN(heights[src])) {
+				out.fill(NO_DATA_GREY, dst, dst + 3);
+				out[dst + 3] = 255;
+				continue;
+			}
 			const at = index(heights[src] / 65535, offset);
 			for (let c = 0; c < 4; c++) out[dst + c] = ramp[at + c];
 		}
@@ -113,6 +124,7 @@ export async function loadReliefTile(
 	tile: ReliefTile,
 	signal: AbortSignal
 ): Promise<ImageBitmap> {
-	const { heights, size } = await loadHeightTile(url, true, false, signal);
+	const nulls = tile.colours.null_km !== undefined;
+	const { heights, size } = await loadHeightTile(url, true, nulls, signal);
 	return createImageBitmap(new ImageData(reliefTilePixels(heights, size, tile), size, size));
 }

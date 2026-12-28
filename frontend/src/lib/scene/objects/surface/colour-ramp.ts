@@ -5,6 +5,10 @@ import type { HeightDatum, MapScale, NumericScale } from '#lib/fetch/surface-map
 /** Colours in a baked ramp. */
 export const RAMP_SIZE = 1024;
 
+/** The sRGB byte of the grey of ground without a value, as the export draws it
+ *  in the maps of values. */
+export const NO_DATA_GREY = 0x48;
+
 export function isNumeric(scale: MapScale | undefined): scale is NumericScale {
 	return !!scale && 'stops' in scale;
 }

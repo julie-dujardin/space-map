@@ -254,8 +254,11 @@ async function decodePicture(
 	if (!response.ok) throw new Error(`HTTP ${response.status}`);
 	if (cover) return decodeCover(await response.blob(), decodeWidth);
 	const blob = opaque ? await opaqueWebpBlob(response) : await response.blob();
-	const kept: ImageBitmapOptions =
-		raw || relief ? { colorSpaceConversion: 'none', premultiplyAlpha: 'none' } : {};
+	const kept: ImageBitmapOptions = {
+		...((raw || relief) && { colorSpaceConversion: 'none' }),
+		// A height map resized without premultiply mixes in the grey of its unmapped ground.
+		...(raw && { premultiplyAlpha: 'none' })
+	};
 	const whole = () => createImageBitmap(blob, kept);
 	const resized = {
 		...kept,

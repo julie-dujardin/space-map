@@ -153,9 +153,9 @@ function surfaceBundle(
 	if (!picked?.from) return picked;
 	const heights = maps.displacement;
 	if (!heights || !isNumeric(picked.scale)) return undefined;
-	const { scale_km, bias_km, tiers, tiles } = heights;
+	const { scale_km, bias_km, null_km, tiers, tiles } = heights;
 	const { scale, datum } = picked;
-	return { ...picked, tiers, tiles, relief: { scale, scale_km, bias_km, datum } };
+	return { ...picked, tiers, tiles, relief: { scale, scale_km, bias_km, null_km, datum } };
 }
 
 /**

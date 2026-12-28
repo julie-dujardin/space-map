@@ -29,6 +29,24 @@ it('puts the north row of a height tile first', () => {
 	expect([...pixels.slice(8, 12)]).toEqual([0, 0, 0, 255]);
 });
 
+describe('unmapped ground', () => {
+	const colours = { scale, scale_km: 10, bias_km: 0, null_km: 0 };
+
+	it('is grey in a whole-body picture, by its part of a pixel', () => {
+		const pixels = new Uint8ClampedArray([0, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 51]);
+		reliefPixels(colours)(pixels, 3, 1, 0);
+		// A fifth of the way from the grey, 72, to the red of 10 km.
+		expect([...pixels]).toEqual([72, 72, 72, 255, 255, 0, 0, 255, 109, 58, 58, 255]);
+	});
+
+	it('is grey in a tile', () => {
+		const tile = { colours, chart: MAP, level: 0, x: 0, y: 0 } as const;
+		const pixels = reliefTilePixels([NaN, 65535, 0, NaN], 2, tile);
+		expect([...pixels.slice(0, 8)]).toEqual([0, 0, 0, 255, 72, 72, 72, 255]);
+		expect([...pixels.slice(8)]).toEqual([72, 72, 72, 255, 255, 0, 0, 255]);
+	});
+});
+
 describe('heights from the ellipsoid of a datum', () => {
 	const datum = { equatorial_radius_km: 482, polar_radius_km: 446 };
 	const colours = {
@@ -54,7 +72,9 @@ describe('heights from the ellipsoid of a datum', () => {
 	it('colours the equator and the poles of a perfect ellipsoid as zero', () => {
 		const height = 64;
 		const data = Uint8ClampedArray.from({ length: height * 4 }, (_, i) =>
-			Math.round(onEllipsoid(Math.cos((Math.PI * ((i >> 2) + 0.5)) / height)) * 255)
+			i % 4 === 3
+				? 255
+				: Math.round(onEllipsoid(Math.cos((Math.PI * ((i >> 2) + 0.5)) / height)) * 255)
 		);
 		// Two strips, as a large picture is painted.
 		const paint = reliefPixels(colours);
