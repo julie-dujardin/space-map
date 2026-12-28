@@ -8,6 +8,9 @@ from pathlib import Path
 
 from space_map_data.export.atmospheres import export_atmospheres_only
 from space_map_data.export.groups import export_groups_only
+from space_map_data.export.nomenclature.observatories import (
+    export_observatories_only,
+)
 from space_map_data.export.nomenclature.quadrangles import export_quadrangles_only
 from space_map_data.export.objects.stars import export_star_objects_only
 from space_map_data.export.panoramas import export_panoramas_only
@@ -44,6 +47,7 @@ def cli():
         choices=(
             "groups",
             "quadrangles",
+            "observatories",
             "atmospheres",
             "spacecraft",
             "panoramas",
@@ -171,6 +175,8 @@ def cli():
             export_probes_only(engine)
         elif args.only == "quadrangles":
             export_quadrangles_only(engine)
+        elif args.only == "observatories":
+            export_observatories_only(engine)
         elif args.only == "systems":
             export_systems_only(engine)
         elif args.only == "credits":

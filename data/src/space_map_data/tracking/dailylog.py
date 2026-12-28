@@ -12,6 +12,7 @@ uncompressed or, worse, half-rotated.
 import gzip
 import json
 import logging
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 
@@ -32,13 +33,31 @@ class DailyLog:
             f.write(json.dumps(record) + "\n")
             f.flush()
 
+    def records(self) -> Iterator[dict]:
+        """Every record, oldest first. Another process may add to the log."""
+        days = {path.name.partition(".")[0] for path in self.directory.glob("*.jsonl*")}
+        for day in sorted(days):
+            for line in self._read(day).splitlines(keepends=True):
+                # The last line can be half written.
+                if line.endswith(b"\n"):
+                    yield json.loads(line)
+
+    def _read(self, day: str) -> bytes:
+        path = self.directory / f"{day}.jsonl"
+        try:
+            return path.read_bytes()
+        except FileNotFoundError:
+            return gzip.decompress(path.with_suffix(".jsonl.gz").read_bytes())
+
     def compress_closed_days(self, today: str) -> None:
         for path in sorted(self.directory.glob("*.jsonl")):
             if path.stem == today:
                 continue
             raw = path.read_bytes()
             packed = gzip.compress(raw)
-            path.with_suffix(".jsonl.gz").write_bytes(packed)
+            partial = path.with_suffix(".partial")
+            partial.write_bytes(packed)
+            partial.replace(path.with_suffix(".jsonl.gz"))
             path.unlink()
             logger.info(
                 "Compressed %s: %d -> %d bytes", path.name, len(raw), len(packed)

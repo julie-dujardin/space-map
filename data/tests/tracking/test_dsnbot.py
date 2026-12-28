@@ -44,6 +44,14 @@ def store(tmp_path):
     return BotStore(root=tmp_path)
 
 
+def test_the_record_reads_back_packed_and_open_days(store):
+    line = "Canberra DSS 34 receiving data from RST at 354.5 kb/s."
+    store.record([_post("16T10:00:00", line), _post("17T10:00:00", line)], CONFIG)
+    with (store.events.directory / "2026-09-17.jsonl").open("a") as f:
+        f.write('{"t": "2026-09-17T11:')  # a line that is being written
+    assert [r["t"][:10] for r in store.events.records()] == ["2026-09-16", "2026-09-17"]
+
+
 class TestReadingAPost:
     """One grammar, with two variations the bot has actually emitted."""
 

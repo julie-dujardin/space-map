@@ -162,6 +162,70 @@ telescope in a site 1 km. A fact without a source in the list is from the Wikida
 item. Many places have no item, so a page credits Wikidata only with
 `wikidata_qid`, and the source of the position only with `position_source`.
 
+### Observatory index
+
+`nomenclature/observatories/__global__.json.gz` (~60 kB) has every place of the
+list with its facts and what it found, for the pages of the places and of their
+feature types. An absent field is not known.
+
+```typescript
+interface Observatories {
+  places: Record<string /* feature id */, {
+    name: string;
+    type: "observatory" | "ground-station" | "telescope";
+    parent?: string;             // feature id of its site
+    country?: string;            // ISO 3166, a territory under its state; on a place without a parent
+    opened?: number;             // years, of a site
+    closed?: number;
+    kind?: string;               // of a telescope, as in the detail tier
+    light?: ("gamma-ray" | "visible" | "infrared" | "millimetre" | "radio")[];
+    aperture_m?: number;
+    first_light?: string;        // partial ISO dates
+    ended?: string;
+    under_construction?: true;
+    thumbnail?: { file: string; label: "s" | "m" | "xl"; ext: string };
+    asteroids?: {
+      n: number;
+      by_year: Record<string, number>;
+      found_by: { name: string; n: number }[];  // 10 at most, most asteroids first
+    };
+    comets?: { n: number; names: string[] };    // names: the surveys, as in the comets' names
+    exoplanets?: { id: string; year: number | null }[];              // by year
+    moons?: { id: string; parent: string; date: string | null; shared?: true }[];  // by date
+    signals?: {                  // of a dish of the Deep Space Network
+      by_month: Record<string /* YYYY-MM */, number>;
+      last: string;              // day
+      spacecraft: { id: string; days: number }[];  // most days first
+    };
+  }>;
+  objects: Record<string /* object id */, string>;  // names of the ids above
+  signals?: { since: string; until: string };       // days that the record of signals covers
+}
+```
+
+No source has every discovery, so a page names the kind it counts, never "discoveries",
+and has no sum of kinds:
+
+- `asteroids`: numbered ones, from the Minor Planet Center's list. One with several
+  discoverers counts for each in `found_by`.
+- `comets`: those with the name of a survey that has one place. One found there but
+  named otherwise is missing.
+- `exoplanets`: those served, by the facility of the NASA Exoplanet Archive. One found
+  by several observatories, or by a survey with several places, is at none.
+- `moons`: moons of asteroids, by the facility of Johnston's archive. `shared` marks
+  one that other places found too.
+- `signals`: from the posts of Russ Garrett's bot, which start once data arrives. A
+  pass without data is missing, so the counts are minimums.
+
+A site has the discoveries of its telescopes too. A telescope has only those whose
+source tells the telescope (`constants/nomenclature/discovery_places.py`).
+
+`nomenclature/observatories/{lang}.json.gz` has the names that differ from the global
+ones: `{ places: Record<string, string>, objects: Record<string, string> }`.
+
+Written by every export, and on its own by `space-map-export --only observatories`
+(additive).
+
 ## Quadrangle index
 
 `nomenclature/quadrangles/__global__.json.gz` — one small file (~4 kB) covering

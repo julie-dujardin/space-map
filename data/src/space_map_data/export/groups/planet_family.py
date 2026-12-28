@@ -25,6 +25,7 @@ the axis from 1781 and bin three decades of exoplanets into a few bars.
 
 import logging
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -200,7 +201,10 @@ def build_planet_family_groups(
                 logger.warning("Planet pages without exoplanets: none served")
             else:
                 listed = reader.metadata["planets"]["families"]
-                exoplanets = _served_planets(reader)
+                exoplanets = [
+                    _planet(record, object_id, names, distance)
+                    for object_id, names, record, distance in planet_records(reader)
+                ]
     planets = [*_solar_planets(solar), *exoplanets]
 
     exo_counts = {entry["slug"]: entry for entry in listed}
@@ -365,28 +369,25 @@ def _solar_planets(solar: SolarPlanets) -> list[_Planet]:
     ]
 
 
-def _served_planets(reader: ExportReader) -> list[_Planet]:
-    """Every served planet of the IAU class planet, by system file, then
-    host and number."""
+def planet_records(
+    reader: ExportReader,
+) -> Iterator[tuple[str, Names, dict, float | None]]:
+    """The object id, names, record and host distance [pc] of every served planet
+    of the IAU class planet, by system file, then host and number."""
     hosts = reader.planet_hosts()
     keys = sorted({host["system"] for host in hosts.values()})
     with ThreadPoolExecutor(8) as pool:
         systems = list(pool.map(reader.system, keys))
-    out = []
     for system in systems:
         distances = {host["id"]: host["distance"] for host in system["hosts"]}
         for planet in system["planets"]:
-            if planet["class"] != PLANET:
-                continue
-            out.append(
-                _planet(
-                    planet,
+            if planet["class"] == PLANET:
+                yield (
                     f"{PREFIX}{planet['host']}-b-{planet['number']}",
                     Names(planet["name"], planet["names"]),
+                    planet,
                     distances[planet["host"]],
                 )
-            )
-    return out
 
 
 def _rank(planet: _Planet, wikidata_entities: WikidataEntityCache) -> tuple[int, bool]:

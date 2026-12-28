@@ -45,6 +45,8 @@ v1/
   nomenclature/labels/{lang}/{body_id}.txt.gz     per-body marker labels, one line per position record
   nomenclature/details/__global__/{bucket}.json.gz   feature detail bundles, hash-bucketed by `{body_id}:{feature_id}`
   nomenclature/details/{lang}/{bucket}.json.gz       localized feature details, hash-bucketed
+  nomenclature/observatories/__global__.json.gz   observatories, ground stations and telescopes with what each found
+  nomenclature/observatories/{lang}.json.gz       their localized names
   images/{filename}/{label}.{ext}                 thumbnail variants (label = s | m | xl); license/artist metadata embedded in EXIF
   images/{filename}/sidecar.json.gz               metadata fallback, only for bundles whose variants can't embed (SVG/WebM, oversize)
   images/{filename}/metadata.json.gz              per-image license + variants map (completion marker; excluded from deploys)

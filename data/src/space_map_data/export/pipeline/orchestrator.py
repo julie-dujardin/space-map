@@ -37,6 +37,10 @@ from space_map_data.export.labels import (
 from space_map_data.export.localization import write_messages
 from space_map_data.export.manual import inject_manual_objects
 from space_map_data.export.names import SYSTEM_PRIMARIES, Names, ObjectNames
+from space_map_data.export.nomenclature.observatories import (
+    build_observatories,
+    write_observatories,
+)
 from space_map_data.export.nomenclature.quadrangles import (
     build_quadrangle_texts,
     build_quadrangles,
@@ -1477,6 +1481,8 @@ def _export(engine: Engine, names_session: Session, limit_per_zone: int) -> None
             out_dir, tier_b_fp, bundle_ns, feature_bundle_ns, group_bundle_ns
         )
     with Session(engine) as session:
+        # In every run: the record of signals grows between two ingests.
+        write_observatories(out_dir, build_observatories(session, names))
         pages = write_sitemap(
             session,
             out_dir,

@@ -28,6 +28,7 @@ from space_map_data.constants.nomenclature.quadrangle_grid import (
     quadrangle_for,
 )
 from space_map_data.constants.nomenclature.quadrangles import QUADRANGLE_QIDS
+from space_map_data.export.in_place import refresh_versions
 from space_map_data.export.nomenclature.writer import renderable_feature_filter
 from space_map_data.export.objects.wikipedia import load_wikipedia_summaries_for_qid
 from space_map_data.models.feature import FEATURE_ORDER, Feature
@@ -162,6 +163,7 @@ def export_quadrangles_only(engine: Engine) -> None:
         raise SystemExit(f"Export dir {out_dir} missing — run a full export first.")
     with Session(engine) as session:
         write_quadrangles(out_dir, build_quadrangles(session), build_quadrangle_texts())
+    refresh_versions(out_dir, "nomenclature")
 
 
 def load_quadrangles(export_dir: Path) -> dict[str, dict]:
