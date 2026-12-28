@@ -12,6 +12,27 @@ bodies:
   attribution: "NASA/JPL-Caltech/UCLA/MPS/DLR/IDA — Dawn FC HAMO global DTM of Ceres. Reference sphere radius 470 km."
   file: Ceres_Dawn_FC_HAMO_DTM_DLR_Global_60ppd_Oct2016.tif
   type: cylindrical_displacement
+  # The mean ellipsoid of Park et al. 2016 (doi:10.1038/nature18955, axes fixed
+  # to the body: 482.0, 482.1 and 445.9 km) and the least-squares fit to this
+  # DTM. The IAU radii put the mean ground 3 km below zero.
+  layer:
+    kind: relief
+    name: elevation
+    datum:
+      equatorial_radius_km: 482.1
+      polar_radius_km: 445.9
+    scale:
+      unit: kilometre
+      stops:
+      - [-7.5, '#011959']
+      - [-3.5, '#114360']
+      - [-2, '#226061']
+      - [-1, '#4d734d']
+      - [0, '#818232']
+      - [1, '#bf9035']
+      - [2, '#f29d6c']
+      - [3.5, '#fdb4b4']
+      - [9.5, '#faccfa']
   lon_at_left_deg: 0
   absolute_radius: true
   # From the catalogue file of the PDS data set DWNCHSPG_2.

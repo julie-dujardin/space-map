@@ -345,6 +345,21 @@ def _check_units(entry: dict, where: str) -> None:
         )
 
 
+def _check_datum(datum: object, absolute_radius: bool, where: str) -> None:
+    """Check the ellipsoid that the heights of a relief are measured from.
+    Without one, a map of distances from the centre shows the flattening."""
+    if (datum is not None) != absolute_radius:
+        raise ValueError(f"{where}: `datum` goes with `absolute_radius: true`")
+    if datum is not None and not (
+        isinstance(datum, dict)
+        and set(datum) == {"equatorial_radius_km", "polar_radius_km"}
+        and all(type(km) in (int, float) and km > 0 for km in datum.values())
+    ):
+        raise ValueError(
+            f"{where}: a `datum` has an `equatorial_radius_km` and a `polar_radius_km`"
+        )
+
+
 def check_layer(entry: dict, where: str) -> None:
     """Check the `variant` of an entry, and its `layer` if it is an instrument
     layer: a map that the reader chooses, and that is never the default or a
@@ -352,7 +367,8 @@ def check_layer(entry: dict, where: str) -> None:
 
     A `relief` layer is the body's height map, recoloured by the frontend. It
     is on the entry of the height map and has no files of its own. Its `scale`
-    is the ramp to draw, in km from the zero of the height map."""
+    is the ramp to draw, in km from the zero of the height map, or from the
+    ellipsoid of its `datum` where the map holds distances from the centre."""
     layer = entry.get("layer")
     coloured = entry.get("colour_from_scale")
     if "values" in entry:
@@ -393,7 +409,9 @@ def check_layer(entry: dict, where: str) -> None:
         if coloured:
             raise ValueError(f"{where}: `colour_from_scale` is for a layer")
         return
-    if not isinstance(layer, dict) or set(layer) - {"scale"} != {"kind", "name"}:
+    relief = isinstance(layer, dict) and layer.get("kind") == "relief"
+    optional = {"scale", "datum"} if relief else {"scale"}
+    if not isinstance(layer, dict) or set(layer) - optional != {"kind", "name"}:
         raise ValueError(f"{where}: a layer has a `kind`, a `name` and maybe a `scale`")
     if layer["kind"] not in LAYER_KINDS:
         raise ValueError(
@@ -404,9 +422,9 @@ def check_layer(entry: dict, where: str) -> None:
     scale = layer.get("scale")
     if "scale" in layer:
         _check_scale(scale, where)
-    if (layer["kind"] == "relief") != (entry.get("type") == _HEIGHT_TYPE):
+    if relief != (entry.get("type") == _HEIGHT_TYPE):
         raise ValueError(f"{where}: a relief layer is on a height map, and no other is")
-    if layer["kind"] == "relief":
+    if relief:
         if scale is None or scale.get("unit") != "kilometre":
             raise ValueError(f"{where}: a relief layer needs a `scale` in kilometres")
         if "log" in scale:
@@ -416,6 +434,7 @@ def check_layer(entry: dict, where: str) -> None:
             raise ValueError(f"{where}: a relief layer is on the entry of the tiers")
         if coloured:
             raise ValueError(f"{where}: `colour_from_scale` is not for a relief")
+        _check_datum(layer.get("datum"), bool(entry.get("absolute_radius")), where)
         return
     if coloured and (scale is None or "classes" in scale):
         raise ValueError(f"{where}: `colour_from_scale` needs a `scale` of values")

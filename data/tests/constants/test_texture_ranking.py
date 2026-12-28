@@ -121,6 +121,29 @@ class TestCheckLayer:
         with pytest.raises(ValueError, match="not for a relief"):
             check_layer(good | {"colour_from_scale": True}, "x")
 
+    def test_a_relief_of_whole_radii_names_its_datum(self):
+        entry = _entry("naif-499", "dem.tif") | {"type": "cylindrical_displacement"}
+        relief = {
+            "kind": "relief",
+            "name": "elevation",
+            "scale": {"unit": "kilometre", "stops": STOPS},
+        }
+        datum = {"equatorial_radius_km": 482.1, "polar_radius_km": 445.9}
+        radii = entry | {"absolute_radius": True}
+        check_layer(radii | {"layer": relief | {"datum": datum}}, "x")
+        for bad in (
+            radii | {"layer": relief},
+            entry | {"layer": relief | {"datum": datum}},
+        ):
+            with pytest.raises(ValueError, match="goes with `absolute_radius"):
+                check_layer(bad, "x")
+        for bad in ({"equatorial_radius_km": 482.1}, datum | {"polar_radius_km": 0}):
+            with pytest.raises(ValueError, match="a `datum` has"):
+                check_layer(radii | {"layer": relief | {"datum": bad}}, "x")
+        with pytest.raises(ValueError, match="maybe a `scale`"):
+            layer = LAYER["layer"] | {"datum": datum}
+            check_layer(_entry("naif-499", "map.tif") | {"layer": layer}, "x")
+
     def test_coloured_values_have_no_pyramid(self):
         entry = _entry("naif-499", "gedr.tif", **LAYER) | _scaled({"stops": STOPS})
         entry["colour_from_scale"] = True

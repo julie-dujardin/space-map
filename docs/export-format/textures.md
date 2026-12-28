@@ -62,6 +62,7 @@ interface ReliefLayer extends Omit<SurfaceMap, "tiers" | "tiles"> {
   kind: "relief";
   name: string;
   scale: LayerScale;
+  datum?: { equatorial_radius_km: number; polar_radius_km: number };
 }
 type Layer = LayerMap | ReliefLayer;
 ```
@@ -70,7 +71,8 @@ The keys of a layer:
 
 - `kind` — `visible`, `ultraviolet`, `infrared`, `radar`, `composition`, `relief` (the second sort, always), `fields` (gravity, magnetism, emissivity), `geology` (a geologic map, whose colours are units of ground and not values, or the age of the sea floor) or `historical` (an old map that better ones replaced, shown for its history, such as a chart; it can have no `observers`). The menu groups the maps by it.
 - `name` — a slug such as `elevation`. The frontend has a translated label for each.
-- `scale` — what the colours mean, for a legend. A relief always has one, and its values are in km from the zero of the height map: the reference surface of the source, or the centre of the body where the `displacement` block has `absolute_radius: true`. On another layer it is absent where the source does not document it. One of three shapes:
+- `datum` — on a relief whose `displacement` block has `absolute_radius: true`, and no other: the ellipsoid that the heights are measured from. The renderer subtracts its radius `a / sqrt(1 + (a²/c² − 1) · sin²(lat))` from each texel, `lat` being the planetocentric latitude, which is that of the rows. Ceres has the mean ellipsoid of its terrain, 482.1 by 445.9 km.
+- `scale` — what the colours mean, for a legend. A relief always has one, and its values are in km from the zero of the height map, the reference surface of the source, or from its `datum`. On another layer it is absent where the source does not document it. One of three shapes:
 
 ```typescript
 type LayerScale =
