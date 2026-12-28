@@ -143,13 +143,26 @@ class TestCheckLayer:
             layer = LAYER["layer"] | {"datum": datum}
             check_layer(_entry("naif-499", "map.tif") | {"layer": layer}, "x")
 
-    def test_coloured_values_have_no_pyramid(self):
+    def test_only_plain_values_have_a_pyramid(self):
         entry = _entry("naif-499", "gedr.tif", **LAYER) | _scaled({"stops": STOPS})
         entry["colour_from_scale"] = True
-        check_layer(entry | {"tiles": False}, "x")
-        for tiles in ({}, {"tiles": True}, {"tiles": "external"}):
-            with pytest.raises(ValueError, match="needs `tiles: false`"):
-                check_layer(entry | tiles, "x")
+        sample = {"shape": [2, 4], "sample": "<f4"}
+        plain = sample | {"scale": 0.1, "nodata": 0, "south_first": True}
+        for good in ({}, {"tiles": False}, {"values": plain}):
+            check_layer(entry | good, "x")
+        for name, bad in (
+            ("column", {"values": {"shape": [2, 4], "column": 2}}),
+            ("facets", {"values": {"shape": [2, 4], "facets": "VALUE"}}),
+            ("max", {"values": sample | {"max": 15}}),
+            ("blank_lats", {"values": sample | {"blank_lats": [[1, 2]]}}),
+            ("masks", {"masks": ["b.tif"]}),
+            ("insets", {"insets": []}),
+        ):
+            with pytest.raises(ValueError, match=f"`{name}` needs `tiles: false`"):
+                check_layer(entry | bad, "x")
+            check_layer(entry | bad | {"tiles": False}, "x")
+        with pytest.raises(ValueError, match="no other builder"):
+            check_layer(entry | {"tiles": "external"}, "x")
 
     @pytest.mark.parametrize("variant", ["themis_night", "x_clouds", "", 7])
     def test_a_variant_is_a_slug(self, variant):

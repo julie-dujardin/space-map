@@ -144,6 +144,28 @@ _VALUE_OPTIONS = {
 }
 
 
+# A pyramid reads a map of values in parts, from samples stored in one block.
+_TILED_VALUES = {
+    "shape",
+    "sample",
+    "header_bytes",
+    "south_first",
+    "scale",
+    "nodata",
+    "ends",
+}
+# Keys the pyramid of values does not read.
+_UNTILED_KEYS = {
+    "grid",
+    "masks",
+    "reduced",
+    "insets",
+    "brightness",
+    "patches",
+    "tiles_ocean",
+}
+
+
 def _check_reduced(entry: dict, where: str) -> None:
     """Check how the downloader reduces a TIFF of values that is far larger than
     any map drawn from it. It takes one row of every `step`, and the mean of as
@@ -453,9 +475,13 @@ def check_layer(entry: dict, where: str) -> None:
         raise ValueError(f"{where}: a `scale` with `ends` needs `ends` of `values`")
     if "ends" in entry.get("values", {}) and "ends" not in (scale or {}):
         raise ValueError(f"{where}: `ends` of `values` need a `scale` with `ends`")
-    # The pyramid build reads the raw values.
     if coloured and entry.get("tiles") is not False:
-        raise ValueError(f"{where}: `colour_from_scale` needs `tiles: false`")
+        if entry.get("tiles") == TILES_EXTERNAL:
+            raise ValueError(f"{where}: `colour_from_scale` has no other builder")
+        if untiled := (form - _TILED_VALUES) | (entry.keys() & _UNTILED_KEYS):
+            raise ValueError(
+                f"{where}: `colour_from_scale` with `{min(untiled)}` needs `tiles: false`"
+            )
     if variant is None:
         raise ValueError(f"{where}: a layer needs a `variant`")
     if entry.get("type") != "cylindrical" or entry.get("tiles") == TILES_ONLY:

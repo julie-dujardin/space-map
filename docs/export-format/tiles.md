@@ -337,7 +337,7 @@ No field is necessary to get a pyramid. These fields change how it is built:
 
 - `tiles: only` — the entry is the source of the pyramid of its body, in place of the entry that the tiers come from. It makes no tiers.
 - `tiles: external` — the pyramid of the bundle has a builder of its own, and ingest keeps it as it is. Earth's colour pyramid is built by `build_earth`, whose `--install` puts a finished build in place. It also writes level 4 of each frame of the pyramid as one image, 32768 × 16384 px with the `ocean` colour for the tiles that do not exist, which is the `file` of the entry: the tiers and the tiles show the same map. Earth's specular entry has it too: its quarterly masks go in the alpha of those tiles.
-- `tiles: false` — no pyramid, for a map whose detail the tiers hold whole. A map of values (`colour_from_scale`), a map of units (`units`) and a map with `dead_columns` need it: see [textures.md](textures.md).
+- `tiles: false` — no pyramid, for a map whose detail the tiers hold whole. A map of units (`units`), a map with `dead_columns` and most maps of values (`colour_from_scale`) need it: see [textures.md](textures.md).
 - `tiles_max_level` — limit on the finest level.
 - `lat_range` — `[south, north]` edges of the file of the entry, when they are not the poles. On a colour map the ground outside them is grey (`#484848`). On the other maps the edge rows repeat there.
 - `tiles_alpha` — specular entries only: the file of the mask that goes in the alpha of the colour tiles of the body, in place of a pyramid of its own. See *Alpha*.

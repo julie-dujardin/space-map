@@ -25,6 +25,8 @@ from space_map_data.ingest.providers.textures import (
 )
 from space_map_data.ingest.providers.textures.image_io import (
     HeightRaster,
+    colour_ramp,
+    colour_values,
     open_height_raster,
 )
 
@@ -1911,6 +1913,136 @@ class TestProcessTiles:
         proc = self._processor(monkeypatch, tmp_path, [colour, mask])
         with pytest.raises(ValueError, match="patches on a pyramid with alpha"):
             proc.process_tiles()
+
+
+# The middle of the ramp is far from the mean of the colours of its ends.
+SCALE = {
+    "log": True,
+    "stops": [[1, "#000000"], [10, "#ffffff"], [100, "#c80000"]],
+}
+LAYOUT = {"shape": [24, 64], "sample": "<i2", "scale": 0.1, "nodata": -1}
+BAND = [-67.5, 67.5]
+
+
+class TestValuePyramid:
+    """A map of values is averaged first, then coloured as its tiers are."""
+
+    @pytest.fixture(autouse=True)
+    def _exact(self, monkeypatch):
+        monkeypatch.setattr(tiles, "webp_kwargs", lambda lossless: {"lossless": True})
+        monkeypatch.setattr(config, "EXPORT_SIZES", [4 * TILE])
+
+    def _entry(self, tmp_path, values: np.ndarray, **extra) -> dict:
+        entry = TestProcessTiles._colour_entry(tmp_path) | {
+            "file": "values.img",
+            "variant": "radar",
+            "layer": {"kind": "radar", "name": "radar", "scale": SCALE},
+            "colour_from_scale": True,
+            "values": LAYOUT,
+            "lat_range": BAND,
+        }
+        values.astype("<i2").tofile(tmp_path / "raw" / "values.img")
+        return entry | extra
+
+    @staticmethod
+    def _build(monkeypatch, tmp_path, entry: dict) -> tuple[Path, dict]:
+        proc = TestProcessTiles._processor(monkeypatch, tmp_path, [entry])
+        name = "naif-499_layer-radar"
+        proc.__dict__["_bundles"] = {"values.img": name}
+        proc.process_tiles()
+        meta = json.loads((tmp_path / "meta" / name / "metadata.json").read_text())
+        return tmp_path / "tiles" / name, meta
+
+    @staticmethod
+    def _values() -> np.ndarray:
+        values = np.random.default_rng(3).integers(5, 1500, (24, 64))
+        values[8:20, 10:22] = values[:, 40:42] = values[0, 5] = -1
+        return values
+
+    def test_a_tile_has_the_colours_of_the_tier(self, tmp_path, monkeypatch):
+        entry = self._entry(tmp_path, self._values(), lon_at_left_deg=0)
+        out, meta = self._build(monkeypatch, tmp_path, entry)
+        tier = np.asarray(
+            colour_values(tmp_path / "raw" / "values.img", SCALE, LAYOUT, BAND)
+        )
+        assert meta["max_level"] == 1
+        drawn = _stitch(out, 1)
+        assert np.array_equal(drawn, np.roll(tier, 2 * TILE, axis=1))
+        grey = (drawn == config.NO_DATA_RGB).all(-1)
+        assert grey[:4].all() and grey[-4:].all()
+        gaps = np.roll(self._values() == -1, 2 * TILE, axis=1)
+        assert np.array_equal(grey[4:-4], gaps)
+
+    def test_a_scale_with_ends_has_the_colours_of_the_tier(self, tmp_path, monkeypatch):
+        scale = {"ends": ["dark", "bright"], "colours": ["#000000", "#fffbe8"]}
+        layout = LAYOUT | {"ends": [0, 150]}
+        entry = self._entry(tmp_path, self._values()) | {"values": layout}
+        entry["layer"] = entry["layer"] | {"scale": scale}
+        out, meta = self._build(monkeypatch, tmp_path, entry)
+        path = tmp_path / "raw" / "values.img"
+        tier = np.asarray(colour_values(path, scale, layout, BAND))
+        assert np.array_equal(_stitch(out, meta["max_level"]), tier)
+
+    def test_a_coarser_level_averages_values(self, tmp_path, monkeypatch):
+        values = np.where(np.indices((24, 64)).sum(axis=0) % 2, 190, 10)
+        out, _ = self._build(monkeypatch, tmp_path, self._entry(tmp_path, values))
+        # The mean of 1 and 19 is 10, the middle stop.
+        assert (_stitch(out, 0)[4:-4] == 255).all()
+        assert np.abs(_stitch(out, 1)[8:-8].astype(int) - 255).max() > 200
+
+    def test_ground_half_in_a_gap_is_half_grey(self):
+        paint = colour_ramp({"stops": [[0, "#000000"], [1, "#c8c8c8"]]})
+        fields = np.array([[[0.5, 0.5], [1, 1], [0, 0], [1.02, 1.02]]], np.float32)
+        assert tiles.ValueCoding(paint).pack(fields)[0, :, 0].tolist() == [
+            136,
+            200,
+            72,
+            200,
+        ]
+
+    def test_parts_read_apart_meet(self, tmp_path):
+        """Also in a gap that crosses the line between them."""
+        entry = self._entry(tmp_path, self._values())
+        layer = tiles.open_value_layer(
+            tmp_path / "raw" / entry["file"],
+            tiles.Placement(lat_top=67.5, lat_bottom=-67.5),
+            LAYOUT,
+        )
+        edges = 90.0 - np.arange(0, 49) * 180 / 48
+        whole = layer.window(96, edges, 0, 96)
+        parts = np.concatenate(
+            [
+                np.concatenate(
+                    [
+                        layer.window(96, edges[y : y + 17], x, x + 12)
+                        for y in (0, 16, 32)
+                    ]
+                )
+                for x in range(0, 96, 12)
+            ],
+            axis=1,
+        )
+        assert np.allclose(whole, parts, atol=2e-3)
+
+    def test_a_new_scale_names_a_new_version(self, tmp_path, monkeypatch):
+        entry = self._entry(tmp_path, self._values())
+        versions = []
+        for change in (
+            {},
+            {"description": "Reworded."},
+            {"layer": entry["layer"] | {"scale": {"stops": SCALE["stops"]}}},
+            {"values": LAYOUT | {"scale": 0.2}},
+        ):
+            _, meta = self._build(monkeypatch, tmp_path, entry | change)
+            versions.append(meta["version"])
+        assert versions[0] == versions[1]
+        assert len(set(versions)) == 3
+
+    def test_refuses_a_file_it_cannot_read_in_parts(self, tmp_path):
+        path = tmp_path / "a.tif"
+        tifffile.imwrite(path, np.zeros((32, 64), np.int16), compression="zlib")
+        with pytest.raises(ValueError, match="plain samples"):
+            tiles.open_value_layer(path, tiles.Placement(), None)
 
 
 def _write_exr(path: Path, light: np.ndarray) -> None:

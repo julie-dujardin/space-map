@@ -14,7 +14,8 @@ footprint of a single tile a few levels down, and can resume after a stop.
 A colour pyramid can take its fine detail from sharper greyscale maps: see
 ``PyramidBuilder._sharpen``. It can also hold a mask in the alpha of its
 tiles, and it can be sparse: see ``PyramidBuilder``. The star map is a
-pyramid of linear light: see ``LightCoding``.
+pyramid of linear light: see ``LightCoding``. A map of values is averaged
+before it is coloured: see ``ValueCoding``.
 
 Each pyramid also has a cap over each pole, in a projection that does not
 stretch there: see ``Cap``.
@@ -55,6 +56,7 @@ from .image_io import (
     open_image,
     open_pds_height_raster,
     open_pds_image,
+    open_value_raster,
     read_pds_label,
     repair_thin_gaps,
 )
@@ -70,6 +72,8 @@ SHARPEN_RECIPE = 2
 FILL_RECIPE = 2
 # The same, for the sparse pyramids.
 OCEAN_RECIPE = 1
+# Same, for the pyramids of values.
+VALUES_RECIPE = 1
 
 # Bicubic reach in source pixels at unit scale; it widens when shrinking.
 _FILTER_SUPPORT = 2.0
@@ -919,9 +923,11 @@ class Layer:
     dead_column: int | None = None
     # The colour of the ground outside a band of latitude. Without it the edge
     # rows of the band repeat there.
-    blank: tuple[int, int, int] | None = None
+    blank: tuple[float, ...] | None = None
     # The level of a grey band that marks ground with no data.
     nodata: int | None = None
+    # Give the values as the fields of a ``ValueCoding``, with their gaps.
+    shares: bool = False
 
     @property
     def height(self) -> int:
@@ -947,6 +953,10 @@ class Layer:
                 band = fill_nodata(band, self.nodata)
                 band = np.repeat(band[..., None], 3, axis=-1)
             return np.ascontiguousarray(band)
+        if self.shares:
+            band = self.to_values(self._stored(y0, y1, c0, c1))
+            known = np.isfinite(band)
+            return np.stack([np.where(known, band, 0), known], -1, dtype=np.float32)
         # A dead edge column would otherwise sink to the fill height and cut a
         # trench along its meridian. The repair reads as far as it fills, so a
         # part of the raster needs that much around it to match the whole.
@@ -1026,7 +1036,10 @@ class Layer:
             centres = (lat_edges[:-1] + lat_edges[1:]) / 2
             seen = self.placement.covers(np.clip(centres, -90, 90))
             if not seen.all():
-                out = np.full((seen.size, x1 - x0, 3), self.blank, np.uint8)
+                shape = (seen.size, x1 - x0, len(self.blank))
+                out = np.full(
+                    shape, self.blank, np.float32 if self.shares else np.uint8
+                )
                 (rows,) = np.nonzero(seen)
                 if rows.size:
                     first, last = int(rows[0]), int(rows[-1]) + 1
@@ -1464,6 +1477,13 @@ def _height_values(raster: HeightRaster) -> Callable[[np.ndarray], np.ndarray]:
 
 def height_layer(raster: HeightRaster, placement: Placement) -> Layer:
     return Layer(raster.samples, placement, to_values=_height_values(raster))
+
+
+def open_value_layer(path: Path, placement: Placement, layout: dict | None) -> Layer:
+    """A raster of values as the fields of a ``ValueCoding``. ``layout`` is the
+    `values` of its manifest entry."""
+    layer = height_layer(open_value_raster(path, layout), placement)
+    return replace(layer, shares=True, blank=(0.0, 0.0))
 
 
 def height_quantum_km(raster: HeightRaster) -> float:
@@ -1930,6 +1950,34 @@ class LightCoding:
         return (rgb.astype(np.float32) / 255.0) ** self.gamma
 
 
+@dataclass(frozen=True)
+class ValueCoding:
+    """The values of a map in the colours of its scale, as a lossy RGB tile.
+
+    The builder holds [value · share, share] until a tile is written, where
+    share is the part of the pixel that has a value. A level is then the true
+    mean of the values of the level above it, and a gap keeps its size. The
+    part of a pixel with no value is the grey of unmapped ground.
+    """
+
+    # See ``image_io.colour_ramp``.
+    paint: Callable[[np.ndarray], np.ndarray]
+
+    def pack(self, fields: np.ndarray) -> np.ndarray:
+        total, share = fields[..., 0], np.clip(fields[..., 1], 0.0, 1.0)
+        gaps = np.full(share.shape, np.nan, np.float32)
+        values = np.divide(total, fields[..., 1], out=gaps, where=share > 1e-3)
+        blank = np.array(config.NO_DATA_RGB, np.float32)
+        colour = blank + (self.paint(values) - blank) * share[..., None]
+        return np.rint(colour).astype(np.uint8)
+
+    def unpack(self, rgb: np.ndarray) -> np.ndarray:
+        raise ValueError(
+            "a tile of values cannot be made from the tiles under it: "
+            "delete the `.building` folder of the pyramid"
+        )
+
+
 def detail_ratio(fine: np.ndarray, sigma: float) -> np.ndarray:
     """A brightness map over itself blurred by ``sigma`` pixels: what it shows
     that a map of that blur cannot. 1 where nothing was observed (NaN).
@@ -2140,7 +2188,7 @@ class PyramidBuilder:
         layers: Sequence[Layer],
         out_dir: Path,
         max_level: int,
-        coding: HeightCoding | LightCoding | None = None,
+        coding: HeightCoding | LightCoding | ValueCoding | None = None,
         brightness: Sequence[Source] = (),
         sharpen_sigma: float | None = None,
         checkpoint: str = "",

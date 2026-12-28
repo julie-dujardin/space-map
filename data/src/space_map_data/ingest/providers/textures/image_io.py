@@ -6,6 +6,7 @@ import os
 import re
 import threading
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
@@ -396,6 +397,43 @@ def scale_stops(scale: dict, layout: dict | None = None) -> list[list]:
     )
 
 
+def colour_ramp(
+    scale: dict, layout: dict | None = None
+) -> Callable[[np.ndarray], np.ndarray]:
+    """What gives values their RGB on a layer's ``scale``, and the grey of
+    unmapped ground where they are NaN. ``layout`` is the `values` of its
+    manifest entry."""
+    stops = scale_stops(scale, layout)
+    at = np.array([value for value, _ in stops], float)
+    if log_scale := scale.get("log"):
+        at = np.log(at)
+    ramp = np.array([ImageColor.getrgb(colour) for _, colour in stops])
+
+    def paint(values: np.ndarray) -> np.ndarray:
+        out = np.full((*values.shape, 3), config.NO_DATA_RGB, np.uint8)
+        known = np.isfinite(values)
+        held = values[known]
+        if log_scale:
+            held = np.log(np.maximum(held, stops[0][0]))
+        for channel in range(3):
+            out[..., channel][known] = np.rint(np.interp(held, at, ramp[:, channel]))
+        return out
+
+    return paint
+
+
+def open_value_raster(path: Path, layout: dict | None) -> HeightRaster:
+    """A raster of values mapped in place, to be read in parts. ``layout`` is
+    the `values` of its manifest entry."""
+    samples, scale, offset, nodata = _open_values(path, layout)
+    if not isinstance(samples, np.memmap):
+        raise ValueError(  # noqa: TRY004  # the file is wrong, not an argument
+            f"{path.name}: a map of values with a pyramid is stored as plain "
+            "samples, such as an uncompressed TIFF"
+        )
+    return HeightRaster(samples, scale, offset, unit_km=1.0, nodata=nodata)
+
+
 def colour_values(
     path: Path,
     scale: dict,
@@ -442,21 +480,11 @@ def colour_values(
     rows, columns = values.shape
     height = round(rows * 180 / (north - south))
     first = round((90 - north) / 180 * height)
-    stops = scale_stops(scale, layout)
-    at = np.array([value for value, _ in stops], float)
-    if scale.get("log"):
-        at = np.log(at)
-        values = np.log(np.maximum(values, stops[0][0]))
-    ramp = np.array([ImageColor.getrgb(colour) for _, colour in stops])
+    paint = colour_ramp(scale, layout)
     out = np.full((height, columns, 3), config.NO_DATA_RGB, np.uint8)
     for top in range(0, rows, _VALUE_BAND_ROWS):
         band = values[top : top + _VALUE_BAND_ROWS]
-        known = np.isfinite(band)
-        drawn = out[first + top : first + top + len(band)]
-        for channel in range(3):
-            drawn[..., channel][known] = np.rint(
-                np.interp(band[known], at, ramp[:, channel])
-            )
+        out[first + top : first + top + len(band)] = paint(band)
     return Image.fromarray(out)
 
 

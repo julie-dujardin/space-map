@@ -44,6 +44,7 @@ from .alignment import align_cylindrical, entry_alignment
 from .encoding import resize, save_webp, size_target, tier_for_size
 from .image_io import (
     ChunkedTiff,
+    colour_ramp,
     colour_values,
     mend_column,
     mend_columns,
@@ -918,6 +919,7 @@ class TextureProcessor:
         alpha_path = alpha["_source_dir"] / alpha["tiles_alpha"] if alpha else None
         is_height = entry["type"] == "cylindrical_displacement"
         light = tiles.LightCoding() if entry["type"] == _SKY_TYPE else None
+        coloured = bool(entry.get("colour_from_scale"))
         # One pyramid per frame; a single-frame map has one, unnamed.
         frames: dict[str, list[dict]]
         if entry["type"] == "cylindrical_monthly":
@@ -1043,6 +1045,11 @@ class TextureProcessor:
             }
         if light is not None:
             signature["light_gamma"] = light.gamma
+        if coloured:
+            signature["values"] = {
+                "recipe": tiles.VALUES_RECIPE,
+                "drawing": drawing_digest(entry),
+            }
         # The colour a sparse pyramid shows where its layers have no data.
         ocean: tuple[int, int, int] | None = None
         if entry.get("tiles_ocean"):
@@ -1132,7 +1139,13 @@ class TextureProcessor:
         stats: tiles.PyramidStats | None = None
         cap_stats: tiles.PyramidStats | None = None
         parts: list[Path] = []
-        coding: tiles.HeightCoding | tiles.LightCoding | None = light
+        coding: tiles.HeightCoding | tiles.LightCoding | tiles.ValueCoding | None = (
+            light
+        )
+        if coloured:
+            coding = tiles.ValueCoding(
+                colour_ramp(entry["layer"]["scale"], entry.get("values"))
+            )
         for frame, specs in frames.items():
             layers = []
             quanta = []
@@ -1163,6 +1176,10 @@ class TextureProcessor:
                     layers.append(tiles.height_layer(raster, placement))
                 elif light is not None:
                     layers.append(tiles.open_light_layer(path, placement))
+                elif coloured:
+                    layers.append(
+                        tiles.open_value_layer(path, placement, entry.get("values"))
+                    )
                 elif entry["type"] == "cylindrical_specular":
                     mask = np.asarray(open_specular_source(path))
                     layers.append(tiles.Layer(mask, placement))
