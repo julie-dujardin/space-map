@@ -40,7 +40,6 @@ from space_map_data.ingest.providers.textures.harmonics import (
     magnetic_field,
 )
 from space_map_data.ingest.providers.textures.image_io import (
-    GAP_REPAIR_PASSES,
     colour_values,
     mend_columns,
     open_image,
@@ -1379,24 +1378,21 @@ class TestColourFromScale:
             [[100, 200, 0], [75, 150, 0]],
         ]
 
-    def test_thin_gaps_take_the_values_around_them(self, tmp_path):
-        """A dead edge column and row leave no line. A wide gap is grey."""
+    def test_gaps_are_grey(self, tmp_path):
+        """A line of one pixel is, and so is a wide gap up to its edges."""
         values = np.full((40, 80), 500)
-        values[:, 0] = values[0] = -32768
+        values[:, 0] = values[0] = values[5, 7] = -32768
         values[10:30, 20:50] = -32768
-        img = np.asarray(
-            colour_values(self._raster(tmp_path / "a.tif", values), self.SCALE)
-        )
-        assert img[20, 35].tolist() == [72, 72, 72]
-        assert (img[:, 0] == [50, 100, 0]).all()
-        assert (img[0] == [50, 100, 0]).all()
+        path = self._raster(tmp_path / "a.tif", values)
+        grey = (np.asarray(colour_values(path, self.SCALE)) == 72).all(-1)
+        assert np.array_equal(grey, values == -32768)
 
     def test_an_entry_can_have_wider_gaps_filled(self, tmp_path):
         values = np.full((4, 40), 500)
         values[:, 10:22] = -32768
         path = self._raster(tmp_path / "a.tif", values)
         grey = (np.asarray(colour_values(path, self.SCALE)) == 72).all(-1)
-        assert grey.sum() == 4 * 4
+        assert grey.sum() == 4 * 12
         assert (
             np.asarray(colour_values(path, self.SCALE, gap_width=12)) == [50, 100, 0]
         ).all()
@@ -1409,7 +1405,7 @@ class TestColourFromScale:
         path = self._raster(tmp_path / "a.tif", spoilt)
         mask = self._raster(tmp_path / "b.tif", blank)
         img = np.asarray(colour_values(path, self.SCALE, masks=[mask]))
-        assert (img == [50, 100, 0]).all()
+        assert np.array_equal((img == 72).all(-1), blank == -32768)
 
     def test_a_mask_on_another_grid_is_refused(self, tmp_path):
         path = self._raster(tmp_path / "a.tif", np.full((4, 40), 500))
@@ -1522,6 +1518,13 @@ class TestColourFromScale:
         path = self._raster(tmp_path / "a.tif", values)
         img = np.asarray(colour_values(path, self.SCALE, dead_columns=[[14, 1]]))
         assert (img == [50, 100, 0]).all()
+
+    def test_a_gap_beside_dead_columns_stays_grey(self, tmp_path):
+        values = np.full((4, 16), 500)
+        values[1, 3:5] = values[2, 9] = -32768
+        path = self._raster(tmp_path / "a.tif", values)
+        img = np.asarray(colour_values(path, self.SCALE, dead_columns=[[5, 6]]))
+        assert np.array_equal((img == 72).all(-1), values == -32768)
 
     def test_draws_the_magnetic_field_of_a_magnetic_model(self, tmp_path):
         """In Schmidt's normalisation the terms of degree 1 are 2g sin(lat),
@@ -1746,7 +1749,7 @@ class TestColourFromScale:
         path = self._raster(tmp_path / "a.tif", values)
         blank = (np.asarray(colour_values(path, self.SCALE)) == 72).all(-1)
         known = np.asarray(colour_values(path, self.SCALE))[~blank]
-        assert blank.sum() == (2 * (20 - 2 * GAP_REPAIR_PASSES)) ** 2
+        assert blank.sum() == (2 * 20) ** 2
         assert (known == [50, 100, 0]).all()
 
     def test_a_changed_drawing_value_draws_the_map_again(self):

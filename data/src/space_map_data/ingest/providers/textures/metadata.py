@@ -135,6 +135,12 @@ def drawing_digest(entry: dict) -> str | None:
         )
         if entry["layer"]["scale"].get("log"):
             drawing["log"] = True
+        # The other maps have no gap besides the ones they name.
+        if not (
+            {"gap_width", "dead_columns"} & entry.keys()
+            or {"harmonics", "gravity"} & entry.get("values", {}).keys()
+        ):
+            drawing["gaps"] = "grey"
     if (
         coloured
         or "nodata" in entry

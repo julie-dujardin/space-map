@@ -409,10 +409,10 @@ def colour_values(
 ) -> Image.Image:
     """A single-band raster of values as RGB over the whole globe, coloured
     with a layer's ``scale``. ``grid`` has its files if it has more than one.
-    Thin gaps, or those up to ``gap_width`` pixels wide, and the ``dead_columns``
-    of the file take the values around them. Ground with no value in one of the
+    The ``dead_columns`` of the file, and gaps up to ``gap_width`` pixels wide if
+    it is given, take the values around them. Ground with no value in one of the
     ``masks``, rasters of the same size, has none here.
-    Wide gaps are grey, and so are the `blank_lats` of ``layout`` and the ground
+    Other gaps are grey, and so are the `blank_lats` of ``layout`` and the ground
     outside ``lat_range``. A raster larger or smaller than the tiers is resampled
     before it is coloured, so that values are averaged and not colours."""
     samples, factor, offset, nodata = _open_values(path, layout, grid)
@@ -427,12 +427,16 @@ def colour_values(
             )
         there = _box_average(other, mask.name, scale=1, offset=0, nodata=blank)
         values[~np.isfinite(there)] = np.nan
+    gaps = ~np.isfinite(values)
     block = samples.shape[1] // values.shape[1]
     for first, last in dead_columns or []:
         count = (last - first) % samples.shape[1] + 1
         dead = (first + np.arange(count)) % samples.shape[1] // block
         values[:, dead[dead < values.shape[1]]] = np.nan
-    repair_thin_gaps(values, np.isfinite(values), gap_width)
+    if gap_width or dead_columns:
+        repair_thin_gaps(values, np.isfinite(values), gap_width)
+    if not gap_width:
+        values[gaps] = np.nan
     south, north = lat_range or (-90, 90)
     lats = north - (np.arange(len(values)) + 0.5) * (north - south) / len(values)
     for bottom, top in (layout or {}).get("blank_lats", []):

@@ -42,7 +42,7 @@
 # (`_check_reduced`). A copy on disk is kept, so with other values it needs
 # another `file` name. `gap_width` is the widest gap that is filled in a map of
 # values, an even number of pixels of the file, or of the averaged one if it is
-# very wide. It is 8 if left out. `masks` names files of other maps on the same grid:
+# very wide. Without it every gap is grey. `masks` names files of other maps on the same grid:
 # ground with no value in one of them has none here.
 #
 # `lat_range` is the band of latitude that a map covers. The ground outside it
