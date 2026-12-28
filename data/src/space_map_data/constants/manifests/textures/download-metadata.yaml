@@ -1902,7 +1902,7 @@ bodies:
     instrument: Framing Camera
   license: CC BY 4.0
   attribution: "Nass, A. (2023), Geologic Map of Ceres (Dawn Mission): global dataset based on the 15 individual quadrangle maps, Zenodo, doi:10.5281/zenodo.7989803. The quadrangle maps are in Icarus, volume 316 (Williams et al. 2018)."
-  description: "The cratered ground of Ceres, its young craters and the ejecta of the Yalode and Urvara basins. Fifteen quadrangle maps made into one: neighbours do not always agree where they meet."
+  description: "The cratered ground of Ceres, its young craters and the ejecta of the Yalode and Urvara basins. Fifteen quadrangle maps made into one: neighbours do not always agree where they meet, and a thin grey gap is left between them at 0° of longitude."
   variant: geologic-map
   layer:
     kind: geology
@@ -2435,7 +2435,7 @@ bodies:
   - id: probe-49000448  # Voyager 2
   license: Public domain
   attribution: "Williams, D. A., Keszthelyi, L. P., Crown, D. A., Yff, J. A., Jaeger, W. L., Schenk, P. M., Geissler, P. E., and Becker, T. L. (2011), Geologic map of Io, U.S. Geological Survey Scientific Investigations Map 3168, scale 1:15,000,000, doi:10.3133/sim3168."
-  description: "The volcanic plains, lava flows, patera floors and mountains of Io. Mapped at 1:15,000,000. The grey ground in the north was not mapped."
+  description: "The volcanic plains, lava flows, patera floors and mountains of Io. Mapped at 1:15,000,000. The grey ground in the north was not mapped, and the units stop 1° short of the south pole."
   variant: geologic-map
   layer:
     kind: geology

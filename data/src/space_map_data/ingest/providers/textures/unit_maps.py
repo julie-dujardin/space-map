@@ -7,7 +7,6 @@ equirectangular grid.
 
 import io
 import logging
-import math
 import zipfile
 from pathlib import Path
 
@@ -28,10 +27,6 @@ _WIDTH = config.WEBP_MAX - 1
 # Cells drawn for each pixel of the map, along each axis.
 _SAMPLES = 2
 _BAND_ROWS = 512
-# Widest gap between two polygons, and between the last one and a pole, that is
-# a fault of their outlines and not ground without a unit, in degrees.
-_SEAM_DEG = 0.5
-_POLE_DEG = 1.0
 
 
 def open_units(path: Path, units: dict) -> Image.Image:
@@ -51,51 +46,12 @@ def open_units(path: Path, units: dict) -> Image.Image:
     return draw_units(shapefile.Reader(shp=shp, shx=shx, dbf=dbf), units)
 
 
-def _close_along_rows(cells: np.ndarray, reach: int) -> None:
-    """Give each run of up to ``reach`` empty cells the unit beside it on its
-    row. The rows wrap around."""
-    rows, columns = cells.shape
-    at = np.arange(columns + 2 * reach, dtype=np.int32)
-    for first in range(0, rows, _BAND_ROWS):
-        band = np.pad(
-            cells[first : first + _BAND_ROWS], ((0, 0), (reach, reach)), "wrap"
-        )
-        known = band > 0
-        west = np.maximum.accumulate(np.where(known, at, -len(at)), axis=1)
-        east = np.where(known, at, 2 * len(at))[:, ::-1]
-        east = np.minimum.accumulate(east, axis=1)[:, ::-1]
-        row, column = np.nonzero(~known & (east - west <= reach))
-        left, right = west[row, column], east[row, column]
-        band[row, column] = band[
-            row, np.where(column - left <= right - column, left, right)
-        ]
-        cells[first : first + _BAND_ROWS] = band[:, reach:-reach]
-
-
-def _close_seams(cells: np.ndarray) -> None:
-    """Give the thin gaps in ``cells``, where 0 is no unit, the unit beside
-    them, and a thin cap with no unit at a pole the row beside it."""
-    rows, columns = cells.shape
-    reach = math.ceil(columns * _SEAM_DEG / 360)
-    _close_along_rows(cells, reach)
-    # Empty rows past the poles, as the columns do not wrap.
-    beyond = np.pad(cells, ((reach, 0), (0, 0)))
-    _close_along_rows(beyond.T, reach)
-    cells[:] = beyond[reach:]
-    del beyond
-    cap = math.ceil(rows * _POLE_DEG / 180) + 1
-    for half in (cells, cells[::-1]):
-        edge = int(np.argmax(half.any(axis=1)))
-        if edge <= cap:
-            half[:edge] = half[edge]
-
-
 def draw_units(
     shapes: shapefile.Reader, units: dict, width: int = _WIDTH
 ) -> Image.Image:
     """The polygons of a shapefile filled with the colours of their units, and
-    grey where there is none. A thin gap between them is closed. Raises on a
-    unit with no colour."""
+    grey where there is none, also in the thin gaps between two outlines.
+    Raises on a unit with no colour."""
     columns, rows = width * _SAMPLES, width // 2 * _SAMPLES
     transform = from_bounds(*units.get("bounds", (-180, -90, 180, 90)), columns, rows)
     names = list(units["colours"])
@@ -133,7 +89,6 @@ def draw_units(
         )
         cells[top:bottom, left:right][inside == 1] = names.index(unit) + 1
     log.info("drew %d polygons of %d units", len(shapes), len(names))
-    _close_seams(cells)
     out = np.empty((width // 2, width, 3), np.uint8)
     for first in range(0, len(out), _BAND_ROWS):
         band = out[first : first + _BAND_ROWS]

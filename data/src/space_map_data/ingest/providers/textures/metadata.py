@@ -127,6 +127,8 @@ def drawing_digest(entry: dict) -> str | None:
     if "units" in entry:
         drawing["units"] = [unit_maps.RECIPE, entry["units"]]
         drawing["blank"] = config.NO_DATA_RGB
+        if "column" in entry["units"]:
+            drawing["gaps"] = "grey"
     coloured = entry.get("colour_from_scale")
     if coloured:
         drawing["stops"] = image_io.scale_stops(

@@ -57,24 +57,15 @@ class TestDrawUnits:
         assert tuple(out[60, 200]) == RED
         assert tuple(out[60, 300]) == config.NO_DATA_RGB
 
-    def test_closes_a_thin_gap_and_no_wide_one(self, monkeypatch):
-        monkeypatch.setattr(unit_maps, "_SEAM_DEG", 4)
-        out = _draw(
-            ("a", [_box(-179, -89.5, -1, 89.5)]), ("b", [_box(1, -89.5, 179, 89.5)])
-        )
-        assert set(map(tuple, out.reshape(-1, 3))) == {RED, BLUE}
-        assert tuple(out[0, 179]) == RED and tuple(out[179, 180]) == BLUE
-        assert tuple(out[90, 0]) == RED and tuple(out[90, 359]) == BLUE
-        wide = _draw(("a", [_box(-180, -90, -5, 90)]), ("b", [_box(5, -90, 180, 90)]))
-        assert tuple(wide[90, 180]) == config.NO_DATA_RGB
-
-    def test_closes_a_thin_gap_along_a_parallel(self, monkeypatch):
-        monkeypatch.setattr(unit_maps, "_SEAM_DEG", 4)
-        half = _box(-180, 1, 180, 90), _box(-180, -90, 180, -1)
-        out = _draw(("a", [half[0]]), ("b", [half[1]]))
-        assert tuple(out[89, 100]) == RED and tuple(out[90, 100]) == BLUE
-        wide = _draw(("a", [half[0]]), ("b", [_box(-180, -90, 180, -9)]))
-        assert tuple(wide[92, 100]) == config.NO_DATA_RGB
+    def test_a_thin_gap_between_two_units_is_grey(self):
+        west, east = _box(-180, -90, -1, 90), _box(1, -90, 180, 90)
+        out = _draw(("a", [west]), ("b", [east]))
+        assert [tuple(px) for px in out[90, 178:182]] == [
+            RED,
+            config.NO_DATA_RGB,
+            config.NO_DATA_RGB,
+            BLUE,
+        ]
 
     def test_a_shape_with_no_points_is_left_out(self):
         parts = {part: io.BytesIO() for part in ("shp", "shx", "dbf")}
