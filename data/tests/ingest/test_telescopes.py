@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from space_map_data.constants.nomenclature.observatories import (
     GroundPlace,
+    Light,
     TelescopeKind,
     discovery_place,
     ground_places,
@@ -39,6 +40,7 @@ class TestGroundPlace:
         "lat": 1.0,
         "lon": 2.0,
         "type": "observatory",
+        "country": "FR",
     }
     TELESCOPE: ClassVar[dict[str, Any]] = SITE | {
         "type": "telescope",
@@ -75,13 +77,25 @@ class TestGroundPlace:
             TELESCOPE | {"first_light": "1990-05", "ended": "1990-04-01"},
             TELESCOPE | {"first_light": "1990", "under_construction": True},
             SITE | {"under_construction": True},
-            SITE | {"parent": "other"},
+            SITE | {"parent": "other", "country": None},
+            SITE | {"country": None},
+            SITE | {"country": "France"},
+            SITE | {"opened": 1980, "closed": 1970},
+            SITE | {"light": (Light.radio,)},
+            TELESCOPE | {"parent": "other"},
+            TELESCOPE | {"opened": 1980},
             SITE | {"mpc_sites_since": 1898},
         ],
     )
     def test_a_bad_entry_fails(self, bad):
         with pytest.raises(ValueError, match="bad entry"):
             GroundPlace(**bad)
+
+
+def test_a_telescope_without_light_has_that_of_its_kind():
+    places = {place.slug: place for place in ground_places()}
+    assert places["dss-43"].light == (Light.radio,)
+    assert places["alma"].light == (Light.millimetre,)
 
 
 class TestDiscoveryPlace:

@@ -4,6 +4,7 @@
   qid: Q831790
   lat: 19.826
   lon: -155.4722
+  country: US
   mpc_code: "568"
   mpc_sites: [Mauna Kea, Maunakea]
   sources:
@@ -15,6 +16,7 @@
       lat: 19.82286
       lon: -155.47705
       kind: radio
+      light: [millimetre]
       aperture_m: 15
       first_light: "1987"
       sources:
@@ -26,6 +28,7 @@
       lat: 19.8225
       lon: -155.476
       kind: radio
+      light: [millimetre]
       aperture_m: 10.4
       first_light: "1986"
       ended: "2015-09-18"
@@ -38,6 +41,7 @@
       lat: 19.8263
       lon: -155.47441
       kind: optical
+      light: [visible, infrared]
       aperture_m: 10
       first_light: "1990-11-24"
       operators: [Q11295038]
@@ -49,6 +53,7 @@
       lat: 19.82556
       lon: -155.47611
       kind: optical
+      light: [visible, infrared]
       aperture_m: 8.2
       mpc_code: T09
       mpc_sites: [Subaru Telescope]
@@ -59,6 +64,7 @@
       lat: 19.82381
       lon: -155.46906
       kind: optical
+      light: [visible, infrared]
       aperture_m: 8.1
       first_light: "1999-02-27"
       mpc_code: T15
@@ -71,6 +77,7 @@
       lat: 19.8243
       lon: -155.478
       kind: radio
+      light: [millimetre]
       aperture_m: 6
       mpc_code: T10
       operators: [Q1755255, Q337266]
@@ -82,6 +89,7 @@
       lat: 19.8225
       lon: -155.47069
       kind: optical
+      light: [infrared]
       aperture_m: 3.8
       first_light: "1979-10"
       ended: "2026-09-15"
@@ -94,6 +102,7 @@
       lat: 19.82528
       lon: -155.46889
       kind: optical
+      light: [visible, infrared]
       aperture_m: 3.58
       mpc_code: T14
       operators: [Q1437507, Q280413, Q2000129]
@@ -103,6 +112,7 @@
       lat: 19.8263
       lon: -155.473
       kind: optical
+      light: [infrared]
       aperture_m: 3.2
       mpc_code: T13
     - slug: uh88
@@ -119,6 +129,8 @@
   qid: Q5641443
   lat: 20.7083
   lon: -156.2571
+  country: US
+  opened: 1961
   mpc_sites: [Haleakala, Haleakala-NEAT/GEO, "ATLAS-HKO, Haleaka"]
   operators: [Q604599]
   telescopes:
@@ -128,6 +140,7 @@
       lat: 20.70678
       lon: -156.25625
       kind: solar
+      light: [visible, infrared]
       aperture_m: 4.24
       first_light: "2019-12"
       operators: [Q2707219]
@@ -173,6 +186,7 @@
   qid: Q622590
   lat: 19.5361
   lon: -155.576
+  country: US
   mpc_sites: [Mauna Loa, "ATLAS-MLO, Mauna L"]
   telescopes:
     - slug: amiba
@@ -181,6 +195,7 @@
       lat: 19.53619
       lon: -155.57528
       kind: radio
+      light: [millimetre]
       aperture_m: 0.576
       first_light: "2006-09"
       ended: "2021"
@@ -201,7 +216,9 @@
   qid: Q41571671
   lat: 19.80138
   lon: -155.4555
+  country: US
   kind: radio
+  light: [millimetre, radio]
   aperture_m: 25
   sources:
     aperture_m: "https://en.wikipedia.org/wiki/Very_Long_Baseline_Array"
@@ -210,6 +227,7 @@
   type: observatory
   lat: 22.1263
   lon: -159.665
+  country: US
   sources:
     position: set by hand
 - slug: poker-flat
@@ -218,6 +236,7 @@
   qid: Q2100911
   lat: 65.117
   lon: -147.46
+  country: US
   operators: [Q182348]
   sources:
     position: set by hand
@@ -226,6 +245,7 @@
   type: ground-station
   lat: 64.976
   lon: -147.5122
+  country: US
   sources:
     position: set by hand
 - slug: alaska-satellite-facility
@@ -234,6 +254,7 @@
   qid: Q16002362
   lat: 64.8592
   lon: -147.851
+  country: US
   sources:
     position: OpenStreetMap
 - slug: haarp
@@ -242,12 +263,15 @@
   qid: Q193320
   lat: 62.39167
   lon: -145.15
+  country: US
 - slug: palomar
   name: Palomar Observatory
   type: observatory
   qid: Q191684
   lat: 33.35639
   lon: -116.865
+  country: US
+  opened: 1928
   mpc_code: "675"
   mpc_sites: [Palomar, Palomar Mountain]
   operators: [Q161562]
@@ -258,6 +282,7 @@
       lat: 33.35628
       lon: -116.86489
       kind: optical
+      light: [visible, infrared]
       aperture_m: 5.08
       first_light: "1949-01-26"
       sources:
@@ -283,6 +308,7 @@
       lat: 33.3571
       lon: -116.864
       kind: optical
+      light: [infrared]
       aperture_m: 0.4
       first_light: "1995-07"
       ended: "2008-12"
@@ -293,6 +319,8 @@
   qid: Q466863
   lat: 34.22503
   lon: -118.05719
+  country: US
+  opened: 1904
   mpc_code: "672"
   mpc_sites: [Mount Wilson]
   operators: [Q1043963]
@@ -313,6 +341,7 @@
       lat: 34.22515
       lon: -118.0644
       kind: optical
+      light: [infrared]
       aperture_m: 1.65
       sources:
         aperture_m: "https://en.wikipedia.org/wiki/Infrared_Spatial_Interferometer"
@@ -329,6 +358,7 @@
       lat: 34.22469
       lon: -118.05712
       kind: optical
+      light: [visible, infrared]
       aperture_m: 1
       operators: [Q1509333]
       sources:
@@ -357,6 +387,8 @@
   qid: Q3039662
   lat: 34.382
   lon: -117.682
+  country: US
+  opened: 1924
   mpc_code: "673"
   mpc_sites: [Wrightwood]
   operators: [Q189325]
@@ -366,6 +398,8 @@
   qid: Q858519
   lat: 34.2583
   lon: -116.921
+  country: US
+  opened: 1969
   operators: [Q3272013]
   telescopes:
     - slug: goode-solar-telescope
@@ -374,6 +408,7 @@
       lat: 34.25833
       lon: -116.92111
       kind: solar
+      light: [visible, infrared]
       aperture_m: 1.6
       operators: [Q3272013]
 - slug: goldstone
@@ -382,6 +417,8 @@
   qid: Q618630
   lat: 35.42667
   lon: -116.89
+  country: US
+  opened: 1958
   operators: [Q189325]
   telescopes:
     - slug: dss-14
@@ -402,6 +439,15 @@
       mpc_code: "252"
       sources:
         position: MPC observatory code 252
+    - slug: dss-23
+      name: DSS 23
+      qid: Q119092243
+      lat: 35.33956
+      lon: -116.87214
+      kind: radio
+      aperture_m: 34
+      sources:
+        position: "https://deepspace.jpl.nasa.gov/dsndocs/810-005/301/301P.pdf"
     - slug: dss-24
       name: DSS 24
       qid: Q119086208
@@ -445,6 +491,8 @@
   qid: Q174540
   lat: 37.2339
   lon: -118.282
+  country: US
+  opened: 1958
   operators: [Q161562, Q3272013]
   telescopes:
     - slug: ovro-40m
@@ -462,6 +510,7 @@
       lat: 37.23165
       lon: -118.27705
       kind: radio
+      light: [millimetre, radio]
       aperture_m: 25
       sources:
         aperture_m: "https://en.wikipedia.org/wiki/Very_Long_Baseline_Array"
@@ -471,6 +520,7 @@
       lat: 37.2804
       lon: -118.142
       kind: radio
+      light: [millimetre]
       aperture_m: 10.4
       first_light: "2005"
       ended: "2015-04"
@@ -492,6 +542,7 @@
       lat: 37.2327
       lon: -118.2961
       kind: radio
+      light: [millimetre]
       aperture_m: 3.5
       first_light: "2005-04"
       operators: [Q131252, Q49088, Q618696, Q174540]
@@ -509,6 +560,7 @@
       lat: 37.23389
       lon: -118.28486
       kind: solar
+      light: [radio]
       operators: [Q3272013]
 - slug: lick
   name: Lick Observatory
@@ -516,6 +568,7 @@
   qid: Q461613
   lat: 37.343
   lon: -121.6371
+  country: US
   mpc_code: "662"
   mpc_sites: [Mount Hamilton]
   operators: [Q184478]
@@ -528,6 +581,7 @@
       lat: 37.34304
       lon: -121.63714
       kind: optical
+      light: [visible, infrared]
       aperture_m: 3.05
       first_light: "1959"
       sources:
@@ -606,6 +660,7 @@
   qid: Q1200061
   lat: 40.8171
   lon: -121.469
+  country: US
   kind: radio
   aperture_m: 6.1
   operators: [Q337989, Q7280665]
@@ -617,6 +672,8 @@
   qid: Q592248
   lat: 31.95833
   lon: -111.59667
+  country: US
+  opened: 1958
   mpc_code: "695"
   mpc_sites: [Kitt Peak]
   operators: [Q2867944]
@@ -627,6 +684,7 @@
       lat: 31.95631
       lon: -111.61242
       kind: radio
+      light: [millimetre, radio]
       aperture_m: 25
       sources:
         aperture_m: "https://en.wikipedia.org/wiki/Very_Long_Baseline_Array"
@@ -636,6 +694,7 @@
       lat: 31.9533
       lon: -111.615
       kind: radio
+      light: [millimetre]
       aperture_m: 12
     - slug: mayall-telescope
       name: Nicholas U. Mayall Telescope
@@ -643,6 +702,7 @@
       lat: 31.9634
       lon: -111.6
       kind: optical
+      light: [visible, infrared]
       aperture_m: 4
       first_light: "1973-02-27"
       mpc_code: U90
@@ -656,6 +716,7 @@
       lat: 31.9575
       lon: -111.601
       kind: optical
+      light: [visible, infrared]
       aperture_m: 3.499
       operators: [Q7951024]
     - slug: hiltner-telescope
@@ -695,6 +756,7 @@
       lat: 31.9584
       lon: -111.595
       kind: solar
+      light: [visible, infrared]
       aperture_m: 1.61
       first_light: "1962"
       operators: [Q99534494]
@@ -754,6 +816,7 @@
   qid: Q612700
   lat: 32.70122
   lon: -109.89206
+  country: US
   mpc_sites: [Mount Graham]
   operators: [Q2120109]
   telescopes:
@@ -763,6 +826,7 @@
       lat: 32.70161
       lon: -109.89124
       kind: radio
+      light: [millimetre]
       aperture_m: 10
       operators: [Q4791381]
     - slug: large-binocular-telescope
@@ -771,6 +835,7 @@
       lat: 32.70131
       lon: -109.88906
       kind: optical
+      light: [visible, infrared]
       aperture_m: 8.4
       first_light: "2005-10-12"
       mpc_code: G83
@@ -792,6 +857,8 @@
   qid: Q1452194
   lat: 31.6811
   lon: -110.878
+  country: US
+  opened: 1968
   mpc_code: "696"
   mpc_sites: [Mount Hopkins, Whipple]
   sources:
@@ -811,6 +878,7 @@
       lat: 31.6883
       lon: -110.885
       kind: optical
+      light: [visible, infrared]
       aperture_m: 6.5
       first_light: "2000-05"
       operators: [Q503419]
@@ -840,6 +908,7 @@
       lat: 31.6915
       lon: -110.885
       kind: optical
+      light: [visible, infrared]
       ended: "2006"
       sources:
         ended: "https://en.wikipedia.org/wiki/Infrared_Optical_Telescope_Array"
@@ -857,6 +926,7 @@
   qid: Q224761
   lat: 32.442
   lon: -110.789
+  country: US
   mpc_code: G84
   mpc_sites: [Mount Lemmon, Mount Lemmon SkyCe]
   operators: [Q2120109]
@@ -887,6 +957,7 @@
   qid: Q1050214
   lat: 32.417
   lon: -110.73256
+  country: US
   mpc_code: "693"
   mpc_sites: [Catalina, Catalina Station, Mount Bigelow]
   operators: [Q2120109]
@@ -916,6 +987,8 @@
   qid: Q466895
   lat: 35.20278
   lon: -111.66444
+  country: US
+  opened: 1894
   mpc_code: "690"
   mpc_sites: [Flagstaff]
   operators: [Q138656842]
@@ -942,6 +1015,8 @@
   qid: Q2446595
   lat: 35.09694
   lon: -111.53583
+  country: US
+  opened: 1960
   mpc_code: "688"
   mpc_sites: [Anderson Mesa, Anderson Meas]
   telescopes:
@@ -959,7 +1034,9 @@
   qid: Q1383460
   lat: 34.7444
   lon: -111.422
+  country: US
   kind: optical
+  light: [visible, infrared]
   aperture_m: 4.3
   first_light: "2012-04"
   mpc_code: G37
@@ -970,6 +1047,8 @@
   qid: Q4439554
   lat: 35.18406
   lon: -111.74067
+  country: US
+  opened: 1955
   mpc_code: "689"
   mpc_sites: [Flagstaff USNO]
 - slug: apache-point
@@ -978,6 +1057,7 @@
   qid: Q616529
   lat: 32.78028
   lon: -105.82028
+  country: US
   mpc_code: "705"
   mpc_sites: [Apache Point]
   operators: [Q1353248]
@@ -987,6 +1067,7 @@
       lat: 32.78034
       lon: -105.82041
       kind: optical
+      light: [visible, infrared]
       aperture_m: 3.5
       sources:
         position: OpenStreetMap
@@ -997,6 +1078,7 @@
       lat: 32.7796
       lon: -105.8203
       kind: optical
+      light: [visible, infrared]
       aperture_m: 2.5
       first_light: "1998-05"
       mpc_code: "645"
@@ -1019,6 +1101,7 @@
   qid: Q55641904
   lat: 32.78833
   lon: -105.81944
+  country: US
   operators: [Q1353248, Q2707219]
   telescopes:
     - slug: dunn-solar-telescope
@@ -1027,6 +1110,7 @@
       lat: 32.78728
       lon: -105.8205
       kind: solar
+      light: [visible, infrared]
       aperture_m: 0.76
       operators: [Q1353248]
     - slug: evans-solar-facility
@@ -1042,6 +1126,7 @@
   qid: Q1883774
   lat: 33.9767
   lon: -107.185
+  country: US
   mpc_code: H01
   mpc_sites: [Magdalena Ridge]
   operators: [Q1052208]
@@ -1061,6 +1146,7 @@
       lat: 33.97834
       lon: -107.18542
       kind: optical
+      light: [visible, infrared]
       aperture_m: 1.4
       sources:
         position: OpenStreetMap
@@ -1071,7 +1157,9 @@
   qid: Q461382
   lat: 34.07875
   lon: -107.61773
+  country: US
   kind: radio
+  light: [millimetre, radio]
   aperture_m: 25
   operators: [Q1967618]
 - slug: griffith-observatory
@@ -1080,12 +1168,15 @@
   qid: Q575901
   lat: 34.11856
   lon: -118.30037
+  country: US
+  opened: 1935
 - slug: lincoln-laboratory-test-site
   name: Lincoln Laboratory Experimental Test Site
   type: observatory
   qid: Q23789293
   lat: 33.81778
   lon: -106.65889
+  country: US
   mpc_code: "704"
   mpc_sites: [Socorro]
 - slug: white-sands-ground-terminal
@@ -1094,12 +1185,14 @@
   qid: Q138949242
   lat: 32.5007
   lon: -106.6086
+  country: US
 - slug: ligo-hanford
   name: LIGO Hanford Observatory
   type: telescope
   qid: Q51792451
   lat: 46.4551
   lon: -119.4077
+  country: US
   kind: gravitational-wave
   sources:
     position: set by hand
@@ -1109,6 +1202,8 @@
   qid: Q1536779
   lat: 30.6714
   lon: -104.022
+  country: US
+  opened: 1933
   mpc_code: "711"
   mpc_sites: [Fort Davis]
   operators: [Q49213]
@@ -1119,6 +1214,7 @@
       lat: 30.68144
       lon: -104.01472
       kind: optical
+      light: [visible, infrared]
       aperture_m: 10
       first_light: "1996-12-10"
     - slug: harlan-j-smith-telescope
@@ -1127,6 +1223,7 @@
       lat: 30.6718
       lon: -104.022
       kind: optical
+      light: [visible, infrared]
       aperture_m: 2.718
     - slug: otto-struve-telescope
       name: Otto Struve Telescope
@@ -1141,6 +1238,7 @@
   qid: Q7696800
   lat: 39.29694
   lon: -112.90861
+  country: US
   kind: cosmic-ray
   first_light: "2008"
 - slug: vlba-brewster
@@ -1149,7 +1247,9 @@
   qid: Q41714242
   lat: 48.13121
   lon: -119.68323
+  country: US
   kind: radio
+  light: [millimetre, radio]
   aperture_m: 25
   sources:
     position: OpenStreetMap
@@ -1160,7 +1260,9 @@
   qid: Q41713963
   lat: 34.301
   lon: -108.11918
+  country: US
   kind: radio
+  light: [millimetre, radio]
   aperture_m: 25
   operators: [Q1967618]
   sources:
@@ -1171,7 +1273,9 @@
   qid: Q41713824
   lat: 35.77513
   lon: -106.2456
+  country: US
   kind: radio
+  light: [millimetre, radio]
   aperture_m: 25
   operators: [Q1967618]
 - slug: vlba-fort-davis
@@ -1180,7 +1284,9 @@
   qid: Q41713712
   lat: 30.63503
   lon: -103.94482
+  country: US
   kind: radio
+  light: [millimetre, radio]
   aperture_m: 25
   sources:
     aperture_m: "https://en.wikipedia.org/wiki/Very_Long_Baseline_Array"
@@ -1190,6 +1296,8 @@
   qid: Q102327045
   lat: 18.34667
   lon: -66.75333
+  country: US
+  opened: 1963
   operators: [Q143451]
   telescopes:
     - slug: arecibo-telescope
@@ -1220,6 +1328,8 @@
   qid: Q41677406
   lat: 38.433
   lon: -79.8398
+  country: US
+  opened: 1956
   operators: [Q4809254]
   sources:
     position: MPC observatory code 256
@@ -1230,6 +1340,7 @@
       lat: 38.43312
       lon: -79.83983
       kind: radio
+      light: [millimetre, radio]
       aperture_m: 100
       first_light: "2000-08-23"
       mpc_code: "256"
@@ -1323,6 +1434,7 @@
   qid: Q121094988
   lat: 30.5629
   lon: -90.7742
+  country: US
   kind: gravitational-wave
   sources:
     position: set by hand
@@ -1332,6 +1444,8 @@
   qid: Q5687260
   lat: 42.6233
   lon: -71.4882
+  country: US
+  opened: 1960
   operators: [Q49108]
   telescopes:
     - slug: millstone-hill-antenna
@@ -1347,6 +1461,7 @@
       lat: 42.6233
       lon: -71.48817
       kind: radio
+      light: [millimetre, radio]
       aperture_m: 37
       mpc_code: "254"
       sources:
@@ -1366,6 +1481,8 @@
   qid: Q132144
   lat: 42.505
   lon: -71.5583
+  country: US
+  opened: 1933
   mpc_code: "801"
   mpc_sites: [Harvard, Oak Ridge]
 - slug: harvard-college-observatory
@@ -1374,6 +1491,7 @@
   qid: Q637936
   lat: 42.38146
   lon: -71.12837
+  country: US
   mpc_code: "802"
   mpc_sites: [Cambridge]
   operators: [Q13371]
@@ -1384,6 +1502,7 @@
       lat: 42.38167
       lon: -71.12853
       kind: radio
+      light: [millimetre]
       aperture_m: 1.2
     - slug: harvard-great-refractor
       name: Harvard Great Refractor
@@ -1400,6 +1519,8 @@
   qid: Q14310
   lat: 42.57028
   lon: -88.55667
+  country: US
+  opened: 1897
   mpc_code: "754"
   mpc_sites: [Williams Bay]
 - slug: usno-washington
@@ -1408,6 +1529,8 @@
   qid: Q11700
   lat: 38.92139
   lon: -77.06694
+  country: US
+  opened: 1893
   mpc_code: "786"
   mpc_sites: [Washington]
   mpc_sites_since: 1893
@@ -1416,6 +1539,7 @@
   type: observatory
   lat: 39.0217
   lon: -76.827
+  country: US
   sources:
     position: set by hand
 - slug: wallops-ground-station
@@ -1423,6 +1547,7 @@
   type: ground-station
   lat: 37.9256
   lon: -75.4757
+  country: US
   sources:
     position: set by hand
 - slug: morehead-21m
@@ -1430,6 +1555,7 @@
   type: ground-station
   lat: 38.192
   lon: -83.4388
+  country: US
   sources:
     position: set by hand
 - slug: vlba-hancock
@@ -1438,7 +1564,9 @@
   qid: Q41713379
   lat: 42.93361
   lon: -71.98658
+  country: US
   kind: radio
+  light: [millimetre, radio]
   aperture_m: 25
   sources:
     aperture_m: "https://en.wikipedia.org/wiki/Very_Long_Baseline_Array"
@@ -1448,7 +1576,9 @@
   qid: Q41713622
   lat: 41.77143
   lon: -91.57413
+  country: US
   kind: radio
+  light: [millimetre, radio]
   aperture_m: 25
   sources:
     aperture_m: "https://en.wikipedia.org/wiki/Very_Long_Baseline_Array"
@@ -1458,7 +1588,9 @@
   qid: Q41603757
   lat: 17.75658
   lon: -64.58363
+  country: US
   kind: radio
+  light: [millimetre, radio]
   aperture_m: 25
   sources:
     aperture_m: "https://en.wikipedia.org/wiki/Very_Long_Baseline_Array"
@@ -1468,6 +1600,7 @@
   qid: Q7198279
   lat: 35.1996
   lon: -82.8724
+  country: US
   telescopes:
     - slug: pari-26m
       name: PARI 26 m Radio Telescope
@@ -1484,6 +1617,7 @@
   qid: Q549937
   lat: 40.4825
   lon: -80.0208
+  country: US
   mpc_code: "778"
   operators: [Q235034]
 - slug: snolab
@@ -1492,6 +1626,7 @@
   qid: Q7391872
   lat: 46.4717
   lon: -81.1867
+  country: CA
   telescopes:
     - slug: halo
       name: Helium and Lead Observatory
@@ -1523,6 +1658,8 @@
   qid: Q1138010
   lat: 45.9555
   lon: -78.073
+  country: CA
+  opened: 1959
   telescopes:
     - slug: algonquin-46m
       name: Algonquin 46 m Radio Telescope
@@ -1548,6 +1685,8 @@
   qid: Q531487
   lat: 43.863
   lon: -79.4227
+  country: CA
+  opened: 1935
   mpc_code: "779"
   operators: [Q3488642]
 - slug: mont-megantic
@@ -1556,6 +1695,8 @@
   qid: Q1543970
   lat: 45.4558
   lon: -71.1525
+  country: CA
+  opened: 1978
   mpc_code: "301"
   operators: [Q20203461]
 - slug: drao
@@ -1564,6 +1705,8 @@
   qid: Q1238107
   lat: 49.32075
   lon: -119.62081
+  country: CA
+  opened: 1960
   operators: [Q1615077]
   telescopes:
     - slug: galt-telescope
@@ -1589,6 +1732,7 @@
       lat: 49.32223
       lon: -119.62205
       kind: solar
+      light: [radio]
     - slug: drao-synthesis-telescope
       name: DRAO Synthesis Telescope
       qid: Q26307657
@@ -1601,6 +1745,8 @@
   qid: Q1238099
   lat: 48.51981
   lon: -123.41829
+  country: CA
+  opened: 1918
   mpc_code: "658"
   mpc_sites: [Dominion]
 - slug: rothney
@@ -1609,6 +1755,7 @@
   qid: Q2168759
   lat: 50.8684
   lon: -114.291
+  country: CA
   mpc_code: "661"
 - slug: inuvik-station
   name: Inuvik Satellite Station Facility
@@ -1616,6 +1763,7 @@
   qid: Q1671644
   lat: 68.319
   lon: -133.549
+  country: CA
   sources:
     position: set by hand
 - slug: san-pedro-martir
@@ -1624,6 +1772,7 @@
   qid: Q4289239
   lat: 31.0439
   lon: -115.4637
+  country: MX
   mpc_code: "679"
   mpc_sites: [San Pedro Martir]
   telescopes:
@@ -1642,19 +1791,24 @@
   qid: Q752125
   lat: 31.05278
   lon: -110.38472
+  country: MX
 - slug: tonantzintla
   name: Tonantzintla Observatory
   type: observatory
   qid: Q428671
   lat: 19.0315
   lon: -98.3151
+  country: MX
+  opened: 1942
 - slug: greenland-telescope
   name: Greenland Telescope
   type: telescope
   qid: Q28415915
   lat: 76.5351
   lon: -68.68582
+  country: DK
   kind: radio
+  light: [millimetre]
   aperture_m: 12
   first_light: "2017-12-25"
 - slug: paranal
@@ -1663,6 +1817,8 @@
   qid: Q10914152
   lat: -24.62722
   lon: -70.40417
+  country: CL
+  opened: 1999
   mpc_code: "309"
   mpc_sites: [Cerro Paranal]
   operators: [Q151991]
@@ -1673,6 +1829,7 @@
       lat: -24.6275
       lon: -70.40417
       kind: optical
+      light: [visible, infrared]
       aperture_m: 8.2
       first_light: "1998-05-25"
       operators: [Q151991]
@@ -1682,6 +1839,7 @@
       lat: -24.61583
       lon: -70.3975
       kind: optical
+      light: [infrared]
       aperture_m: 4.1
       first_light: "2009-12-01"
       mpc_code: W91
@@ -1706,6 +1864,7 @@
       lat: -24.616
       lon: -70.3906
       kind: optical
+      light: [visible, infrared]
       aperture_m: 1
       mpc_code: W75
       operators: [Q1334582, Q151991]
@@ -1726,7 +1885,9 @@
   qid: Q635105
   lat: -24.5893
   lon: -70.1916
+  country: CL
   kind: optical
+  light: [visible, infrared]
   under_construction: true
   aperture_m: 39.3
   operators: [Q151991]
@@ -1738,6 +1899,7 @@
   qid: Q3178387
   lat: -23.02278
   lon: -67.755
+  country: CL
   telescopes:
     - slug: alma
       name: Atacama Large Millimeter Array
@@ -1745,6 +1907,7 @@
       lat: -23.01928
       lon: -67.75318
       kind: radio
+      light: [millimetre]
       aperture_m: 12
       operators: [Q151991, Q6973767, Q304878, Q1967618]
       sources:
@@ -1755,6 +1918,7 @@
       lat: -23.00583
       lon: -67.75917
       kind: radio
+      light: [millimetre]
       aperture_m: 12
       first_light: "2004-05"
       operators: [Q151991, Q543646, Q929994]
@@ -1766,6 +1930,7 @@
       lat: -22.97139
       lon: -67.70278
       kind: radio
+      light: [millimetre]
       aperture_m: 10
       first_light: "2004"
     - slug: tao
@@ -1774,6 +1939,7 @@
       lat: -22.98667
       lon: -67.74222
       kind: optical
+      light: [visible, infrared]
       under_construction: true
       aperture_m: 6.5
       sources:
@@ -1784,6 +1950,7 @@
       lat: -22.95861
       lon: -67.7875
       kind: radio
+      light: [millimetre]
       aperture_m: 6
       first_light: "2007-10-22"
       ended: "2022"
@@ -1793,6 +1960,7 @@
       lat: -22.98592
       lon: -67.74028
       kind: radio
+      light: [millimetre]
       aperture_m: 6
     - slug: simons-observatory
       name: Simons Observatory
@@ -1800,6 +1968,7 @@
       lat: -22.95861
       lon: -67.7875
       kind: radio
+      light: [millimetre]
       aperture_m: 6
     - slug: nanten2
       name: NANTEN2 Observatory
@@ -1807,6 +1976,7 @@
       lat: -22.96972
       lon: -67.70222
       kind: radio
+      light: [millimetre]
       aperture_m: 4
     - slug: polarbear
       name: POLARBEAR
@@ -1814,6 +1984,7 @@
       lat: -22.95806
       lon: -67.78622
       kind: radio
+      light: [millimetre]
       aperture_m: 2.5
       first_light: "2012-01-10"
     - slug: quiet
@@ -1822,6 +1993,7 @@
       lat: -23.02847
       lon: -67.76169
       kind: radio
+      light: [millimetre]
       aperture_m: 2
       first_light: "2008"
       ended: "2010-12"
@@ -1834,6 +2006,7 @@
       lat: -23.03333
       lon: -67.76667
       kind: radio
+      light: [millimetre, radio]
       aperture_m: 1.4
       sources:
         aperture_m: "https://en.wikipedia.org/wiki/Cosmic_Background_Imager"
@@ -1843,12 +2016,14 @@
       lat: -22.9597
       lon: -67.7872
       kind: radio
+      light: [millimetre]
     - slug: class
       name: Cosmology Large Angular Scale Surveyor
       qid: Q15978777
       lat: -22.9597
       lon: -67.7872
       kind: radio
+      light: [millimetre]
       first_light: "2016-05-08"
       sources:
         first_light: "https://en.wikipedia.org/wiki/Cosmology_Large_Angular_Scale_Surveyor"
@@ -1858,6 +2033,8 @@
   qid: Q459352
   lat: -29.259
   lon: -70.7337
+  country: CL
+  opened: 1964
   mpc_code: "809"
   mpc_sites: [La Silla]
   operators: [Q151991]
@@ -1870,6 +2047,7 @@
       lat: -29.2612
       lon: -70.7313
       kind: radio
+      light: [millimetre]
       aperture_m: 15
       ended: "2003"
       operators: [Q151991, Q929994]
@@ -1879,6 +2057,7 @@
       lat: -29.25892
       lon: -70.73375
       kind: optical
+      light: [visible, infrared]
       aperture_m: 3.58
       first_light: "1989-03"
       operators: [Q151991]
@@ -1888,6 +2067,7 @@
       lat: -29.26097
       lon: -70.73169
       kind: optical
+      light: [visible, infrared]
       aperture_m: 3.566
       first_light: "1976"
       operators: [Q151991]
@@ -1899,6 +2079,7 @@
       lat: -29.25786
       lon: -70.73665
       kind: optical
+      light: [visible, infrared]
       aperture_m: 2.2
       first_light: "1983-06-22"
       operators: [Q151991, Q209610]
@@ -1949,6 +2130,7 @@
       lat: -29.25
       lon: -70.73333
       kind: optical
+      light: [visible, infrared]
       aperture_m: 0.6
       first_light: "2003-09-25"
       operators: [Q542656]
@@ -1984,6 +2166,8 @@
   qid: Q1068067
   lat: -29.01597
   lon: -70.69208
+  country: CL
+  opened: 1969
   mpc_code: "304"
   mpc_sites: [Las Campanas, Cerro Las Campanas]
   operators: [Q1043963]
@@ -1994,6 +2178,7 @@
       lat: -29.04833
       lon: -70.68361
       kind: optical
+      light: [visible, infrared]
       under_construction: true
       aperture_m: 25.448
     - slug: magellan-telescopes
@@ -2002,6 +2187,7 @@
       lat: -29.015
       lon: -70.69167
       kind: optical
+      light: [visible, infrared]
       aperture_m: 6.5
       first_light: "2000-09-15"
       operators: [Q1043963]
@@ -2013,6 +2199,7 @@
       lat: -29.00739
       lon: -70.70395
       kind: optical
+      light: [visible, infrared]
       aperture_m: 2.54
       first_light: "1977"
       operators: [Q1043963]
@@ -2036,6 +2223,8 @@
   qid: Q1056113
   lat: -30.16966
   lon: -70.80652
+  country: CL
+  opened: 1962
   mpc_code: "807"
   mpc_sites: [Cerro Tololo, Cerro Tololo-LCO A, Cerro Tololo-LCO B]
   operators: [Q2867944]
@@ -2046,6 +2235,7 @@
       lat: -30.16967
       lon: -70.80653
       kind: optical
+      light: [visible, infrared]
       aperture_m: 4.023
       first_light: "1976"
       mpc_code: W84
@@ -2076,6 +2266,7 @@
       lat: -30.16745
       lon: -70.80498
       kind: optical
+      light: [visible, infrared]
       aperture_m: 1.3
       first_light: "1998"
       ended: "2019-08"
@@ -2127,6 +2318,7 @@
   qid: Q48839810
   lat: -30.2425
   lon: -70.743
+  country: CL
   sources:
     position: set by hand
   telescopes:
@@ -2146,6 +2338,7 @@
       lat: -30.24075
       lon: -70.73669
       kind: optical
+      light: [visible, infrared]
       aperture_m: 8.1
       first_light: "2000-11"
       mpc_code: I11
@@ -2158,6 +2351,7 @@
       lat: -30.238
       lon: -70.73372
       kind: optical
+      light: [visible, infrared]
       aperture_m: 4.1
       mpc_code: I33
     - slug: rubin-auxiliary-telescope
@@ -2172,6 +2366,7 @@
   type: observatory
   lat: -30.4725
   lon: -70.763
+  country: CL
   mpc_sites: ["ATLAS Chile, Rio H"]
   sources:
     position: set by hand
@@ -2181,6 +2376,7 @@
   qid: Q794886
   lat: -35.20667
   lon: -69.31583
+  country: AR
   kind: cosmic-ray
   mpc_code: I47
 - slug: malargue
@@ -2189,6 +2385,7 @@
   qid: Q6741341
   lat: -35.776
   lon: -69.3982
+  country: AR
   operators: [Q697711]
 - slug: el-leoncito
   name: Leoncito Astronomical Complex
@@ -2196,6 +2393,8 @@
   qid: Q751902
   lat: -31.7986
   lon: -69.2956
+  country: AR
+  opened: 1986
   mpc_code: "829"
   telescopes:
     - slug: sahade-telescope
@@ -2214,6 +2413,7 @@
       lat: -31.79897
       lon: -69.29669
       kind: solar
+      light: [millimetre]
       aperture_m: 1.5
       first_light: "1999-04"
       operators: [Q751902, Q7894395]
@@ -2223,6 +2423,7 @@
       lat: -31.79897
       lon: -69.29669
       kind: solar
+      light: [millimetre]
       first_light: "2011-11"
 - slug: espacio-lejano
   name: Espacio Lejano Station
@@ -2230,12 +2431,14 @@
   qid: Q20014921
   lat: -38.1914
   lon: -70.1495
+  country: AR
   operators: [Q320644, Q1114726, Q141442846]
 - slug: punta-arenas-station
   name: Punta Arenas Ground Station
   type: ground-station
   lat: -52.93
   lon: -70.85
+  country: CL
   sources:
     position: set by hand
 - slug: cordoba-ground-station
@@ -2244,6 +2447,7 @@
   qid: Q5693426
   lat: -31.524
   lon: -64.464
+  country: AR
   operators: [Q1114726]
   sources:
     position: set by hand
@@ -2252,6 +2456,7 @@
   type: observatory
   lat: -31.5985
   lon: -64.546
+  country: AR
   mpc_code: "821"
   sources:
     position: set by hand
@@ -2262,6 +2467,8 @@
   qid: Q9008673
   lat: -34.867
   lon: -58.14
+  country: AR
+  opened: 1962
   telescopes:
     - slug: iar-30m
       name: IAR 30 m Antennas
@@ -2277,6 +2484,8 @@
   qid: Q938369
   lat: -22.53444
   lon: -45.5825
+  country: BR
+  opened: 1980
   mpc_code: "874"
   operators: [Q10315154]
   telescopes:
@@ -2307,6 +2516,8 @@
   qid: Q6094027
   lat: -23.18522
   lon: -46.5583
+  country: BR
+  opened: 1970
   operators: [Q1108347]
   telescopes:
     - slug: itapetinga-radio-telescope
@@ -2315,6 +2526,7 @@
       lat: -23.18517
       lon: -46.55833
       kind: radio
+      light: [millimetre, radio]
       aperture_m: 14
 - slug: sonear
   name: SONEAR Observatory
@@ -2322,6 +2534,7 @@
   qid: Q20060445
   lat: -20.71
   lon: -44.785
+  country: BR
   mpc_code: Y00
   mpc_sites: [SONEAR]
   sources:
@@ -2333,6 +2546,7 @@
   qid: Q18126941
   lat: 5.25144
   lon: -52.8047
+  country: FR
   operators: [Q697711]
 - slug: roque-de-los-muchachos
   name: Roque de los Muchachos Observatory
@@ -2340,6 +2554,8 @@
   qid: Q1068376
   lat: 28.76
   lon: -17.8824
+  country: ES
+  opened: 1985
   mpc_code: "950"
   mpc_sites: [La Palma, La Palma-NEON, Roque de los Muchachos]
   operators: [Q1583495]
@@ -2369,6 +2585,7 @@
       lat: 28.75661
       lon: -17.89203
       kind: optical
+      light: [visible, infrared]
       aperture_m: 10.4
       first_light: "2007-07-13"
       mpc_code: Z18
@@ -2379,6 +2596,7 @@
       lat: 28.76066
       lon: -17.88174
       kind: optical
+      light: [visible, infrared]
       aperture_m: 4.2
       first_light: "1987-06-01"
       operators: [Q6076864]
@@ -2399,6 +2617,7 @@
       lat: 28.754
       lon: -17.88814
       kind: optical
+      light: [visible, infrared]
       aperture_m: 3.58
       first_light: "1998"
       mpc_code: Z19
@@ -2409,6 +2628,7 @@
       lat: 28.75728
       lon: -17.88508
       kind: optical
+      light: [visible, infrared]
       aperture_m: 2.56
       first_light: "1988"
       mpc_code: Z23
@@ -2480,6 +2700,8 @@
   qid: Q2013047
   lat: 28.3
   lon: -16.50972
+  country: ES
+  opened: 1964
   mpc_code: "954"
   mpc_sites: [Mount Teide, Teide]
   operators: [Q1583495]
@@ -2500,6 +2722,7 @@
       lat: 28.30026
       lon: -16.51012
       kind: radio
+      light: [millimetre, radio]
       aperture_m: 2.25
       operators: [Q1583495]
     - slug: two-meter-twin-telescope
@@ -2517,6 +2740,7 @@
       lat: 28.3005
       lon: -16.51089
       kind: optical
+      light: [infrared]
       aperture_m: 1.52
     - slug: gregor
       name: GREGOR
@@ -2524,6 +2748,7 @@
       lat: 28.3018
       lon: -16.51072
       kind: solar
+      light: [visible, infrared]
       aperture_m: 1.5
       first_light: "2009-03-12"
       operators: [Q835416, Q662864, Q470648]
@@ -2561,6 +2786,7 @@
       lat: 28.30233
       lon: -16.51003
       kind: solar
+      light: [visible, infrared]
       aperture_m: 0.7
       first_light: "1988"
       operators: [Q835416, Q662864, Q470648]
@@ -2596,6 +2822,7 @@
       lat: 28.3005
       lon: -16.51028
       kind: radio
+      light: [millimetre]
       aperture_m: 0.3
     - slug: izn-1
       name: ESA IZN-1
@@ -2615,6 +2842,7 @@
       lat: 28.30035
       lon: -16.51051
       kind: radio
+      light: [millimetre, radio]
       first_light: "1984-10"
       ended: "2000"
       operators: [Q1583495, Q1569783]
@@ -2630,6 +2858,7 @@
       lat: 28.30064
       lon: -16.51028
       kind: radio
+      light: [millimetre, radio]
       operators: [Q5055012, Q35794, Q1569783, Q1583495]
 - slug: calar-alto
   name: Calar Alto Observatory
@@ -2637,6 +2866,7 @@
   qid: Q1026264
   lat: 37.2209
   lon: -2.5468
+  country: ES
   mpc_code: "493"
   mpc_sites: [Calar Alto, Calar Alto-CASADO]
   sources:
@@ -2648,6 +2878,7 @@
       lat: 37.22314
       lon: -2.54619
       kind: optical
+      light: [visible, infrared]
       aperture_m: 3.5
     - slug: calar-alto-2-2m
       name: Calar Alto 2.2 m Telescope
@@ -2683,6 +2914,8 @@
   qid: Q526841
   lat: 37.0645
   lon: -3.389
+  country: ES
+  opened: 1981
   mpc_code: J86
   mpc_sites: [Sierra Nevada]
   sources:
@@ -2694,6 +2927,7 @@
       lat: 37.06616
       lon: -3.39272
       kind: radio
+      light: [millimetre]
       aperture_m: 30
       operators: [Q921803]
 - slug: yebes
@@ -2702,6 +2936,8 @@
   qid: Q5761035
   lat: 40.52521
   lon: -3.08873
+  country: ES
+  opened: 1970
   mpc_code: "491"
   mpc_sites: [Yebes]
   telescopes:
@@ -2711,6 +2947,7 @@
       lat: 40.52521
       lon: -3.08873
       kind: radio
+      light: [millimetre, radio]
       aperture_m: 40
       operators: [Q3137513]
     - slug: yebes-14m
@@ -2728,8 +2965,18 @@
   qid: Q618721
   lat: 40.43139
   lon: -4.24806
+  country: ES
   operators: [Q1421312]
   telescopes:
+    - slug: dss-56
+      name: DSS 56
+      qid: Q118974450
+      lat: 40.42596
+      lon: -4.25206
+      kind: radio
+      aperture_m: 34
+      sources:
+        position: "https://deepspace.jpl.nasa.gov/dsndocs/810-005/301/301P.pdf"
     - slug: dss-63
       name: DSS 63
       qid: Q42297008
@@ -2778,6 +3025,8 @@
   qid: Q2889659
   lat: 40.4528
   lon: -4.3676
+  country: ES
+  opened: 2005
   operators: [Q697711]
 - slug: villafranca
   name: European Space Astronomy Centre
@@ -2785,12 +3034,15 @@
   qid: Q1378216
   lat: 40.44312
   lon: -3.95225
+  country: ES
 - slug: javalambre
   name: Astrophysical Observatory of Javalambre
   type: observatory
   qid: Q21482490
   lat: 40.04139
   lon: -1.01639
+  country: ES
+  opened: 2013
   mpc_code: Z32
   operators: [Q30296146]
   sources:
@@ -2816,6 +3068,8 @@
   qid: Q126893
   lat: 42.0519
   lon: 0.72964
+  country: ES
+  opened: 2008
   mpc_code: C65
 - slug: maspalomas
   name: Maspalomas Station
@@ -2823,6 +3077,8 @@
   qid: Q4302441
   lat: 27.76339
   lon: -15.6335
+  country: ES
+  opened: 1960
   operators: [Q1421312]
 - slug: la-sagra
   name: La Sagra Observatory
@@ -2830,6 +3086,7 @@
   qid: Q4329976
   lat: 37.98283
   lon: -2.56604
+  country: ES
   mpc_code: J75
   mpc_sites: [La Sagra]
 - slug: mallorca-observatory
@@ -2838,6 +3095,8 @@
   qid: Q357639
   lat: 39.64253
   lon: 2.95052
+  country: ES
+  opened: 1991
   mpc_code: "620"
   mpc_sites: [Costitx]
 - slug: pic-du-midi
@@ -2846,6 +3105,8 @@
   qid: Q4329986
   lat: 42.93668
   lon: 0.14166
+  country: FR
+  opened: 1881
   mpc_code: "586"
   mpc_sites: [Pic du Midi, Pic du Midi de Bigorre]
   operators: [Q3348333]
@@ -2856,6 +3117,7 @@
       lat: 42.9373
       lon: 0.14065
       kind: optical
+      light: [visible, infrared]
       aperture_m: 2
       sources:
         position: OpenStreetMap
@@ -2865,6 +3127,8 @@
   qid: Q2013015
   lat: 43.93083
   lon: 5.71333
+  country: FR
+  opened: 1937
   mpc_code: "511"
   mpc_sites: [Haute Provence]
   telescopes:
@@ -2901,6 +3165,8 @@
   qid: Q60643512
   lat: 47.375
   lon: 2.195
+  country: FR
+  opened: 1956
   sources:
     position: set by hand
   telescopes:
@@ -2935,6 +3201,7 @@
       lat: 47.37735
       lon: 2.19296
       kind: solar
+      light: [radio]
     - slug: nenufar
       name: NenuFAR
       qid: Q60846054
@@ -2947,6 +3214,7 @@
   qid: Q918877
   lat: 43.75294
   lon: 6.9226
+  country: FR
   mpc_code: "010"
   mpc_sites: [Caussols]
 - slug: noema
@@ -2955,7 +3223,9 @@
   qid: Q18123899
   lat: 44.63389
   lon: 5.90792
+  country: FR
   kind: radio
+  light: [millimetre]
   aperture_m: 15
   operators: [Q921803]
   sources:
@@ -2966,6 +3236,8 @@
   qid: Q13104410
   lat: 48.80503
   lon: 2.23109
+  country: FR
+  opened: 1876
   mpc_code: "005"
   telescopes:
     - slug: meudon-great-refractor
@@ -2980,6 +3252,8 @@
   qid: Q461340
   lat: 48.8362
   lon: 2.3364
+  country: FR
+  opened: 1667
   mpc_code: "007"
   mpc_sites: [Paris]
   mpc_sites_since: 1862
@@ -3006,6 +3280,8 @@
   qid: Q947985
   lat: 48.58333
   lon: 7.76806
+  country: FR
+  opened: 1881
   mpc_code: "522"
 - slug: marseille-observatory
   name: Marseille Observatory
@@ -3013,6 +3289,7 @@
   qid: Q1103949
   lat: 43.30545
   lon: 5.39461
+  country: FR
   mpc_code: "014"
   mpc_sites: [Marseilles]
   mpc_sites_since: 1869
@@ -3022,6 +3299,7 @@
   qid: Q571211
   lat: 42.8
   lon: 6.16667
+  country: FR
   kind: neutrino
   first_light: "2006"
   ended: "2022-02"
@@ -3034,6 +3312,8 @@
   qid: Q508362
   lat: 43.72744
   lon: 7.29907
+  country: FR
+  opened: 1887
   mpc_code: "020"
   mpc_sites: [Nice]
 - slug: aussaguel
@@ -3042,6 +3322,7 @@
   qid: Q3155726
   lat: 43.42889
   lon: 1.49778
+  country: FR
   operators: [Q48756, Q126213517, Q1202533]
 - slug: les-makes
   name: Makes Observatory
@@ -3049,6 +3330,7 @@
   qid: Q3348343
   lat: -21.19904
   lon: 55.40974
+  country: FR
   mpc_code: "181"
 - slug: virgo
   name: Virgo
@@ -3056,6 +3338,7 @@
   qid: Q2063130
   lat: 43.63139
   lon: 10.50444
+  country: IT
   kind: gravitational-wave
   operators: [Q5412642]
 - slug: sardinia-radio-telescope
@@ -3064,7 +3347,9 @@
   qid: Q1161670
   lat: 39.49278
   lon: 9.245
+  country: IT
   kind: radio
+  light: [millimetre, radio]
   aperture_m: 64
   first_light: "2012-08-08"
   operators: [Q542656]
@@ -3074,6 +3359,7 @@
   qid: Q591923
   lat: 41.74722
   lon: 12.65056
+  country: VA
   mpc_code: "036"
 - slug: medicina-observatory
   name: Medicina Radio Observatory
@@ -3081,6 +3367,7 @@
   qid: Q3968780
   lat: 44.52083
   lon: 11.64694
+  country: IT
   operators: [Q542656, Q3803736]
   telescopes:
     - slug: gavril-grueff-telescope
@@ -3102,7 +3389,9 @@
   qid: Q7063101
   lat: 36.87605
   lon: 14.98903
+  country: IT
   kind: radio
+  light: [millimetre, radio]
   aperture_m: 32
 - slug: asiago
   name: Asiago Astrophysical Observatory
@@ -3110,6 +3399,8 @@
   qid: Q2034628
   lat: 45.858
   lon: 11.548
+  country: IT
+  opened: 1942
   mpc_code: "043"
   mpc_sites: [Cima Ekar]
   operators: [Q193510]
@@ -3140,6 +3431,8 @@
   qid: Q56648694
   lat: 42.44416
   lon: 13.55788
+  country: IT
+  opened: 1965
   mpc_code: "599"
   mpc_sites: [Campo Imperatore]
 - slug: loiano
@@ -3148,6 +3441,7 @@
   qid: Q114457269
   lat: 44.25921
   lon: 11.33409
+  country: IT
   mpc_code: "598"
   mpc_sites: [Loiano]
 - slug: matera-observatory
@@ -3156,12 +3450,16 @@
   qid: Q3664812
   lat: 40.64917
   lon: 16.70417
+  country: IT
+  opened: 1983
 - slug: fucino
   name: Fucino Space Centre
   type: ground-station
   qid: Q45851275
   lat: 41.97825
   lon: 13.60172
+  country: IT
+  opened: 1963
   operators: [Q662824]
 - slug: serra-la-nave
   name: Serra La Nave Observatory
@@ -3169,6 +3467,8 @@
   qid: Q114456367
   lat: 37.6928
   lon: 14.97549
+  country: IT
+  opened: 1966
   mpc_code: "559"
 - slug: pino-torinese
   name: Turin Astrophysical Observatory
@@ -3176,6 +3476,7 @@
   qid: Q115695
   lat: 45.04129
   lon: 7.76513
+  country: IT
   mpc_code: "022"
   mpc_sites: [Pino Torinese]
 - slug: lisbon-observatory
@@ -3184,12 +3485,15 @@
   qid: Q2065139
   lat: 38.71054
   lon: -9.18751
+  country: PT
+  opened: 1878
   mpc_code: "971"
 - slug: santa-maria-station
   name: Santa Maria Station
   type: ground-station
   lat: 36.997
   lon: -25.136
+  country: PT
   sources:
     position: set by hand
   telescopes:
@@ -3206,6 +3510,8 @@
   qid: Q12874150
   lat: 35.2118
   lon: 24.8975
+  country: GR
+  opened: 1986
   operators: [Q953914, Q2302473]
 - slug: chelmos
   name: Chelmos Observatory
@@ -3213,6 +3519,7 @@
   qid: Q3565801
   lat: 37.9857
   lon: 22.1983
+  country: GR
   operators: [Q1816405]
   telescopes:
     - slug: aristarchos-telescope
@@ -3229,6 +3536,8 @@
   qid: Q115616876
   lat: 37.97196
   lon: 22.61862
+  country: GR
+  opened: 1972
   mpc_code: L10
 - slug: jodrell-bank
   name: Jodrell Bank Observatory
@@ -3236,6 +3545,8 @@
   qid: Q1569783
   lat: 53.23625
   lon: -2.30714
+  country: GB
+  opened: 1945
   operators: [Q230899]
   telescopes:
     - slug: lovell-telescope
@@ -3296,6 +3607,8 @@
   qid: Q192988
   lat: 51.47783
   lon: -0.00139
+  country: GB
+  opened: 1675
   mpc_code: "000"
   mpc_sites: [Greenwich]
   telescopes:
@@ -3312,6 +3625,7 @@
   qid: Q2402680
   lat: 52.1674
   lon: 0.03264
+  country: GB
   telescopes:
     - slug: cambridge-merlin-telescope
       name: Cambridge MERLIN Telescope
@@ -3365,6 +3679,7 @@
       lat: 52.164
       lon: 0.0405
       kind: optical
+      light: [visible, infrared]
     - slug: cosmic-anisotropy-telescope
       name: Cosmic Anisotropy Telescope
       qid: Q3695158
@@ -3394,6 +3709,7 @@
   qid: Q1537712
   lat: 50.04806
   lon: -5.18194
+  country: GB
   telescopes:
     - slug: goonhilly-antenna-2
       name: Goonhilly Antenna No. 2
@@ -3421,6 +3737,7 @@
   qid: Q17557034
   lat: 50.8702
   lon: 0.34588
+  country: GB
   mpc_code: "501"
 - slug: chilbolton
   name: Chilbolton Observatory
@@ -3428,6 +3745,7 @@
   qid: Q5097620
   lat: 51.14456
   lon: -1.43858
+  country: GB
   operators: [Q1669366]
   telescopes:
     - slug: chilbolton-radar
@@ -3450,6 +3768,8 @@
   qid: Q3106882
   lat: 55.92319
   lon: -3.18788
+  country: GB
+  opened: 1896
   mpc_code: "277"
 - slug: armagh-observatory
   name: Armagh Observatory
@@ -3457,6 +3777,8 @@
   qid: Q676709
   lat: 54.353
   lon: -6.64998
+  country: GB
+  opened: 1789
   mpc_code: "981"
 - slug: leviathan-of-parsonstown
   name: Leviathan of Parsonstown
@@ -3464,6 +3786,7 @@
   qid: Q459970
   lat: 53.09677
   lon: -7.91758
+  country: IE
   kind: optical
   aperture_m: 1.829
   first_light: "1845-02-15"
@@ -3473,6 +3796,7 @@
   qid: Q586354
   lat: 53.38708
   lon: -6.33756
+  country: IE
   mpc_code: "982"
 - slug: lofar
   name: LOFAR
@@ -3480,6 +3804,7 @@
   qid: Q1192324
   lat: 52.915
   lon: 6.8698
+  country: NL
   kind: radio
   operators: [Q751860]
   sources:
@@ -3490,6 +3815,7 @@
   qid: Q2556501
   lat: 52.91474
   lon: 6.60334
+  country: NL
   kind: radio
   aperture_m: 25
   operators: [Q751860]
@@ -3501,6 +3827,7 @@
   qid: Q2719207
   lat: 52.81194
   lon: 6.39611
+  country: NL
   kind: radio
   aperture_m: 25
   operators: [Q132990435]
@@ -3510,6 +3837,7 @@
   qid: Q1421339
   lat: 50.79818
   lon: 4.35863
+  country: BE
   mpc_code: "012"
   mpc_sites: [Uccle]
 - slug: redu
@@ -3518,6 +3846,8 @@
   qid: Q3497409
   lat: 50.00189
   lon: 5.14666
+  country: BE
+  opened: 1968
   operators: [Q697711]
 - slug: effelsberg
   name: Effelsberg 100 m Radio Telescope
@@ -3525,7 +3855,9 @@
   qid: Q705139
   lat: 50.52472
   lon: 6.88278
+  country: DE
   kind: radio
+  light: [millimetre, radio]
   aperture_m: 100
   operators: [Q543646]
 - slug: tira
@@ -3533,6 +3865,7 @@
   type: telescope
   lat: 50.6166
   lon: 7.1296
+  country: DE
   kind: radar
   sources:
     position: OpenStreetMap
@@ -3542,6 +3875,7 @@
   qid: Q16338343
   lat: 50.56944
   lon: 6.72201
+  country: DE
   kind: radio
   aperture_m: 25
   first_light: "1956-09-17"
@@ -3553,6 +3887,8 @@
   qid: Q646078
   lat: 50.9801
   lon: 11.7112
+  country: DE
+  opened: 1960
   mpc_code: "033"
   mpc_sites: [Tautenburg, Karl Schwarzschild]
   operators: [Q49738]
@@ -3562,6 +3898,7 @@
   qid: Q34561177
   lat: 49.14389
   lon: 12.87917
+  country: DE
   telescopes:
     - slug: wettzell-20m
       name: Wettzell 20 m Radio Telescope
@@ -3576,6 +3913,7 @@
   qid: Q681942
   lat: 53.48044
   lon: 10.24102
+  country: DE
   mpc_code: "029"
   mpc_sites: [Bergedorf]
 - slug: einstein-tower
@@ -3584,6 +3922,7 @@
   qid: Q321789
   lat: 52.37889
   lon: 13.06361
+  country: DE
   kind: solar
   operators: [Q662864]
 - slug: wendelstein
@@ -3592,6 +3931,7 @@
   qid: Q113728587
   lat: 47.70404
   lon: 12.0133
+  country: DE
   mpc_code: "230"
   telescopes:
     - slug: fraunhofer-telescope
@@ -3606,12 +3946,14 @@
   qid: Q889749
   lat: 47.881
   lon: 11.083
+  country: DE
 - slug: raisting
   name: Raisting Earth Station
   type: ground-station
   qid: Q324125
   lat: 47.9022
   lon: 11.1158
+  country: DE
   sources:
     position: OpenStreetMap
 - slug: geo600
@@ -3620,6 +3962,7 @@
   qid: Q697906
   lat: 52.2469
   lon: 9.80833
+  country: DE
   kind: gravitational-wave
   operators: [Q6458663]
 - slug: sphinx
@@ -3628,12 +3971,16 @@
   qid: Q671810
   lat: 46.5475
   lon: 7.985
+  country: CH
+  opened: 1937
 - slug: zimmerwald
   name: Zimmerwald Observatory
   type: observatory
   qid: Q688051
   lat: 46.87667
   lon: 7.465
+  country: CH
+  opened: 1956
   mpc_code: "026"
   mpc_sites: [Zimmerwald]
 - slug: sauverny
@@ -3642,6 +3989,8 @@
   qid: Q679176
   lat: 46.30798
   lon: 6.1358
+  country: CH
+  opened: 1967
   mpc_code: "517"
   operators: [Q503473]
 - slug: heidelberg-konigstuhl
@@ -3650,6 +3999,7 @@
   qid: Q27115
   lat: 49.3986
   lon: 8.72083
+  country: DE
   mpc_code: "024"
   mpc_sites: [Heidelberg]
   mpc_sites_since: 1898
@@ -3660,6 +4010,7 @@
   qid: Q698950
   lat: 52.50389
   lon: 13.39417
+  country: DE
   mpc_code: "548"
 - slug: leiden-observatory
   name: Leiden Observatory
@@ -3667,6 +4018,7 @@
   qid: Q186244
   lat: 52.15494
   lon: 4.48397
+  country: NL
   mpc_code: "013"
   operators: [Q156598]
   sources:
@@ -3677,6 +4029,7 @@
   qid: Q532127
   lat: 48.23188
   lon: 16.33417
+  country: AT
   mpc_code: "045"
   mpc_sites: [Vienna]
   mpc_sites_since: 1880
@@ -3696,6 +4049,7 @@
   qid: Q1744706
   lat: 48.08252
   lon: 15.92078
+  country: AT
   mpc_code: "562"
 - slug: ondrejov
   name: Ondřejov Observatory
@@ -3703,6 +4057,8 @@
   qid: Q123153
   lat: 49.90925
   lon: 14.78142
+  country: CZ
+  opened: 1898
   mpc_code: "557"
   mpc_sites: [Ondrejov, Ondřejov]
   operators: [Q751993]
@@ -3754,6 +4110,8 @@
   qid: Q1347780
   lat: 48.86391
   lon: 14.28466
+  country: CZ
+  opened: 1957
   mpc_code: "046"
   mpc_sites: [Klet, Kleť]
 - slug: skalnate-pleso
@@ -3762,6 +4120,8 @@
   qid: Q333531
   lat: 49.18938
   lon: 20.23382
+  country: SK
+  opened: 1943
   mpc_code: "056"
   mpc_sites: [Skalnate Pleso]
 - slug: lomnicky-stit
@@ -3770,6 +4130,7 @@
   qid: Q2560059
   lat: 49.1954
   lon: 20.2131
+  country: SK
   mpc_code: "059"
   sources:
     position: set by hand
@@ -3779,6 +4140,8 @@
   qid: Q4299444
   lat: 48.37327
   lon: 17.27402
+  country: SK
+  opened: 1988
   mpc_code: "118"
   mpc_sites: [Modra]
   operators: [Q2368460]
@@ -3788,6 +4151,8 @@
   qid: Q221647
   lat: 47.91807
   lon: 19.8943
+  country: HU
+  opened: 1958
   mpc_code: "461"
   mpc_sites: [Piszkesteto, Piszkéstető, Piszkés-tető, "GINOP-KHK, Piszkes"]
 - slug: torun-observatory
@@ -3796,6 +4161,7 @@
   qid: Q451860
   lat: 53.09525
   lon: 18.56275
+  country: PL
   mpc_code: "092"
   mpc_sites: [Piwnice]
   operators: [Q1752712]
@@ -3827,6 +4193,7 @@
   qid: Q11795174
   lat: 52.277
   lon: 17.0746
+  country: PL
   mpc_code: "187"
 - slug: rozhen
   name: Rozhen Observatory
@@ -3834,6 +4201,8 @@
   qid: Q799313
   lat: 41.69333
   lon: 24.73782
+  country: BG
+  opened: 1981
   mpc_code: "071"
   mpc_sites: [Smolyan]
   operators: [Q1003730]
@@ -3843,6 +4212,8 @@
   qid: Q929994
   lat: 57.39306
   lon: 11.91778
+  country: SE
+  opened: 1949
   operators: [Q836805]
   telescopes:
     - slug: onsala-25m
@@ -3860,6 +4231,7 @@
       lat: 57.39578
       lon: 11.92648
       kind: radio
+      light: [millimetre, radio]
       aperture_m: 20
     - slug: onsala-lofar
       name: Onsala LOFAR Station
@@ -3879,6 +4251,8 @@
   qid: Q1368518
   lat: 67.8802
   lon: 21.062
+  country: SE
+  opened: 1964
   operators: [Q42262]
   sources:
     position: set by hand
@@ -3888,6 +4262,7 @@
   qid: Q4349991
   lat: 67.8572
   lon: 20.9644
+  country: SE
   operators: [Q3270281, Q697711]
 - slug: uraniborg
   name: Uraniborg
@@ -3895,12 +4270,15 @@
   qid: Q79220
   lat: 55.90786
   lon: 12.69661
+  country: SE
+  opened: 1576
 - slug: eiscat-tromso
   name: EISCAT Tromsø
   type: telescope
   qid: Q114075073
   lat: 69.58649
   lon: 19.22586
+  country: "NO"
   kind: radar
   mpc_code: "259"
 - slug: eiscat-3d
@@ -3908,6 +4286,7 @@
   type: telescope
   lat: 69.3401
   lon: 20.3133
+  country: "NO"
   kind: radar
   under_construction: true
   sources:
@@ -3918,6 +4297,8 @@
   qid: Q1796135
   lat: 78.2298
   lon: 15.4078
+  country: "NO"
+  opened: 1997
   operators: [Q4570270]
 - slug: eiscat-svalbard
   name: EISCAT Svalbard Radar
@@ -3925,6 +4306,7 @@
   qid: Q12714332
   lat: 78.15281
   lon: 16.02975
+  country: "NO"
   kind: radar
   operators: [Q1376703]
 - slug: ny-alesund
@@ -3932,6 +4314,7 @@
   type: observatory
   lat: 78.9292
   lon: 11.8695
+  country: "NO"
   sources:
     position: OpenStreetMap
   telescopes:
@@ -3950,6 +4333,8 @@
   qid: Q3847974
   lat: 60.21806
   lon: 24.39389
+  country: FI
+  opened: 1974
   operators: [Q300980]
   telescopes:
     - slug: metsahovi-14m
@@ -3958,6 +4343,7 @@
       lat: 60.21781
       lon: 24.39312
       kind: radio
+      light: [millimetre, radio]
       aperture_m: 13.7
     - slug: metsahovi-compact-array
       name: Metsähovi Compact Array
@@ -3979,6 +4365,8 @@
   qid: Q776020
   lat: 60.41583
   lon: 22.44333
+  country: FI
+  opened: 1952
   mpc_code: "063"
   operators: [Q501841]
 - slug: sodankyla
@@ -3987,6 +4375,8 @@
   qid: Q11893947
   lat: 67.36517
   lon: 26.62833
+  country: FI
+  opened: 1913
   operators: [Q1357517]
 - slug: brorfelde
   name: Brorfelde Observatory
@@ -3994,6 +4384,8 @@
   qid: Q315632
   lat: 55.62466
   lon: 11.66474
+  country: DK
+  opened: 1953
   mpc_code: "054"
   mpc_sites: [Brorfelde]
   telescopes:
@@ -4009,6 +4401,8 @@
   qid: Q581794
   lat: 58.2654
   lon: 26.46627
+  country: EE
+  opened: 1964
   mpc_code: L75
 - slug: irbene
   name: Ventspils International Radio Astronomy Centre
@@ -4016,6 +4410,7 @@
   qid: Q2038810
   lat: 57.55349
   lon: 21.85492
+  country: LV
   telescopes:
     - slug: irbene-32m
       name: Irbene 32 m Radio Telescope
@@ -4031,6 +4426,8 @@
   qid: Q578010
   lat: 55.31597
   lon: 25.56333
+  country: LT
+  opened: 1969
   mpc_code: "152"
   mpc_sites: [Moletai, Molėtai]
   operators: [Q12677593]
@@ -4040,6 +4437,7 @@
   qid: Q1519999
   lat: 45.2775
   lon: 13.72611
+  country: HR
   mpc_code: "120"
   mpc_sites: [Visnjan]
 - slug: sutherland
@@ -4048,6 +4446,7 @@
   qid: Q116161487
   lat: -32.3759
   lon: 20.8108
+  country: ZA
   mpc_code: K94
   mpc_sites: [Sutherland, Sutherland-LCO A, Sutherland-LCO C]
   sources:
@@ -4121,6 +4520,8 @@
   qid: Q5674347
   lat: -25.89037
   lon: 27.68558
+  country: ZA
+  opened: 1961
   operators: [Q6978050]
   telescopes:
     - slug: hartrao-26m
@@ -4145,6 +4546,7 @@
   qid: Q114684888
   lat: -25.8852
   lon: 27.7062
+  country: ZA
   operators: [Q613057]
   sources:
     position: set by hand
@@ -4154,6 +4556,7 @@
   qid: Q895961
   lat: -29.03883
   lon: 26.40472
+  country: ZA
   mpc_code: "074"
   mpc_sites: [Bloemfontein]
   operators: [Q1678733]
@@ -4163,6 +4566,7 @@
   qid: Q15273525
   lat: -33.93436
   lon: 18.47739
+  country: ZA
   mpc_code: "051"
 - slug: hess
   name: High Energy Stereoscopic System
@@ -4170,6 +4574,7 @@
   qid: Q1617774
   lat: -23.27133
   lon: 16.5
+  country: NA
   kind: gamma-ray
   aperture_m: 28
   sources:
@@ -4180,6 +4585,8 @@
   qid: Q28952453
   lat: 31.20611
   lon: -7.86639
+  country: MA
+  opened: 1988
   mpc_code: J43
   mpc_sites: [Oukaimeden, Oukaïmeden]
   operators: [Q151991, Q1334582, Q3886759]
@@ -4199,6 +4606,8 @@
   qid: Q114069102
   lat: 9.10835
   lon: 38.80739
+  country: ET
+  opened: 2012
   operators: [Q53564732]
 - slug: kottamia
   name: Kottamia Astronomical Observatory
@@ -4206,6 +4615,8 @@
   qid: Q4329973
   lat: 29.93402
   lon: 31.82778
+  country: EG
+  opened: 1964
   mpc_code: "088"
 - slug: mauritius-radio-telescope
   name: Mauritius Radio Telescope
@@ -4213,6 +4624,7 @@
   qid: Q6793791
   lat: -20.1392
   lon: 57.7253
+  country: MU
   kind: radio
   first_light: "1992"
   operators: [Q1097479, Q675608, Q1259644]
@@ -4222,6 +4634,7 @@
   qid: Q20854973
   lat: 5.75028
   lon: -0.30514
+  country: GH
   kind: radio
   aperture_m: 32
 - slug: ascension-station
@@ -4229,6 +4642,7 @@
   type: ground-station
   lat: -7.9164
   lon: -14.3323
+  country: GB
   sources:
     position: set by hand
 - slug: union-observatory
@@ -4237,6 +4651,9 @@
   qid: Q2564753
   lat: -26.18425
   lon: 28.07423
+  country: ZA
+  opened: 1903
+  closed: 1972
   mpc_code: "078"
   mpc_sites: [Johannesburg]
 - slug: malindi-station
@@ -4244,6 +4661,7 @@
   type: ground-station
   lat: -2.9958
   lon: 40.1946
+  country: KE
   sources:
     position: OpenStreetMap
 - slug: siding-spring
@@ -4252,6 +4670,7 @@
   qid: Q930096
   lat: -31.2733
   lon: 149.0644
+  country: AU
   mpc_code: "413"
   mpc_sites: [Siding Spring, Siding Spring-LCO, ISON-SSO]
   sources:
@@ -4263,6 +4682,7 @@
       lat: -31.2754
       lon: 149.067
       kind: optical
+      light: [visible, infrared]
       aperture_m: 3.9
       first_light: "1974-04-27"
       operators: [Q2608932]
@@ -4328,6 +4748,8 @@
   qid: Q148044
   lat: -32.99778
   lon: 148.26292
+  country: AU
+  opened: 1961
   operators: [Q1117048]
   telescopes:
     - slug: parkes-radio-telescope
@@ -4357,6 +4779,7 @@
   qid: Q7154366
   lat: -30.314
   lon: 149.562
+  country: AU
   telescopes:
     - slug: atca
       name: Australia Telescope Compact Array
@@ -4364,6 +4787,7 @@
       lat: -30.31278
       lon: 149.56444
       kind: radio
+      light: [millimetre, radio]
       aperture_m: 22
       operators: [Q1117048]
       sources:
@@ -4380,7 +4804,9 @@
   qid: Q6908813
   lat: -31.2677
   lon: 149.1
+  country: AU
   kind: radio
+  light: [millimetre, radio]
   aperture_m: 22
   operators: [Q1117048]
 - slug: molonglo
@@ -4389,6 +4815,7 @@
   qid: Q3348377
   lat: -35.3707
   lon: 149.424
+  country: AU
   kind: radio
 - slug: mount-stromlo
   name: Mount Stromlo Observatory
@@ -4396,6 +4823,8 @@
   qid: Q1310548
   lat: -35.32028
   lon: 149.00694
+  country: AU
+  opened: 1924
   mpc_code: "414"
   mpc_sites: [Mount Stromlo]
   telescopes:
@@ -4414,6 +4843,8 @@
   qid: Q1032865
   lat: -35.40139
   lon: 148.98167
+  country: AU
+  opened: 1965
   operators: [Q1117048]
   telescopes:
     - slug: dss-43
@@ -4476,18 +4907,22 @@
   qid: Q5893941
   lat: -35.5836
   lon: 148.977
+  country: AU
 - slug: canopus-hill
   name: Canopus Hill Observatory
   type: observatory
   qid: Q3348359
   lat: -42.8475
   lon: 147.433
+  country: AU
 - slug: greenhill
   name: Greenhill Observatory
   type: observatory
   qid: Q4917277
   lat: -42.43111
   lon: 147.28778
+  country: AU
+  opened: 2013
   mpc_code: Q54
   operators: [Q962011]
   sources:
@@ -4498,6 +4933,8 @@
   qid: Q1819126
   lat: -42.805
   lon: 147.439
+  country: AU
+  opened: 1986
   operators: [Q962011]
   telescopes:
     - slug: mount-pleasant-antenna
@@ -4533,6 +4970,8 @@
   qid: Q6937554
   lat: -26.6973
   lon: 116.637
+  country: AU
+  opened: 2009
   sources:
     position: OpenStreetMap
   telescopes:
@@ -4572,6 +5011,8 @@
   qid: Q4302461
   lat: -31.0482
   lon: 116.191
+  country: AU
+  opened: 2003
   operators: [Q697711]
 - slug: perth-observatory
   name: Perth Observatory
@@ -4579,6 +5020,7 @@
   qid: Q525762
   lat: -32.00781
   lon: 116.13579
+  country: AU
   mpc_code: "319"
   mpc_sites: [Bickley]
 - slug: zadko
@@ -4587,6 +5029,7 @@
   qid: Q67104735
   lat: -31.35595
   lon: 115.71311
+  country: AU
   mpc_code: D20
   mpc_sites: [Zadko]
   operators: [Q1517021]
@@ -4595,6 +5038,7 @@
   type: observatory
   lat: -29.0464
   lon: 115.3467
+  country: AU
   sources:
     position: set by hand
 - slug: katherine-radio-telescope
@@ -4602,6 +5046,7 @@
   type: telescope
   lat: -14.3755
   lon: 132.1521
+  country: AU
   kind: radio
   sources:
     position: set by hand
@@ -4611,6 +5056,8 @@
   qid: Q5043794
   lat: -24.9042
   lon: 113.721
+  country: AU
+  opened: 1963
   operators: [Q23548]
 - slug: learmonth
   name: Learmonth Solar Observatory
@@ -4618,6 +5065,7 @@
   qid: Q109328920
   lat: -22.2197
   lon: 114.103
+  country: AU
   operators: [Q923429, Q11223]
   sources:
     position: OpenStreetMap
@@ -4626,6 +5074,7 @@
   type: telescope
   lat: -31.8678
   lon: 133.8098
+  country: AU
   kind: radio
   mpc_code: "287"
   sources:
@@ -4637,12 +5086,16 @@
   qid: Q14935727
   lat: -31.3818
   lon: 136.8873
+  country: AU
+  opened: 1960
 - slug: mount-john
   name: Mount John University Observatory
   type: observatory
   qid: Q4383524
   lat: -43.98667
   lon: 170.465
+  country: NZ
+  opened: 1965
   mpc_code: "474"
   mpc_sites: [Lake Tekapo]
   telescopes:
@@ -4670,6 +5123,7 @@
   qid: Q7969482
   lat: -36.4343
   lon: 174.6633
+  country: NZ
   sources:
     position: set by hand
   telescopes:
@@ -4696,6 +5150,7 @@
   qid: Q4829919
   lat: -46.53
   lon: 168.38
+  country: NZ
   operators: [Q125581754]
 - slug: south-pole
   name: Amundsen–Scott South Pole Station
@@ -4703,6 +5158,8 @@
   qid: Q243307
   lat: -89.998
   lon: -139.27
+  country: AQ
+  opened: 1956
   operators: [Q955267]
   sources:
     position: OpenStreetMap
@@ -4713,6 +5170,7 @@
       lat: -89.98944
       lon: -45
       kind: radio
+      light: [millimetre]
       aperture_m: 10
       first_light: "2007-02-16"
     - slug: viper-telescope
@@ -4721,6 +5179,7 @@
       lat: -90
       lon: -139.26667
       kind: radio
+      light: [millimetre]
       aperture_m: 2
       first_light: "1998"
       ended: "2005-11"
@@ -4730,6 +5189,7 @@
       lat: -89.99444
       lon: -45.88333
       kind: radio
+      light: [millimetre]
       aperture_m: 1.7
       first_light: "1995-01"
       ended: "2005-12"
@@ -4739,6 +5199,7 @@
       lat: -89.99972
       lon: 0
       kind: radio
+      light: [millimetre]
       aperture_m: 0.25
     - slug: dasi
       name: Degree Angular Scale Interferometer
@@ -4746,6 +5207,7 @@
       lat: -89.99139
       lon: -44.5
       kind: radio
+      light: [millimetre, radio]
       aperture_m: 0.2
       operators: [Q30145377, Q131252, Q304878]
     - slug: acbar
@@ -4754,6 +5216,7 @@
       lat: -89.99167
       lon: -44.5
       kind: radio
+      light: [millimetre]
     - slug: icecube
       name: IceCube Neutrino Observatory
       qid: Q1569514
@@ -4766,12 +5229,15 @@
       lat: -89.99139
       lon: -44.5
       kind: radio
+      light: [millimetre]
 - slug: concordia
   name: Concordia Station
   type: observatory
   qid: Q403127
   lat: -75.09998
   lon: 123.33261
+  country: AQ
+  opened: 2005
   operators: [Q142, Q38]
   telescopes:
     - slug: astep
@@ -4790,6 +5256,7 @@
       lat: -75.0998
       lon: 123.3196
       kind: optical
+      light: [infrared]
       sources:
         position: OpenStreetMap
 - slug: kunlun
@@ -4798,6 +5265,8 @@
   qid: Q3235369
   lat: -80.41719
   lon: 77.116
+  country: AQ
+  opened: 2009
   operators: [Q30309]
   telescopes:
     - slug: antarctic-schmidt-telescopes
@@ -4813,6 +5282,8 @@
   qid: Q498627
   lat: -77.8324
   lon: 166.6554
+  country: AQ
+  opened: 1956
   operators: [Q955267]
   sources:
     position: OpenStreetMap
@@ -4821,6 +5292,7 @@
   type: ground-station
   lat: -72.0118
   lon: 2.5387
+  country: AQ
   sources:
     position: OpenStreetMap
 - slug: pansy
@@ -4828,6 +5300,7 @@
   type: telescope
   lat: -69.006
   lon: 39.582
+  country: AQ
   kind: radar
   sources:
     position: set by hand
@@ -4837,6 +5310,8 @@
   qid: Q1994765
   lat: 35.94149
   lon: 138.47175
+  country: JP
+  opened: 1969
   operators: [Q1327713]
   sources:
     position: OpenStreetMap
@@ -4847,6 +5322,7 @@
       lat: 35.94453
       lon: 138.4725
       kind: radio
+      light: [millimetre, radio]
       aperture_m: 45
     - slug: nobeyama-millimeter-array
       name: Nobeyama Millimeter Array
@@ -4854,6 +5330,7 @@
       lat: 35.94184
       lon: 138.47027
       kind: radio
+      light: [millimetre]
       aperture_m: 10
       ended: "2010"
     - slug: nobeyama-radioheliograph
@@ -4862,6 +5339,7 @@
       lat: 35.9421
       lon: 138.47387
       kind: solar
+      light: [millimetre, radio]
       aperture_m: 0.8
       ended: "2020-03"
       operators: [Q1327713]
@@ -4871,12 +5349,14 @@
       lat: 35.94178
       lon: 138.47324
       kind: solar
+      light: [millimetre, radio]
 - slug: okayama-observatory
   name: Okayama Astrophysical Observatory
   type: observatory
   qid: Q11472118
   lat: 34.57605
   lon: 133.59412
+  country: JP
   mpc_code: "371"
   sources:
     mpc_code: "https://data.minorplanetcenter.net/api/obscodes"
@@ -4905,6 +5385,8 @@
   qid: Q1246328
   lat: 35.79722
   lon: 137.62542
+  country: JP
+  opened: 1974
   mpc_code: "381"
   mpc_sites: [Kiso]
 - slug: kamioka
@@ -4913,6 +5395,7 @@
   qid: Q363047
   lat: 36.4267
   lon: 137.312
+  country: JP
   telescopes:
     - slug: clio
       name: CLIO
@@ -4950,6 +5433,7 @@
   qid: Q11421255
   lat: 35.67546
   lon: 139.53769
+  country: JP
   mpc_code: "388"
   mpc_sites: [Mitaka, Tokyo]
   sources:
@@ -4961,6 +5445,7 @@
       lat: 35.67471
       lon: 139.53567
       kind: radio
+      light: [millimetre]
       aperture_m: 6
       sources:
         aperture_m: the name
@@ -4983,6 +5468,7 @@
   qid: Q7902244
   lat: 36.1331
   lon: 138.362
+  country: JP
   mpc_code: "308"
   sources:
     mpc_code: "https://data.minorplanetcenter.net/api/obscodes"
@@ -4991,6 +5477,7 @@
   type: ground-station
   lat: 36.14098
   lon: 138.35213
+  country: JP
   sources:
     position: OpenStreetMap
 - slug: mizusawa
@@ -4999,6 +5486,8 @@
   qid: Q11548824
   lat: 39.13347
   lon: 141.13261
+  country: JP
+  opened: 1899
   telescopes:
     - slug: vera-mizusawa
       name: VERA Mizusawa Station
@@ -5006,6 +5495,7 @@
       lat: 39.1335
       lon: 141.13261
       kind: radio
+      light: [millimetre, radio]
       aperture_m: 20
     - slug: mizusawa-10m
       name: Mizusawa 10 m Radio Telescope
@@ -5019,7 +5509,9 @@
   type: telescope
   lat: 31.74789
   lon: 130.43999
+  country: JP
   kind: radio
+  light: [millimetre, radio]
   sources:
     position: OpenStreetMap
 - slug: vera-ogasawara
@@ -5027,7 +5519,9 @@
   type: telescope
   lat: 27.09181
   lon: 142.2166
+  country: JP
   kind: radio
+  light: [millimetre, radio]
   sources:
     position: OpenStreetMap
 - slug: vera-ishigakijima
@@ -5035,7 +5529,9 @@
   type: telescope
   lat: 24.41221
   lon: 124.17087
+  country: JP
   kind: radio
+  light: [millimetre, radio]
   sources:
     position: OpenStreetMap
 - slug: ishigakijima
@@ -5044,6 +5540,8 @@
   qid: Q11585400
   lat: 24.37286
   lon: 124.13928
+  country: JP
+  opened: 2006
   mpc_code: D44
   mpc_sites: [Ishigakijima]
 - slug: kashima-space-technology-center
@@ -5051,6 +5549,7 @@
   type: ground-station
   lat: 35.95513
   lon: 140.66289
+  country: JP
   sources:
     position: set by hand
 - slug: takahagi
@@ -5058,6 +5557,7 @@
   type: telescope
   lat: 36.69738
   lon: 140.69197
+  country: JP
   kind: radio
   sources:
     position: OpenStreetMap
@@ -5067,6 +5567,8 @@
   qid: Q17227030
   lat: 44.37417
   lon: 142.48281
+  country: JP
+  opened: 2010
   mpc_code: Q33
   operators: [Q820725]
 - slug: nishi-harima
@@ -5075,6 +5577,7 @@
   qid: Q104878674
   lat: 35.0254
   lon: 134.3356
+  country: JP
   telescopes:
     - slug: nayuta-telescope
       name: Nayuta Telescope
@@ -5082,6 +5585,7 @@
       lat: 35.02539
       lon: 134.33561
       kind: optical
+      light: [visible, infrared]
       aperture_m: 2
       sources:
         aperture_m: the name
@@ -5091,6 +5595,8 @@
   qid: Q11374919
   lat: 36.25389
   lon: 137.30514
+  country: JP
+  opened: 1968
   operators: [Q336264]
 - slug: norikura
   name: Norikura Solar Observatory
@@ -5098,6 +5604,8 @@
   qid: Q11369843
   lat: 36.11691
   lon: 137.55256
+  country: JP
+  opened: 1949
   mpc_code: "382"
   operators: [Q1327713]
   sources:
@@ -5109,6 +5617,7 @@
   qid: Q17224325
   lat: 35.20924
   lon: 140.301
+  country: JP
   sources:
     position: OpenStreetMap
 - slug: okinawa-station
@@ -5117,6 +5626,8 @@
   qid: Q11552678
   lat: 26.50047
   lon: 127.90353
+  country: JP
+  opened: 1968
   operators: [Q179103]
 - slug: higashi-hiroshima
   name: Higashi-Hiroshima Observatory
@@ -5124,6 +5635,7 @@
   qid: Q122828351
   lat: 34.37769
   lon: 132.77696
+  country: JP
   sources:
     position: OpenStreetMap
   telescopes:
@@ -5133,6 +5645,7 @@
       lat: 34.37769
       lon: 132.77696
       kind: optical
+      light: [visible, infrared]
       aperture_m: 1.5
       sources:
         position: OpenStreetMap
@@ -5143,6 +5656,8 @@
   qid: Q11609606
   lat: 36.59726
   lon: 138.97324
+  country: JP
+  opened: 1999
   mpc_code: D80
   sources:
     mpc_code: "https://data.minorplanetcenter.net/api/obscodes"
@@ -5153,6 +5668,7 @@
       lat: 36.59726
       lon: 138.97324
       kind: optical
+      light: [visible, infrared]
       aperture_m: 1.5
       sources:
         aperture_m: the name
@@ -5162,6 +5678,8 @@
   qid: Q4087274
   lat: 34.67197
   lon: 133.54444
+  country: JP
+  opened: 2000
   mpc_code: "300"
   mpc_sites: [Bisei, Bisei SG Center]
 - slug: fast
@@ -5170,6 +5688,7 @@
   qid: Q1827255
   lat: 25.65306
   lon: 106.85667
+  country: CN
   kind: radio
   aperture_m: 500
   first_light: "2016-09-25"
@@ -5179,6 +5698,8 @@
   qid: Q2037209
   lat: 40.39417
   lon: 117.575
+  country: CN
+  opened: 1968
   mpc_code: "327"
   mpc_sites: [Xinglong, Xinglong County]
   operators: [Q844345]
@@ -5212,6 +5733,7 @@
   type: observatory
   lat: 38.60723
   lon: 93.89509
+  country: CN
   sources:
     position: set by hand
   telescopes:
@@ -5234,6 +5756,7 @@
   qid: Q66486317
   lat: 29.35861
   lon: 100.1375
+  country: CN
   kind: gamma-ray
 - slug: tianma
   name: Tianma Radio Telescope
@@ -5241,7 +5764,9 @@
   qid: Q72863096
   lat: 31.0921
   lon: 121.1365
+  country: CN
   kind: radio
+  light: [millimetre, radio]
   aperture_m: 65
 - slug: sheshan
   name: Sheshan Observatory
@@ -5249,6 +5774,7 @@
   qid: Q10886470
   lat: 31.0963
   lon: 121.1885
+  country: CN
   mpc_code: "337"
   telescopes:
     - slug: sheshan-25m
@@ -5263,6 +5789,7 @@
   type: ground-station
   lat: 40.55801
   lon: 116.97599
+  country: CN
   sources:
     position: OpenStreetMap
 - slug: yunnan-observatory
@@ -5271,6 +5798,8 @@
   qid: Q752042
   lat: 25.02812
   lon: 102.79398
+  country: CN
+  opened: 1938
   mpc_code: "286"
   operators: [Q530471]
   sources:
@@ -5289,6 +5818,7 @@
   qid: Q115632312
   lat: 26.6962
   lon: 100.03052
+  country: CN
   mpc_code: O44
   telescopes:
     - slug: lijiang-2-4m
@@ -5306,6 +5836,7 @@
   qid: Q115632306
   lat: 43.47361
   lon: 87.17503
+  country: CN
   kind: radio
   aperture_m: 25
   operators: [Q8044606]
@@ -5315,6 +5846,7 @@
   qid: Q15270314
   lat: 43.60111
   lon: 89.6825
+  country: CN
   kind: radio
   under_construction: true
   aperture_m: 110
@@ -5325,6 +5857,8 @@
   qid: Q141442726
   lat: 46.48551
   lon: 130.76986
+  country: CN
+  opened: 2013
   operators: [Q320644]
   sources:
     position: OpenStreetMap
@@ -5333,7 +5867,9 @@
   type: telescope
   lat: 37.373
   lon: 97.56
+  country: CN
   kind: radio
+  light: [millimetre]
   sources:
     position: set by hand
 - slug: jantar-mantar-jaipur
@@ -5342,24 +5878,30 @@
   qid: Q508634
   lat: 26.92472
   lon: 75.825
+  country: IN
 - slug: beijing-ancient-observatory
   name: Beijing Ancient Observatory
   type: observatory
   qid: Q439299
   lat: 39.90611
   lon: 116.42806
+  country: CN
+  opened: 1442
 - slug: maragheh
   name: Maragheh Observatory
   type: observatory
   qid: Q2461462
   lat: 37.39586
   lon: 46.20928
+  country: IR
+  opened: 1259
 - slug: ali-observatory
   name: Ali Observatory
   type: observatory
   qid: Q137160976
   lat: 32.3106
   lon: 80.03013
+  country: CN
   operators: [Q844345]
   sources:
     position: OpenStreetMap
@@ -5370,6 +5912,7 @@
       lat: 32.31056
       lon: 80.03056
       kind: radio
+      light: [millimetre]
       aperture_m: 0.72
       first_light: "2025"
       operators: [Q1665162]
@@ -5379,6 +5922,7 @@
   qid: Q7243527
   lat: 42.9242
   lon: 86.716
+  country: CN
   kind: radio
   operators: [Q844345]
 - slug: mingantu
@@ -5386,6 +5930,7 @@
   type: observatory
   lat: 42.21547
   lon: 115.24638
+  country: CN
   sources:
     position: set by hand
 - slug: purple-mountain
@@ -5394,6 +5939,8 @@
   qid: Q714352
   lat: 32.06692
   lon: 118.82497
+  country: CN
+  opened: 1934
   mpc_code: "330"
   mpc_sites: [Nanking]
 - slug: xuyi
@@ -5402,6 +5949,7 @@
   qid: Q115522311
   lat: 32.73711
   lon: 118.46387
+  country: CN
   mpc_code: D29
   mpc_sites: [XuYi, XuYi Statio, Purple Mountain]
   sources:
@@ -5412,6 +5960,7 @@
   qid: Q1522736
   lat: 19.09652
   lon: 74.04974
+  country: IN
   kind: radio
   aperture_m: 45
   first_light: "1995"
@@ -5422,6 +5971,8 @@
   qid: Q251629
   lat: 32.77944
   lon: 78.96417
+  country: IN
+  opened: 2001
   operators: [Q675608]
   telescopes:
     - slug: himalayan-chandra-telescope
@@ -5430,6 +5981,7 @@
       lat: 32.7798
       lon: 78.96391
       kind: optical
+      light: [visible, infrared]
       aperture_m: 2.01
       first_light: "2000-09-26"
       mpc_code: N50
@@ -5469,6 +6021,7 @@
   qid: Q15213780
   lat: 29.3617
   lon: 79.685
+  country: IN
   operators: [Q717858]
   telescopes:
     - slug: devasthal-3-6m
@@ -5477,6 +6030,7 @@
       lat: 29.36094
       lon: 79.68437
       kind: optical
+      light: [visible, infrared]
       aperture_m: 3.6
       operators: [Q717858]
     - slug: devasthal-1-3m
@@ -5493,6 +6047,7 @@
   qid: Q3523149
   lat: 11.3834
   lon: 76.66616
+  country: IN
   kind: radio
   first_light: "1970"
   operators: [Q142617]
@@ -5502,6 +6057,8 @@
   qid: Q252274
   lat: 12.5748
   lon: 78.82049
+  country: IN
+  opened: 1968
   mpc_code: "220"
   mpc_sites: [Kavalur]
 - slug: byalalu
@@ -5510,12 +6067,16 @@
   qid: Q6020227
   lat: 12.90163
   lon: 77.36862
+  country: IN
+  opened: 2008
 - slug: mount-abu
   name: Mount Abu Observatory
   type: observatory
   qid: Q6347284
   lat: 24.65482
   lon: 72.77922
+  country: IN
+  opened: 1990
   operators: [Q2722209]
 - slug: gauribidanur
   name: Gauribidanur Radio Observatory
@@ -5523,6 +6084,8 @@
   qid: Q5527788
   lat: 13.60268
   lon: 77.42895
+  country: IN
+  opened: 1976
   operators: [Q1259644, Q675608]
   sources:
     position: OpenStreetMap
@@ -5533,6 +6096,7 @@
       lat: 13.60368
       lon: 77.42606
       kind: solar
+      light: [radio]
     - slug: gauribidanur-telescope
       name: Gauribidanur Telescope
       qid: Q30835022
@@ -5545,12 +6109,15 @@
   qid: Q3348492
   lat: 10.23222
   lon: 77.46472
+  country: IN
 - slug: lulin
   name: Lulin Observatory
   type: observatory
   qid: Q711919
   lat: 23.46929
   lon: 120.87268
+  country: TW
+  opened: 1999
   mpc_code: D35
   mpc_sites: [Lulin, Mount Lulin]
   operators: [Q714891]
@@ -5568,6 +6135,7 @@
   qid: Q20947988
   lat: 36.16477
   lon: 128.97658
+  country: KR
   mpc_code: "344"
   mpc_sites: [Bohyunsan, Mount Bohyeon]
   operators: [Q562943]
@@ -5577,6 +6145,7 @@
   qid: Q17995800
   lat: 36.93441
   lon: 128.4576
+  country: KR
   mpc_code: "345"
 - slug: kvn-yonsei
   name: Yonsei Radio Telescope
@@ -5584,7 +6153,9 @@
   qid: Q40708523
   lat: 37.56525
   lon: 126.94094
+  country: KR
   kind: radio
+  light: [millimetre, radio]
   aperture_m: 21
   operators: [Q39988]
   sources:
@@ -5595,7 +6166,9 @@
   qid: Q104700196
   lat: 35.54561
   lon: 129.24981
+  country: KR
   kind: radio
+  light: [millimetre, radio]
   aperture_m: 21
   sources:
     aperture_m: "https://en.wikipedia.org/wiki/Korean_VLBI_Network"
@@ -5605,7 +6178,9 @@
   qid: Q104700612
   lat: 33.28914
   lon: 126.45956
+  country: KR
   kind: radio
+  light: [millimetre, radio]
   aperture_m: 21
   sources:
     aperture_m: "https://en.wikipedia.org/wiki/Korean_VLBI_Network"
@@ -5615,6 +6190,8 @@
   qid: Q18762444
   lat: 18.59056
   lon: 98.48656
+  country: TH
+  opened: 2013
   operators: [Q6633860]
   telescopes:
     - slug: thai-national-telescope
@@ -5630,6 +6207,7 @@
   qid: Q65281608
   lat: 18.86431
   lon: 99.21695
+  country: TH
   kind: radio
   aperture_m: 40
   operators: [Q6633860]
@@ -5639,6 +6217,8 @@
   qid: Q126583
   lat: -6.82456
   lon: 107.6159
+  country: ID
+  opened: 1923
   mpc_code: "299"
 - slug: timau
   name: Timau National Observatory
@@ -5646,6 +6226,7 @@
   qid: Q135408876
   lat: -9.59711
   lon: 123.94722
+  country: ID
   operators: [Q97200300]
   telescopes:
     - slug: timau-3-8m
@@ -5663,6 +6244,8 @@
   qid: Q580230
   lat: 30.59729
   lon: 34.7623
+  country: IL
+  opened: 1971
   mpc_code: "097"
   mpc_sites: [Wise]
   operators: [Q319239]
@@ -5688,6 +6271,8 @@
   qid: Q1568014
   lat: 36.82417
   lon: 30.33556
+  country: TR
+  opened: 1997
   mpc_code: A84
   mpc_sites: [Bakırtepe]
   telescopes:
@@ -5715,6 +6300,7 @@
   qid: Q6032929
   lat: 39.78069
   lon: 41.22653
+  country: TR
   operators: [Q753778]
 - slug: pulkovo
   name: Pulkovo Observatory
@@ -5722,6 +6308,8 @@
   qid: Q845924
   lat: 59.77167
   lon: 30.32611
+  country: RU
+  opened: 1839
   mpc_code: "084"
 - slug: special-astrophysical-observatory
   name: Special Astrophysical Observatory
@@ -5729,6 +6317,8 @@
   qid: Q1937388
   lat: 43.64668
   lon: 41.44067
+  country: RU
+  opened: 1966
   mpc_code: "115"
   telescopes:
     - slug: bta-6
@@ -5754,6 +6344,7 @@
   qid: Q1590725
   lat: 43.826
   lon: 41.58714
+  country: RU
   kind: radio
   aperture_m: 576
   first_light: "1974-07-12"
@@ -5763,6 +6354,8 @@
   qid: Q2388193
   lat: 43.27716
   lon: 42.69324
+  country: RU
+  opened: 1973
   operators: [Q4201879]
   sources:
     position: OpenStreetMap
@@ -5772,6 +6365,7 @@
   qid: Q2024849
   lat: 54.82222
   lon: 37.63139
+  country: RU
   telescopes:
     - slug: pushchino-rt-22
       name: RT-22 Radio Telescope, Pushchino
@@ -5779,6 +6373,7 @@
       lat: 54.82061
       lon: 37.62827
       kind: radio
+      light: [millimetre, radio]
       aperture_m: 22
     - slug: bsa
       name: BSA Radio Telescope
@@ -5800,6 +6395,7 @@
   qid: Q4210655
   lat: 57.22306
   lon: 37.90028
+  country: RU
   kind: radio
 - slug: bear-lakes
   name: Bear Lakes Satellite Communications Center
@@ -5807,6 +6403,8 @@
   qid: Q4503997
   lat: 55.86811
   lon: 37.95186
+  country: RU
+  opened: 1958
   operators: [Q4355209]
 - slug: kislovodsk-station
   name: Kislovodsk Mountain Astronomical Station
@@ -5814,6 +6412,8 @@
   qid: Q4222205
   lat: 43.742
   lon: 42.6619
+  country: RU
+  opened: 1948
   mpc_code: C20
   mpc_sites: [Kislovodsk Mtn.]
   sources:
@@ -5824,6 +6424,8 @@
   qid: Q4329987
   lat: 43.27472
   lon: 42.50083
+  country: RU
+  opened: 1980
   mpc_code: B18
   mpc_sites: [Terskol]
   operators: [Q33121198]
@@ -5833,6 +6435,7 @@
   qid: Q4387482
   lat: 60.53222
   lon: 29.78167
+  country: RU
   kind: radio
   aperture_m: 32
   sources:
@@ -5843,6 +6446,7 @@
   qid: Q2459891
   lat: 51.80972
   lon: 103.06722
+  country: RU
   kind: cosmic-ray
 - slug: baikal-gvd
   name: Baikal Deep Underwater Neutrino Telescope
@@ -5850,6 +6454,7 @@
   qid: Q4843248
   lat: 51.77139
   lon: 104.39778
+  country: RU
   kind: neutrino
 - slug: ussuriysk
   name: Ussuriysk Astrophysical Observatory
@@ -5857,6 +6462,8 @@
   qid: Q7902140
   lat: 43.6994
   lon: 132.163
+  country: RU
+  opened: 1953
   mpc_code: C15
 - slug: galenki-rt-70
   name: Galenki RT-70 Radio Telescope
@@ -5864,6 +6471,7 @@
   qid: Q4126652
   lat: 44.0161
   lon: 131.757
+  country: RU
   kind: radio
   aperture_m: 70
   first_light: "1984"
@@ -5875,6 +6483,7 @@
   qid: Q13385030
   lat: 45.1892
   lon: 33.1875
+  country: UA
   kind: radio
   aperture_m: 70
   mpc_code: "255"
@@ -5885,6 +6494,8 @@
   qid: Q944482
   lat: 44.41228
   lon: 33.99129
+  country: UA
+  opened: 1908
   mpc_code: "094"
   mpc_sites: [Simeis, Simeiz, Simeïs]
   sources:
@@ -5896,6 +6507,7 @@
       lat: 44.39756
       lon: 33.97958
       kind: radio
+      light: [millimetre, radio]
       aperture_m: 22
       sources:
         aperture_m: the name
@@ -5914,6 +6526,8 @@
   qid: Q936126
   lat: 44.72667
   lon: 34.01586
+  country: UA
+  opened: 1945
   mpc_code: "095"
   mpc_sites: [Nauchnyj, Crimea-Nauchnyi]
   telescopes:
@@ -5930,6 +6544,8 @@
   qid: Q1573566
   lat: 38.673
   lon: 66.8956
+  country: UZ
+  opened: 1970
   mpc_code: "188"
   mpc_sites: [Majdanak, Mount Maidanak, Maidanak]
   sources:
@@ -5940,13 +6556,18 @@
   qid: Q608580
   lat: 39.67472
   lon: 67.00556
+  country: UZ
+  opened: 1420
+  closed: 1449
 - slug: suffa-rt-70
   name: Suffa RT-70 Radio Telescope
   type: telescope
   qid: Q4288239
   lat: 39.6242
   lon: 68.4478
+  country: UZ
   kind: radio
+  light: [millimetre, radio]
   under_construction: true
   aperture_m: 70
 - slug: sanglok
@@ -5955,6 +6576,7 @@
   qid: Q4329992
   lat: 38.26125
   lon: 69.21789
+  country: TJ
   mpc_code: "193"
 - slug: byurakan
   name: Byurakan Observatory
@@ -5962,6 +6584,8 @@
   qid: Q1018734
   lat: 40.33028
   lon: 44.27333
+  country: AM
+  opened: 1946
   mpc_code: "123"
   telescopes:
     - slug: byurakan-2-6m
@@ -5988,6 +6612,8 @@
   qid: Q2426436
   lat: 41.75417
   lon: 42.81944
+  country: GE
+  opened: 1932
   mpc_code: "119"
 - slug: tien-shan
   name: Tien Shan Astronomical Observatory
@@ -5995,6 +6621,8 @@
   qid: Q2431089
   lat: 43.05764
   lon: 76.97147
+  country: KZ
+  opened: 1957
   mpc_code: N42
   operators: [Q752122]
   telescopes:
@@ -6010,6 +6638,7 @@
   qid: Q745694
   lat: 43.22389
   lon: 77.87083
+  country: KZ
   mpc_code: "217"
 - slug: ino
   name: Iranian National Observatory
@@ -6017,6 +6646,8 @@
   qid: Q5931793
   lat: 33.67431
   lon: 51.31886
+  country: IR
+  opened: 2021
   telescopes:
     - slug: ino-3-4m
       name: INO340 Telescope
@@ -6037,6 +6668,7 @@
   qid: Q19840266
   lat: 22.11827
   lon: 112.51867
+  country: CN
   kind: neutrino
   operators: [Q1665162]
   sources:
@@ -6047,13 +6679,17 @@
   qid: Q752128
   lat: 40.7821
   lon: 48.59984
+  country: AZ
+  opened: 1960
 - slug: large-millimeter-telescope
   name: Large Millimeter Telescope
   type: telescope
   qid: Q1805920
   lat: 18.98583
   lon: -97.31472
+  country: MX
   kind: radio
+  light: [millimetre]
   aperture_m: 50
   first_light: "2011-06-17"
   operators: [Q1639564, Q15142]
@@ -6063,6 +6699,7 @@
   qid: Q17029447
   lat: 18.99478
   lon: -97.30758
+  country: MX
   kind: gamma-ray
 - slug: hexapod-telescope
   name: Hexapod-Telescope
@@ -6070,6 +6707,7 @@
   qid: Q1616676
   lat: -24.59806
   lon: -70.19639
+  country: CL
   kind: optical
   aperture_m: 1.5
   first_light: "2006"
@@ -6083,7 +6721,9 @@
   qid: Q5015078
   lat: -24.19206
   lon: -66.47483
+  country: AR
   kind: radio
+  light: [millimetre]
   under_construction: true
   aperture_m: 12
   operators: [Q9008673, Q835960]
@@ -6093,7 +6733,9 @@
   qid: Q3413898
   lat: -24.1921
   lon: -66.4747
+  country: AR
   kind: radio
+  light: [millimetre]
   first_light: "2022"
 - slug: mark-iii-telescope
   name: Mark III Telescope
@@ -6101,6 +6743,7 @@
   qid: Q15248045
   lat: 53.11294
   lon: -2.59543
+  country: GB
   kind: radio
   aperture_m: 38.1
   ended: "1996"
@@ -6113,6 +6756,7 @@
   qid: Q30191851
   lat: 53.15632
   lon: -2.53563
+  country: GB
   kind: radio
 - slug: pickmere-telescope
   name: Pickmere Telescope
@@ -6120,6 +6764,7 @@
   qid: Q30190314
   lat: 53.28874
   lon: -2.44533
+  country: GB
   kind: radio
 - slug: birr-3-foot-telescope
   name: Birr 3-foot Telescope
@@ -6127,6 +6772,7 @@
   qid: Q116856156
   lat: 53.09614
   lon: -7.91666
+  country: IE
   kind: optical
   aperture_m: 0.914
   sources:
@@ -6137,6 +6783,7 @@
   qid: Q112612782
   lat: 53.09498
   lon: -7.92182
+  country: IE
   kind: radio
 - slug: potsdam-great-refractor
   name: Potsdam Great Refractor
@@ -6144,6 +6791,7 @@
   qid: Q1548928
   lat: 52.37964
   lon: 13.06428
+  country: DE
   kind: optical
   aperture_m: 0.8
   first_light: "1899-08-26"
@@ -6156,7 +6804,9 @@
   qid: Q1269051
   lat: 45.98444
   lon: 7.78583
+  country: CH
   kind: radio
+  light: [millimetre]
   aperture_m: 3
   first_light: "1985"
   ended: "2010-06-02"
@@ -6167,7 +6817,9 @@
   qid: Q3982936
   lat: 45.9834
   lon: 7.7836
+  country: CH
   kind: optical
+  light: [infrared]
   aperture_m: 1.5
   ended: "2005-03"
   sources:
@@ -6178,6 +6830,7 @@
   qid: Q6807657
   lat: -30.71322
   lon: 21.44306
+  country: ZA
   kind: radio
   aperture_m: 13.5
   first_light: "2016-07-16"
@@ -6188,6 +6841,7 @@
   qid: Q6325355
   lat: -30.721
   lon: 21.411
+  country: ZA
   kind: radio
   aperture_m: 12
   first_light: "2009"
@@ -6198,6 +6852,7 @@
   qid: Q123850928
   lat: -30.71865
   lon: 21.4142
+  country: ZA
   kind: radio
   under_construction: true
 - slug: paper
@@ -6206,6 +6861,7 @@
   qid: Q7239515
   lat: -30.7224
   lon: 21.4278
+  country: ZA
   kind: radio
   first_light: "2009-10"
 - slug: hera
@@ -6214,6 +6870,7 @@
   qid: Q40035308
   lat: -30.72146
   lon: 21.42822
+  country: ZA
   kind: radio
   aperture_m: 14
 - slug: siberian-solar-radio-telescope
@@ -6222,13 +6879,16 @@
   qid: Q4418313
   lat: 51.75917
   lon: 102.21889
+  country: RU
   kind: solar
+  light: [radio]
 - slug: badary-rt-32
   name: Badary RT-32 Radio Telescope
   type: telescope
   qid: Q4387479
   lat: 51.76989
   lon: 102.23471
+  country: RU
   kind: radio
   aperture_m: 32
   sources:
@@ -6239,6 +6899,7 @@
   qid: Q637740
   lat: 49.63806
   lon: 36.93611
+  country: UA
   kind: radio
   first_light: "1972"
   operators: [Q4387483]
@@ -6248,6 +6909,7 @@
   qid: Q12098684
   lat: 49.63611
   lon: 36.94139
+  country: UA
   kind: radio
   operators: [Q4387483]
 - slug: stjerneborg
@@ -6256,10 +6918,13 @@
   qid: Q142658
   lat: 55.90688
   lon: 12.69704
+  country: SE
+  opened: 1584
 - slug: caucasus-mountain-observatory
   name: Caucasus Mountain Observatory
   type: observatory
   lat: 43.73607
   lon: 42.66749
+  country: RU
   sources:
     position: OpenStreetMap

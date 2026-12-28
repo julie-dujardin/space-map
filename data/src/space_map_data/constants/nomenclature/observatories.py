@@ -21,10 +21,22 @@ The fields of an entry:
 - ``mpc_sites_since``: the year of the first discovery made here, where an older
   one with the same name is from another place in the city.
 - ``operators``: the Wikidata items of the organizations that run it.
+- ``country``: the ISO 3166 code of today's country, on every entry of the top
+  level. A territory has the code of its state (Puerto Rico is US), Antarctica AQ.
+
+Those of an observatory or a ground station only:
+
+- ``opened``: the year in which this place opened, which can be after the first
+  light of a telescope. An institution that moved here has none if only its
+  founding is known.
+- ``closed``: the year in which it closed.
 
 Those of a telescope only:
 
 - ``kind``: one of `TelescopeKind`.
+- ``light``: the `Light` it sees, where that is not the one of its kind
+  (`KIND_LIGHT`), from what its articles say of its instruments, past ones
+  included.
 - ``aperture_m``: the diameter of the main mirror, lens or dish [m]. For an
   array, that of one of its largest elements.
 - ``first_light``: the first observation, or the start of regular ones.
@@ -75,9 +87,29 @@ class TelescopeKind(StrEnum):
     gravitational_wave = "gravitational-wave"
 
 
+class Light(StrEnum):
+    """A part of the spectrum that reaches a telescope on the ground."""
+
+    gamma_ray = "gamma-ray"
+    visible = "visible"
+    infrared = "infrared"
+    millimetre = "millimetre"  # 0.3 to 10 mm
+    radio = "radio"  # longer waves
+
+
+# The light of a telescope with no ``light``. The other kinds see none.
+KIND_LIGHT = {
+    TelescopeKind.optical: (Light.visible,),
+    TelescopeKind.solar: (Light.visible,),
+    TelescopeKind.radio: (Light.radio,),
+    TelescopeKind.radar: (Light.radio,),
+    TelescopeKind.gamma_ray: (Light.gamma_ray,),
+}
+
 _DATE = re.compile(r"\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?")
 _QID = re.compile(r"Q[1-9]\d*")
 _MPC_CODE = re.compile(r"[0-9A-Z]\d\d")
+_COUNTRY = re.compile(r"[A-Z]{2}")
 
 
 def _in_order(first: str | None, last: str | None) -> bool:
@@ -96,7 +128,11 @@ class GroundPlace:
     type: str = "telescope"
     parent: str | None = None  # slug of the site that holds it
     qid: str | None = None
+    country: str | None = None
+    opened: int | None = None
+    closed: int | None = None
     kind: TelescopeKind | None = None
+    light: tuple[Light, ...] = ()
     aperture_m: float | None = None
     first_light: str | None = None
     ended: str | None = None
@@ -111,6 +147,7 @@ class GroundPlace:
         is_telescope = self.type == "telescope"
         facts = (
             self.kind,
+            self.light,
             self.aperture_m,
             self.first_light,
             self.ended,
@@ -123,6 +160,10 @@ class GroundPlace:
             self.type in SITE_TYPES
             and is_telescope == (self.kind is not None)
             and (is_telescope or not (self.parent or any(facts)))
+            and (self.parent is None) == (self.country is not None)
+            and (self.country is None or _COUNTRY.fullmatch(self.country))
+            and not (is_telescope and (self.opened or self.closed))
+            and (self.closed is None or self.closed >= (self.opened or self.closed))
             and (self.aperture_m is None or self.aperture_m > 0)
             and all(isinstance(d, str) and _DATE.fullmatch(d) for d in dates)
             and _in_order(self.first_light, self.ended)
@@ -143,7 +184,9 @@ def _entries() -> Iterator[GroundPlace]:
         held = row.pop("telescopes", ())
         for entry in (row, *({**h, "parent": row["slug"]} for h in held)):
             if "kind" in entry:
-                entry["kind"] = TelescopeKind(entry["kind"])
+                entry["kind"] = kind = TelescopeKind(entry["kind"])
+                light = entry.get("light") or KIND_LIGHT.get(kind, ())
+                entry["light"] = tuple(Light(band) for band in light)
             yield GroundPlace(**entry)
 
 
