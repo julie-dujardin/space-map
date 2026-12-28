@@ -2616,14 +2616,16 @@
     - slug: galileo-national-telescope
       name: Galileo National Telescope
       qid: Q16269
-      lat: 28.754
-      lon: -17.88814
+      lat: 28.75408
+      lon: -17.88916
       kind: optical
       light: [visible, infrared]
       aperture_m: 3.58
       first_light: "1998"
       mpc_code: Z19
       operators: [Q542656]
+      sources:
+        position: OpenStreetMap
     - slug: nordic-optical-telescope
       name: Nordic Optical Telescope
       qid: Q980966
@@ -2657,12 +2659,14 @@
     - slug: mercator-telescope
       name: Mercator Telescope
       qid: Q2386049
-      lat: 28.76194
-      lon: -17.8775
+      lat: 28.76237
+      lon: -17.87848
       kind: optical
       aperture_m: 1.2
       mpc_code: Z20
       operators: [Q833670]
+      sources:
+        position: OpenStreetMap
     - slug: jacobus-kapteyn-telescope
       name: Jacobus Kapteyn Telescope
       qid: Q6119881
