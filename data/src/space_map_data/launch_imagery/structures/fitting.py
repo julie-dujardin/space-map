@@ -3,14 +3,17 @@
 The pictures that a map is drawn from are some metres off, and more on a
 mountain. A roof is higher than the ground around it, and unlike a tree it hides the
 ground below it from the lidar. So each outline goes to the nearest place that is
-full of such cells and has few of them beside it.
+full of such cells and has few of them beside it. Where the map has a building
+inside of another, such as a dome in its offices, the other has a hole for it.
 """
 
 import logging
+from collections.abc import Collection
 from dataclasses import dataclass
 
 import cv2
 import numpy as np
+import shapely
 from rasterio.features import rasterize
 from shapely import Polygon
 from shapely.affinity import translate
@@ -30,6 +33,8 @@ _LEAST_M, _AROUND_M = 2, 2.4
 # How much of an outline must be a roof, less that around it, to move it, and how
 # much more than where it is.
 _CLEAR, _BETTER = 0.25, 0.05
+# The share of an outline from which it is inside of another.
+_INSIDE = 0.7
 # Square metres of the smallest outline to move.
 _LEAST_M2 = 20
 
@@ -86,6 +91,7 @@ class _Search:
 
 def fitted(files: StructureFiles, rows: list[dict]) -> list[dict]:
     """``rows`` with the outlines where the lidar has their buildings."""
+    rows = _holed(rows, files.structures.bare)
     known = {name for name, *_ in files.structures.moved}
     searches = {
         number: search
@@ -115,6 +121,22 @@ def fitted(files: StructureFiles, rows: list[dict]) -> list[dict]:
         len(rows),
         np.median(far) if far else 0,
     )
+    return out
+
+
+def _holed(rows: list[dict], bare: Collection[str]) -> list[dict]:
+    """``rows`` with holes for the buildings inside of others. What is ``bare``
+    makes none."""
+    shapes = np.array([row["geometry"] for row in rows], object)
+    areas, out = shapely.area(shapes), list(rows)
+    pairs = shapely.STRtree(shapes).query(shapes, predicate="intersects")
+    for small, large in pairs.T:
+        if areas[small] >= areas[large] or rows[small]["id"] in bare:
+            continue
+        shared = shapely.area(shapely.intersection(shapes[small], shapes[large]))
+        if shared > _INSIDE * areas[small]:
+            hole = out[large]["geometry"].difference(shapes[small])
+            out[large] = out[large] | {"geometry": hole}
     return out
 
 

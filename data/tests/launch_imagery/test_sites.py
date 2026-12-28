@@ -64,6 +64,7 @@ class TestLaunchSites:
             "hammaguir",
             "hammaguir-bechar",
             "kitt-peak",
+            "maunakea",
             "vandenberg",
         }
 

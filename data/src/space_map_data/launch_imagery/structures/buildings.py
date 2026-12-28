@@ -23,6 +23,7 @@ from ..grid import TILE, Box, to_linear
 from . import lidar
 from .config import Deck, SolarTelescope, Tower, WaterTower
 from .domes import Dome
+from .outlines import domed
 from .shapes import (
     Painted,
     Thing,
@@ -340,7 +341,9 @@ class Buildings:
         places = self.terrain.plane(lon, lat)
         heights = heights - np.median(self.survey.ground[own])
         there = shapely.contains_xy(room, *places.T) & (heights > _LEAST_M)
-        return Dome.of(flat, places[there], heights[there])
+        return Dome.of(
+            flat, places[there], heights[there], whole=domed(site.buildings[number])
+        )
 
     def _domed(
         self, number: int, flat: Polygon, foot: float, dome: Dome

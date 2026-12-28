@@ -32,6 +32,8 @@ _TRIES, _SOME, _FITS = 4000, 2000, 8
 _POINTS, _SHARE, _LOW_M, _LOW_SHARE = 30, 0.4, 3, 0.6
 # Metres that a rim can be past the outline.
 _PAST_M = 1
+# The least share of the radius of an outline that a dome on the whole of it has.
+_WHOLE = 0.93
 # The rims to try, as shares of the radius of the ball. Within the first a dome
 # is too flat to be told from a roof.
 _RIMS = np.linspace(0.75, 1, 11)
@@ -60,10 +62,16 @@ class Dome:
 
     @classmethod
     def of(
-        cls, outline: Polygon, places: np.ndarray, heights: np.ndarray
+        cls,
+        outline: Polygon,
+        places: np.ndarray,
+        heights: np.ndarray,
+        *,
+        whole: bool = False,
     ) -> Self | None:
         """The dome among the points of a building, if there is one. ``places``
-        and the ``outline`` are on the plane."""
+        and the ``outline`` are on the plane. ``whole`` says that there is one, as
+        wide as the outline: its shutters can stand far off the ball."""
         down = np.argsort(-heights)
         cells = np.floor(places[down] / _CELL_M)
         points = np.column_stack([places, heights])
@@ -73,14 +81,15 @@ class Dome:
         start = points.mean(0)
         points = points - start
         room = translate(outline.buffer(_PAST_M), *-start[:2])
+        least = _WHOLE * np.sqrt(outline.area / np.pi) if whole else 0
         chance = np.random.default_rng(0)
         some = points[chance.permutation(len(points))[:_SOME]]
         balls = _balls(some[_groups(some[:, :2], chance)])
-        worth = np.array([_worth(ball, some, room)[0] for ball in balls])
+        worth = np.array([_worth(ball, some, room, least)[0] for ball in balls])
         found = [
-            (*_worth(ball, points, room), ball)
+            (*_worth(ball, points, room, least), ball)
             for first in balls[np.argsort(-worth)[:_FITS]]
-            for ball in _again(first, points, room)
+            for ball in _again(first, points, room, least)
         ]
         if not found:
             return None
@@ -88,7 +97,8 @@ class Dome:
         under = np.hypot(*(points[:, :2] - middle[:2]).T) < rim * radius
         rise = radius * np.sqrt(1 - rim**2)
         share = _LOW_SHARE if radius - rise < _LOW_M else _SHARE
-        if worth < max(_POINTS, share * under.sum()):
+        enough = -np.inf if whole else max(_POINTS, share * under.sum())
+        if worth < enough or not np.isfinite(worth):
             return None
         x, y, up = start + middle
         return cls(
@@ -120,28 +130,34 @@ def _off(ball: np.ndarray, points: np.ndarray) -> np.ndarray:
     return apart / (_OFF_M + _OFF * ball[3])
 
 
-def _worth(ball: np.ndarray, points: np.ndarray, room: Polygon) -> tuple[float, float]:
+def _worth(
+    ball: np.ndarray, points: np.ndarray, room: Polygon, least: float
+) -> tuple[float, float]:
     """How many points are on the dome of a ball, less those off it, with the rim
-    in the ``room`` that is best for it."""
+    in the ``room`` that is best for it, of the ``least`` radius or more."""
     off, radius = _off(ball, points), ball[3]
     counts = np.where(off > 1, -_OVER, np.where(off < -1, -_IN, 1))
-    # The wall under a rim that hangs over it says nothing.
-    counts = np.where(points[:, 2] < ball[2] - _OFF_M, 0, counts)
+    # The wall under a rim that hangs over it says nothing. On a dome that is known,
+    # it would let a ball float over all points.
+    wall = -_IN if least else 0
+    counts = np.where(points[:, 2] < ball[2] - _OFF_M, wall, counts)
     far = np.hypot(*(points[:, :2] - ball[:2]).T) / radius
     sums = (counts * (far < _RIMS[:, None])).sum(1)
     middle = Point(ball[:2])
     free = room.exterior.distance(middle) if room.contains(middle) else 0
     flat = radius * (1 - np.sqrt(1 - _RIMS**2)) < _HIGH_M
-    sums[flat | (_RIMS * radius > free)] = -np.inf
+    sums[flat | (_RIMS * radius > free) | (_RIMS * radius < least)] = -np.inf
     best = int(sums.argmax())
     return float(sums[best]), float(_RIMS[best])
 
 
-def _again(ball: np.ndarray, points: np.ndarray, room: Polygon) -> list[np.ndarray]:
+def _again(
+    ball: np.ndarray, points: np.ndarray, room: Polygon, least: float
+) -> list[np.ndarray]:
     """``ball``, and what fits its own points better and better."""
     out = [ball]
     for _ in range(4):
-        rim = _worth(ball, points, room)[1]
+        rim = _worth(ball, points, room, least)[1]
         far = np.hypot(*(points[:, :2] - ball[:2]).T)
         own = (np.abs(_off(ball, points)) < 1) & (far < rim * ball[3])
         if own.sum() < _POINTS:

@@ -5,6 +5,8 @@
 - The GSI has the tiles of a web map, and no near infrared.
 - The NGS photographs the coasts of the United States before the storms, without
   near infrared: a public bucket has a file for each 45 seconds of arc.
+- NOAA has NAIP for Hawaii. The Planetary Computer lacks Maui, and has an older
+  mosaic of Maunakea, half of it under snow.
 """
 
 import io
@@ -32,7 +34,7 @@ from rasterio.warp import reproject, transform_bounds
 from space_map_data.download.downloader import DownloadError, transient_wait
 
 from .grid import Box
-from .sites import GSI, LINZ, NGS, Photo
+from .sites import GSI, LINZ, NAIP_HAWAII, NGS, Photo
 
 # The photo hosts get two connections at most.
 WORKERS = 2
@@ -65,6 +67,8 @@ _NZ_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
 _NGS = "https://noaa-eri-pds.s3.amazonaws.com"
 # Files along a degree.
 _NGS_SIDE = 80
+
+_NOAA = "https://coastalimagery.blob.core.windows.net/digitalcoast"
 
 _GSI = "https://cyberjapandata.gsi.go.jp/xyz"
 _GSI_ZOOM, _GSI_SIDE = 18, 256
@@ -99,7 +103,8 @@ def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], B
     """What fetches a block of ``photo``, which is a tile on ``ground``."""
     if photo.collection == GSI:
         return _Tiles(photo, client)
-    files = {LINZ: _sheets, NGS: _squares}.get(photo.collection, _items)
+    known = {LINZ: _sheets, NGS: _squares, NAIP_HAWAII: _quarters}
+    files = known.get(photo.collection, _items)
     return partial(
         _from_files, photo, client.headers["User-Agent"], files(photo, client, ground)
     )
@@ -187,10 +192,8 @@ def _items(
     token = _Token(client, photo.collection)
 
     def files(tile: Box) -> Iterator[str]:
-        west, south, east, north = tile.bounds
         for item in items:
-            left, bottom, right, top = item["bbox"]
-            if left <= east and right >= west and bottom <= north and top >= south:
+            if _over(item["bbox"], tile):
                 yield f"{item['assets']['image']['href']}?{token.value()}"
 
     return files
@@ -310,6 +313,38 @@ def ngs_squares(box: Box) -> list[str]:
             math.ceil(-west * _NGS_SIDE), math.floor(-east * _NGS_SIDE), -1
         )
     ]
+
+
+def _quarters(
+    photo: Photo, client: httpx.Client, ground: Box
+) -> Callable[[Box], Iterator[str]]:
+    """The links of NOAA's files on a tile, each a quarter of a sheet."""
+    name = photo.collection
+    index = f"{_NOAA}/{name}/stac/noaa_item_collection_m{name.rpartition('_')[2]}.json"
+    response = client.get(index, timeout=120)
+    response.raise_for_status()
+    # The day is last in a name. Where a quarter is there twice, the older file is
+    # black where the newer one was flown again.
+    items = sorted(
+        response.json()["features"], key=lambda item: item["id"], reverse=True
+    )
+
+    def files(tile: Box) -> Iterator[str]:
+        for item in items:
+            if _over(item["bbox"], tile):
+                yield item["assets"]["data"]["href"]
+
+    if not any(files(ground)):
+        raise DownloadError(f"no file of {name} on {ground}")
+
+    return files
+
+
+def _over(bounds: list[float], tile: Box) -> bool:
+    """Whether some bounds in degrees touch ``tile``."""
+    west, south, east, north = tile.bounds
+    left, bottom, right, top = bounds
+    return left <= east and right >= west and bottom <= north and top >= south
 
 
 class _Tiles:

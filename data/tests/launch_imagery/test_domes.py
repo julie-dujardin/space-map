@@ -69,3 +69,14 @@ class TestDome:
         ground = Dome((3, 4), 5, 10, 15).ground
         assert ground.centroid.distance(Point(3, 4)) < 1e-6
         assert ground.area == pytest.approx(np.pi * 25, rel=0.01)
+
+    def test_one_whose_shutters_hide_it_is_found_where_it_is_known(self):
+        points = _points()
+        far = np.hypot(*(points - (14, 12)).T)
+        hidden = points[:, 0] % 3 < 1.6
+        heights = _with(points, 14, 8) - np.where(hidden, 1.5, 0)
+        circle, there = Point(14, 12).buffer(8), far < 8
+        assert Dome.of(circle, points[there], heights[there]) is None
+        dome = Dome.of(circle, points[there], heights[there], whole=True)
+        assert dome and dome.radius == pytest.approx(8, abs=0.6)
+        assert dome.top == pytest.approx(17, abs=0.4)

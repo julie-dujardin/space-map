@@ -56,6 +56,31 @@ def test_the_sheets_of_a_photo_have_the_scale_of_their_names():
             aerial._sheets(photo, client, Box.over(14, 176, -39.3, 176.1, -39.2))
 
 
+def test_the_newer_file_of_a_quarter_of_a_sheet_comes_first():
+    def answer(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("stac/noaa_item_collection_m9668.json")
+        names = ("m_1_ne_20220328", "m_1_ne_20221110", "m_2_nw_20220428")
+        items = [
+            {
+                "id": name,
+                "bbox": [-155.5, 19.8, -155.4, 19.9]
+                if at < 2
+                else [-155, 19, -154, 20],
+                "assets": {"data": {"href": name}},
+            }
+            for at, name in enumerate(names)
+        ]
+        return httpx.Response(200, json={"features": items})
+
+    photo = sites._naip(2022, 16, 0.6, ("Q4",), sites.NAIP_HAWAII)
+    ground = Box.over(14, -155.47, 19.82, -155.46, 19.83)
+    with _client(answer) as client:
+        links = [*aerial._quarters(photo, client, ground)(ground)]
+        assert links == ["m_1_ne_20221110", "m_1_ne_20220328"]
+        with pytest.raises(DownloadError):
+            aerial._quarters(photo, client, Box.over(14, -157, 21, -156.9, 21.1))
+
+
 class TestTiles:
     @pytest.fixture(autouse=True)
     def _no_waiting(self, monkeypatch):

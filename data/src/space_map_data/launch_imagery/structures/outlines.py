@@ -11,7 +11,7 @@ import httpx
 import pyarrow as pa
 import pyarrow.parquet as pq
 import shapely
-from shapely.affinity import translate
+from shapely.affinity import scale, translate
 
 from ..grid import DEGREE_M, Box
 from .fetch import fetched
@@ -64,11 +64,21 @@ def read(path: Path) -> list[dict]:
     return [row | {"geometry": shape} for row, shape in zip(rows, shapes, strict=True)]
 
 
-def moved(row: dict, east: float, north: float) -> dict:
-    """``row`` with its outline some metres away."""
+def moved(row: dict, east: float, north: float, across: float = 0) -> dict:
+    """``row`` with its outline some metres away, or a circle ``across`` metres wide
+    there, which is `domed`."""
     shape = row["geometry"]
-    across = DEGREE_M * math.cos(math.radians(shape.centroid.y))
-    return row | {"geometry": translate(shape, east / across, north / DEGREE_M)}
+    shrink = math.cos(math.radians(shape.centroid.y))
+    if across:
+        circle = shape.centroid.buffer(across / DEGREE_M / 2, quad_segs=12)
+        row, shape = row | {"domed": True}, scale(circle, 1 / shrink)
+    east, north = east / shrink / DEGREE_M, north / DEGREE_M
+    return row | {"geometry": translate(shape, east, north)}
+
+
+def domed(row: dict) -> bool:
+    """Whether a dome is on all of its outline, though the lidar has it roughly."""
+    return row.get("domed", False)
 
 
 def unmapped(name: str, height: float, lon: float, lat: float, across: float) -> dict:

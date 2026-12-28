@@ -27,6 +27,7 @@ from .structures.config import (
     KITT_PEAK,
     MAHIA,
     MASSEYS,
+    MAUNAKEA,
     STARBASE,
     TANEGASHIMA,
     UCHINOURA,
@@ -60,9 +61,11 @@ _MAX_TILES = 64
 # Pads that GCAT places worse than this are left out.
 _PAD_ERROR_DEG = 0.01
 
-# Collections of photos: LINZ's of a region, the GSI's yearly tiles, and the
-# part of the NGS's survey of the coasts that has the south of Texas.
+# Collections of photos: LINZ's of a region, the GSI's yearly tiles, the part of
+# the NGS's survey of the coasts that has the south of Texas, and NOAA's copy of
+# NAIP for Hawaii.
 LINZ, GSI, NGS = "hawkes-bay", "nendophoto", "GC2601a"
+NAIP_HAWAII = "HI_NAIP_2021_9668"
 # The finest level that the edge of the water is read at.
 _EDGE_LEVEL = 15
 
@@ -131,9 +134,15 @@ class ImagerySite:
         return HOSTED_LEVEL if self.host else PHOTO_LEVEL
 
 
-def _naip(year: int, level: int, metres: float, seasons: tuple[str, ...]) -> Photo:
+def _naip(
+    year: int,
+    level: int,
+    metres: float,
+    seasons: tuple[str, ...],
+    collection: str = "naip",
+) -> Photo:
     return Photo(
-        collection="naip",
+        collection=collection,
         year=year,
         level=level,
         metres=metres,
@@ -269,6 +278,25 @@ _WITHOUT_PAD = (
         ),
         _naip(2023, 16, 0.3, ("Q2",)),
         KITT_PEAK,
+    ),
+    ImagerySite(
+        "maunakea",
+        "Maunakea Observatories",
+        (
+            # Keck, Subaru, the SMA, JCMT, CFHT, Gemini North and UKIRT, then the
+            # VLBA.
+            (-155.47441, 19.8263),
+            (-155.47611, 19.82556),
+            (-155.478, 19.8243),
+            (-155.47705, 19.82286),
+            (-155.46889, 19.82528),
+            (-155.46906, 19.82381),
+            (-155.47069, 19.8225),
+            (-155.4555, 19.80138),
+        ),
+        _naip(2022, 16, 0.6, ("Q4",), NAIP_HAWAII),
+        MAUNAKEA,
+        lava=True,
     ),
 )
 

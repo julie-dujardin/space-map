@@ -6,7 +6,7 @@ import pytest
 import shapely
 
 from space_map_data.launch_imagery.grid import DEGREE_M, Box
-from space_map_data.launch_imagery.structures import fitting, lidar
+from space_map_data.launch_imagery.structures import fitting, lidar, outlines
 
 WEST, NORTH = -111.6, 31.96
 AREA = Box.over(16, WEST, NORTH - 0.002, WEST + 0.002, NORTH)
@@ -45,7 +45,7 @@ def moved(monkeypatch):
         return np.stack([top, low]).astype(np.float32)
 
     monkeypatch.setattr(lidar, "cells", cells)
-    known = SimpleNamespace(moved=(("known", 1, 1),))
+    known = SimpleNamespace(moved=(("known", 1, 1),), bare=("rock",))
     files: Any = SimpleNamespace(structures=known, lidar=lambda _box: [[]])
 
     def fit(*outlines: shapely.Polygon, **extra) -> list[tuple[float, float]]:
@@ -96,3 +96,31 @@ class TestFitted:
     @pytest.mark.parametrize("extra", [{"id": "known"}, {"sources": None}])
     def test_one_that_was_placed_by_hand_stays(self, moved, extra):
         assert moved(_box(48, 64, 20, 12), **extra) == [(0, 0)]
+
+
+class TestHoled:
+    def _rows(self, *outlines: tuple[str, shapely.Polygon]) -> list[shapely.Geometry]:
+        rows = [{"id": name, "geometry": shape} for name, shape in outlines]
+        return [row["geometry"] for row in fitting._holed(rows, ("rock",))]
+
+    def test_offices_have_a_hole_for_the_dome_in_them(self):
+        dome = _box(65, 62, 6, 6)
+        offices, kept = self._rows(("offices", HOUSE), ("dome", dome))
+        assert kept == dome
+        assert offices.equals(HOUSE.difference(dome))
+
+    def test_what_is_bare_or_only_beside_makes_none(self):
+        beside = _box(75, 62, 10, 6)
+        for name, other in (("rock", _box(65, 62, 6, 6)), ("beside", beside)):
+            assert self._rows(("offices", HOUSE), (name, other)) == [HOUSE, other]
+
+
+def test_an_outline_can_be_replaced_by_the_circle_of_its_dome():
+    row = {"id": "dome", "geometry": HOUSE}
+    circle = outlines.moved(row, 5, -7, 30)
+    assert outlines.domed(circle) and not outlines.domed(outlines.moved(row, 5, -7))
+    west, south, east, north = circle["geometry"].bounds
+    assert (east - west) * EAST_M == pytest.approx(30, abs=0.1)
+    assert (north - south) * DEGREE_M == pytest.approx(30, abs=0.1)
+    off = np.subtract(circle["geometry"].centroid.coords[0], HOUSE.centroid.coords[0])
+    assert off * (EAST_M, DEGREE_M) == pytest.approx((5, -7), abs=0.05)

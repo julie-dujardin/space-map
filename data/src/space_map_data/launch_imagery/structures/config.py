@@ -193,8 +193,9 @@ class Structures:
     # Metres of buildings in the photo, by id, where the map has another height.
     heights: tuple[tuple[str, float], ...] = ()
     # Metres east and north from where the map has an outline, by id, to where the
-    # lidar has the building.
-    moved: tuple[tuple[str, float, float], ...] = ()
+    # lidar has the building. Then the metres across of a dome that the map has
+    # too small or square, or whose shutters hide its ball from the lidar.
+    moved: tuple[tuple[str, float, float] | tuple[str, float, float, float], ...] = ()
     # Settlements of low houses under tall trees, whose crowns the lidar has.
     wooded: tuple[Box, ...] = ()
     # Metres of the tallest tree in the lidar, where they are over the usual 25.
@@ -894,6 +895,93 @@ KITT_PEAK = Structures(
     # Crowns have a median of 0.35 north of the summit, and 0.07 to 0.10 where it
     # burnt in June 2022.
     alive=0.22,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
+
+MAUNAKEA = Structures(
+    lidar="HI_Hawaii_Island_2017",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 2228, 6383, 2237, 6393),
+    flights=(
+        Flight(
+            2022,
+            # Of the USDA's seams, whose strips go to the south-east.
+            day="2022-11-10",
+            # The sun at 10:11 there.
+            shadows=((-155.4722, 19.826, -0.67, 0.82),),
+            # From the domes of the lidar to those of the photo: their shutters
+            # mislead the search.
+            leans=(
+                ("1689808a-9841-4718-b970-e621f2c1d53b", 0.2, 0.27),  # Keck I
+                ("d0134294-1a4a-4028-a1e0-b79b0a4abb90", 0.25, 0.33),  # Keck II
+                ("f5c9e959-b80d-4bb3-8b84-b371159457a4", 0.22, 0.3),
+                ("da54c508-ec87-4cfd-8a54-1b9dda6f5a6d", 0.17, 0.35),  # the IRTF
+                ("a53faee5-b201-46b7-a547-70b0a1b15997", 0.39, 0.54),  # the CFHT
+                ("e620becd-e375-4480-9425-593a3ca25216", 0.34, 0.52),  # Gemini North
+                ("6d59c697-3ede-40ec-8c92-f0b2c56b88da", 0.34, 0.52),
+                (
+                    "8c7a6c0d-21d6-4c50-8d2b-b195c5d84cb7",
+                    0.31,
+                    0.27,
+                ),  # the 2.2 m of the university
+                ("2b34edb1-9192-42e7-8832-0cfcdb065548", 0.31, 0.27),
+                ("b51268e4-8963-4d66-9cce-335c963d1802", 0.3, 0.27),  # the UKIRT
+                ("693e68e6-ea8c-4f58-b795-f81fa17486d8", 0.15, 0.1),
+            ),
+        ),
+    ),
+    # What the lidar of 2017 has: domes of steel, or that the map has too small.
+    moved=(
+        ("1689808a-9841-4718-b970-e621f2c1d53b", -0.7, -7.8, 37),  # Keck I
+        ("d0134294-1a4a-4028-a1e0-b79b0a4abb90", -1.2, -8.1, 37.4),  # Keck II
+        ("f5c9e959-b80d-4bb3-8b84-b371159457a4", -1, -7.8),  # what is between them
+        ("e620becd-e375-4480-9425-593a3ca25216", -3.8, -9.9, 38),  # Gemini North
+        (
+            "8c7a6c0d-21d6-4c50-8d2b-b195c5d84cb7",
+            -0.9,
+            -5.9,
+            17.6,
+        ),  # the 2.2 m of the university
+        (
+            "a2313c43-23aa-447a-baf9-73e159217fb2",
+            1.7,
+            9.4,
+            19.4,
+        ),  # the Caltech Submillimeter Observatory
+    ),
+    bare=(
+        # The dishes of the Submillimeter Array, which move from pad to pad.
+        "19dc5aa1-9a5d-44d3-a7c7-f13746dc28b0",
+        "40d82b62-24ab-459e-8bb6-105e18f0ff5a",
+        "40dc3182-75c9-4d98-a5a9-a618b5ebfb40",
+        "4383fceb-678f-4697-ae26-014ed24d2531",
+        "57e3a66b-7392-4dce-9b9a-aeaae90e3020",
+        "62a203b0-7ca7-4941-94c6-650e5c86640c",
+        "6936ec08-4dd6-4630-a63b-4297152e3f93",
+        "6e9de614-0ed0-4582-b003-f09c74e42822",
+        "a67c2705-9f45-42bb-b457-beb3117fbd46",
+        "a9f7647b-c644-4950-bfb7-a383d37ff509",
+        "dda0bf02-454e-4928-b6c1-cf449e830b97",
+        "ec5b57f1-1665-4e58-b3bc-08a46e06b570",
+        "ae2e2baa-1f96-4ef8-a2e6-13230e814a7a",  # the dish of the VLBA, which turns
+        "60b24120-1672-41a2-aefb-467876928496",  # a cut in the ground beside Keck
+        "2091787b-7504-4321-a39d-e3be66a896b2",  # nothing, beside the 2.2 m
+    ),
+    # As at Kitt Peak, on the ground of the map, which is 2 m over that of the lidar.
+    models=(
+        Model(
+            "Deep Space Network 34-meter/Deep Space Network 34-meter.glb",
+            lon=-155.4554868,
+            lat=19.8013693,
+            height=3723.8,
+            heading=0,
+            scale=25 / 34,
+            pictured=(-155.455498, 19.80134, 32),
+        ),
+    ),
     fitted=True,
     hilly=True,
     domes=True,
