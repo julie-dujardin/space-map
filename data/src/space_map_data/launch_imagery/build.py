@@ -71,6 +71,7 @@ _LATER = {
     "host",
     "ground",
     "near_km",
+    "lava",
     "older_lidar",
     "day",
     "leans",
@@ -346,6 +347,7 @@ class SiteBuilder:
                 self.sources.sea,
                 {q: self.served.read(q, self.wide.at(9))[..., 3] for q in QUARTERS},
                 self.wide,
+                lava=self.site.lava,
             )
             for quarter, mask in masks.items():
                 self.store.keep(f"water-{quarter}", mask)

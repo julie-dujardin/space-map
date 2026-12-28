@@ -112,6 +112,8 @@ class ImagerySite:
     ground: tuple[tuple[float, float], ...] = ()
     # How far the photo goes from a place, where that is less than usual.
     near_km: float | None = None
+    # Whether its ground is as dark as water: black lava, and the shade of cliffs.
+    lava: bool = False
 
     @property
     def wide_id(self) -> str:

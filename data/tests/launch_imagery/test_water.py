@@ -6,6 +6,7 @@ from space_map_data.download.providers.images.earth_sentinel2 import NODATA
 from space_map_data.launch_imagery import water
 from space_map_data.launch_imagery.cap import CapBox
 from space_map_data.launch_imagery.grid import Box
+from space_map_data.launch_imagery.ground import noon_sun
 
 # Four tiles of the map's first site level: the rim takes 3 km of each side.
 BOX = Box(11, 0, 1024 * 1024, 1024, 1024 * 1024 + 1024)
@@ -27,6 +28,11 @@ def _seasons() -> tuple[dict, dict, np.ndarray]:
     return colours, infrareds, light
 
 
+def _high(box: Box) -> list[str]:
+    """The quarters with the highest sun."""
+    return sorted(QUARTERS, key=lambda quarter: noon_sun(quarter, box))[-2:]
+
+
 def _masks(colours: dict, infrareds: dict, light: np.ndarray, box: Box = BOX) -> dict:
     coarse = box.at(9).shape
     served = {quarter: np.zeros(coarse, np.uint8) for quarter in QUARTERS}
@@ -45,6 +51,36 @@ class TestSeasonMasks:
             assert mask[POND].min() > 200
             assert mask[580:600, 600:640].max() < 60
             assert mask[DRY] == 0
+
+    def test_lava_and_shade_are_ground_and_a_pond_and_the_deep_sea_are_not(self):
+        colours, infrareds, light = _seasons()
+        lava, cliff = np.s_[300:400, 200:300], np.s_[600:700, 200:300]
+        pond, deep = np.s_[500:520, 380:400], np.s_[:, 512:]
+        for quarter in QUARTERS:
+            summer = quarter in _high(BOX)
+            colours[quarter][lava], infrareds[quarter][lava] = 310, 300
+            colours[quarter][cliff] = 1700 if summer else 900
+            infrareds[quarter][cliff] = 2700 if summer else 550
+            # Its glint, and a sea too dark to have a colour.
+            colours[quarter][pond] = 760 if summer else 300
+            infrareds[quarter][pond] = 720 if summer else 100
+            colours[quarter][deep] = infrareds[quarter][deep] = 60
+        coarse = BOX.at(9).shape
+        sea = np.zeros(coarse, bool)
+        sea[:, 128:] = True
+        # Waves, where the map has water.
+        served = {
+            quarter: np.where(sea, 255, 0).astype(np.uint8) for quarter in QUARTERS
+        }
+        sea[130:150, 160:180] = False
+        masks = water.season_masks(
+            colours, infrareds, light, sea, served, BOX, lava=True
+        )
+        for mask in masks.values():
+            assert mask[lava].max() == 0
+            assert mask[cliff].max() == 0
+            assert mask[pond].min() > 150
+            assert mask[100:900, 530:750].min() > 200
 
     def test_a_lagoon_with_plants_in_one_season_stays_water(self):
         colours, infrareds, light = _seasons()

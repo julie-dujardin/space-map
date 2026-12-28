@@ -26,6 +26,10 @@ _ICE = 1500
 # Near infrared * 10 000 up to which water is sure where snow leaves only one
 # season with a high sun to see it: grey rock can pass for water.
 _SURE = 300
+# Near infrared * 10 000 from which it is land in the sun.
+_LIT = 1500
+# Metres from the sea where the shore can be.
+_SHORE_M = 100
 # Least pixels of a water.
 _LEAST = 4
 # Metres from Sentinel-2's edge of a water where the photo places it.
@@ -46,14 +50,43 @@ def near_built(light: np.ndarray, water: np.ndarray, box: Box) -> np.ndarray:
 def _look(colour: np.ndarray, infrared: np.ndarray) -> np.ndarray:
     """Water of one season: dark in the near infrared. A pond of tannin is
     dark in green too, so the index only has to not say plants."""
+    near = infrared[..., 0].astype(np.float32)
+    return _dark(near) * ramp(_index(colour, infrared), -0.35, -0.1)
+
+
+def _index(colour: np.ndarray, infrared: np.ndarray) -> np.ndarray:
     green = colour[..., 1].astype(np.float32)
     near = infrared[..., 0].astype(np.float32)
-    index = (green - near) / np.maximum(green + near, 150)
-    return _dark(near) * ramp(index, -0.35, -0.1)
+    return (green - near) / np.maximum(green + near, 150)
+
+
+def _no_lava(
+    colours: Mapping[str, np.ndarray], infrareds: Mapping[str, np.ndarray], box: Box
+) -> np.ndarray:
+    """Where the index is high in two seasons, which lava never has, and one with a
+    high sun is dark, which the shade of a cliff is not."""
+    index = np.stack([_index(colours[q], infrareds[q]) for q in infrareds])
+    index.partition(-2, axis=0)
+    summer = sorted(infrareds, key=lambda quarter: noon_sun(quarter, box))[-2:]
+    near = np.stack([infrareds[quarter][..., 0] for quarter in summer])
+    # Without data in one, the other says it.
+    near = np.where(near == NODATA, _LIT, near).min(0).astype(np.float32)
+    return ramp(index[-2], 0.1, 0.18) * ramp(near, _LIT, 1000)
+
+
+def _inland(sea: np.ndarray, served: Mapping[str, np.ndarray], box: Box) -> np.ndarray:
+    """The ground past the shore. Waves leave holes in the ``sea``, which the map
+    does not have."""
+    water = (sea | lasting(served, 127)).astype(np.uint8)
+    _, parts = cv2.connectedComponents(water, connectivity=8)
+    side = 2 * round(_SHORE_M / box.at(9).metres) + 1
+    shore = np.isin(parts, np.unique(parts[sea])).astype(np.uint8)
+    shore = cv2.dilate(shore, np.ones((side, side)))
+    return cv2.resize(shore, box.shape[::-1], interpolation=cv2.INTER_NEAREST) == 0
 
 
 def _dark(near: np.ndarray) -> np.ndarray:
-    return ramp(near, 1500, 500)
+    return ramp(near, _LIT, 500)
 
 
 def _without_gaps(
@@ -87,17 +120,25 @@ def season_masks(
     sea: np.ndarray,
     served: Mapping[str, np.ndarray],
     box: Box,
+    *,
+    lava: bool = False,
 ) -> dict[str, np.ndarray]:
     """The mask of each quarter on ``box``, 0..255. ``light`` is the year's
     brightness, ``sea`` and ``served`` the sea and the masks of the map at its
-    finest level."""
+    finest level. ``lava`` says that the ground can be as dark as water, by itself
+    or in the shade of a cliff."""
     looks, gaps = {}, {}
     iced = np.zeros(box.shape, np.uint8)
     bare = np.zeros(box.shape, np.uint8)
     sunny = [quarter for quarter in infrareds if has_high_sun(quarter, box)]
     winter = sorted(infrareds, key=lambda quarter: noon_sun(quarter, box))[:2]
+    wet = np.float32(1)
+    if lava:
+        # The deep sea is as dark as lava too.
+        inland = _inland(sea, served, box)
+        wet = np.where(inland, _no_lava(colours, infrareds, box), wet)
     for quarter, infrared in infrareds.items():
-        look = _look(colours[quarter], infrared)
+        look = _look(colours[quarter], infrared) * wet
         looks[quarter] = np.rint(look * 255).astype(np.uint8)
         gap = infrared[..., 0] == NODATA
         gaps[quarter] = cv2.dilate(gap.astype(np.uint8), np.ones((3, 3))) > 0
