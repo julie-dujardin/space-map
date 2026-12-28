@@ -681,7 +681,6 @@ class TextureProcessor:
                 entry.get("lat_range"),
                 entry.get("dead_columns"),
                 [[src.parent / name for name in row] for row in layer_grid(entry)],
-                entry.get("gap_width"),
                 [src.parent / name for name in entry.get("masks", [])],
             )
         elif "units" in entry:

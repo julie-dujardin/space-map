@@ -1387,16 +1387,6 @@ class TestColourFromScale:
         grey = (np.asarray(colour_values(path, self.SCALE)) == 72).all(-1)
         assert np.array_equal(grey, values == -32768)
 
-    def test_an_entry_can_have_wider_gaps_filled(self, tmp_path):
-        values = np.full((4, 40), 500)
-        values[:, 10:22] = -32768
-        path = self._raster(tmp_path / "a.tif", values)
-        grey = (np.asarray(colour_values(path, self.SCALE)) == 72).all(-1)
-        assert grey.sum() == 4 * 12
-        assert (
-            np.asarray(colour_values(path, self.SCALE, gap_width=12)) == [50, 100, 0]
-        ).all()
-
     def test_ground_with_no_value_in_the_mask_is_a_gap(self, tmp_path):
         values = np.full((4, 40), 500)
         spoilt, blank = values.copy(), values.copy()
@@ -1841,18 +1831,6 @@ class TestRepairThinGaps:
         elev, finite = self._grid(nan_cols=range(2, 14))
         repair_thin_gaps(elev, finite)
         assert not np.isfinite(elev[:, 7]).any()
-
-    def test_a_wide_gap_goes_evenly_from_side_to_side(self):
-        elev = np.array([[1, 1, *[np.nan] * 9, 11, 11]] * 4, np.float32)
-        repair_thin_gaps(elev, np.isfinite(elev), 10)
-        assert np.allclose(elev[:, 1:12], np.arange(1, 12), atol=0.3)
-
-    def test_a_gap_over_the_given_width_keeps_its_core(self):
-        elev = np.full((4, 40), 5, np.float32)
-        elev[:, 10:30] = np.nan
-        repair_thin_gaps(elev, np.isfinite(elev), 10)
-        assert np.isnan(elev[0]).sum() == 10
-        assert np.nanmax(elev) == np.nanmin(elev) == 5
 
     def test_fully_mapped_grid_is_untouched(self):
         elev, finite = self._grid()

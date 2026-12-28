@@ -376,16 +376,6 @@ def check_layer(entry: dict, where: str) -> None:
         if not coloured:
             raise ValueError(f"{where}: `values` needs `colour_from_scale`")
     _check_reduced(entry, where)
-    if "gap_width" in entry and not (
-        coloured
-        and type(entry["gap_width"]) is int
-        and entry["gap_width"] > 0
-        # A gap is filled from both sides at once.
-        and entry["gap_width"] % 2 == 0
-    ):
-        raise ValueError(
-            f"{where}: `gap_width` is an even number of pixels, of a map of values"
-        )
     if "masks" in entry and not (coloured and isinstance(entry["masks"], list)):
         raise ValueError(f"{where}: `masks` are files, for a map of values")
     _check_chart(entry, where)

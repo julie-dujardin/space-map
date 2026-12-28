@@ -40,10 +40,8 @@
 #
 # `reduced` fetches a small copy of a TIFF that is far larger than its map
 # (`_check_reduced`). A copy on disk is kept, so with other values it needs
-# another `file` name. `gap_width` is the widest gap that is filled in a map of
-# values, an even number of pixels of the file, or of the averaged one if it is
-# very wide. Without it every gap is grey. `masks` names files of other maps on the same grid:
-# ground with no value in one of them has none here.
+# another `file` name. A gap in a map of values is grey. `masks` names files of
+# other maps on the same grid: ground with no value in one of them has none here.
 #
 # `lat_range` is the band of latitude that a map covers. The ground outside it
 # is grey, and so is ground at the `nodata` level of a grey map.
@@ -883,8 +881,8 @@ bodies:
   - id: probe-94793728  # SELENE (Kaguya)
     instrument: Multiband Imager
   license: Free use with attribution
-  attribution: "ISAS/JAXA. JAXA/SELENE (Kaguya) Multiband Imager; mineral maps by Lemelin et al. (2016), 47th LPSC, abstract 2994, and Lemelin et al. (2019), Planetary and Space Science 165, 230-243, doi:10.1016/j.pss.2018.10.003. Gaps filled and coloured by spacemap.co."
-  description: "Iron at the surface of the Moon, as the share of iron oxide (FeO) in the weight of the soil, worked out from its colours in camera images. It shows far smaller features than the map from gamma rays, and both have the same scale. The dark lava plains hold the most. Narrow gaps between the camera's passes are filled from the ground beside them. The map stops at 50° of latitude."
+  attribution: "ISAS/JAXA. JAXA/SELENE (Kaguya) Multiband Imager; mineral maps by Lemelin et al. (2016), 47th LPSC, abstract 2994, and Lemelin et al. (2019), Planetary and Space Science 165, 230-243, doi:10.1016/j.pss.2018.10.003. Coloured by spacemap.co."
+  description: "Iron at the surface of the Moon, as the share of iron oxide (FeO) in the weight of the soil, worked out from its colours in camera images. It shows far smaller features than the map from gamma rays, and both have the same scale. The dark lava plains hold the most. Narrow gaps between the camera's passes have no data. The map stops at 50° of latitude."
   variant: iron-detailed
   layer:
     kind: composition
@@ -905,7 +903,6 @@ bodies:
   reduced: {step: 20, nodata: 21.937656, valid: [1, 24]}
   # Strips beside the gaps are spoilt, and no map alone shows all of them.
   masks: [Lunar_Kaguya_MIMap_MineralDeconv_OpticalMaturityIndex_50N50S_step20.tif]
-  gap_width: 18
   lat_range: [-50, 50]
   file: Lunar_Kaguya_MIMap_MineralDeconv_FeOWeightPercent_50N50S_step20.tif
   type: cylindrical
@@ -919,8 +916,8 @@ bodies:
   - id: probe-94793728  # SELENE (Kaguya)
     instrument: Multiband Imager
   license: Free use with attribution
-  attribution: "ISAS/JAXA. JAXA/SELENE (Kaguya) Multiband Imager; mineral maps by Lemelin et al. (2016), 47th LPSC, abstract 2994, and Lemelin et al. (2019), Planetary and Space Science 165, 230-243, doi:10.1016/j.pss.2018.10.003. Gaps filled and coloured by spacemap.co."
-  description: "Plagioclase, the pale mineral of the lunar highlands, as its share among the four minerals that were mapped: plagioclase, olivine and two pyroxenes. It is not a share of the whole rock. The highlands are rich in it, and the dark lava plains are poor. Worked out from colours in camera images. Narrow gaps between the camera's passes are filled from the ground beside them. The map stops at 50° of latitude."
+  attribution: "ISAS/JAXA. JAXA/SELENE (Kaguya) Multiband Imager; mineral maps by Lemelin et al. (2016), 47th LPSC, abstract 2994, and Lemelin et al. (2019), Planetary and Space Science 165, 230-243, doi:10.1016/j.pss.2018.10.003. Coloured by spacemap.co."
+  description: "Plagioclase, the pale mineral of the lunar highlands, as its share among the four minerals that were mapped: plagioclase, olivine and two pyroxenes. It is not a share of the whole rock. The highlands are rich in it, and the dark lava plains are poor. Worked out from colours in camera images. Narrow gaps between the camera's passes have no data. The map stops at 50° of latitude."
   variant: plagioclase
   layer:
     kind: composition
@@ -943,7 +940,6 @@ bodies:
   masks:
   - Lunar_Kaguya_MIMap_MineralDeconv_OpticalMaturityIndex_50N50S_step20.tif
   - Lunar_Kaguya_MIMap_MineralDeconv_FeOWeightPercent_50N50S_step20.tif
-  gap_width: 18
   lat_range: [-50, 50]
   file: Lunar_Kaguya_MIMap_MineralDeconv_PlagioclasePercent_50N50S_step20.tif
   type: cylindrical
@@ -957,8 +953,8 @@ bodies:
   - id: probe-94793728  # SELENE (Kaguya)
     instrument: Multiband Imager
   license: Free use with attribution
-  attribution: "ISAS/JAXA. JAXA/SELENE (Kaguya) Multiband Imager; mineral maps by Lemelin et al. (2016), 47th LPSC, abstract 2994, and Lemelin et al. (2019), Planetary and Space Science 165, 230-243, doi:10.1016/j.pss.2018.10.003. Gaps filled and coloured by spacemap.co."
-  description: "How fresh the ground of the Moon is, from its brightness in red and infrared light. The solar wind and tiny impacts darken and redden the soil over time. Young craters and their rays have dug up fresh ground, and are bright here. The index has no unit. Narrow gaps between the camera's passes are filled from the ground beside them. The map stops at 50° of latitude."
+  attribution: "ISAS/JAXA. JAXA/SELENE (Kaguya) Multiband Imager; mineral maps by Lemelin et al. (2016), 47th LPSC, abstract 2994, and Lemelin et al. (2019), Planetary and Space Science 165, 230-243, doi:10.1016/j.pss.2018.10.003. Coloured by spacemap.co."
+  description: "How fresh the ground of the Moon is, from its brightness in red and infrared light. The solar wind and tiny impacts darken and redden the soil over time. Young craters and their rays have dug up fresh ground, and are bright here. The index has no unit. Narrow gaps between the camera's passes have no data. The map stops at 50° of latitude."
   variant: optical-maturity
   layer:
     kind: composition
@@ -972,7 +968,6 @@ bodies:
   # Values over 0.6 are from spoilt strips.
   reduced: {step: 20, nodata: 0, valid: [0, 0.6]}
   masks: [Lunar_Kaguya_MIMap_MineralDeconv_FeOWeightPercent_50N50S_step20.tif]
-  gap_width: 18
   lat_range: [-50, 50]
   file: Lunar_Kaguya_MIMap_MineralDeconv_OpticalMaturityIndex_50N50S_step20.tif
   type: cylindrical

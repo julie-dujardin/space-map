@@ -70,7 +70,6 @@ def _reduced(**change: object) -> dict:
         "download_url": "https://maps.test/large.tif",
         "values": {"ends": [0, 1], "scale": 100},
         "reduced": {"step": 20, "nodata": 0, "valid": [0, 0.6]} | change,
-        "gap_width": 20,
     }
 
 
@@ -231,10 +230,7 @@ class TestCheckLayer:
             (_reduced(step=1), "is a number of rows"),
             (_reduced(valid=[1, 0]), "is \\[lowest, highest\\]"),
             (_reduced(rows=3), "has a `step`"),
-            (_reduced() | {"gap_width": 0}, "is an even number"),
-            (_reduced() | {"gap_width": 9}, "is an even number"),
             ({"reduced": {"step": 2, "nodata": 0}}, "needs `colour_from_scale`"),
-            ({"gap_width": 20}, "is an even number"),
             ({"masks": ["b.tif"]}, "for a map of values"),
             (_reduced() | {"masks": "b.tif"}, "are files"),
             ({"values": {"shape": [2, 4], "label": "fits"}}, "is `pds3`"),

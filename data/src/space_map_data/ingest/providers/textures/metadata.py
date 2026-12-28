@@ -26,7 +26,6 @@ _DRAWING_KEYS = (
     "lat_range",
     "dead_column",
     "dead_columns",
-    "gap_width",
     "masks",
     "nodata",
     "grid",
@@ -135,9 +134,9 @@ def drawing_digest(entry: dict) -> str | None:
         )
         if entry["layer"]["scale"].get("log"):
             drawing["log"] = True
-        # The other maps have no gap besides the ones they name.
+        # The other maps have no gap besides the columns they name.
         if not (
-            {"gap_width", "dead_columns"} & entry.keys()
+            "dead_columns" in entry
             or {"harmonics", "gravity"} & entry.get("values", {}).keys()
         ):
             drawing["gaps"] = "grey"
