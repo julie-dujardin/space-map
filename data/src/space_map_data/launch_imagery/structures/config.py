@@ -1054,3 +1054,41 @@ PALOMAR = Structures(
     hilly=True,
     domes=True,
 )
+
+LICK = Structures(
+    lidar="CA_SantaClaraCounty_2020",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 5307, 4789, 5316, 4796),
+    flights=(
+        Flight(
+            2024,
+            Seams("2024_California_Image_Dates", _CALIFORNIA),
+            height_km=3.2,
+        ),
+        Flight(
+            2022,
+            Seams("Seamlines_ca06_2022", _CALIFORNIA),
+            height_km=3.2,
+            cost=0.3,
+        ),
+        Flight(
+            2020,
+            Seams("2020_California_Image_Dates", _CALIFORNIA),
+            height_km=5.5,
+            cost=0.5,
+        ),
+        Flight(
+            2018,
+            Seams("2018_California_Image_Dates", _CALIFORNIA),
+            height_km=6,
+            cost=0.6,
+        ),
+    ),
+    # Crowns have a median of 0.36 to 0.40 north of the ridge, and 0.13 where it burnt in
+    # August 2020. Shrubs that grew back are under 0.25.
+    alive=0.25,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)

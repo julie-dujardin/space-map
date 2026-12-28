@@ -26,6 +26,7 @@ from .structures.config import (
     CAPE_CANAVERAL,
     HALEAKALA,
     KITT_PEAK,
+    LICK,
     MAHIA,
     MASSEYS,
     MAUNAKEA,
@@ -326,6 +327,22 @@ _WITHOUT_PAD = (
         ),
         _naip(2022, 16, 0.6, ("Q2",)),
         PALOMAR,
+    ),
+    ImagerySite(
+        "lick",
+        "Lick Observatory",
+        (
+            # Shane, the 36-inch refractor and the Nickel, then the Crossley, the
+            # Automated Planet Finder and KAIT.
+            (-121.63714, 37.34304),
+            (-121.64300, 37.34110),
+            (-121.64287, 37.34173),
+            (-121.64426, 37.33824),
+            (-121.63826, 37.34254),
+            (-121.63482, 37.34334),
+        ),
+        _naip(2024, 16, 0.6, ("Q2",)),
+        LICK,
     ),
 )
 
