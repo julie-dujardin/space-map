@@ -403,6 +403,22 @@ _WITHOUT_PAD = (
         _naip(2024, 16, 0.3, ("Q2",)),
         APACHE_POINT,
     ),
+    ImagerySite(
+        "roque-de-los-muchachos",
+        "Roque de los Muchachos Observatory",
+        (
+            # GTC, Galileo, the Nordic one, Herschel and Newton, then the
+            # Cherenkov telescopes.
+            (-17.89203, 28.75661),
+            (-17.88814, 28.75400),
+            (-17.88508, 28.75728),
+            (-17.88174, 28.76066),
+            (-17.87750, 28.76222),
+            (-17.89150, 28.76156),
+        ),
+        _pnoa(2024, 0.2, ("Q2",)),
+        lava=True,
+    ),
 )
 
 
