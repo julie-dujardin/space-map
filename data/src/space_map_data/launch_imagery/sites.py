@@ -128,6 +128,8 @@ class ImagerySite:
     near_km: float | None = None
     # Whether its ground is as dark as water: black lava, and the shade of cliffs.
     lava: bool = False
+    # Whether its shade is so wide and deep that Sentinel-2 has it below zero.
+    cliffs: bool = False
 
     @property
     def wide_id(self) -> str:
@@ -409,6 +411,7 @@ _WITHOUT_PAD = (
         ),
         _naip(2022, 16, 0.6, ("Q2",)),
         MOUNT_WILSON,
+        cliffs=True,
     ),
     ImagerySite(
         "lick",
@@ -467,6 +470,7 @@ _WITHOUT_PAD = (
         ),
         _pnoa(2024, 0.2, ("Q2",)),
         lava=True,
+        cliffs=True,
     ),
     ImagerySite(
         "teide",

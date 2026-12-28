@@ -80,6 +80,36 @@ class TestRepaired:
         _, unseen = ground.repaired(seasons, "a", snow=True)
         assert unseen[20:30, 20:30].all()
 
+    def test_lit_rock_stays_where_the_other_seasons_are_in_shade(self):
+        seasons = _seasons()
+        for name in ("b", "c", "d"):
+            seasons[name][60:140, 60:140] = -40
+        seasons["a"][60:140, 60:140] = 100
+        seasons["a"][98:101, 98:101] = 900
+        out, _ = ground.repaired(seasons, "a", snow=False)
+        assert out[99, 99].max() < 200
+        out, _ = ground.repaired(seasons, "a", snow=False, cliffs=True)
+        assert np.allclose(out[99, 99], 900)
+
+    def test_shade_below_zero_is_dark_and_keeps_its_order(self):
+        seasons = _seasons()
+        shade = np.linspace(-300, 400, 80).astype(np.int16)
+        for values in seasons.values():
+            values[60:140, 60:140] = shade[:, None, None]
+        out, _ = ground.repaired(seasons, "a", snow=False, cliffs=True)
+        column = out[60:140, 100, 0]
+        assert column.min() > 0
+        assert (np.diff(column) > 0).all()
+        assert np.allclose(column[shade > 200], shade[shade > 200])
+
+    def test_a_wide_cloud_goes_and_fills_no_hole(self):
+        seasons = _seasons()
+        seasons["a"][60:140, 60:140] = 7000
+        seasons["b"][80:120, 80:120] = NODATA
+        for quarter in ("a", "b"):
+            out, _ = ground.repaired(seasons, quarter, snow=False, cliffs=True)
+            assert out[60:140, 60:140].max() < 1200
+
 
 def test_snow_in_the_sun_is_not_water():
     colour = np.array([[[8000, 8200, 8400], [300, 400, 500]]], np.int16)

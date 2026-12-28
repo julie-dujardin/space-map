@@ -21,6 +21,14 @@ _SPECK = 0.25
 # this reflectance * 10 000. Where it covers this share of the ground within
 # some hundred metres, bright specks are snow too.
 _FRESH, _WHITE, _SNOWY, _SNOWY_PIXELS = 0.7, 2000, 0.05, 40
+# Reflectance * 10 000 under which shade is raised, and what the darkest keeps: the
+# mosaics have it down to some hundred below zero.
+_DIM, _DARKEST = 200, 80
+# The mean of the bands from which ground is in the sun.
+_LIT = 250
+# A cloud too wide for a speck has a core this bright, and this many times brighter
+# than all other seasons, and goes to where it is only the last.
+_THICK, _CORE, _FRINGE = 3000, 4, 2
 # Metres off the shore where the sea starts to lose its 10 m detail, and over
 # which it goes. The map paints its ocean.
 _SHORE_M, _DEEP_M = 300, 500
@@ -96,18 +104,42 @@ def _median(values: np.ndarray, size: int, middle: float = 0.0) -> np.ndarray:
     return cv2.medianBlur(steps, size).astype(np.float32) / 100 - 1.28 + middle
 
 
+def _raised(values: np.ndarray) -> np.ndarray:
+    """Reflectance with its shade above zero, still in the order it had."""
+    span = _DIM - _DARKEST
+    dim = np.minimum(values, _DIM).astype(np.float32)
+    return np.where(
+        values < _DIM, _DARKEST + span * np.exp((dim - _DIM) / span), values
+    )
+
+
+def _wide_cloud(light: Mapping[str, np.ndarray], name: str) -> np.ndarray:
+    """Clouds that the mosaic of a season kept. ``light`` is as a log."""
+    others = [theirs for other, theirs in light.items() if other != name]
+    over = light[name] - np.fmax.reduce(others)
+    core = (light[name] > np.log(_THICK)) & (over > np.log(_CORE))
+    cloud = ndimage.binary_propagation(core, mask=over > np.log(_FRINGE))
+    # Around their sharp edges the mosaic is too dark.
+    return ndimage.binary_dilation(cloud, iterations=3)
+
+
 def repaired(
-    seasons: Mapping[str, np.ndarray], quarter: str, snow: bool
+    seasons: Mapping[str, np.ndarray],
+    quarter: str,
+    snow: bool,
+    *,
+    cliffs: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     """The reflectance of ``quarter`` with its holes and cloud specks taken
     from the other quarters, in its own tone, and what no quarter saw.
     ``seasons`` is in the order of the year, and ``snow`` says that it can
-    lie there."""
+    lie there. ``cliffs`` says that it has wide, deep shade, and a season in
+    shade does not show what is a speck in another."""
     looks = {
         name: np.where(
             (values == NODATA).any(-1, keepdims=True),
             np.nan,
-            np.maximum(values, 1).astype(np.float32),
+            _raised(values) if cliffs else np.maximum(values, 1).astype(np.float32),
         )
         for name, values in seasons.items()
     }
@@ -115,6 +147,10 @@ def repaired(
         name: np.log(values.mean(-1) + 100).astype(np.float32)
         for name, values in looks.items()
     }
+    if cliffs and not snow:
+        clouds = {name: _wide_cloud(light, name) for name in light}
+        for name, cloud in clouds.items():
+            looks[name][cloud] = light[name][cloud] = np.nan
 
     def flagged(name: str) -> tuple[np.ndarray, np.ndarray]:
         """What to take from the other quarters, and what can be snow."""
@@ -137,7 +173,13 @@ def repaired(
         white = fresh & (light[name] > np.log(_WHITE))
         snowy = blur(white.astype(np.float32), _SNOWY_PIXELS) > _SNOWY
         speck = (own - around > _SPECK) & (apart > _SPECK) & ~snowy
-        return ndimage.binary_dilation(hole | speck), fresh
+        taken = ndimage.binary_dilation(hole | speck)
+        if cliffs:
+            suns = [
+                light[other] > np.log(_LIT + 100) for other in light if other != name
+            ]
+            taken &= hole | (np.sum(suns, 0) > 1)
+        return taken, fresh
 
     flags, fresh = {}, {}
     for name in seasons:
@@ -179,6 +221,8 @@ def ground(
     sea: np.ndarray,
     served: np.ndarray,
     box: Box,
+    *,
+    cliffs: bool = False,
 ) -> np.ndarray:
     """The colours of ``quarter`` on ``box``, as sRGB 0..255. ``served`` is
     the map on the box at its finest level, with its water in alpha."""
@@ -197,6 +241,7 @@ def ground(
                 },
                 quarter,
                 can_snow(box),
+                cliffs=cliffs,
             )
             colours = to_srgb(values / 10000)
             if unseen.any():

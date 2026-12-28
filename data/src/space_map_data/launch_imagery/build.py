@@ -74,6 +74,7 @@ _LATER = {
     "ground",
     "near_km",
     "lava",
+    "cliffs",
     "older_lidar",
     "day",
     "leans",
@@ -216,7 +217,14 @@ class SiteBuilder:
             served = self.served.read(quarter, self.wide.at(9))
             seasons = {name: self.sources.sentinel(name) for name in QUARTERS}
             log.info("%s %s: ground", self.site.slug, quarter)
-            return ground.ground(seasons, quarter, self.sources.sea, served, self.wide)
+            return ground.ground(
+                seasons,
+                quarter,
+                self.sources.sea,
+                served,
+                self.wide,
+                cliffs=self.site.cliffs,
+            )
 
         return self.store.made(f"ground-{quarter}", make)
 
