@@ -73,13 +73,15 @@ _PAD_ERROR_DEG = 0.01
 # the NGS's survey of the coasts that has the south of Texas, Spain's, France's,
 # NOAA's copy of NAIP for Hawaii, Switzerland's with the first year of its near
 # infrared, that of a state of Germany, the finer one of the Netherlands,
-# Wallonia's of a spring, Flanders' of a summer, and Géomont's of the Estrie in Quebec.
+# Wallonia's of a spring, Flanders' of a summer, Géomont's of the Estrie in Quebec, and
+# the capture of December 2025 of the Australian Capital Territory.
 LINZ, GSI, NGS, PNOA = "hawkes-bay", "nendophoto", "GC2601a", "PNOA"
 BD_ORTHO, ORTHO_HR = "bd-ortho", "orthoHR"
 PRINTEMPS, OMZ = "ortho-printemps", "OMZ"
 NAIP_HAWAII = "HI_NAIP_2021_9668"
 SWISSIMAGE, _SWISS_INFRARED = "swissimage-dop10", 2026
 NRW, ESTRIE = "dop10-nw", "geomont-estrie"
+ACT = "ACT_Aerial_Imagery_202512"
 # The projects of Ontario, with the years of the service that has each.
 ONTARIO = {
     "ALGONQUIN2015": "2013to2017",
@@ -112,7 +114,7 @@ class Photo:
     def has_infrared(self) -> bool:
         if self.collection == SWISSIMAGE:
             return self.year >= _SWISS_INFRARED
-        return self.collection not in (GSI, NGS, PNOA, ESTRIE)
+        return self.collection not in (GSI, NGS, PNOA, ESTRIE, ACT)
 
     @property
     def edge_level(self) -> int:
@@ -342,6 +344,21 @@ _ESTRIE_2023 = Photo(
     organisation="Géomont",
     license="CC BY 4.0",
     attribution="Imagery: © Géomont, 2023. Edited by Space Map.",
+)
+
+
+_ACT_2025 = Photo(
+    collection=ACT,
+    year=2025,
+    level=16,
+    metres=0.075,
+    seasons=("Q4",),
+    source="https://www.actmapi.act.gov.au/",
+    organisation="ACT Government",
+    license="CC BY 4.0",
+    # The words that the ACT asks for, with the holders that its licence names.
+    attribution="Imagery: “ACT Aerial Imagery 202512” from ACTmapi ©Australian "
+    "Capital Territory and Aerometrex. Edited by Space Map.",
 )
 
 

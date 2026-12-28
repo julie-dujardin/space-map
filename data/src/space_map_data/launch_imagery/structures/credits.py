@@ -4,7 +4,7 @@ from collections import defaultdict
 
 from ..sites import ImagerySite, Photo
 from ..squares import HRDEM
-from . import bdtopo, gsi, prints
+from . import act, bdtopo, gsi, prints
 from .config import Structures
 from .files import StructureFiles
 
@@ -72,6 +72,13 @@ _LIDARS = {
         "attribution": "Heights and trees: Ontario Ministry of Natural Resources, "
         "Forest Resources Inventory. Contains information licensed under the Open "
         "Government Licence – Ontario.",
+    },
+    act.DATASET: {
+        "organisation": "ACT Government",
+        "source": "https://thredds.nci.org.au/thredds/catalog/rr1/Elevation/http/ACT2015/catalog.html",
+        "license": "CC BY 4.0",
+        "attribution": "Heights and trees: made from “ACT Elevation Acquisition "
+        "2015” ©Australian Capital Territory, through the NCI.",
     },
 }
 _USGS = {

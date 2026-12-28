@@ -14,6 +14,8 @@
 - Geobasis NRW has them for its state of Germany, with near infrared.
 - Ontario has an image service with the photos of many projects, with near infrared.
 - Quebec has a WMS with those that Géomont made of the Estrie, without.
+- The Australian Capital Territory has tiles on the grid of its zone, without near
+  infrared.
 """
 
 import io
@@ -24,7 +26,7 @@ import threading
 import time
 from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from functools import lru_cache, partial
 
 import cv2
@@ -46,6 +48,7 @@ from space_map_data.download.downloader import DownloadError, transient_wait
 
 from .grid import Box, shrunk
 from .sites import (
+    ACT,
     BD_ORTHO,
     ESTRIE,
     GSI,
@@ -100,6 +103,12 @@ _GSI = "https://cyberjapandata.gsi.go.jp/xyz"
 _GSI_ZOOM, _GSI_SIDE = 18, 256
 # Seconds between two tiles, and before a tile is asked for again.
 _GSI_PACE, _GSI_RETRY = 0.6, 10
+# The ACT's last level but one, 0.15 m: the photo is kept at 0.24 m from west to east.
+_ACT = f"https://tiles.arcgis.com/tiles/E5n4f1VY84i0xSjy/arcgis/rest/services/{ACT}"
+_ACT_LEVEL, _ACT_METRES, _ACT_SIDE = 12, 611.4962262813797 / 2**12, 512
+_ACT_WEST, _ACT_NORTH = 657_000, 6_113_000
+# Pixels of tiles that are kept for the next block.
+_KEPT_PIXELS = 1 << 25
 _ATTEMPTS = 5
 _MERCATOR = "EPSG:3857"
 # Half the width of the web map, in its metres.
@@ -180,7 +189,7 @@ def warped(
 
 def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], Block]:
     """What fetches a block of ``photo``, which is a tile on ``ground``."""
-    if photo.collection == GSI:
+    if photo.collection in (GSI, ACT):
         return _Tiles(photo, client)
     if photo.collection in _WMS:
         return _windows(photo, client, ground)
@@ -484,26 +493,62 @@ def _over(bounds: list[float], tile: Box) -> bool:
     return left <= east and right >= west and bottom <= north and top >= south
 
 
+@dataclass(frozen=True)
+class _Grid:
+    """The tiles of a map on the web."""
+
+    # With the column as ``x`` and the row as ``y``.
+    url: str
+    crs: str
+    # The corner that they are counted from, and the size of a pixel.
+    west: float
+    north: float
+    metres: float
+    # Pixels along a tile.
+    side: int
+    # Seconds between two tiles.
+    pace: float = 0
+
+
+def _grid(photo: Photo) -> _Grid:
+    if photo.collection == ACT:
+        return _Grid(
+            f"{_ACT}/MapServer/tile/{_ACT_LEVEL}/{{y}}/{{x}}",
+            "EPSG:7855",
+            _ACT_WEST,
+            _ACT_NORTH,
+            _ACT_METRES,
+            _ACT_SIDE,
+        )
+    return _Grid(
+        f"{_GSI}/{GSI}{photo.year}/{_GSI_ZOOM}/{{x}}/{{y}}.png",
+        _MERCATOR,
+        -_MERCATOR_EDGE,
+        _MERCATOR_EDGE,
+        2 * _MERCATOR_EDGE / (_GSI_SIDE << _GSI_ZOOM),
+        _GSI_SIDE,
+        _GSI_PACE,
+    )
+
+
 class _Tiles:
-    """The GSI's photos of a year, from the tiles of its web map. It has none
-    far off the shore."""
+    """The photo of a map on the web. It has no tile where it has no photo: that of
+    the GSI far off the shore."""
 
     def __init__(self, photo: Photo, client: httpx.Client) -> None:
-        self._photo, self._client = photo, client
+        self._photo, self._client, self._grid = photo, client, _grid(photo)
         self._lock, self._next = threading.Lock(), 0.0
         # Blocks side by side share tiles.
-        self._tile = lru_cache(512)(self._fetched)
+        self._tile = lru_cache(_KEPT_PIXELS // self._grid.side**2)(self._fetched)
 
     def __call__(self, tile: Box) -> Block:
-        box = tile.at(self._photo.level)
-        metres = 2 * _MERCATOR_EDGE / (_GSI_SIDE << _GSI_ZOOM)
-        west, south, east, north = transform_bounds(box.crs, _MERCATOR, *box.bounds)
-        span, pad = metres * _GSI_SIDE, 4 * metres
-        x0, x1 = (
-            int((edge + _MERCATOR_EDGE) // span) for edge in (west - pad, east + pad)
-        )
+        box, grid = tile.at(self._photo.level), self._grid
+        metres = grid.metres
+        west, south, east, north = transform_bounds(box.crs, grid.crs, *box.bounds)
+        span, pad = metres * grid.side, 4 * metres
+        x0, x1 = (int((edge - grid.west) // span) for edge in (west - pad, east + pad))
         y0, y1 = (
-            int((_MERCATOR_EDGE - edge) // span) for edge in (north + pad, south - pad)
+            int((grid.north - edge) // span) for edge in (north + pad, south - pad)
         )
         tiles = np.concatenate(
             [
@@ -515,9 +560,9 @@ class _Tiles:
         reproject(
             tiles.transpose(2, 0, 1),
             colour,
-            src_crs=_MERCATOR,
+            src_crs=grid.crs,
             src_transform=from_origin(
-                x0 * span - _MERCATOR_EDGE, _MERCATOR_EDGE - y0 * span, metres, metres
+                grid.west + x0 * span, grid.north - y0 * span, metres, metres
             ),
             dst_crs=box.crs,
             dst_transform=box.transform,
@@ -527,12 +572,13 @@ class _Tiles:
         return [colour * colour[3]]
 
     def _fetched(self, x: int, y: int) -> np.ndarray:
-        url = f"{_GSI}/{GSI}{self._photo.year}/{_GSI_ZOOM}/{x}/{y}.png"
+        grid = self._grid
+        url = grid.url.format(x=x, y=y)
         reason = ""
         for _ in range(_ATTEMPTS):
             with self._lock:
                 wait = self._next - time.monotonic()
-                self._next = max(self._next, time.monotonic()) + _GSI_PACE
+                self._next = max(self._next, time.monotonic()) + grid.pace
             time.sleep(max(wait, 0))
             try:
                 response = self._client.get(url, timeout=60)
@@ -540,7 +586,7 @@ class _Tiles:
                 reason, pause = type(error).__name__, float(_GSI_RETRY)
             else:
                 if response.status_code == httpx.codes.NOT_FOUND:
-                    return np.zeros((_GSI_SIDE, _GSI_SIDE, 4), np.uint8)
+                    return np.zeros((grid.side, grid.side, 4), np.uint8)
                 pause = transient_wait(response, _GSI_RETRY)
                 if pause is None:
                     response.raise_for_status()

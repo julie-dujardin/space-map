@@ -27,7 +27,7 @@ from space_map_data.download.downloader import DownloadError
 from ..aerial import nz_sheets
 from ..grid import Box, blur
 from ..squares import CLOUDS, HRDEM
-from . import rasters
+from . import act, rasters
 from .fetch import fetched
 
 _BUCKET = "https://s3-us-west-2.amazonaws.com/usgs-lidar-public"
@@ -51,6 +51,8 @@ _GAP = 25
 
 def fetch(client: httpx.Client, dataset: str, listed: dict, node: str) -> bytes:
     """The LAZ file of a node of a `listing`."""
+    if dataset == act.DATASET:
+        return act.fetch(client, node)
     if dataset == HRDEM:
         return rasters.cloud(client.headers["User-Agent"], listed["links"][node])
     if "links" in listed:
@@ -157,9 +159,8 @@ def _named(dataset: str, box: Box) -> list[str]:
 
 def nodes_over(listed: dict, box: Box) -> list[str]:
     """Those of a `listing` that can have points on ``box``."""
-    if "links" in listed:
-        product = listed["dataset"].partition("-")[0]
-        return CLOUDS[product].over(listed["nodes"], box)
+    if product := CLOUDS.get(listed.get("dataset", "").partition("-")[0]):
+        return product.over(listed["nodes"], box)
     if "dataset" in listed:
         return sorted({*listed["nodes"]}.intersection(_named(listed["dataset"], box)))
     ground = _tree([shapely.box(*box.bounds)])

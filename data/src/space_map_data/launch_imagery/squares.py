@@ -1,7 +1,7 @@
-"""Photos and point clouds in files of a square kilometre: those of swisstopo, of the
-states of Germany, of the Netherlands and of Canada, and squares of its height models.
-Each state of Germany has a host of its own: one more is an entry in ``PHOTOS`` and one
-in ``CLOUDS``."""
+"""Photos and point clouds in files of a square, most of a kilometre: those of
+swisstopo, of the states of Germany, of the Netherlands, of Canada and of the Australian
+Capital Territory, and squares of Canada's height models. Each state of Germany has a
+host of its own: one more is an entry in ``PHOTOS`` and one in ``CLOUDS``."""
 
 import json
 import re
@@ -14,6 +14,7 @@ from rasterio.warp import transform_bounds
 
 from .grid import Box
 from .sites import NRW, SWISSIMAGE
+from .structures import act
 from .structures.fetch import fetched
 
 _SWISSTOPO = "https://data.geo.admin.ch/api/stac/v0.9/collections/ch.swisstopo"
@@ -37,7 +38,7 @@ class File:
     url: str
     # 0 where the name does not say it.
     year: int
-    # Kilometres east and north of its corner to the south-west.
+    # Its corner to the south-west, east and north, in sides of a square.
     square: tuple[int, int]
 
 
@@ -48,6 +49,9 @@ class Product:
     name: str
     # The links of the files between some degrees, and maybe of others.
     links: Callable[[httpx.Client, Bounds], Iterator[str]]
+    # Metres along a file, and how far apart the numbers of two in a row are.
+    side: int = 1000
+    step: int = 1
 
     def files(self, client: httpx.Client, *ground: Box) -> list[File]:
         """Those on ``ground``, of every year."""
@@ -57,7 +61,7 @@ class Product:
         found = {}
         for url in self.links(client, bounds):
             if match := re.search(self.name, url):
-                square = int(match["east"]), int(match["north"])
+                square = self._square(match)
                 year = int(match.groupdict().get("year", 0))
                 if square in squares:
                     found[match[0]] = File(match[0], url, year, square)
@@ -68,21 +72,23 @@ class Product:
         squares = self.squares(box)
         places = ((name, re.fullmatch(self.name, name)) for name in names)
         return [
-            name
-            for name, match in places
-            if match and (int(match["east"]), int(match["north"])) in squares
+            name for name, match in places if match and self._square(match) in squares
         ]
 
+    def _square(self, match: re.Match[str]) -> tuple[int, int]:
+        return int(match["east"]) // self.step, int(match["north"]) // self.step
+
     def squares(self, box: Box) -> set[tuple[int, int]]:
-        return _squares(self.crs, box.bounds, box.crs)
+        return _squares(self.crs, self.side, box.bounds, box.crs)
 
 
 def _squares(
-    crs: str, bounds: Bounds, theirs: str = "EPSG:4326"
+    crs: str, side: int, bounds: Bounds, theirs: str = "EPSG:4326"
 ) -> set[tuple[int, int]]:
-    """Those of ``crs`` that some ``bounds`` in a projection of ``theirs`` touch."""
+    """Those of a ``side`` in metres of ``crs`` that some ``bounds`` in a projection of
+    ``theirs`` touch."""
     west, south, east, north = (
-        int(edge // 1000) for edge in transform_bounds(theirs, crs, *bounds)
+        int(edge // side) for edge in transform_bounds(theirs, crs, *bounds)
     )
     return {(x, y) for x in range(west, east + 1) for y in range(south, north + 1)}
 
@@ -146,7 +152,7 @@ def _unlisted(
     bounds: Bounds,
 ) -> Iterator[str]:
     """The ``link`` of each square of a host that does not list its files."""
-    for square in sorted(_squares(crs, bounds)):
+    for square in sorted(_squares(crs, 1000, bounds)):
         yield link(*square)
 
 
@@ -168,8 +174,8 @@ PHOTOS = {
 }
 # The one whose links are height models.
 HRDEM = "hrdem_GrandMtl"
-# The heights are over the sea, as those of the USGS: LN02, DHHN2016, NAP and, in
-# Canada, CGVD2013.
+# The heights are over the sea, as those of the USGS: LN02, DHHN2016, NAP, AHD and,
+# in Canada, CGVD2013.
 CLOUDS = {
     "swisssurface3d": Product(
         _LV95,
@@ -199,6 +205,13 @@ CLOUDS = {
             _RD,
             lambda x, y: f"{_AHN}/AHN5_KM/01_LAZ/AHN5_C_{x:03}000_{y:03}000.COPC.LAZ",
         ),
+    ),
+    act.DATASET: Product(
+        act.CRS_1994,
+        r"ACT2015_[48]ppm-C3-AHD_(?P<east>\d{3})(?P<north>\d{4})_55_0002_0002",
+        act.links,
+        side=2000,
+        step=2,
     ),
     "GTA_2023": Product(
         _CSRS_17,
