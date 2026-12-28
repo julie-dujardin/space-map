@@ -72,12 +72,13 @@ _PAD_ERROR_DEG = 0.01
 # Collections of photos: `aerial` says what each is. LINZ has one for each region.
 LINZ = "hawkes-bay", "mackenzie", "auckland", "invercargill"
 GSI, ACT = "nendophoto", "ACT_Aerial_Imagery_202512"
+NAIP_HAWAII = "HI_NAIP_2021_9668"
 # The part of the survey of the coasts that has the south of Texas.
-NGS, NAIP_HAWAII = "GC2601a", "HI_NAIP_2021_9668"
+NGS = "GC2601a"
 PNOA, BD_ORTHO = "PNOA", "bd-ortho"
 # With the first year of its near infrared.
 SWISSIMAGE, _SWISS_INFRARED = "swissimage-dop10", 2026
-NRW = "dop10-nw"
+NRW, BAVARIA, BRANDENBURG = "dop10-nw", "dop20-by", "dop20-bb"
 # The Netherlands' finer one, Wallonia's of a spring, and Flanders' of a summer.
 ORTHO_HR, PRINTEMPS, OMZ = "orthoHR", "ortho-printemps", "OMZ"
 ESTRIE = "geomont-estrie"
@@ -113,7 +114,7 @@ class Photo:
     def has_infrared(self) -> bool:
         if self.collection == SWISSIMAGE:
             return self.year >= _SWISS_INFRARED
-        return self.collection not in (GSI, NGS, PNOA, ESTRIE, ACT)
+        return self.collection not in (GSI, NGS, PNOA, ESTRIE, ACT, BAVARIA)
 
     @property
     def edge_level(self) -> int:
@@ -269,6 +270,36 @@ def _nrw(year: int, seasons: tuple[str, ...]) -> Photo:
         organisation="Geobasis NRW",
         license="dl-de/zero-2-0",
         attribution=f"Imagery: Geobasis NRW, {year}. Edited by Space Map.",
+    )
+
+
+def _bavaria(year: int, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=BAVARIA,
+        year=year,
+        level=16,
+        metres=0.2,
+        seasons=seasons,
+        source="https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=dop20rgb",
+        organisation="Bayerische Vermessungsverwaltung",
+        license="CC BY 4.0",
+        attribution="Imagery: Bayerische Vermessungsverwaltung – "
+        f"www.geodaten.bayern.de, {year}. Edited by Space Map.",
+    )
+
+
+def _brandenburg(year: int, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=BRANDENBURG,
+        year=year,
+        level=16,
+        metres=0.2,
+        seasons=seasons,
+        source="https://data.geobasis-bb.de/geobasis/daten/dop/",
+        organisation="GeoBasis-DE/LGB",
+        license="dl-de/by-2-0",
+        attribution=f"Imagery: © GeoBasis-DE/LGB, dl-de/by-2-0, {year}. Edited by "
+        "Space Map.",
     )
 
 

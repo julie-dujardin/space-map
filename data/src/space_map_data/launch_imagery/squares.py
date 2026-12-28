@@ -13,12 +13,14 @@ import httpx
 from rasterio.warp import transform_bounds
 
 from .grid import Box
-from .sites import NRW, SWISSIMAGE
+from .sites import BAVARIA, BRANDENBURG, NRW, SWISSIMAGE
 from .structures import act
 from .structures.fetch import fetched
 
 _SWISSTOPO = "https://data.geo.admin.ch/api/stac/v0.9/collections/ch.swisstopo"
 _GEOBASIS_NRW = "https://www.opengeodata.nrw.de/produkte/geobasis"
+_GEOBASIS_BB = "https://data.geobasis-bb.de/geobasis/daten"
+_LDBV = "https://geoservices.bayern.de/services/poly2metalink/metalink"
 _AHN = "https://basisdata.nl/hwh-ahn"
 _NRCAN = "https://canelevation-{}.s3.ca-central-1.amazonaws.com"
 _HRDEM = f"{_NRCAN.format('dem')}/hrdem-lidar"
@@ -52,6 +54,8 @@ class Product:
     # Metres along a file, and how far apart the numbers of two in a row are.
     side: int = 1000
     step: int = 1
+    # Whether the point clouds do not say their projection.
+    bare: bool = False
 
     def files(self, client: httpx.Client, *ground: Box) -> list[File]:
         """Those on ``ground``, of every year."""
@@ -116,6 +120,25 @@ def _index(folder: str, client: httpx.Client, _bounds: Bounds) -> Iterator[str]:
             yield f"{_GEOBASIS_NRW}/{folder}/{file['name']}"
 
 
+def _page(folder: str, client: httpx.Client, _bounds: Bounds) -> Iterator[str]:
+    """The files of a folder of the LGB, which lists the whole of Brandenburg."""
+    page = fetched(client, f"{_GEOBASIS_BB}/{folder}/").decode()
+    for name in re.findall(r'href="([\w-]+\.zip)"', page):
+        yield f"{_GEOBASIS_BB}/{folder}/{name}"
+
+
+def _metalink(product: str, client: httpx.Client, bounds: Bounds) -> Iterator[str]:
+    """The files of a product of the LDBV, whose host takes a polygon."""
+    west, south, east, north = transform_bounds("EPSG:4326", _UTM_32, *bounds)
+    corners = (west, south), (east, south), (east, north), (west, north), (west, south)
+    ring = ",".join(f"{x:.0f} {y:.0f}" for x, y in corners)
+    answer = client.post(
+        f"{_LDBV}/{product}", content=f"SRID=25832;POLYGON(({ring}))", timeout=120
+    )
+    answer.raise_for_status()
+    yield from re.findall(r"<url>([^<]+)</url>", answer.text)
+
+
 def _bucket(project: str, client: httpx.Client, _bounds: Bounds) -> Iterator[str]:
     """The point clouds of a project in the CanElevation series, all of them."""
     bucket = _NRCAN.format("lidar-point-clouds")
@@ -157,7 +180,8 @@ def _unlisted(
 
 
 _ATLAS, _CSRS_17 = "EPSG:3979", "EPSG:2958"
-_LV95, _UTM_32, _RD = "EPSG:2056", "EPSG:25832", "EPSG:28992"
+_LV95, _RD = "EPSG:2056", "EPSG:28992"
+_UTM_32, _UTM_33 = "EPSG:25832", "EPSG:25833"
 _SQUARE = r"(?P<east>\d+)[-_](?P<north>\d+)"
 _AHN_SQUARE = r"C_(?P<east>\d+)000_(?P<north>\d+)000"
 PHOTOS = {
@@ -171,6 +195,8 @@ PHOTOS = {
         rf"dop10rgbi_32_{_SQUARE}_1_nw_(?P<year>\d+)",
         partial(_index, "lusat/akt/dop/dop_jp2_f10"),
     ),
+    BAVARIA: Product(_UTM_32, rf"32{_SQUARE}", partial(_metalink, "dop20rgb")),
+    BRANDENBURG: Product(_UTM_33, rf"dop_33{_SQUARE}", partial(_page, "dop/rgbi_tif")),
 }
 # The one whose links are height models.
 HRDEM = "hrdem_GrandMtl"
@@ -187,6 +213,8 @@ CLOUDS = {
         rf"3dm_32_{_SQUARE}_1_nw",
         partial(_index, "hm/3dm_l_las/3dm_l_las"),
     ),
+    "laser_by": Product(_UTM_32, _SQUARE, partial(_metalink, "laser"), bare=True),
+    "als_bb": Product(_UTM_33, rf"als_33{_SQUARE}", partial(_page, "als/laz")),
     # Not of the whole country before 2027.
     "AHN6": Product(
         _RD,

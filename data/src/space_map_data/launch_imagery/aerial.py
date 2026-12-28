@@ -11,7 +11,8 @@
 - The IGN of France has one too, with a second layer for the near infrared, and so
   have PDOK for the Netherlands, Wallonia, and Flanders, whose photo has Brussels.
 - swisstopo has files of a square kilometre, with near infrared from 2026 on.
-- Geobasis NRW has them for its state of Germany, with near infrared.
+- Geobasis NRW, the LDBV of Bavaria and the LGB of Brandenburg have them for their
+  states of Germany. That of Bavaria has no near infrared.
 - Ontario has an image service with the photos of many projects, with near infrared.
 - Quebec has a WMS with those that Géomont made of the Estrie, without.
 - The Australian Capital Territory has tiles on the grid of its zone, without near
@@ -24,6 +25,7 @@ import math
 import re
 import threading
 import time
+import zipfile
 from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -378,7 +380,8 @@ def nz_sheets(box: Box, scale: int) -> list[str]:
 
 def _kilometres(photo: Photo, client: httpx.Client, ground: Box) -> Files:
     """The files of a square kilometre on a tile, as the mosaic was in the year of
-    the photo: the newest file of each square by then."""
+    the photo: the newest file of each square by then. A host whose names have no
+    year only has its newest mosaic."""
     product = PHOTOS[photo.collection]
     there = [
         file
@@ -386,7 +389,7 @@ def _kilometres(photo: Photo, client: httpx.Client, ground: Box) -> Files:
         if file.year <= photo.year
         and replace(photo, year=file.year).has_infrared == photo.has_infrared
     ]
-    if photo.year not in {file.year for file in there}:
+    if photo.year not in {file.year or photo.year for file in there}:
         raise DownloadError(f"no {photo.collection} of {photo.year} on {ground}")
     newest = {
         file.square: file.url for file in sorted(there, key=lambda file: file.year)
@@ -397,16 +400,28 @@ def _kilometres(photo: Photo, client: httpx.Client, ground: Box) -> Files:
     def files(tile: Box) -> Iterator[str | io.BytesIO]:
         for square in sorted(product.squares(tile) & newest.keys()):
             link = newest[square]
-            if not link.endswith(".jp2"):
+            if not link.endswith((".jp2", ".zip")):
                 yield link
                 continue
             # GDAL would read such a file over and over at the host. One at a
             # time: a file takes much memory.
             with one:
-                photograph = _decoded(whole(link), photo, tile)
+                content = whole(link)
+                photograph = (
+                    _unpacked(content)
+                    if link.endswith(".zip")
+                    else _decoded(content, photo, tile)
+                )
             yield photograph
 
     return files
+
+
+def _unpacked(archive: bytes) -> io.BytesIO:
+    """The TIFF in a zip archive, which also has files about it."""
+    with zipfile.ZipFile(io.BytesIO(archive)) as files:
+        (name,) = (name for name in files.namelist() if name.endswith(".tif"))
+        return io.BytesIO(files.read(name))
 
 
 def _decoded(content: bytes, photo: Photo, tile: Box) -> io.BytesIO:

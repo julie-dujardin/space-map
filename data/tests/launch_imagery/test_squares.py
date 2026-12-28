@@ -20,6 +20,8 @@ from space_map_data.launch_imagery.structures import lidar
 ZIMMERWALD = Box.over(14, 7.465, 46.8765, 7.4651, 46.8766)
 EFFELSBERG = Box.over(14, 6.8827, 50.5247, 6.8829, 50.5248)
 ESTEC = Box.over(14, 4.4202, 52.2182, 4.4203, 52.2183)
+WETTZELL = Box.over(14, 12.8773, 49.1449, 12.8775, 49.1451)
+POTSDAM = Box.over(14, 13.0635, 52.3788, 13.0637, 52.379)
 NOTHING = np.array([], object)
 
 
@@ -51,6 +53,74 @@ def _geobasis(*names: str, content: bytes = b""):
         if request.url.path.endswith("index.json"):
             files = [{"name": name} for name in names]
             return httpx.Response(200, json={"datasets": [{"files": files}]})
+        return httpx.Response(200, content=content)
+
+    return answer
+
+
+def _tiff(crs: str, corner: tuple[int, int], colours: tuple[int, ...]) -> bytes:
+    """A square kilometre of one colour."""
+    east, north = corner
+    with MemoryFile() as memory:
+        with memory.open(
+            driver="GTiff",
+            width=250,
+            height=250,
+            count=len(colours),
+            dtype="uint8",
+            crs=crs,
+            transform=from_origin(east * 1000, (north + 1) * 1000, 4, 4),
+        ) as file:
+            file.write(
+                np.full((len(colours), 250, 250), 1, np.uint8)
+                * np.array(colours, np.uint8)[:, None, None]
+            )
+        return memory.read()
+
+
+def _laz(corner: tuple[int, int], crs: str | None) -> bytes:
+    """A point of the ground in a square kilometre."""
+    header = laspy.LasHeader(version="1.4", point_format=6)
+    header.scales = np.full(3, 0.01)
+    if crs:
+        header.add_crs(CRS(crs))
+    cloud = laspy.LasData(header)
+    cloud.x, cloud.y = (np.array([side * 1000 + 500.0]) for side in corner)
+    cloud.z, cloud.classification = np.array([80.5]), np.array([2])
+    out = io.BytesIO()
+    cloud.write(out, do_compress=True)
+    return out.getvalue()
+
+
+def _zipped(**files: bytes) -> bytes:
+    """An archive of files, each named by its ending."""
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as file:
+        for ending, content in files.items():
+            file.writestr(f"file.{ending}", content)
+    return archive.getvalue()
+
+
+def _ldbv(*links: str, content: bytes = b""):
+    """The list for a polygon on the host of Bavaria, and the bytes of its files."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.method != "POST":
+            return httpx.Response(200, content=content)
+        assert request.content.startswith(b"SRID=25832;POLYGON((")
+        urls = "".join(f"<url>{link}</url>" for link in links)
+        return httpx.Response(200, text=f"<metalink>{urls}</metalink>")
+
+    return answer
+
+
+def _lgb(*names: str, content: bytes = b""):
+    """The page of a folder of Brandenburg, and the same bytes for its files."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/"):
+            page = "".join(f'<a href="{name}">{name}</a>' for name in names)
+            return httpx.Response(200, text=f'<a href="?C=N;O=D"></a>{page}')
         return httpx.Response(200, content=content)
 
     return answer
@@ -161,6 +231,27 @@ class TestPhotos:
         assert (colour == np.array([50, 60, 70, 1])[:, None, None]).all()
         assert (infrared == np.array([60, 200])[:, None, None]).all()
 
+    def test_a_file_of_bavaria_is_of_the_year_of_the_photo(self):
+        ((east, north),) = PHOTOS[sites.BAVARIA].squares(WETTZELL)
+        links = [f"https://host/data/32{east + step}_{north}.tif" for step in (0, 50)]
+        photo = sites._bavaria(2026, ("Q2",))
+        files = aerial._kilometres(photo, _client(_ldbv(*links)), WETTZELL)
+        assert not photo.has_infrared
+        assert [*files(WETTZELL)] == links[:1]
+
+    def test_a_file_of_brandenburg_is_in_an_archive(self):
+        product = PHOTOS[sites.BRANDENBURG]
+        ((east, north),) = product.squares(POTSDAM)
+        archive = _zipped(
+            tif=_tiff(product.crs, (east, north), (50, 60, 70, 200)), html=b"about"
+        )
+        client = _client(_lgb(f"dop_33{east}-{north}.zip", content=archive))
+        client.headers["User-Agent"] = "agent"
+        read = aerial.reader(sites._brandenburg(2024, ("Q2",)), client, POTSDAM)
+        colour, infrared = read(POTSDAM)
+        assert (colour == np.array([50, 60, 70, 1])[:, None, None]).all()
+        assert (infrared == np.array([60, 200])[:, None, None]).all()
+
 
 class TestClouds:
     @pytest.fixture
@@ -215,13 +306,36 @@ class TestClouds:
     def test_a_cloud_of_nrw_has_no_year(self):
         ((east, north),) = CLOUDS["3dm_nw"].squares(EFFELSBERG)
         names = [f"3dm_32_{east + step}_{north}_1_nw" for step in (0, 50)]
-        answer = _geobasis(*(f"{name}.laz" for name in names), content=b"LASF")
+        cloud = _laz((east, north), "EPSG:25832")
+        answer = _geobasis(*(f"{name}.laz" for name in names), content=cloud)
         with _client(answer) as client:
             listed = lidar.listing(client, "3dm_nw", [EFFELSBERG], NOTHING)
             assert listed["nodes"] == names[:1]
             assert lidar.nodes_over(listed, EFFELSBERG) == names[:1]
             assert not lidar.nodes_over(listed, ZIMMERWALD)
-            assert lidar.fetch(client, "3dm_nw", listed, names[0]) == b"LASF"
+            assert lidar.fetch(client, "3dm_nw", listed, names[0]) == cloud
+
+    def test_a_cloud_of_bavaria_is_told_where_it_is(self):
+        ((east, north),) = CLOUDS["laser_by"].squares(WETTZELL)
+        name, cloud = f"{east}_{north}", _laz((east, north), None)
+        answer = _ldbv(f"https://host/laser/{name}.laz", content=cloud)
+        with _client(answer) as client:
+            listed = lidar.listing(client, "laser_by", [WETTZELL], NOTHING)
+            assert listed["nodes"] == [name]
+            content = lidar.fetch(client, "laser_by", listed, name)
+        with laspy.open(io.BytesIO(content)) as file:
+            assert file.header.are_points_compressed
+            assert file.header.parse_crs() == CRS("EPSG:25832")
+            assert file.read().z == 80.5
+
+    def test_a_cloud_of_brandenburg_is_in_an_archive(self):
+        ((east, north),) = CLOUDS["als_bb"].squares(POTSDAM)
+        name, cloud = f"als_33{east}-{north}", _laz((east, north), "EPSG:25833")
+        answer = _lgb(f"{name}.zip", content=_zipped(laz=cloud, xml=b"about"))
+        with _client(answer) as client:
+            listed = lidar.listing(client, "als_bb", [POTSDAM], NOTHING)
+            assert listed["nodes"] == [name]
+            assert lidar.fetch(client, "als_bb", listed, name) == cloud
 
     @pytest.mark.parametrize(
         ("dataset", "file"),

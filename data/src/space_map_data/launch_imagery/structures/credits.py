@@ -88,6 +88,18 @@ _LIDARS = {
         "dl-de/zero-2-0",
         "Geobasis NRW, 3D-Messdaten. Edited by Space Map.",
     ),
+    "laser_by": _lidar(
+        "Bayerische Vermessungsverwaltung",
+        "https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=laserdaten",
+        "CC BY 4.0",
+        "Bayerische Vermessungsverwaltung – www.geodaten.bayern.de. Edited by Space Map.",
+    ),
+    "als_bb": _lidar(
+        "GeoBasis-DE/LGB",
+        "https://data.geobasis-bb.de/geobasis/daten/als/",
+        "dl-de/by-2-0",
+        "© GeoBasis-DE/LGB, dl-de/by-2-0. Edited by Space Map.",
+    ),
     **{
         ahn: _lidar(
             "AHN",

@@ -9,7 +9,8 @@ import io
 import json
 import re
 import zipfile
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Generator, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import BinaryIO, cast
 
@@ -26,7 +27,7 @@ from space_map_data.download.downloader import DownloadError
 
 from ..aerial import nz_sheets
 from ..grid import Box, blur
-from ..squares import CLOUDS, HRDEM
+from ..squares import CLOUDS, HRDEM, Product
 from . import act, rasters
 from .fetch import fetched
 
@@ -62,28 +63,42 @@ def fetch(client: httpx.Client, dataset: str, listed: dict, node: str) -> bytes:
         return rasters.cloud(client.headers["User-Agent"], listed["links"][node])
     if "links" in listed:
         content = fetched(client, listed["links"][node])
-        return _packed(content, dataset) if content.startswith(_ZIP) else content
+        product = CLOUDS[dataset.partition("-")[0]]
+        if product.bare or content.startswith(_ZIP):
+            return _placed(content, product)
+        return content
     if dataset in _SHEETS:
         return fetched(client, f"{_SHEETS_BUCKET}/{dataset}/{node}.laz")
     return fetched(client, f"{_BUCKET}/{dataset}/ept-data/{node}.laz")
 
 
-def _packed(archive: bytes, dataset: str) -> bytes:
-    """The LAS file in a zip archive as LAZ. It does not say its projection."""
+def _placed(content: bytes, product: Product) -> bytes:
+    """A point cloud, maybe in a zip archive, as LAZ that says its projection."""
     out = io.BytesIO()
-    with zipfile.ZipFile(io.BytesIO(archive)) as files:
-        (name,) = files.namelist()
-        with (
-            files.open(name) as file,
-            laspy.open(cast(BinaryIO, file)) as source,
-        ):
-            source.header.add_crs(CRS(CLOUDS[dataset.partition("-")[0]].crs))
-            with laspy.open(
-                out, "w", header=source.header, do_compress=True, closefd=False
-            ) as target:
-                for part in source.chunk_iterator(_CHUNK):
-                    target.write_points(part)
+    with _unzipped(content) as file, laspy.open(file, closefd=False) as source:
+        header = source.header
+        if header.are_points_compressed and not product.bare:
+            file.seek(0)
+            return file.read()
+        header.add_crs(CRS(product.crs))
+        with laspy.open(
+            out, "w", header=header, do_compress=True, closefd=False
+        ) as target:
+            for part in source.chunk_iterator(_CHUNK):
+                target.write_points(part)
     return out.getvalue()
+
+
+@contextmanager
+def _unzipped(content: bytes) -> Generator[BinaryIO]:
+    if not content.startswith(_ZIP):
+        yield io.BytesIO(content)
+        return
+    with zipfile.ZipFile(io.BytesIO(content)) as files:
+        # Some have files about the cloud too.
+        (name,) = (n for n in files.namelist() if n.endswith((".las", ".laz")))
+        with files.open(name) as file:
+            yield cast(BinaryIO, file)
 
 
 def listing(
