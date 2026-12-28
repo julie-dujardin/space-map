@@ -47,10 +47,9 @@
 # `lat_range` is the band of latitude that a map covers. The ground outside it
 # is grey, and so is ground at the `nodata` level of a grey map.
 # For a scanned chart, `crop` is the box of the map on the sheet, in pixels
-# (left, top, right, bottom), and `projection: mercator` its projection.
-# `pole_lines` erases the meridians of a polar sheet, drawn `every` so many
-# degrees, `within` a distance of the pole: they get very wide here. With `match_tones`
-# the `sheets` of a chart take the colours of the ones before them.
+# (left, top, right, bottom), and `projection: mercator` its projection. With
+# `match_tones` the `sheets` of a chart take the colours of the ones before
+# them.
 # `dead_columns` lists runs of columns with no picture, as [first, last]. They
 # take the colours on both sides, and it needs `tiles: false`. In a raster of
 # values a run is up to 8 columns wide.
@@ -1234,15 +1233,11 @@ bodies:
     projection: stereographic
     lat_range: [45, 90]
     centre: [0, 90]
-    # Up to the circle of 80°.
-    pole_lines: {every: 30, within: 9.8}
   - file: moon-lpi-lmp3.jpg
     crop: [7101, 406, 13922, 7204]
     projection: stereographic
     lat_range: [-90, -45]
     centre: [0, -90]
-    # Up to the circle of 80°.
-    pole_lines: {every: 30, within: 9.8}
 # TODO: https://pds-geosciences.wustl.edu/missions/mgs/megdr.html
 - body: naif-499
   body_name: mars

@@ -288,9 +288,7 @@ def _check_sheet(sheet: dict, where: str) -> None:
     `orthographic`, half of the globe as seen from far away, or `stereographic`
     about a pole, down to the other end of its `lat_range`. The ground near the
     limb of an orthographic map is a few pixels wide: `reach` is how far from
-    the centre, in degrees, the map is used. A stereographic map can lose its
-    meridians near the pole: `pole_lines` has the degrees between two of them
-    (`every`), and how far from the pole they are erased (`within`)."""
+    the centre, in degrees, the map is used."""
     projection = sheet.get("projection")
     if "crop" not in sheet or len(sheet["crop"]) != 4:
         raise ValueError(f"{where}: a chart needs the `crop` box of its map")
@@ -306,11 +304,6 @@ def _check_sheet(sheet: dict, where: str) -> None:
         raise ValueError(f"{where}: `centre` is for a round map")
     if "reach" in sheet and projection != "orthographic":
         raise ValueError(f"{where}: `reach` is for an orthographic map")
-    if "pole_lines" in sheet:
-        if projection != "stereographic":
-            raise ValueError(f"{where}: `pole_lines` is for a stereographic map")
-        if set(sheet["pole_lines"]) != {"every", "within"}:
-            raise ValueError(f"{where}: `pole_lines` has `every` and `within`")
     if projection == "stereographic" and sheet["centre"][1] not in sheet["lat_range"]:
         raise ValueError(f"{where}: a stereographic map is about a pole")
     if "centre" not in needed and sheet.get("turn", 0) % 180:

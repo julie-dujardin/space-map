@@ -139,28 +139,6 @@ class TestCompose:
         assert np.ptp(far.mean((0, 1))) < 3
         assert far.std() > 20
 
-    def test_meridians_near_the_pole_are_erased(self, tmp_path):
-        scan = np.full((800, 800, 3), 200, np.uint8)
-        scan[399:401] = scan[:, 399:401] = 0
-        # A stroke of a letter, on ground that has no line.
-        scan[340:352, 440:443] = 30
-        Image.fromarray(scan).save(tmp_path / "polar.png")
-        entry = {
-            "file": "polar.png",
-            "crop": [0, 0, 800, 800],
-            "projection": "stereographic",
-            "lat_range": [45, 90],
-            "centre": [0, 90],
-        }
-        assert tifffile.imread(charts.compose(entry, tmp_path))[0].min() < 50
-        entry["pole_lines"] = {"every": 90, "within": 20}
-        img = tifffile.imread(charts.compose(entry, tmp_path))
-        width = img.shape[1]
-        degree = width / 360
-        assert img[: int(5 * degree)].min() > 190
-        assert img[: int(19 * degree)].min() < 60
-        assert img[int(25 * degree), width // 2 - 5 : width // 2 + 5].min() < 100
-
     def test_a_changed_value_replaces_the_map(self, tmp_path):
         entry = self._entry(tmp_path)
         first = charts.compose(entry, tmp_path)

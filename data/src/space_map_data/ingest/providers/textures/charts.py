@@ -35,7 +35,6 @@ _PLACEMENT = (
     "turn",
     "centre",
     "reach",
-    "pole_lines",
 )
 # Pixels drawn at once, along each axis. OpenCV takes no 32768 samples.
 _BLOCK = 1024
@@ -52,14 +51,6 @@ _DRIFT_CELL = 2
 _DRIFT_REACH = 3
 # Places compared at most, as each one weighs on every cell.
 _DRIFT_PLACES = 2000
-# Grid lines of a polar sheet, in pixels of the scan: how far a line and a tick
-# reach on each side, how much darker than the ground they are, the gaps of a
-# worn line, and the shortest line.
-_LINE_REACH = 5
-_TICK_REACH = 26
-_LINE_CONTRAST = 10
-_LINE_GAP = 3
-_LINE_LENGTH = 60
 
 
 def is_chart(entry: dict) -> bool:
@@ -154,57 +145,6 @@ def sheet_pixels(
         top + (0.5 + x * sin - y * cos) * (bottom - top),
         inside,
     )
-
-
-def _erase_pole_lines(sheet: dict, scan: np.ndarray) -> None:
-    """Fill the meridians near the pole, and their ticks at each degree, from
-    the ground beside them. On the equirectangular grid a thin line that meets
-    the pole gets as wide as the map."""
-    every, within = sheet["pole_lines"]["every"], sheet["pole_lines"]["within"]
-    pole = sheet["centre"][1]
-    lons = np.arange(-180.0, 180.0, every)
-
-    def places(out: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        lats = (pole - math.copysign(1, pole) * out)[:, None]
-        x, y, _ = sheet_pixels(sheet, lats, lons[None])
-        return x, y
-
-    x, y = places(np.array([0, within], float))
-    x0, y0 = x[0, 0], y[0, 0]
-    reach = math.hypot(x[1, 0] - x0, y[1, 0] - y0)
-    out = np.linspace(0, within, math.ceil(reach))
-    x, y = places(out)
-    left, top = (math.floor(v - reach - 2 * _TICK_REACH) for v in (x0, y0))
-    size = math.ceil(2 * reach + 4 * _TICK_REACH)
-    box = scan[top : top + size, left : left + size]
-    hat = cv2.morphologyEx(box.min(2), cv2.MORPH_BLACKHAT, np.ones((13, 13), np.uint8))
-
-    aside = np.arange(-_TICK_REACH, _TICK_REACH + 1)
-    on_line = abs(aside) <= _LINE_REACH
-    from_degree = abs(out - np.rint(out)) * reach / within
-    at_degree = (from_degree < _LINE_REACH) & (out > 0.5)
-    # A tick is on one side of its line or on both.
-    sides = aside < -_LINE_REACH, aside > _LINE_REACH
-    beside = abs(aside) <= 2 * _LINE_REACH
-    mask = np.zeros(hat.shape, np.uint8)
-    for column, lon in enumerate(lons):
-        along_x, along_y = (x[-1, column] - x0) / reach, (y[-1, column] - y0) / reach
-        columns = (x[:, column, None] - along_y * aside - left).astype(int)
-        rows = (y[:, column, None] + along_x * aside - top).astype(int)
-        dark = hat[rows, columns] > _LINE_CONTRAST
-        # Letters that cross a line have no stroke this long beside it.
-        line = (dark & on_line).astype(np.uint8)
-        line = cv2.morphologyEx(line, cv2.MORPH_CLOSE, np.ones((_LINE_GAP, 1)))
-        line = cv2.morphologyEx(line, cv2.MORPH_OPEN, np.ones((_LINE_LENGTH, 1)))
-        erased = line > 0
-        if lon % 90 == 0:
-            for side in sides:
-                tick = at_degree & line.any(1) & (dark[:, side & beside].mean(1) > 0.7)
-                tick = cv2.dilate(tick.astype(np.uint8)[:, None], np.ones((5, 1)))
-                erased |= dark & (side | on_line) & (tick > 0)
-        mask[rows[erased], columns[erased]] = 1
-    mask = cv2.dilate(mask, np.ones((3, 3), np.uint8))
-    box[:] = cv2.inpaint(box, mask, 3, cv2.INPAINT_TELEA)
 
 
 @dataclass(frozen=True)
@@ -367,8 +307,6 @@ def compose(entry: dict, source_dir: Path) -> Path:
             name = sheet["file"]
             with Image.open(source_dir / name) as img:
                 scan = np.array(img if img.mode == "RGB" else img.convert("RGB"))
-        if "pole_lines" in sheet:
-            _erase_pole_lines(sheet, scan)
         tone = None
         if matching:
             image, shown = _small_map(sheet, scan)
