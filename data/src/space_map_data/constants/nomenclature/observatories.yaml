@@ -1234,10 +1234,12 @@
     - slug: otto-struve-telescope
       name: Otto Struve Telescope
       qid: Q2091147
-      lat: 30.67971
-      lon: -104.02482
+      lat: 30.67152
+      lon: -104.02279
       kind: optical
       aperture_m: 2.083
+      sources:
+        position: set by hand
 - slug: telescope-array
   name: Telescope Array Project
   type: telescope
