@@ -57,6 +57,8 @@ _STRUCTURES_RECIPE = 6
 _GAPS_RECIPE = 1
 # The same for the sites with lidar.
 _LIDAR_RECIPE = 1
+# The same for the sites where a part of a building is a known dome.
+_DOMED_PART_RECIPE = 1
 # Processes that cut tiles, of 2.2 GB each.
 _WORKERS = 3
 # Windows of structures at a time, of 3.5 GB each.
@@ -153,6 +155,8 @@ class SiteBuilder:
             signature["structures"] = _STRUCTURES_RECIPE
             if site.structures.lidar:
                 signature["lidar"] = _LIDAR_RECIPE
+            if site.structures.domed_parts:
+                signature["domed_parts"] = _DOMED_PART_RECIPE
         if site.others:
             signature["gaps"] = _GAPS_RECIPE
         self.version = signature_version(signature)

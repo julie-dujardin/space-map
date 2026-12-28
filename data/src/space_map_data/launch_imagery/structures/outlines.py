@@ -97,6 +97,14 @@ def beside(row: dict, dome: dict) -> dict:
     }
 
 
+def around(row: dict, dome: dict) -> dict:
+    """``row`` with a hole for the ``dome``, without the slivers past its rim."""
+    parts = shapely.get_parts(row["geometry"].difference(dome["geometry"]))
+    thick = parts[~shapely.is_empty(shapely.buffer(parts, -_THIN_M / DEGREE_M))]
+    # With nothing left, both are the roof of the dome.
+    return row | {"geometry": shapely.MultiPolygon([*thick])} if len(thick) else row
+
+
 def unmapped(name: str, height: float, lon: float, lat: float, across: float) -> dict:
     """The row of a square building that the map lacks, ``across`` metres
     wide."""

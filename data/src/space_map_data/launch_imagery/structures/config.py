@@ -254,6 +254,12 @@ class Structures:
         """The metres of ``heights`` and ``by_eye``."""
         return dict((*self.heights, *self.by_eye))
 
+    @property
+    def domed_parts(self) -> set[str]:
+        """Those of ``parts`` that are domes whose width is known."""
+        domes = {name for name, _, _, *across in self.moved if across}
+        return domes.intersection(self.parts)
+
 
 CAPE_CANAVERAL = Structures(
     lidar="FL_Peninsular_FDEM_Brevard_2018",

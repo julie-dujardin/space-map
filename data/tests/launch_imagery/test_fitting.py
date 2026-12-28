@@ -45,7 +45,7 @@ def moved(monkeypatch):
         return np.stack([top, low]).astype(np.float32)
 
     monkeypatch.setattr(lidar, "cells", cells)
-    known = SimpleNamespace(moved=(("known", 1, 1),), bare=("rock",))
+    known = SimpleNamespace(moved=(("known", 1, 1),))
     files: Any = SimpleNamespace(structures=known, lidar=lambda _box: [[]])
 
     def fit(*outlines: shapely.Polygon, **extra) -> list[tuple[float, float]]:
@@ -99,20 +99,28 @@ class TestFitted:
 
 
 class TestHoled:
-    def _rows(self, *outlines: tuple[str, shapely.Polygon]) -> list[shapely.Geometry]:
-        rows = [{"id": name, "geometry": shape} for name, shape in outlines]
-        return [row["geometry"] for row in fitting._holed(rows, ("rock",))]
+    def _offices(self, dome: shapely.Polygon, *, domed: bool = True) -> Any:
+        rows = [{"geometry": HOUSE}, {"geometry": dome, "domed": domed}]
+        offices, kept = (row["geometry"] for row in fitting._holed(rows))
+        assert kept == dome
+        return offices
 
     def test_offices_have_a_hole_for_the_dome_in_them(self):
         dome = _box(65, 62, 6, 6)
-        offices, kept = self._rows(("offices", HOUSE), ("dome", dome))
-        assert kept == dome
-        assert offices.equals(HOUSE.difference(dome))
+        assert self._offices(dome).equals(HOUSE.difference(dome))
 
-    def test_what_is_bare_or_only_beside_makes_none(self):
-        beside = _box(75, 62, 10, 6)
-        for name, other in (("rock", _box(65, 62, 6, 6)), ("beside", beside)):
-            assert self._rows(("offices", HOUSE), (name, other)) == [HOUSE, other]
+    def test_what_is_no_known_dome_or_is_beside_makes_none(self):
+        assert self._offices(_box(65, 62, 6, 6), domed=False) == HOUSE
+        assert self._offices(_box(75, 62, 10, 6)) == HOUSE
+
+    def test_no_sliver_stays_past_the_rim_of_a_dome(self):
+        east = _box(67, 60, 13, 12)
+        offices = self._offices(_box(61, 59, 6, 14))
+        assert len(offices.geoms) == 1
+        assert offices.symmetric_difference(east).area < 1e-3 * east.area
+
+    def test_an_outline_that_is_all_dome_stays(self):
+        assert self._offices(_box(60.5, 60.5, 19, 11)) == HOUSE
 
 
 def test_an_outline_can_be_replaced_by_the_circle_of_its_dome():
