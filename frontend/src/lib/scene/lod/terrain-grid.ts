@@ -116,8 +116,8 @@ function finestPixel(maxLevel: number): number {
 }
 
 /**
- * How wide the finest cells are for a camera at `altitude` above the mean
- * sphere, in body radii: `2^level` pixels of the pyramid's finest level. The
+ * How wide the finest cells are for a camera at `altitude` above what is
+ * under it, in body radii: `2^level` pixels of the pyramid's finest level. The
  * finest band then reaches as far out as the camera is high, and its cells
  * look as wide from there as those of the bands around it. `previous` is the
  * level of the grid in place, kept near the line between two.

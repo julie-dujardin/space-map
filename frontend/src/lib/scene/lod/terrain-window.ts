@@ -16,6 +16,7 @@ import { currentGraphics } from '#lib/scene/graphics.ts';
 import { effectiveRadiusKm } from '#lib/types/objects.ts';
 import type { BodyObjects, TilesBlock } from '#lib/scene/types.ts';
 import { gridChart } from '#lib/scene/relief/grid-heights.ts';
+import { groundRadius } from './ground-in-view';
 import { chartPoint, deepestLevel } from './tile-window';
 import {
 	BASE_WIDTH_PX,
@@ -89,6 +90,7 @@ const CELL_FLOAT_STEPS = 8;
 
 const _inv = new Matrix4();
 const _camLocal = new Vector3();
+const _over = new Vector3();
 
 /**
  * Merges the coarse grid with step-aligned fine points inside `intervals`.
@@ -208,13 +210,16 @@ function drift(thetaA: number, phiA: number, thetaB: number, phiB: number): numb
 /**
  * The window of a body with height tiles: ask the relief worker for a grid
  * around the camera when the one in place no longer fits, and put it on the
- * mesh when it comes. Returns whether such a grid is on the mesh.
+ * mesh when it comes. `altitude` is over the mean sphere and `clearance` over
+ * the higher of that and the drawn ground, in body radii: on a high mountain
+ * only the latter goes to 0. Returns whether such a grid is on the mesh.
  */
 function updateTiledWindow(
 	bo: BodyObjects,
 	mesh: Mesh,
 	tiles: TilesBlock,
 	altitude: number,
+	clearance: number,
 	centerTheta: number,
 	centerPhi: number,
 	invalidate: () => void
@@ -240,7 +245,7 @@ function updateTiledWindow(
 	// A level of another finest level counts other pixels.
 	const same = held?.texWidth === texWidth && held.bandCells === bandCells;
 	const kept = same ? held.stepLevel : undefined;
-	const stepLevel = nestedStepLevel(altitude, finest, bandCells, kept);
+	const stepLevel = nestedStepLevel(clearance, finest, bandCells, kept);
 	if (held) {
 		const still = drift(centerTheta, centerPhi, held.centerTheta, held.centerPhi);
 		if (kept === stepLevel && still < RECENTER_FRAC * held.angRadius) return true;
@@ -378,7 +383,11 @@ export function updateTerrainWindow(
 	if (centerPhi < 0) centerPhi += 2 * Math.PI;
 
 	const tiles = heightTilesOf(bo);
-	if (tiles) return updateTiledWindow(bo, mesh, tiles, alt, centerTheta, centerPhi, invalidate);
+	if (tiles) {
+		const ground = groundRadius(bo, _over.copy(_camLocal).divideScalar(dist));
+		const clearance = Math.max(Math.min(alt, (dist - ground) / geomRadius), 1e-6);
+		return updateTiledWindow(bo, mesh, tiles, alt, clearance, centerTheta, centerPhi, invalidate);
+	}
 	// The worker gave this body up with its grid on the mesh.
 	if (bo.terrainWindow?.riseKm) restoreDisplacement(bo);
 

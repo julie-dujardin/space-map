@@ -96,6 +96,19 @@ describe('planNestedGrid', () => {
 		expect(columns.at.length).toBeLessThanOrEqual(rows.at.length * 1.5);
 	});
 
+	it('stays under the most vertices close to the ground of the highest mountains', () => {
+		// Everest and Olympus Mons, at the most cells between bands.
+		for (const [altitude, peak, level, cells] of [
+			[8.85 / 6371, 9 / 6371, 8, 32],
+			[21.3 / 3390, PEAK, MAX_LEVEL, 32],
+			// On a patch, past the pyramid.
+			[21.3 / 3390, PEAK, MAX_LEVEL + 6, 16]
+		]) {
+			const { rows, columns } = planNestedGrid(1.08, 1.5, altitude, peak, level, cells, 0);
+			expect(rows.at.length * columns.at.length).toBeLessThan(400_000);
+		}
+	});
+
 	it('stays a modest grid at every height and latitude', () => {
 		for (const altitude of [1e-6, 1e-3, 0.03, 0.3]) {
 			for (const theta of [0.0001, 0.5, 1.5708, 3.1]) {

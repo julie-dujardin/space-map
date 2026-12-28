@@ -22,7 +22,7 @@ const ground: GroundInView = { over: new Vector3(), range: 0 };
 
 /** Radius of the drawn ground at `over`, in the frame of the mesh. The datum
  *  serves until the camera is so near that the relief counts in its range. */
-function groundRadius(bo: BodyObjects, over: Vector3): number {
+export function groundRadius(bo: BodyObjects, over: Vector3): number {
 	if (!bo.mesh || !bo.terrainWindow) return bo.radiusScene;
 	toward.copy(over).multiply(bo.mesh.scale);
 	const stretch = toward.length();
