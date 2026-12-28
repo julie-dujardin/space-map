@@ -204,7 +204,8 @@ class Structures:
     rebuilt: bool = False
     # Whether the map of the GSI has buildings that Overture lacks.
     gsi: bool = False
-    # Buildings by id that are drawn as their mapped parts.
+    # Buildings by id that are drawn as their mapped parts, and parts by id that are
+    # drawn beside the rest of their building.
     parts: tuple[str, ...] = ()
     # Metres of buildings and parts, by id, that were read by eye in the photo:
     # from their shadows, how far their roofs lean, or their storeys.
@@ -981,6 +982,32 @@ MAUNAKEA = Structures(
             scale=25 / 34,
             pictured=(-155.455498, 19.80134, 32),
         ),
+    ),
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
+
+HALEAKALA = Structures(
+    lidar="HI_NOAAMauiOahu_2_B20",
+    area=None,
+    mapped=Box.of_tiles(14, 2157, 6303, 2164, 6310),
+    flights=(
+        Flight(
+            2022,
+            day="2022-01-08",
+            # The sun at 10:53 there.
+            shadows=((-156.2571, 20.7083, -0.59, 0.99),),
+        ),
+    ),
+    # The dome of the Inouye is a part of its building.
+    parts=("f93801e4-495d-337b-9393-fe455b06e8b0",),
+    # What the lidar of 2020 has.
+    moved=(
+        ("185c3847-689b-4d0a-8149-dd208a8134d7", 5.3, -1.2),  # the Inouye
+        ("f93801e4-495d-337b-9393-fe455b06e8b0", 4.5, -0.6, 28),
+        ("332dbd14-0eae-4df5-a754-0c581911d1ac", 5, 0.7),  # Pan-STARRS
+        ("fe55c41a-d3df-4801-9973-6189ea823111", 5, 0.7),
     ),
     fitted=True,
     hilly=True,

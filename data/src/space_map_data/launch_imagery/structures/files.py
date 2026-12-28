@@ -155,18 +155,18 @@ class StructureFiles:
         and the buildings of the GSI and the towers that it lacks."""
         rows = outlines.read(self._outline(kind))
         moved = {name: metres for name, *metres in self.structures.moved}
+        if kind == "building" and (named := self.structures.parts):
+            rows = [row for row in rows if row["id"] not in named]
+            rows += [
+                row | {"class": None}
+                for row in outlines.read(self._outline("building_part"))
+                if row["building_id"] in named or row["id"] in named
+            ]
         rows = [
             outlines.moved(row, *moved[row["id"]]) if row["id"] in moved else row
             for row in rows
         ]
         if kind == "building":
-            if whole := self.structures.parts:
-                rows = [row for row in rows if row["id"] not in whole]
-                rows += [
-                    row | {"class": None}
-                    for row in outlines.read(self._outline("building_part"))
-                    if row["building_id"] in whole
-                ]
             for path in self._gsi:
                 rows = gsi.merged(rows, gsi.read(path.read_bytes()))
             rows += [

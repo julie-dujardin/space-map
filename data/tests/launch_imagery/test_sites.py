@@ -63,6 +63,7 @@ class TestLaunchSites:
             "cape-canaveral",
             "hammaguir",
             "hammaguir-bechar",
+            "haleakala",
             "kitt-peak",
             "maunakea",
             "vandenberg",

@@ -24,6 +24,7 @@ from .cap import CapBox
 from .grid import CAP_LAT, DEGREE_M, TILE, Box, shrunk
 from .structures.config import (
     CAPE_CANAVERAL,
+    HALEAKALA,
     KITT_PEAK,
     MAHIA,
     MASSEYS,
@@ -296,6 +297,20 @@ _WITHOUT_PAD = (
         ),
         _naip(2022, 16, 0.6, ("Q4",), NAIP_HAWAII),
         MAUNAKEA,
+        lava=True,
+    ),
+    ImagerySite(
+        "haleakala",
+        "Haleakalā Observatories",
+        (
+            # The Inouye, AEOS, Faulkes North and Pan-STARRS.
+            (-156.25625, 20.70678),
+            (-156.257, 20.7082),
+            (-156.25753, 20.707),
+            (-156.25589, 20.70732),
+        ),
+        _naip(2022, 16, 0.6, ("Q1",), NAIP_HAWAII),
+        HALEAKALA,
         lava=True,
     ),
 )
