@@ -19,15 +19,13 @@ bodies:
   attribution: "NASA/JHUAPL/SwRI/USGS — Pluto global DEM (300 m/px) from New Horizons LORRI/MVIC stereo. Reference sphere radius 1188.3 km."
   file: Pluto_NewHorizons_Global_DEM_300m_Jul2017_16bit.tif
   type: cylindrical_displacement
-  # The grey end is the fill of the gaps, at the lowest height.
+  null_km: 0
   layer:
     kind: relief
     name: elevation
     scale:
       unit: kilometre
       stops:
-      - [-4.1, '#484848']
-      - [-4.03, '#484848']
       - [-4, '#011959']
       - [-2.2, '#114360']
       - [-1.2, '#226061']

@@ -12,6 +12,8 @@ bodies:
   attribution: "NASA/JPL-Caltech/UCLA/MPS/DLR/IDA — Dawn FC HAMO global DTM of Ceres. Reference sphere radius 470 km."
   file: Ceres_Dawn_FC_HAMO_DTM_DLR_Global_60ppd_Oct2016.tif
   type: cylindrical_displacement
+  # The last row, at the south pole, is empty: the polar radius of `datum`.
+  null_km: 445.9
   # The mean ellipsoid of Park et al. 2016 (doi:10.1038/nature18955, axes fixed
   # to the body: 482.0, 482.1 and 445.9 km) and the least-squares fit to this
   # DTM. The IAU radii put the mean ground 3 km below zero.

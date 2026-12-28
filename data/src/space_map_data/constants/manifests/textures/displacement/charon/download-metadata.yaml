@@ -1,6 +1,6 @@
 # USGS New Horizons global DEM, 300 m/px. int16 metres, NODATA auto-read, no
 # overrides. Full-global equirect, default alignment (tiepoint-confirmed). Only
-# the encounter hemisphere is mapped — nodata floored to the lowest terrain.
+# the encounter hemisphere is mapped.
 bodies:
 - body: naif-901
   body_name: charon
@@ -13,15 +13,13 @@ bodies:
   attribution: "NASA/JHUAPL/SwRI/USGS — Charon global DEM (300 m/px) from New Horizons LORRI/MVIC stereo. Reference sphere radius 606 km."
   file: Charon_NewHorizons_Global_DEM_300m_Jul2017_16bit.tif
   type: cylindrical_displacement
-  # The grey end is the fill of the gaps, at the lowest height.
+  null_km: 0
   layer:
     kind: relief
     name: elevation
     scale:
       unit: kilometre
       stops:
-      - [-14.13, '#484848']
-      - [-14, '#484848']
       - [-13.9, '#011959']
       - [-6, '#114360']
       - [-3.5, '#226061']

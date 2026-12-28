@@ -18,6 +18,8 @@ bodies:
   attribution: "NASA/JPL-Caltech/SSI/LPI/USGS — Schenk & McKinnon (2024) global topographic map of Enceladus (Cassini ISS)."
   file: Enceladus_Cassini_DEM_global_200m_schenk2024.tif
   type: cylindrical_displacement
+  # The first row and the first column are empty.
+  null_km: 0
   layer:
     kind: relief
     name: elevation
