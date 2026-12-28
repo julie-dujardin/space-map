@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bakeRamp, RAMP_SIZE, rampColour, rampPlace } from './colour-ramp';
+import { bakeRamp, datumTerms, RAMP_SIZE, rampColour, rampPlace } from './colour-ramp';
 
 const scale = {
 	stops: [
@@ -43,4 +43,11 @@ describe('rampPlace', () => {
 		expect(rampPlace(log, 1)).toBe(0);
 		expect(rampPlace(log, 10)).toBeCloseTo(0.5);
 	});
+});
+
+it('gives the radius of a datum at the equator and the pole, and none without one', () => {
+	const [radius, bulge] = datumTerms({ equatorial_radius_km: 482, polar_radius_km: 446 });
+	expect(radius).toBe(482);
+	expect(radius / Math.sqrt(1 + bulge)).toBeCloseTo(446, 9);
+	expect(datumTerms(undefined)).toEqual([0, 0]);
 });

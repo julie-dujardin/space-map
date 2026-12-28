@@ -213,7 +213,18 @@ export class LayerTiles {
 				const held = await acquireBitmap(
 					url,
 					null,
-					this.relief ? { reliefTile: this.relief, signal: win.stop.signal } : { opaque: true }
+					this.relief
+						? {
+								reliefTile: {
+									colours: this.relief,
+									chart,
+									level: tile.level,
+									x: tile.x,
+									y: tile.y
+								},
+								signal: win.stop.signal
+							}
+						: { opaque: true }
 				);
 				if (held) {
 					try {

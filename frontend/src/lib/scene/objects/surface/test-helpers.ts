@@ -39,6 +39,7 @@ export function runGlsl(glsl: string): Record<string, (...args: unknown[]) => un
 		log2: Math.log2,
 		exp: Math.exp,
 		sqrt: Math.sqrt,
+		sin: Math.sin,
 		tanh: Math.tanh,
 		dot: (a: number[], b: number[]) => a.reduce((sum, v, i) => sum + v * b[i], 0),
 		length: (a: number[]) => Math.hypot(...a),

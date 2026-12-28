@@ -12,7 +12,7 @@ import type { NumericScale } from '#lib/fetch/surface-maps.ts';
 import { WINDOW_TILES } from '#lib/scene/lod/tile-window.ts';
 import { chainShaderHook } from '#lib/scene/shaders/program-cache-key.ts';
 import type { BodyObjects } from '#lib/scene/types.ts';
-import { RAMP_SIZE, bakeRamp, isNumeric, rampRange } from './colour-ramp';
+import { RAMP_SIZE, bakeRamp, datumTerms, isNumeric, rampRange } from './colour-ramp';
 import { MAX_DRAWN } from './tile-chain';
 
 /**
@@ -30,6 +30,8 @@ interface ReliefRamp {
 		uRampMap: { value: Vector2 };
 		/** The same from a value of the tiles. */
 		uRampTiles: { value: Vector2 };
+		/** The `datumTerms` of the layer, the radius as a part of the ramp. */
+		uRampDatum: { value: Vector2 };
 	};
 }
 
@@ -65,18 +67,29 @@ float rampTileValue( out float covered ) {
 }
 `;
 
+/** The radius of a datum at `v` of the height map, from its `datumTerms`. */
+export const DATUM_GLSL = /* glsl */ `
+float datumRadius( vec2 datum, float v ) {
+	float sinLat = sin( PI * ( v - 0.5 ) );
+	return datum.x / sqrt( 1.0 + datum.y * sinLat * sinLat );
+}
+`;
+
 const pars = (tiles: boolean): string => /* glsl */ `
 uniform sampler2D displacementMap;
 uniform sampler2D uRampColours;
 uniform vec2 uRampMap;
 uniform vec2 uRampTiles;
+uniform vec2 uRampDatum;
 varying vec2 vRampUv;
+${DATUM_GLSL}
 ${tiles ? TILE_HEIGHT : ''}
 vec3 rampColour() {
 	float covered = 0.0;
 	float at = 0.0;
 	${tiles ? 'at = rampTileValue( covered ) * uRampTiles.x + covered * uRampTiles.y;' : ''}
 	at += ( 1.0 - covered ) * ( texture2D( displacementMap, vRampUv ).r * uRampMap.x + uRampMap.y );
+	at -= datumRadius( uRampDatum, vRampUv.y );
 	// The ends of the scale are on the middle of the end texels.
 	float u = ( clamp( at, 0.0, 1.0 ) * ${(RAMP_SIZE - 1).toFixed(1)} + 0.5 ) / ${RAMP_SIZE.toFixed(1)};
 	return texture2D( uRampColours, vec2( u, 0.5 ) ).rgb;
@@ -89,7 +102,8 @@ function attach(material: MeshStandardMaterial): ReliefRamp {
 		uniforms: {
 			uRampColours: { value: null },
 			uRampMap: { value: new Vector2() },
-			uRampTiles: { value: new Vector2() }
+			uRampTiles: { value: new Vector2() },
+			uRampDatum: { value: new Vector2() }
 		}
 	};
 	material.userData.reliefRamp = ramp;
@@ -146,6 +160,8 @@ export function syncReliefRamp(bo: BodyObjects): void {
 		ramp.uniforms.uRampMap.value.set(meta.scale_km / span, (meta.bias_km - low) / span);
 		const { scale_km = 0, bias_km = 0 } = meta.tiles ?? {};
 		ramp.uniforms.uRampTiles.value.set(scale_km / span, (bias_km - low) / span);
+		const [radius, bulge] = datumTerms(map?.datum);
+		ramp.uniforms.uRampDatum.value.set(radius / span, bulge);
 	}
 	material.needsUpdate = true;
 }

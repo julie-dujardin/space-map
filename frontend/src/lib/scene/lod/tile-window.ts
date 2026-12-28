@@ -125,6 +125,13 @@ export function chartPoint(
 	return { x: 0.5 + x * scale, y: 0.5 + side * z * scale };
 }
 
+/** The sine of the latitude at `(x, y)` of `chart`, in the fractions of `chartPoint`. */
+export function chartSinLatitude(chart: Chart, x: number, y: number): number {
+	if (chart === MAP) return Math.cos(Math.PI * y);
+	const t2 = (2 * CAP_EDGE) ** 2 * ((x - 0.5) ** 2 + (y - 0.5) ** 2);
+	return ((chart === NORTH ? 1 : -1) * (1 - t2)) / (1 + t2);
+}
+
 /** The chart the camera's own windows are on, for a camera over the unit
  *  direction with north component `y`. `previous` is kept near the line. */
 export function cameraChart(y: number, previous?: Chart): Chart {

@@ -38,6 +38,13 @@ export interface ClassScale {
 
 export type MapScale = NumericScale | WordScale | ClassScale;
 
+/** The ellipsoid that heights are measured from, where the height map holds
+ *  distances from the centre of the body. */
+export interface HeightDatum {
+	equatorial_radius_km: number;
+	polar_radius_km: number;
+}
+
 /** What the block of a layer has besides its picture and its credit. */
 export interface LayerFields {
 	kind: string;
@@ -45,6 +52,8 @@ export interface LayerFields {
 	scale?: MapScale;
 	/** The layer has no picture: it colours the heights of the body. */
 	from?: 'displacement';
+	/** The zero of `scale`; absent where it is the zero of the height map. */
+	datum?: HeightDatum;
 }
 
 /** A map in the index. A default or an alternate has no kind and no name. */

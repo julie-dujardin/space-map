@@ -1,6 +1,6 @@
 /** The colours of a relief layer: heights through the stops of its scale. */
 
-import type { MapScale, NumericScale } from '#lib/fetch/surface-maps.ts';
+import type { HeightDatum, MapScale, NumericScale } from '#lib/fetch/surface-maps.ts';
 
 /** Colours in a baked ramp. */
 export const RAMP_SIZE = 1024;
@@ -19,6 +19,14 @@ export function rampPlace(scale: NumericScale, value: number): number {
 	const along = scale.log ? Math.log : (v: number) => v;
 	const [low, high] = rampRange(scale).map(along);
 	return (along(value) - low) / (high - low);
+}
+
+/** The two terms of the radius of `datum` in km at a planetocentric latitude,
+ *  `radius / sqrt(1 + bulge · sin²)`. With no datum the radius is 0. */
+export function datumTerms(datum: HeightDatum | undefined): [radius: number, bulge: number] {
+	if (!datum) return [0, 0];
+	const { equatorial_radius_km: equator, polar_radius_km: pole } = datum;
+	return [equator, (equator / pole) ** 2 - 1];
 }
 
 function bytesOf(hex: string): [number, number, number] {

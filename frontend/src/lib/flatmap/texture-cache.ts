@@ -14,7 +14,12 @@
 import { imageToRaster, type RasterImage } from './raster';
 import { opaqueWebpBlob } from '#lib/fetch/webp-opaque.ts';
 import { coverPixels, decodeHalf } from '#lib/scene/objects/surface/cloud-stack.ts';
-import { reliefPixels, reliefTile, type ReliefColours } from './relief-picture';
+import {
+	loadReliefTile,
+	reliefPixels,
+	type ReliefColours,
+	type ReliefTile
+} from './relief-picture';
 import { MAX_WINDOW_PIXELS } from './tile-plan';
 
 /** The memory a picture uses, in bytes. */
@@ -187,7 +192,7 @@ export interface DecodeOptions {
 	 *  so its URL names the result. */
 	relief?: ReliefColours;
 	/** The same for a tile of a height pyramid, which has 16 bits a pixel. */
-	reliefTile?: ReliefColours;
+	reliefTile?: ReliefTile;
 }
 
 /**
@@ -241,10 +246,10 @@ export async function acquireBitmap(
 async function decodePicture(
 	url: string,
 	decodeWidth: number | null,
-	{ opaque, raw, cover, relief, reliefTile: tile }: DecodeOptions,
+	{ opaque, raw, cover, relief, reliefTile }: DecodeOptions,
 	signal: AbortSignal
 ): Promise<ImageBitmap | null> {
-	if (tile) return reliefTile(url, tile, signal);
+	if (reliefTile) return loadReliefTile(url, reliefTile, signal);
 	const response = await fetch(url, { signal });
 	if (!response.ok) throw new Error(`HTTP ${response.status}`);
 	if (cover) return decodeCover(await response.blob(), decodeWidth);
@@ -271,7 +276,7 @@ async function decodeCover(blob: Blob, width: number | null): Promise<ImageBitma
  *  canvas of at most {@link MAX_WINDOW_PIXELS}. Closes `grey`. */
 async function repaint(
 	grey: ImageBitmap,
-	paint: (pixels: Uint8ClampedArray) => void
+	paint: (pixels: Uint8ClampedArray, width: number, height: number, top: number) => void
 ): Promise<ImageBitmap> {
 	const { width: w, height: h } = grey;
 	let image: ImageData;
@@ -288,7 +293,7 @@ async function repaint(
 			const strip = Math.min(rows, h - y);
 			ctx.drawImage(grey, 0, y, w, strip, 0, 0, w, strip);
 			const pixels = ctx.getImageData(0, 0, w, strip).data;
-			paint(pixels);
+			paint(pixels, w, h, y);
 			image.data.set(pixels, y * w * 4);
 			// Let the frames between the strips draw.
 			await new Promise((resolve) => setTimeout(resolve));
