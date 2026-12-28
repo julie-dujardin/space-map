@@ -30,6 +30,7 @@ from space_map_data.constants.tracking import (
     DSN_NON_SPACECRAFT,
     DSN_OBJECT_IDS,
     ESTRACK_OBJECT_IDS,
+    dish_feature_id,
 )
 from space_map_data.tracking.dsn.store import ActivityStore
 from space_map_data.tracking.dsnbot.repo import BOT_HANDLE
@@ -84,6 +85,8 @@ class Sighting:
     name: str
     last_contact: str
     precision: str
+    # Name of the dish in the feed, "" for a network that does not tell.
+    dish: str = ""
 
 
 def build(
@@ -105,6 +108,7 @@ def build(
             name=state.friendly_name,
             last_contact=state.last_target_at,
             precision="second",
+            dish=state.last_dish,
         )
         _place(sightings, unresolved, DSN_OBJECT_IDS.get(code), sighting)
 
@@ -117,6 +121,7 @@ def build(
             name=state.name,
             last_contact=state.last_event,
             precision="minute",
+            dish=state.last_dish,
         )
         _place(sightings, unresolved, DSN_OBJECT_IDS.get(code), sighting)
 
@@ -189,7 +194,12 @@ def _entry(found: list[Sighting]) -> dict:
         "precision": lead.precision,
         "network": lead.network,
         "seen": {
-            s.network: {"code": s.code, "last_contact": s.last_contact} for s in found
+            s.network: {
+                "code": s.code,
+                "last_contact": s.last_contact,
+                **({"dish": dish_feature_id(s.dish)} if s.dish else {}),
+            }
+            for s in found
         },
     }
 

@@ -32,7 +32,13 @@ export interface ActivityEntry {
 	precision: ActivityPrecision;
 	network: ActivityNetwork;
 	/** Every network's own last sighting, since they measure different things. */
-	seen: Partial<Record<ActivityNetwork, { code: string; last_contact: string }>>;
+	seen: Partial<
+		Record<
+			ActivityNetwork,
+			/** `dish` is the feature id of the DSN dish that heard it last. */
+			{ code: string; last_contact: string; dish?: string }
+		>
+	>;
 }
 
 /** A last contact from the curated record, which names no network. */

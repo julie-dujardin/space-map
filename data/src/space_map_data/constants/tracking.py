@@ -20,6 +20,12 @@ DSN_NON_SPACECRAFT = frozenset(
     }
 )
 
+
+def dish_feature_id(dish: str) -> str:
+    """The feature id of a dish of the DSN from its name in the feed ("DSS54")."""
+    return f"dss-{dish.removeprefix('DSS').strip()}"
+
+
 # Two codes here come only from the bot's record and stay unresolved: AGM1 is
 # Astrobotic's Griffin lander, and B101 is not in the feed's dictionary at all.
 DSN_OBJECT_IDS: dict[str, str] = {

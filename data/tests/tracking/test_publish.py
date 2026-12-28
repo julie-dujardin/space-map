@@ -70,6 +70,14 @@ class TestObjects:
         assert entry["precision"] == "second"
         assert entry["network"] == "dsn"
 
+    def test_the_dish_that_heard_it_last_is_named_by_its_page(self, dsn, estrack, bot):
+        _seen(dsn, "VGR1", "2026-09-17T08:44:22+00:00")
+        dsn.spacecraft["VGR1"].last_dish = "DSS43"
+        _volume(estrack, "MEX", "2026-09")
+        objects = publish.build(dsn, estrack, bot, {})["objects"]
+        assert objects[VOYAGER_1]["seen"]["dsn"]["dish"] == "dss-43"
+        assert "dish" not in objects[MARS_EXPRESS]["seen"]["estrack"]
+
     def test_an_estrack_mission_is_reported_by_month(self, dsn, estrack, bot):
         _volume(estrack, "GAIA", "2026-07")
         entry = publish.build(dsn, estrack, bot, {})["objects"]["probe-103354368"]
