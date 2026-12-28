@@ -289,7 +289,8 @@ def _check_sheet(sheet: dict, where: str) -> None:
     about a pole, down to the other end of its `lat_range`. The ground near the
     limb of an orthographic map is a few pixels wide: `reach` is how far from
     the centre, in degrees, the map is used. `blank_columns` are runs of columns
-    of the sheet that hold no map, as [first, last]."""
+    of the sheet that hold no map, as [first, last]. A run with `first` past
+    `last` goes over the edge of the sheet."""
     projection = sheet.get("projection")
     if "crop" not in sheet or len(sheet["crop"]) != 4:
         raise ValueError(f"{where}: a chart needs the `crop` box of its map")
@@ -309,6 +310,14 @@ def _check_sheet(sheet: dict, where: str) -> None:
         raise ValueError(f"{where}: a stereographic map is about a pole")
     if "centre" not in needed and sheet.get("turn", 0) % 180:
         raise ValueError(f"{where}: only a round map is turned by any angle")
+    runs = sheet.get("blank_columns", [])
+    if not isinstance(runs, list) or not all(
+        isinstance(run, list)
+        and len(run) == 2
+        and all(type(column) is int and column >= 0 for column in run)
+        for run in runs
+    ):
+        raise ValueError(f"{where}: `blank_columns` are runs of [first, last] columns")
 
 
 def _check_chart(entry: dict, where: str) -> None:

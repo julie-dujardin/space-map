@@ -299,6 +299,13 @@ class TestCheckLayer:
             ({"crop": BOX, "lat_range": [0, 9], "insets": []}, "no `insets`"),
             ({"crop": BOX, "lat_range": [0, 9], "brightness": []}, "no `brightness`"),
             ({"blank_columns": [[0, 1]]}, "`crop` box"),
+            *(
+                (
+                    {"crop": BOX, "lat_range": [0, 9], "blank_columns": runs},
+                    r"runs of \[first, last\]",
+                )
+                for runs in (None, 3, [0, 1], [[0]], [[0, 1, 2]], [[-1, 4]], [[0, 1.5]])
+            ),
             (
                 _scaled({"stops": STOPS})
                 | {"colour_from_scale": True, "dead_column": 0},

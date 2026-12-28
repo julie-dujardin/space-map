@@ -304,16 +304,26 @@ def compose(entry: dict, source_dir: Path) -> Path:
     drawn = np.zeros(out.shape[:2], bool)
     small = np.zeros((_TONE_WIDTH // 2, _TONE_WIDTH, 3), np.uint8)
     known = np.zeros(small.shape[:2], bool)
-    name, scan = None, np.empty(0)
+    name, scan = None, np.empty((0, 0, 3), np.uint8)
     for sheet in sheets:
         if sheet["file"] != name:
             name = sheet["file"]
             with Image.open(source_dir / name) as img:
                 scan = np.array(img if img.mode == "RGB" else img.convert("RGB"))
-        scan = fill_nodata(scan, sheet.get("nodata"))
+        if sheet.keys() & {"nodata", "blank_columns"}:
+            # The next sheet reads its file again: these blanks are not its own,
+            # and a clean copy of a scan can take gigabytes.
+            name = None
+            scan = fill_nodata(scan, sheet.get("nodata"))
         for first, last in sheet.get("blank_columns", []):
-            columns = first + np.arange((last - first) % scan.shape[1] + 1)
-            scan[:, columns % scan.shape[1]] = config.NO_DATA_RGB
+            scan_width = scan.shape[1]
+            if max(first, last) >= scan_width:
+                raise ValueError(
+                    f"{sheet['file']}: `blank_columns` [{first}, {last}] is past "
+                    f"the {scan_width} columns of the scan"
+                )
+            columns = first + np.arange((last - first) % scan_width + 1)
+            scan[:, columns % scan_width] = config.NO_DATA_RGB
         tone = None
         if matching:
             image, shown = _small_map(sheet, scan)

@@ -157,6 +157,31 @@ class TestCompose:
         assert all(row[x] == grey for x in (0, 7, 120, 305, 392, 399))
         assert row[220] == [0, 0, 90] and row[280] == row[20] == [200] * 3
 
+    def test_blanks_stay_with_their_own_sheet(self, tmp_path):
+        """The second sheet is the same file, and shows what the first blanks."""
+        scan = np.full((200, 400, 3), 200, np.uint8)
+        scan[:, 100:140] = 0
+        Image.fromarray(scan).save(tmp_path / "a.png")
+        box = {"file": "a.png", "crop": [0, 0, 400, 200]}
+        entry = {
+            **box,
+            "lat_range": [0, 90],
+            "nodata": 0,
+            "blank_columns": [[300, 309]],
+            "sheets": [{**box, "lat_range": [-90, 0]}],
+        }
+        img = tifffile.imread(charts.compose(entry, tmp_path))
+        grey = list(config.NO_DATA_RGB)
+        assert img[50, 120].tolist() == img[50, 305].tolist() == grey
+        assert img[150, 120].tolist() == [0] * 3
+        assert img[150, 305].tolist() == [200] * 3
+
+    @pytest.mark.parametrize("run", [[90, 100], [100, 5]])
+    def test_refuses_blank_columns_past_the_scan(self, tmp_path, run):
+        entry = self._entry(tmp_path) | {"blank_columns": [run]}
+        with pytest.raises(ValueError, match="past the 100 columns"):
+            charts.compose(entry, tmp_path)
+
     def test_a_changed_value_replaces_the_map(self, tmp_path):
         entry = self._entry(tmp_path)
         first = charts.compose(entry, tmp_path)

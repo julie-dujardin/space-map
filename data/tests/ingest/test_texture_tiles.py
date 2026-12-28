@@ -1421,6 +1421,25 @@ class TestProcessTiles:
         assert np.abs(row[TILE // 2] - 72).max() < 6
         assert np.abs(row[2 * TILE] - 200).max() < 6
 
+    def test_nodata_of_a_chart_is_for_its_own_sheet(self, tmp_path, monkeypatch):
+        """Another sheet keeps its ground as dark as the gaps of the first."""
+        monkeypatch.setattr(config, "CHARTS_DIR", tmp_path / "charts")
+        box = {"crop": [0, 0, 4 * TILE, 2 * TILE]}
+        entry = self._colour_entry(
+            tmp_path,
+            **box,
+            lat_range=[0, 90],
+            nodata=20,
+            sheets=[{"file": "dark.png", **box, "lat_range": [-90, 0]}],
+        )
+        Image.new("RGB", (4 * TILE, 2 * TILE), color=(10, 10, 10)).save(
+            tmp_path / "raw" / "dark.png"
+        )
+        self._processor(monkeypatch, tmp_path, [entry]).process_tiles()
+        rows = _stitch(tmp_path / "tiles" / "naif-499", 1)[:, TILE].astype(int)
+        assert np.abs(rows[2] - (200, 90, 40)).max() < 6
+        assert np.abs(rows[-3] - 10).max() < 6
+
     def test_map_of_one_level_has_no_caps(self, tmp_path, monkeypatch):
         entry = self._colour_entry(tmp_path, tiles_max_level=0)
         proc = self._processor(monkeypatch, tmp_path, [entry])

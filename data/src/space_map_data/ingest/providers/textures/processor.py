@@ -945,11 +945,11 @@ class TextureProcessor:
             return
 
         if charts.is_chart(entry):
-            # The drawn map covers the whole globe, and its name holds a digest
-            # of what it is made of.
+            # The drawn map covers the whole globe with its gaps in grey, and its
+            # name holds a digest of what it is made of.
             path = charts.compose(entry, source_dir)
             source_dir = path.parent
-            entry = {k: v for k, v in entry.items() if k != "lat_range"}
+            entry = {k: v for k, v in entry.items() if k not in ("lat_range", "nodata")}
             entry["file"] = path.name
             frames = {"": [entry]}
             base_specs = [entry]
