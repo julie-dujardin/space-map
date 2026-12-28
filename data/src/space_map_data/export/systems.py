@@ -293,13 +293,26 @@ def layer_identity(meta: dict) -> dict:
     return {key: layer[key] for key in ("kind", "name") if key in layer}
 
 
+def _map_type(meta: dict) -> str:
+    """What a layer shows, in one word for all worlds. Its `name` can differ
+    between two worlds, as it also picks the hint."""
+    _, infix, variant = meta["id"].partition(LAYER_INFIX)
+    return variant if infix else "elevation"
+
+
 def _relief_block(meta: dict) -> dict:
     """The entry of `layers` for a height map that is a layer too. The
     renderer colours the heights of the body's `displacement` block with
     `scale`, so it has no tiers or tiles of its own."""
     block = _map_block(meta)
     block.pop("tiles", None)
-    return {"id": meta["id"], "from": "displacement", **meta["layer"], **block}
+    return {
+        "id": meta["id"],
+        "from": "displacement",
+        "map_type": _map_type(meta),
+        **meta["layer"],
+        **block,
+    }
 
 
 def _map_block(meta: dict) -> dict:
@@ -313,12 +326,13 @@ def _map_block(meta: dict) -> dict:
 def _variant_block(meta: dict) -> dict:
     """An entry of `alternates` or `layers`. It has its own bundle id and
     tiers, as the renderer builds the URLs of the map from them. A layer has
-    its `kind`, `name` and `scale` too."""
+    its `map_type`, `kind`, `name` and `scale` too."""
+    layer = meta.get("layer")
     return {
         "id": meta["id"],
         "tiers": _tiers_from_meta(meta),
         **({"fallback_only": True} if meta.get("fallback_only") else {}),
-        **(meta.get("layer") or {}),
+        **({"map_type": _map_type(meta), **layer} if layer else {}),
         **_map_block(meta),
     }
 
@@ -688,7 +702,9 @@ class TextureLayers:
         fallback, then the layers."""
 
         def row(role: str, meta: dict) -> dict:
-            out = {"id": meta["id"], "role": role, **layer_identity(meta)}
+            out = {"id": meta["id"], "role": role}
+            if meta.get("layer"):
+                out |= {"map_type": _map_type(meta), **layer_identity(meta)}
             if observers := _observers(meta):
                 out["observers"] = observers
             if meta.get("distribution") is not None:

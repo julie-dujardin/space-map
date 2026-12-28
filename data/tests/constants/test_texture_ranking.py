@@ -5,6 +5,7 @@ fallbacks beside it, so getting it wrong either loses a map or moves one that
 is already published.
 """
 
+from collections import Counter
 from typing import Any, ClassVar
 
 import pytest
@@ -16,6 +17,7 @@ from space_map_data.constants.manifests.textures import (
     check_layer,
     layer_files,
     layer_grid,
+    load_entries,
     rank_by_body,
 )
 
@@ -422,6 +424,26 @@ class TestRankByBody:
             _entry("naif-399", "night.tif", type="cylindrical_night_lights"),
         ]
         assert rank_by_body(entries) == {"earth.tif": "naif-399"}
+
+
+def test_a_type_of_layer_is_of_one_kind_on_all_worlds(tmp_path):
+    """The variant is the type that a reader of the export chooses a map by."""
+    kinds: dict[str, str] = {}
+    for entry in load_entries(tmp_path):
+        if (layer := entry.get("layer")) and (variant := entry.get("variant")):
+            assert kinds.setdefault(variant, layer["kind"]) == layer["kind"], variant
+    assert len(kinds) > 1
+
+
+def test_a_body_has_one_layer_of_a_type(tmp_path):
+    """A relief has no variant: its type is `elevation`."""
+    types = [
+        (entry["body"], entry.get("variant", "elevation"))
+        for entry in load_entries(tmp_path)
+        if entry.get("layer") and not entry.get("skip")
+    ]
+    assert [key for key, count in Counter(types).items() if count > 1] == []
+    assert ("naif-499", "elevation") in types
 
 
 class TestLayerFiles:

@@ -720,6 +720,7 @@ class TestSurfaceMaps:
             {
                 "id": "naif-499_layer-gedr",
                 "tiers": ["low"],
+                "map_type": "gedr",
                 "kind": "fields",
                 "name": "emissivity",
                 "scale": self.SCALE,
@@ -759,6 +760,7 @@ class TestSurfaceMaps:
                 {
                     "id": "naif-499_layer-gedr",
                     "role": "layer",
+                    "map_type": "gedr",
                     "kind": "fields",
                     "name": "emissivity",
                     "observers": [self.MAGELLAN],
@@ -825,6 +827,7 @@ class TestSurfaceMaps:
         assert block == {
             "id": "naif-499_displacement",
             "from": "displacement",
+            "map_type": "elevation",
             **relief,
             "source": "https://example.com/dem",
             "organisation": "USGS",
@@ -834,6 +837,7 @@ class TestSurfaceMaps:
         assert layers.selectable_maps({"naif-499"})["naif-499"][-1] == {
             "id": "naif-499_displacement",
             "role": "layer",
+            "map_type": "elevation",
             "kind": "relief",
             "name": "elevation",
             "observers": [{"id": "probe-7"}],
