@@ -4,6 +4,7 @@ import {
 	type Material,
 	NoColorSpace,
 	RedFormat,
+	RGBAFormat,
 	RGFormat,
 	UnsignedByteType,
 	Vector4,
@@ -111,7 +112,31 @@ export interface ReliefTiles {
 	};
 }
 
-const SLOPE_GLSL = /* glsl */ `
+/** How much of its slope a pixel shows, from the least mapped part among the
+ *  samples of that slope: none where one of them is mostly unmapped ground. */
+export const KNOWN_SLOPE_GLSL = 'smoothstep( 0.5, 0.75, known )';
+
+const RISE = /* glsl */ `// Rise over two pixels of the window, then over the whole chart.
+		vec2 rise = vec2(
+			reliefValue( textureGrad( uReliefMap, st + east, gx, gy ) ) - reliefValue( textureGrad( uReliefMap, st - east, gx, gy ) ),
+			reliefValue( textureGrad( uReliefMap, st + south, gx, gy ) ) - reliefValue( textureGrad( uReliefMap, st - south, gx, gy ) )
+		) * 0.5 * grid.xy * uReliefFilter.y;`;
+
+/** The rise where the windows hold unmapped ground. Its third byte divides a
+ *  filtered height, which leaves the mapped pixels alone. */
+const KNOWN_RISE = /* glsl */ `vec4 e = textureGrad( uReliefMap, st + east, gx, gy );
+		vec4 w = textureGrad( uReliefMap, st - east, gx, gy );
+		vec4 s = textureGrad( uReliefMap, st + south, gx, gy );
+		vec4 n = textureGrad( uReliefMap, st - south, gx, gy );
+		float known = min( min( e.b, w.b ), min( s.b, n.b ) );
+		vec2 rise = vec2( 0.0 );
+		if ( known > 0.5 ) {
+			// Over two pixels of the window, then over the whole chart.
+			rise = vec2( reliefValue( e ) / e.b - reliefValue( w ) / w.b, reliefValue( s ) / s.b - reliefValue( n ) / n.b );
+			rise *= ${KNOWN_SLOPE_GLSL} * 0.5 * grid.xy * uReliefFilter.y;
+		}`;
+
+const slopeGlsl = (nulls: boolean): string => /* glsl */ `
 uniform sampler2DArray uReliefMap;
 uniform sampler2DArray uReliefMask;
 uniform vec4 uReliefGrid[ ${MAX_DRAWN} ];
@@ -182,11 +207,7 @@ vec3 reliefTileSlope( vec3 dir, mat3x2 map, mat3x2 cap, float side, out float co
 		vec2 gy = minor * texel;
 		vec3 east = vec3( texel.x, 0.0, 0.0 );
 		vec3 south = vec3( 0.0, texel.y, 0.0 );
-		// Rise over two pixels of the window, then over the whole chart.
-		vec2 rise = vec2(
-			reliefValue( textureGrad( uReliefMap, st + east, gx, gy ) ) - reliefValue( textureGrad( uReliefMap, st - east, gx, gy ) ),
-			reliefValue( textureGrad( uReliefMap, st + south, gx, gy ) ) - reliefValue( textureGrad( uReliefMap, st - south, gx, gy ) )
-		) * 0.5 * grid.xy * uReliefFilter.y;
+		${nulls ? KNOWN_RISE : RISE}
 		vec3 uphill = ( window.x < 0.5 ? mapRates : capRates ) * rise;
 		slope += ( 1.0 - covered ) * alpha * uphill;
 		covered += ( 1.0 - covered ) * alpha;
@@ -200,8 +221,10 @@ vec3 reliefTileSlope( vec3 dir, mat3x2 map, mat3x2 cap, float side, out float co
  * The shadow part of the shader: `reliefTileShadow`, whose ray takes `steps`
  * samples. The count is a constant of the shader: as a uniform it costs a
  * weak GPU much more for each sample.
+ *
+ * With `nulls`, unmapped ground reads as -2: it casts no shadow and takes none.
  */
-function shadowGlsl(steps: number): string {
+function shadowGlsl(steps: number, nulls: boolean): string {
 	return /* glsl */ `${SUN_DISC_GLSL}
 // One window as a shadow ray reads it. The ray is a line on the window's
 // chart, so where it is inside the window is worked out once, not at each
@@ -284,7 +307,13 @@ float reliefSightValue( mat2x4 sight, float t ) {
 		int both = ( loaded >> ( a.x + ${WINDOW_TILES} * a.y ) ) & ( loaded >> ( b.x + ${WINDOW_TILES} * b.y ) );
 		if ( ( both & 1 ) == 0 ) return - 1.0;
 	}
-	return reliefValue( textureLod( uReliefMap, vec3( st, sight[ 1 ].z ), 0.0 ) );
+	${
+		nulls
+			? `vec4 texel = textureLod( uReliefMap, vec3( st, sight[ 1 ].z ), 0.0 );
+	if ( texel.b < 0.5 ) return - 2.0;
+	return reliefValue( texel ) / texel.b;`
+			: 'return reliefValue( textureLod( uReliefMap, vec3( st, sight[ 1 ].z ), 0.0 ) );'
+	}
 }
 
 // Part of the Sun's disc that the ground leaves in sight of the fragment at
@@ -320,7 +349,7 @@ float reliefTileShadow( vec3 dir, mat3x2 map, mat3x2 cap, float side, vec3 toSun
 		if ( i >= drawn ) break;
 		w = i;
 		reliefSight( i, map, cap, side, mapStep, capStep, sight, widest, hands, beyond, coarser );
-		own = reliefSightValue( sight, 0.0 );
+		own = reliefSightValue( sight, 0.0 );${nulls ? '\n\t\tif ( own < - 1.5 ) return 1.0;' : ''}
 		if ( own >= 0.0 ) break;
 	}
 	if ( own < 0.0 ) return - 1.0;
@@ -366,7 +395,7 @@ float reliefTileShadow( vec3 dir, mat3x2 map, mat3x2 cap, float side, vec3 toSun
 		}
 		float value = reliefSightValue( sight, t );
 		// The ray left this window, or a tile of it is missing.
-		if ( value < 0.0 && w + 1 < drawn ) {
+		if ( value < 0.0 && ${nulls ? 'value > - 1.5 && ' : ''}w + 1 < drawn ) {
 			if ( t < beyond ) continue;
 			w ++;
 			reliefSight( w, map, cap, side, mapStep, capStep, sight, widest, hands, beyond, coarser );
@@ -429,20 +458,21 @@ float reliefTileShadow( vec3 dir, mat3x2 map, mat3x2 cap, float side, vec3 toSun
 }
 
 /** Declarations and `reliefTileSlope`, for a fragment shader that has `PI`.
- *  With `steps` above zero, `reliefTileShadow` too. */
-export function reliefTilesGlsl(steps: number): string {
-	return steps > 0 ? SLOPE_GLSL + shadowGlsl(steps) : SLOPE_GLSL;
+ *  With `steps` above zero, `reliefTileShadow` too. `nulls` is for a pyramid
+ *  with unmapped ground, which is flat and without shadows. */
+export function reliefTilesGlsl(steps: number, nulls: boolean): string {
+	return steps > 0 ? slopeGlsl(nulls) + shadowGlsl(steps, nulls) : slopeGlsl(nulls);
 }
 
-function heightTiles(fine: boolean): TileKind {
-	const format = fine ? RedFormat : RGFormat;
+function heightTiles(fine: boolean, nulls: boolean): TileKind {
+	const format = fine ? RedFormat : nulls ? RGBAFormat : RGFormat;
 	const type = fine ? FloatType : UnsignedByteType;
 	return {
 		format,
 		type,
 		colorSpace: NoColorSpace,
 		async load(url, signal): Promise<LoadedTile> {
-			const tile = await loadHeightTile(url, fine, false, signal);
+			const tile = await loadHeightTile(url, fine, nulls, signal);
 			const texture = new DataTexture(tile.heights, tile.size, tile.size, format, type);
 			return { texture, release: () => texture.dispose() };
 		}
@@ -450,7 +480,9 @@ function heightTiles(fine: boolean): TileKind {
 }
 
 /** Two bytes per pixel: half the memory of a colour window. */
-const HEIGHT_TILES = heightTiles(false);
+const HEIGHT_TILES = heightTiles(false, false);
+/** The two bytes and a third for unmapped ground: see `packKnownHeights`. */
+const KNOWN_HEIGHT_TILES = heightTiles(false, true);
 const BYTES_READ = new Vector4(65280 / 65535, 255 / 65535, 0, 0);
 
 /**
@@ -459,8 +491,14 @@ const BYTES_READ = new Vector4(65280 / 65535, 255 / 65535, 0, 0);
  * the bytes is off by up to half a step. That is nothing across a pixel of
  * the pyramid, and a steep slope across the metre of a pixel of a patch.
  */
-const FINE_HEIGHT_TILES = heightTiles(true);
+const FINE_HEIGHT_TILES = heightTiles(true, false);
 const NUMBER_READ = new Vector4(1 / 65535, 0, 0, 0);
+
+/** The windows of the levels of the pyramid itself. One with unmapped ground
+ *  has no patch, and so no other windows. */
+function ownTiles(tiles: TilesBlock): TileKind {
+	return tiles.null_km === undefined ? HEIGHT_TILES : KNOWN_HEIGHT_TILES;
+}
 
 /** Whether this host and device can draw the height pyramid `tiles` at all. */
 export function reliefTilesAvailable(tiles: TilesBlock | undefined): tiles is TilesBlock {
@@ -487,7 +525,7 @@ export function reliefTilesOf(
 	if (!reliefTilesAvailable(tiles)) return undefined;
 	const held = material.userData.reliefTiles as ReliefTiles | undefined;
 	if (held) return held;
-	const chain = createChain(HEIGHT_TILES, true);
+	const chain = createChain(ownTiles(tiles), true);
 	const relief: ReliefTiles = {
 		tiles,
 		chain,
@@ -556,7 +594,7 @@ export function updateReliefTiles(
 	if (!over || level < FIRST_TILE_LEVEL) {
 		restChain(chain, performance.now());
 		// The next windows are of bytes again, until a patch asks for more.
-		if (!chain.store) chain.kind = HEIGHT_TILES;
+		if (!chain.store) chain.kind = ownTiles(tiles);
 		return;
 	}
 	// Kept from then on: a change of kind loads every window again.

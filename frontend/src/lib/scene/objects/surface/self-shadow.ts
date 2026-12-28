@@ -23,6 +23,7 @@ import {
 } from 'three';
 import { getEclipseSceneUniforms } from './eclipse-shadow';
 import {
+	KNOWN_SLOPE_GLSL,
 	REFINE_STEPS,
 	type ReliefTiles,
 	STEEPEST,
@@ -65,6 +66,67 @@ const TILE_LIGHT = /* glsl */ `
 							if (tileLight < 0.0) byTiles = 0.0;
 						}`;
 
+/** The parts of the whole-globe shader that read its heights. */
+interface MapReads {
+	/** Declares `selfHeightUv` and `selfHeightAt`. */
+	heights: string;
+	/** Sets `hu` and `hv`, the rise from west to east and from south to north. */
+	rises: string;
+	/** Sets `h0`, the height of the fragment. */
+	own: string;
+	/** Sets `rise`, the slope from the fragment to the ray's sample at `s`. */
+	rise: string;
+}
+
+const RAY_UV = 'selfRayUv(s, polar, dir, along, uvPer, uvBend)';
+
+const READS: MapReads = {
+	heights: `// Height of the map at uv, at mip lod. A loop with a break has no
+				// derivatives of its own, so the mip comes from outside it.
+				float selfHeightUv(vec2 uv, float lod) {
+					return textureLod(uSelfHeightMap, uv, lod).r * uSelfScale;
+				}
+
+				float selfHeightAt(vec3 p, float lod) {`,
+	rises: `float hu = selfHeightAt(dir * c + east * s, lod) - selfHeightAt(dir * c - east * s, lod);
+					float hv = selfHeightAt(dir * c + north * s, lod) - selfHeightAt(dir * c - north * s, lod);`,
+	own: 'float h0 = selfHeightUv(vSelfUv, lod);',
+	rise: `float rise = (selfHeightUv(${RAY_UV}, lod) - h0) / s - s * bend - tanElev;`
+};
+
+/** For a map with unmapped ground, which is flat, casts no shadow and takes
+ *  none. A height comes with the part of it that is mapped ground. */
+const KNOWN_READS: MapReads = {
+	heights: `uniform float uSelfNull;
+
+				// Height of the mapped ground of the map at uv, at mip lod, and the
+				// part of the sample that is mapped. The filter mixes the stand-in of
+				// unmapped ground into both alike, which this takes out. A loop with a
+				// break has no derivatives of its own, so the mip comes from outside it.
+				vec2 selfHeightUv(vec2 uv, float lod) {
+					vec2 texel = textureLod(uSelfHeightMap, uv, lod).rg;
+					float height = (texel.r - (1.0 - texel.g) * uSelfNull) / max(texel.g, 0.001);
+					return vec2(height * uSelfScale, texel.g);
+				}
+
+				vec2 selfHeightAt(vec3 p, float lod) {`,
+	rises: `vec2 e = selfHeightAt(dir * c + east * s, lod);
+					vec2 w = selfHeightAt(dir * c - east * s, lod);
+					vec2 n = selfHeightAt(dir * c + north * s, lod);
+					vec2 o = selfHeightAt(dir * c - north * s, lod);
+					float known = min(min(e.y, w.y), min(n.y, o.y));
+					if (known <= 0.5) return vec3(0.0);
+					float shown = ${KNOWN_SLOPE_GLSL};
+					float hu = (e.x - w.x) * shown;
+					float hv = (n.x - o.x) * shown;`,
+	own: `vec2 own = selfHeightUv(vSelfUv, lod);
+					if (own.y < 0.5) return 1.0;
+					float h0 = own.x;`,
+	rise: `vec2 ground = selfHeightUv(${RAY_UV}, lod);
+						if (ground.y < 0.5) continue;
+						float rise = (ground.x - h0) / s - s * bend - tanElev;`
+};
+
 export interface SelfShadowUniforms {
 	uSelfHeightMap: { value: Texture | null };
 	/** Scene units per unit texel value: `kmToScene(scale_km)`. Bias is dropped —
@@ -73,6 +135,8 @@ export interface SelfShadowUniforms {
 	uSelfTexel: { value: Vector2 };
 	/** One step of the map's coding, in texel value. */
 	uSelfQuantum: { value: number };
+	/** The stand-in for unmapped ground, in texel value; 0 for a map without. */
+	uSelfNull: { value: number };
 }
 
 /** One step of the coding of `heightMap`, in texel value: a tier's byte, or
@@ -80,6 +144,10 @@ export interface SelfShadowUniforms {
 function quantumOf(heightMap: Texture): number {
 	const step = heightMap.userData.heightStep as number | undefined;
 	return step ?? (heightMap.type === UnsignedByteType ? 1 / 255 : 0);
+}
+
+function nullTexelOf(heightMap: Texture): number | undefined {
+	return heightMap.userData.nullTexel as number | undefined;
 }
 
 /** Attach the self-shadow + relief path, once the displacement texture is known, so the fragment march samples the same height field the vertex stage displaces by.
@@ -109,6 +177,7 @@ export function attachSelfShadowToBody(
 		existing.uSelfScale.value = scaleScene;
 		existing.uSelfTexel.value.copy(texel);
 		existing.uSelfQuantum.value = quantumOf(heightMap);
+		existing.uSelfNull.value = nullTexelOf(heightMap) ?? 0;
 		return existing;
 	}
 
@@ -116,14 +185,18 @@ export function attachSelfShadowToBody(
 		uSelfHeightMap: { value: heightMap },
 		uSelfScale: { value: scaleScene },
 		uSelfTexel: { value: texel },
-		uSelfQuantum: { value: quantumOf(heightMap) }
+		uSelfQuantum: { value: quantumOf(heightMap) },
+		uSelfNull: { value: nullTexelOf(heightMap) ?? 0 }
 	};
 	material.userData.selfShadow = uniforms;
 	const sun = sunDir ?? getEclipseSceneUniforms().uSunDir;
 	const sunSize = sunDir ? { value: 0 } : getEclipseSceneUniforms().uSunAngularRadius;
 
+	const nulls = nullTexelOf(heightMap) !== undefined;
+	const reads = nulls ? KNOWN_READS : READS;
+	const name = nulls ? 'selfShadowNulls' : 'selfShadow';
 	// The shader with tiles has the samples of its shadow ray as a constant.
-	const mod = tiles ? () => `selfShadowTiles${currentGraphics().terrainShadowSteps}` : 'selfShadow';
+	const mod = tiles ? () => `${name}Tiles${currentGraphics().terrainShadowSteps}` : name;
 	chainShaderHook(material, mod, (shader) => {
 		const steps = tiles ? currentGraphics().terrainShadowSteps : 0;
 		// Unique name: the chained eclipse shader already declares uSunDir.
@@ -168,20 +241,14 @@ export function attachSelfShadowToBody(
 				varying vec3 vSelfDir;
 				varying float vSelfRadiusW;
 				${SUN_DISC_GLSL}
-				${tiles ? reliefTilesGlsl(steps) : ''}
+				${tiles ? reliefTilesGlsl(steps, nulls) : ''}
 
 				// Where the unit direction p of the body's frame is on the map.
 				vec2 selfUvOf(vec3 p) {
 					return vec2(fract(atan(p.z, -p.x) / 6.2831853), 1.0 - acos(clamp(p.y, -1.0, 1.0)) / 3.14159265);
 				}
 
-				// Height of the map at uv, at mip lod. A loop with a break has no
-				// derivatives of its own, so the mip comes from outside it.
-				float selfHeightUv(vec2 uv, float lod) {
-					return textureLod(uSelfHeightMap, uv, lod).r * uSelfScale;
-				}
-
-				float selfHeightAt(vec3 p, float lod) {
+				${reads.heights}
 					return selfHeightUv(selfUvOf(p), lod);
 				}
 
@@ -217,8 +284,7 @@ export function attachSelfShadowToBody(
 					float arc = selfTexel().y * ${GRADIENT_STENCIL.toFixed(3)} * 3.14159265;
 					float c = cos(arc);
 					float s = sin(arc);
-					float hu = selfHeightAt(dir * c + east * s, lod) - selfHeightAt(dir * c - east * s, lod);
-					float hv = selfHeightAt(dir * c + north * s, lod) - selfHeightAt(dir * c - north * s, lod);
+					${reads.rises}
 					float run = 2.0 * arc * vSelfRadiusW;
 					float su = clamp(hu / run * ${NORMAL_STRENGTH.toFixed(3)}, -${SLOPE_CLAMP.toFixed(3)}, ${SLOPE_CLAMP.toFixed(3)});
 					float sv = clamp(hv / run * ${NORMAL_STRENGTH.toFixed(3)}, -${SLOPE_CLAMP.toFixed(3)}, ${SLOPE_CLAMP.toFixed(3)});
@@ -267,7 +333,7 @@ export function attachSelfShadowToBody(
 					float reach = ${SHADOW_REACH.toFixed(3)} * uSelfScale;
 					if (reach <= pixel) return 1.0;
 					float ds = (reach - pixel) / float(SELF_STEPS);
-					float h0 = selfHeightUv(vSelfUv, lod);
+					${reads.own}
 					float bend = 0.5 / R;
 					// The edge is as soft as the Sun's disc, widened by a step of the
 					// map's coding at that distance.
@@ -278,7 +344,7 @@ export function attachSelfShadowToBody(
 					for (int i = 1; i <= SELF_STEPS; i++) {
 						float s = pixel + float(i) * ds;
 						// The sphere falls away under the ray by s² / 2R.
-						float rise = (selfHeightUv(selfRayUv(s, polar, dir, along, uvPer, uvBend), lod) - h0) / s - s * bend - tanElev;
+						${reads.rise}
 						float x = rise / (disc + coding / s);
 						if (x > stands) {
 							stands = x;
@@ -296,7 +362,7 @@ export function attachSelfShadowToBody(
 							for (int e = 0; e < 2; e++) {
 								float s = centre + (e == 0 ? -around : around);
 								if (s <= pixel) continue;
-								float rise = (selfHeightUv(selfRayUv(s, polar, dir, along, uvPer, uvBend), lod) - h0) / s - s * bend - tanElev;
+								${reads.rise}
 								float x = rise / (disc + coding / s);
 								if (x > stands) {
 									stands = x;
