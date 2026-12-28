@@ -299,10 +299,12 @@
     - slug: samuel-oschin-telescope
       name: Samuel Oschin Telescope
       qid: Q2428910
-      lat: 33.35819
-      lon: -116.86181
+      lat: 33.35731
+      lon: -116.85978
       kind: optical
       aperture_m: 1.219
+      sources:
+        position: OpenStreetMap
     - slug: palomar-testbed-interferometer
       name: Palomar Testbed Interferometer
       qid: Q14683604
@@ -339,12 +341,13 @@
     - slug: infrared-spatial-interferometer
       name: Infrared Spatial Interferometer
       qid: Q1539077
-      lat: 34.22515
-      lon: -118.0644
+      lat: 34.225
+      lon: -118.0563
       kind: optical
       light: [infrared]
       aperture_m: 1.65
       sources:
+        position: set by hand
         aperture_m: "https://en.wikipedia.org/wiki/Infrared_Spatial_Interferometer"
     - slug: mount-wilson-60-inch
       name: Mount Wilson 60-inch Telescope
@@ -367,12 +370,13 @@
     - slug: snow-solar-telescope
       name: Snow Solar Telescope
       qid: Q116611941
-      lat: 34.22389
-      lon: -118.06111
+      lat: 34.22399
+      lon: -118.05862
       kind: solar
       aperture_m: 0.61
       first_light: "1905-03-15"
       sources:
+        position: set by hand
         aperture_m: "https://en.wikipedia.org/wiki/Snow_Solar_Telescope"
     - slug: mount-wilson-150-foot-tower
       name: "150-foot Solar Tower"
