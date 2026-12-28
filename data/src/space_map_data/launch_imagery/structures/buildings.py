@@ -21,12 +21,14 @@ from shapely import Point, Polygon
 
 from ..grid import TILE, Box, to_linear
 from . import lidar
-from .config import Deck, SolarTelescope, Tower, WaterTower
+from .config import Cone, Deck, SolarTelescope, Tower, WaterTower
 from .domes import Dome
 from .outlines import domed
 from .shapes import (
     Painted,
     Thing,
+    cone_faces,
+    cone_ring,
     cupola,
     framework,
     polygons,
@@ -115,6 +117,7 @@ def check(site: Site) -> None:
                 *structures.given,
                 *(name for name, *_ in structures.moved),
                 *(telescope.building for telescope in structures.solar_telescopes),
+                *(cone.building for cone in structures.cones),
             )
             if outline not in {row["id"] for row in rows}
         ),
@@ -279,6 +282,11 @@ class Buildings:
             if telescope.building == row["id"]:
                 yield from self._solar_telescope(number, telescope)
                 return
+        for cone in site.structures.cones:
+            if cone.building == row["id"]:
+                for outline in polygons(shape):
+                    yield from self._cone(number, outline, cone)
+                return
         empty = site.empty[number]
         if empty and not site.newer[number]:
             self._found["outlines that the photo has empty"] += 1
@@ -356,8 +364,33 @@ class Buildings:
             thing.painted.append(cupola(self.terrain, dome, foot, walls, colour))
             thing.height = dome.top
             yield thing
-        beside = flat.difference(dome.ground)
-        rim = max(_RING_M, _RING * dome.radius)
+        yield from self._beside(number, foot, flat, dome.ground)
+
+    def _cone(self, number: int, flat: Polygon, cone: Cone) -> Iterator[Thing]:
+        """A building with a ``cone``, and the roofs around."""
+        shares = np.linspace(0.1, 0.9, 9)
+        rings = [cone_ring(self.terrain, cone, share) for share in shares]
+        up = cone.start + shares * (cone.height - cone.start)
+        colour = self._photos.colour(
+            number, np.concatenate(rings), np.repeat(up, cone.sides)
+        )
+        ground = Polygon(cone_ring(self.terrain, cone, 0))
+        foot = self._foot(ground.centroid)
+        for thing in self._roofed(number, foot, [(ground, cone.start)]):
+            thing.painted += cone_faces(
+                self.terrain, foot, cone, to_linear(255 * colour)
+            )
+            thing.height = cone.height
+            yield thing
+        self._found["cones"] += 1
+        yield from self._beside(number, foot, flat, ground)
+
+    def _beside(
+        self, number: int, foot: float, flat: Polygon, ground: Polygon
+    ) -> Iterator[Thing]:
+        """The roofs of a building around the ``ground`` of its dome or cone."""
+        beside = flat.difference(ground)
+        rim = max(_RING_M, _RING * math.sqrt(ground.area / math.pi))
         for part in polygons(beside.buffer(-rim).buffer(rim).intersection(beside)):
             outline = shapely.transform(
                 part, lambda points: np.stack(self.terrain.degrees(points), -1)

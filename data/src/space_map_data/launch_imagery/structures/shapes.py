@@ -12,7 +12,7 @@ from shapely import Point, Polygon
 from shapely.affinity import rotate
 
 from ..grid import to_linear
-from .config import SolarTelescope, Tower, WaterTower
+from .config import Cone, SolarTelescope, Tower, WaterTower
 from .domes import Dome
 from .terrain import Terrain
 
@@ -330,6 +330,36 @@ def cupola(
         colour,
         triangles,
     )
+
+
+def cone_ring(terrain: Terrain, cone: Cone, share: float) -> np.ndarray:
+    """The corners of a cone on the plane, a ``share`` of the way from where it starts
+    to its top, clockwise."""
+    turn = (np.arange(cone.sides) + 0.5) * 2 * math.pi / cone.sides
+    across = cone.foot + share * (cone.top - cone.foot)
+    radius = across / 2 / math.cos(math.pi / cone.sides)
+    middle = terrain.plane(*np.array(cone.place)) + share * np.array(cone.over)
+    return middle + radius * np.column_stack([np.sin(turn), np.cos(turn)])
+
+
+def cone_faces(
+    terrain: Terrain, foot: float, cone: Cone, colour: np.ndarray
+) -> list[Painted]:
+    """The sides of a cone and its flat top."""
+    low, high = (
+        np.column_stack([cone_ring(terrain, cone, share), np.full(cone.sides, up)])
+        for share, up in ((0, foot + cone.start), (1, foot + cone.height))
+    )
+    after = np.roll(np.arange(cone.sides), -1)
+    faces = np.stack([low[after], low, high, high[after]], 1)
+    count = np.arange(1, cone.sides - 1)
+    lid = Painted(
+        terrain.placed(high[:, :2], high[:, 2]),
+        np.tile((0.0, 1.0, 0.0), (cone.sides, 1)),
+        colour,
+        np.column_stack([np.zeros_like(count), count + 1, count]),
+    )
+    return [*(_face(terrain, face, colour) for face in faces), lid]
 
 
 def _ball(columns: int, rows: int, end: float) -> tuple[np.ndarray, np.ndarray]:

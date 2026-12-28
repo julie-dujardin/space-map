@@ -95,6 +95,7 @@ _LATER = {
     "hilly",
     "domes",
     "solar_telescopes",
+    "cones",
     "pictured",
 }
 

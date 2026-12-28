@@ -6,7 +6,7 @@ from ..grid import Box
 
 _FLORIDA, _TEXAS = "America/New_York", "America/Chicago"
 _VIRGINIA, _ARIZONA = "America/New_York", "America/Phoenix"
-_CALIFORNIA = "America/Los_Angeles"
+_CALIFORNIA, _NEW_MEXICO = "America/Los_Angeles", "America/Denver"
 
 
 @dataclass(frozen=True)
@@ -107,6 +107,26 @@ class SolarTelescope:
 
 
 @dataclass(frozen=True)
+class Cone:
+    """A roof or a tower with flat sides that lean in, on upright walls."""
+
+    # Its id in Overture.
+    building: str
+    # The longitude and the latitude of the middle of its foot.
+    place: tuple[float, float]
+    # The first side faces north.
+    sides: int
+    # Metres from side to side, where they start to lean and at the top.
+    foot: float
+    top: float
+    # Metres up to both.
+    start: float
+    height: float
+    # Metres east and north from the middle of its foot to that of its top.
+    over: tuple[float, float] = (0, 0)
+
+
+@dataclass(frozen=True)
 class WaterTower:
     """A tank on legs."""
 
@@ -185,6 +205,7 @@ class Structures:
     decks: tuple[Deck, ...] = ()
     water_towers: tuple[WaterTower, ...] = ()
     solar_telescopes: tuple[SolarTelescope, ...] = ()
+    cones: tuple[Cone, ...] = ()
     # The ids of what is mapped as a building and is none, though the photo shows
     # its edges: launch tables, ledges, slabs, yards.
     bare: tuple[str, ...] = ()
@@ -1204,6 +1225,67 @@ MCDONALD = Structures(
         "2b208c61-044e-48fd-b6f3-36eda0cf007d",
         "df4d135f-cc13-4a4f-a77a-17ce76198f8a",
     ),
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
+
+APACHE_POINT = Structures(
+    lidar="NM_SouthEast_B4_2018",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 6748, 5204, 6756, 5211),
+    flights=(
+        Flight(
+            2024,
+            Seams("2024_New_Mexico_Image_Dates", _NEW_MEXICO),
+            height_km=8,
+            walls_m=0.3,
+        ),
+        Flight(
+            2022, Seams("Seamlines_NM35_2022", _NEW_MEXICO), height_km=7.5, cost=0.4
+        ),
+        Flight(
+            2020,
+            Seams("2020_New_Mexico_Image_Dates", _NEW_MEXICO),
+            height_km=3.9,
+            cost=0.5,
+        ),
+    ),
+    # As the lidar has it: the map has it 5 m off.
+    water_towers=(
+        WaterTower("Sunspot water tower", 36.5, place=(-105.819471, 32.789706), tank=7),
+    ),
+    cones=(
+        # The Dunn, whose top is north-west of the middle of its foot.
+        Cone(
+            "ea33db89-12b8-41c6-b898-e39c2f0d54b7",
+            (-105.820515, 32.787294),
+            sides=8,
+            foot=19.2,
+            top=7.4,
+            start=1,
+            height=38.6,
+            over=(-1.1, 2.4),
+        ),
+        # The Evans.
+        Cone(
+            "43fac8d0-8714-4547-b50d-690d1ba5b81a",
+            (-105.819276, 32.786734),
+            sides=24,
+            foot=19,
+            top=1,
+            start=4.7,
+            height=13.9,
+        ),
+    ),
+    # Three huts whose outlines have crowns alone.
+    wooded=(
+        Box.over(14, -105.8151, 32.7896, -105.8148, 32.7898),
+        Box.over(14, -105.8202, 32.7897, -105.8199, 32.7899),
+        Box.over(14, -105.8198, 32.7805, -105.8196, 32.7807),
+    ),
+    tree_m=40,
     fitted=True,
     hilly=True,
     domes=True,

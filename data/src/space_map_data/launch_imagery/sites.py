@@ -23,6 +23,7 @@ from space_map_data.utils.paths import SOURCES_POSITION_DIR
 from .cap import CapBox
 from .grid import CAP_LAT, DEGREE_M, TILE, Box, shrunk
 from .structures.config import (
+    APACHE_POINT,
     CAPE_CANAVERAL,
     HALEAKALA,
     KITT_PEAK,
@@ -373,6 +374,19 @@ _WITHOUT_PAD = (
         ),
         _naip(2024, 16, 0.6, ("Q4",)),
         MCDONALD,
+    ),
+    ImagerySite(
+        "apache-point",
+        "Apache Point and Sunspot observatories",
+        (
+            # The 3.5 m and the Sloan, then the Dunn and the Evans at Sunspot.
+            (-105.82041, 32.78034),
+            (-105.82037, 32.77957),
+            (-105.82053, 32.78730),
+            (-105.81929, 32.78670),
+        ),
+        _naip(2024, 16, 0.3, ("Q2",)),
+        APACHE_POINT,
     ),
 )
 

@@ -29,6 +29,7 @@ from space_map_data.launch_imagery.structures.buildings import (
     check,
 )
 from space_map_data.launch_imagery.structures.config import (
+    Cone,
     Deck,
     Flight,
     Model,
@@ -600,6 +601,31 @@ class TestTelescopes:
         share = 1 - 11**2 / land.flat(house).area
         assert under[200:260, 200:260].mean() == pytest.approx(share, abs=0.01)
 
+    def test_a_cone_leans_in_on_its_walls_beside_flat_roofs(self, land, observatory):
+        survey = observatory(domes=False)
+        hall = survey.site.buildings[0]["geometry"].centroid
+        cone = Cone("id", hall.coords[0], 8, 20, 6, start=2, height=40, over=(-3, 4))
+        survey.site.structures = replace(survey.site.structures, cones=(cone,))
+        tower, *roofs = sorted(self._things(survey, land), key=lambda one: -one.height)
+        assert tower.height == 40
+        assert [roof.height for roof in roofs] == [pytest.approx(12, abs=0.3)]
+        *sides, lid = tower.painted[-9:]
+        for part in (*sides, lid):
+            facing = _facing(part.points, part.triangles)
+            assert np.allclose(facing, part.normals[: len(facing)], atol=0.02)
+        assert all(side.normals[0, 1] > 0 for side in sides)
+        ground = land.ground(land.plane(hall.x, hall.y)[None])
+        middle = land.placed(land.plane(*hall.coords[0])[None], ground)[0]
+        east, up, south = (lid.points - middle).T
+        assert np.allclose(up, 40, atol=0.3)
+        assert (east.min(), east.max()) == pytest.approx((-6, 0), abs=0.2)
+        assert (south.min(), south.max()) == pytest.approx((-7, -1), abs=0.2)
+        # Its walls end where the sides start.
+        walls = np.concatenate([part.points for part in tower.painted[:-9]])
+        for side in sides:
+            low = side.points[:2]
+            assert np.linalg.norm(low[:, None] - walls, axis=2).min(1).max() < 0.02
+
     def test_the_ground_where_the_photo_shows_a_model_is_repainted(self, land):
         west, south = _square(200, 200, 0).bounds[:2]
         model = Model("a.glb", 0, 0, 0, 0, 1)
@@ -662,6 +688,11 @@ class TestCheck:
         telescope = SolarTelescope("gone", (0, 0), 11, 31, 38, 180, 32, 11, 9, 33)
         with pytest.raises(ValueError, match="no outline gone"):
             self._check(_Site([self.GANTRY], solar_telescopes=(telescope,)))
+
+    def test_names_a_cone_that_is_gone(self):
+        cone = Cone("gone", (0, 0), 8, 20, 6, 2, 40)
+        with pytest.raises(ValueError, match="no outline gone"):
+            self._check(_Site([self.GANTRY], cones=(cone,)))
 
     def test_names_the_seams_that_do_not_fit_the_clock(self, tmp_path, monkeypatch):
         site = _Site([self.GANTRY], [self.PAD], **self.SETTINGS)
