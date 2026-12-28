@@ -30,6 +30,7 @@ from .structures.config import (
     MAHIA,
     MASSEYS,
     MAUNAKEA,
+    MOUNT_WILSON,
     PALOMAR,
     STARBASE,
     TANEGASHIMA,
@@ -327,6 +328,21 @@ _WITHOUT_PAD = (
         ),
         _naip(2022, 16, 0.6, ("Q2",)),
         PALOMAR,
+    ),
+    ImagerySite(
+        "mount-wilson",
+        "Mount Wilson Observatory",
+        (
+            # Hooker, the 60-inch and the 150-foot tower, then the Snow and the
+            # Infrared Spatial Interferometer.
+            (-118.05714, 34.22585),
+            (-118.05747, 34.22458),
+            (-118.05866, 34.22449),
+            (-118.05862, 34.22399),
+            (-118.05634, 34.22499),
+        ),
+        _naip(2022, 16, 0.6, ("Q2",)),
+        MOUNT_WILSON,
     ),
     ImagerySite(
         "lick",

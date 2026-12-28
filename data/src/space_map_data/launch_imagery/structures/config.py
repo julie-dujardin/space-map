@@ -1055,6 +1055,54 @@ PALOMAR = Structures(
     domes=True,
 )
 
+MOUNT_WILSON = Structures(
+    lidar="CA_LosAngeles_1_B23",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 5633, 5073, 5642, 5080),
+    flights=(
+        Flight(
+            2022,
+            Seams("Seamlines_ca06_2022", _CALIFORNIA),
+            height_km=2.5,
+        ),
+        Flight(
+            2024,
+            Seams("2024_California_Image_Dates", _CALIFORNIA),
+            height_km=2.2,
+            cost=0.3,
+        ),
+        Flight(
+            2020,
+            Seams("2020_California_Image_Dates", _CALIFORNIA),
+            height_km=4.3,
+            cost=0.5,
+        ),
+        Flight(
+            2018,
+            Seams("2018_California_Image_Dates", _CALIFORNIA),
+            height_km=3.4,
+            cost=0.6,
+        ),
+    ),
+    # Where and as wide as the lidar has it.
+    towers=(
+        Tower(
+            "Frame of the 150-foot solar telescope",
+            height=45,
+            foot=(-118.058647, 34.224508, 11),
+            taper=0.45,
+        ),
+    ),
+    bare=(
+        "a31b884e-7ea2-448c-97df-9140ebba6f6a",
+    ),  # the frame again, with the shed at its foot
+    tree_m=48,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
+
 LICK = Structures(
     lidar="CA_SantaClaraCounty_2020",
     area=None,
