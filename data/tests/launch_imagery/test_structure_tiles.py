@@ -20,6 +20,7 @@ from space_map_data.launch_imagery.sites import (
     ImagerySite,
     Photo,
     _naip,
+    _ortho_hr,
     _swissimage,
 )
 from space_map_data.launch_imagery.store import Store
@@ -1154,6 +1155,12 @@ class TestCredits:
         lines = [w["attribution"] for w in works if w["organisation"] == "swisstopo"]
         assert len(lines) == 2
         assert all("©swisstopo" in line for line in lines)
+
+    def test_names_which_ahn_its_heights_are_of(self, files_of):
+        files = files_of("OpenStreetMap", cloud="AHN6-2025")
+        works = structure_credits(files, self._site(_ortho_hr(2025, ("Q1",))))
+        (line,) = [w["attribution"] for w in works if w["organisation"] == "AHN"]
+        assert "Actueel Hoogtebestand Nederland, AHN6" in line
 
     def test_a_photo_of_another_collection_has_its_own_years(self, files_of):
         photo = replace(_NGS_2026, year=2025, attribution="NGS, 2025.")

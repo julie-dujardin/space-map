@@ -19,6 +19,7 @@ from space_map_data.launch_imagery.structures import lidar
 
 ZIMMERWALD = Box.over(14, 7.465, 46.8765, 7.4651, 46.8766)
 EFFELSBERG = Box.over(14, 6.8827, 50.5247, 6.8829, 50.5248)
+ESTEC = Box.over(14, 4.4202, 52.2182, 4.4203, 52.2183)
 NOTHING = np.array([], object)
 
 
@@ -221,3 +222,22 @@ class TestClouds:
             assert lidar.nodes_over(listed, EFFELSBERG) == names[:1]
             assert not lidar.nodes_over(listed, ZIMMERWALD)
             assert lidar.fetch(client, "3dm_nw", listed, names[0]) == b"LASF"
+
+    @pytest.mark.parametrize(
+        ("dataset", "file"),
+        [
+            ("AHN5", "AHN5_KM/01_LAZ/AHN5_C_{}.COPC.LAZ"),
+            ("AHN6-2025", "AHN6/01_LAZ/AHN6_2025_C_{}.COPC.LAZ"),
+        ],
+    )
+    def test_a_sheet_of_the_ahn_has_its_corner_in_six_figures(self, dataset, file):
+        def answer(request: httpx.Request) -> httpx.Response:
+            assert request.url.path.endswith(file.format("088000_470000"))
+            return httpx.Response(200, content=b"LASF")
+
+        client = _client(answer)
+        listed = lidar.listing(client, dataset, [ESTEC], NOTHING)
+        node = f"{dataset.replace('-', '_')}_C_088000_470000"
+        assert node in lidar.nodes_over(listed, ESTEC)
+        assert not lidar.nodes_over(listed, EFFELSBERG)
+        assert lidar.fetch(client, dataset, listed, node) == b"LASF"

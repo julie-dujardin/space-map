@@ -47,6 +47,16 @@ _LIDARS = {
         "attribution": "Heights and trees: Geobasis NRW, 3D-Messdaten. Edited by "
         "Space Map.",
     },
+    **{
+        ahn: {
+            "organisation": "AHN",
+            "source": "https://www.ahn.nl/dataroom",
+            "license": "CC BY 4.0",
+            "attribution": f"Heights and trees: Actueel Hoogtebestand Nederland, "
+            f"{ahn}. Edited by Space Map.",
+        }
+        for ahn in ("AHN5", "AHN6")
+    },
     "GTA_2023": _CANELEVATION,
     "ON_Sudbury_UTM17_2023": _CANELEVATION,
     HRDEM: _CANELEVATION

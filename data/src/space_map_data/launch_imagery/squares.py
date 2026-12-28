@@ -1,7 +1,7 @@
 """Photos and point clouds in files of a square kilometre: those of swisstopo, of the
-states of Germany and of Canada, and squares of its height models. Each state of
-Germany has a host of its own: one more is an entry in ``PHOTOS`` and one in
-``CLOUDS``."""
+states of Germany, of the Netherlands and of Canada, and squares of its height models.
+Each state of Germany has a host of its own: one more is an entry in ``PHOTOS`` and one
+in ``CLOUDS``."""
 
 import json
 import re
@@ -18,7 +18,9 @@ from .structures.fetch import fetched
 
 _SWISSTOPO = "https://data.geo.admin.ch/api/stac/v0.9/collections/ch.swisstopo"
 _GEOBASIS_NRW = "https://www.opengeodata.nrw.de/produkte/geobasis"
+_AHN = "https://basisdata.nl/hwh-ahn"
 _NRCAN = "https://canelevation-{}.s3.ca-central-1.amazonaws.com"
+_HRDEM = f"{_NRCAN.format('dem')}/hrdem-lidar"
 _ONTARIO_FOREST = (
     "https://services1.arcgis.com/TJH5KDher0W13Kgo/arcgis/rest/services/"
     "FRI_Data_Access/FeatureServer/0/query"
@@ -72,9 +74,17 @@ class Product:
         ]
 
     def squares(self, box: Box) -> set[tuple[int, int]]:
-        bounds = transform_bounds(box.crs, self.crs, *box.bounds)
-        west, south, east, north = (int(edge // 1000) for edge in bounds)
-        return {(x, y) for x in range(west, east + 1) for y in range(south, north + 1)}
+        return _squares(self.crs, box.bounds, box.crs)
+
+
+def _squares(
+    crs: str, bounds: Bounds, theirs: str = "EPSG:4326"
+) -> set[tuple[int, int]]:
+    """Those of ``crs`` that some ``bounds`` in a projection of ``theirs`` touch."""
+    west, south, east, north = (
+        int(edge // 1000) for edge in transform_bounds(theirs, crs, *bounds)
+    )
+    return {(x, y) for x in range(west, east + 1) for y in range(south, north + 1)}
 
 
 def _stac(
@@ -129,21 +139,21 @@ def _forest(client: httpx.Client, bounds: Bounds) -> Iterator[str]:
         yield tile["attributes"]["Download_LAZ"]
 
 
-def _models(project: str, _client: httpx.Client, bounds: Bounds) -> Iterator[str]:
-    """The height models of a project in the CanElevation series, with each square
-    kilometre after a #. The name of the model is left open."""
-    models = f"{_NRCAN.format('dem')}/hrdem-lidar/{project}-1m-{{}}.tif"
-    west, south, east, north = (
-        int(edge // 1000) for edge in transform_bounds("EPSG:4326", _ATLAS, *bounds)
-    )
-    for x in range(west, east + 1):
-        for y in range(south, north + 1):
-            yield f"{models}#{x}_{y}"
+def _unlisted(
+    crs: str,
+    link: Callable[[int, int], str],
+    _client: httpx.Client,
+    bounds: Bounds,
+) -> Iterator[str]:
+    """The ``link`` of each square of a host that does not list its files."""
+    for square in sorted(_squares(crs, bounds)):
+        yield link(*square)
 
 
 _ATLAS, _CSRS_17 = "EPSG:3979", "EPSG:2958"
-_LV95, _UTM_32 = "EPSG:2056", "EPSG:25832"
+_LV95, _UTM_32, _RD = "EPSG:2056", "EPSG:25832", "EPSG:28992"
 _SQUARE = r"(?P<east>\d+)[-_](?P<north>\d+)"
+_AHN_SQUARE = r"C_(?P<east>\d+)000_(?P<north>\d+)000"
 PHOTOS = {
     SWISSIMAGE: Product(
         _LV95,
@@ -158,8 +168,8 @@ PHOTOS = {
 }
 # The one whose links are height models.
 HRDEM = "hrdem_GrandMtl"
-# The heights are over the sea, as those of the USGS: LN02, DHHN2016 and, in Canada,
-# CGVD2013.
+# The heights are over the sea, as those of the USGS: LN02, DHHN2016, NAP and, in
+# Canada, CGVD2013.
 CLOUDS = {
     "swisssurface3d": Product(
         _LV95,
@@ -170,6 +180,25 @@ CLOUDS = {
         _UTM_32,
         rf"3dm_32_{_SQUARE}_1_nw",
         partial(_index, "hm/3dm_l_las/3dm_l_las"),
+    ),
+    # Not of the whole country before 2027.
+    "AHN6": Product(
+        _RD,
+        rf"AHN6_(?P<year>\d+)_{_AHN_SQUARE}",
+        partial(
+            _unlisted,
+            _RD,
+            lambda x, y: f"{_AHN}/AHN6/01_LAZ/AHN6_2025_C_{x:03}000_{y:03}000.COPC.LAZ",
+        ),
+    ),
+    "AHN5": Product(
+        _RD,
+        rf"AHN5_{_AHN_SQUARE}",
+        partial(
+            _unlisted,
+            _RD,
+            lambda x, y: f"{_AHN}/AHN5_KM/01_LAZ/AHN5_C_{x:03}000_{y:03}000.COPC.LAZ",
+        ),
     ),
     "GTA_2023": Product(
         _CSRS_17,
@@ -189,6 +218,11 @@ CLOUDS = {
     HRDEM: Product(
         _ATLAS,
         r"(?P<east>-?\d+)_(?P<north>-?\d+)$",
-        partial(_models, "QC-DIF_GrandMtl_MTM7_2018"),
+        partial(
+            _unlisted,
+            _ATLAS,
+            # The name of the model is left open.
+            lambda x, y: f"{_HRDEM}/QC-DIF_GrandMtl_MTM7_2018-1m-{{}}.tif#{x}_{y}",
+        ),
     ),
 }

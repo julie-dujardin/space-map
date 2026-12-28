@@ -17,6 +17,7 @@ from space_map_data.launch_imagery.grid import Box
 
 TANEGASHIMA = Box.of_tiles(14, 28303, 5422, 28303, 5422)
 MAHIA = Box.of_tiles(14, 32573, 11765, 32573, 11765)
+WESTERBORK = Box.of_tiles(14, 16985, 3375, 16985, 3375)
 CALERN = Box.of_tiles(14, 17014, 4209, 17014, 4209)
 PHOTO = sites._gsi(2025, ("Q3",))
 
@@ -248,6 +249,27 @@ class TestOrthos:
     def test_a_year_without_the_department_is_refused(self):
         with pytest.raises(DownloadError, match="no bd-ortho of 2023"):
             self._read(2026, set())
+
+
+class TestDutch:
+    def test_its_near_infrared_is_in_another_service(self):
+        def answer(request: httpx.Request) -> httpx.Response:
+            query = request.url.params
+            assert query["FORMAT"] == "image/jpeg"
+            shown = {
+                "/hwh/luchtfotorgb/wms/v1_0 2025_orthoHR": (90, 80, 70),
+                "/hwh/luchtfotocir/wms/v1_0 2025_orthoHRIR": (200, 90, 80),
+            }[f"{request.url.path} {query['LAYERS']}"]
+            size = int(query["WIDTH"]), int(query["HEIGHT"])
+            file = io.BytesIO()
+            Image.new("RGB", size, shown).save(file, "jpeg", quality=100)
+            return httpx.Response(200, content=file.getvalue())
+
+        photo = sites._ortho_hr(2025, ("Q1",))
+        colour, infrared = aerial.reader(photo, _client(answer), WESTERBORK)(WESTERBORK)
+        assert colour[3].all()
+        assert colour[:3, 9, 9].tolist() == pytest.approx([90, 80, 70], abs=2)
+        assert infrared[:, 9, 9].tolist() == pytest.approx([80, 200], abs=2)
 
 
 class TestFromFiles:

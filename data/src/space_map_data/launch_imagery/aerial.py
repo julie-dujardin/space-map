@@ -8,7 +8,8 @@
 - NOAA has NAIP for Hawaii. The Planetary Computer lacks Maui, and has an older
   mosaic of Maunakea, half of it under snow.
 - The IGN of Spain has a WMS with a layer for each year, without near infrared.
-- The IGN of France has one too, with a second layer for the near infrared.
+- The IGN of France has one too, with a second layer for the near infrared, and so
+  has PDOK for the Netherlands.
 - swisstopo has files of a square kilometre, with near infrared from 2026 on.
 - Geobasis NRW has them for its state of Germany, with near infrared.
 - Ontario has an image service with the photos of many projects, with near infrared.
@@ -52,6 +53,7 @@ from .sites import (
     NAIP_HAWAII,
     NGS,
     ONTARIO,
+    ORTHO_HR,
     PNOA,
     Photo,
 )
@@ -107,14 +109,16 @@ _WMS_RETRY = 5
 _WMS_LEVEL = 8
 # Pixels along a window: that of Spain fails at a whole block.
 _WMS_SIDE = 1024
-_PNG = b"\x89PNG"
+# How a PNG and a JPEG start.
+_PICTURES = b"\x89PNG", b"\xff\xd8"
 
 _PNOA = "https://www.ign.es/wms/pnoa-historico"
 _QUEBEC = "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wms/Imagerie"
 _ESTRIE = "Orthomosaique_{0}_{0}_Partenariat_Estrie_20cm_RVB"
 _GEOPF = "https://data.geopf.fr"
 _ORTHO = "ORTHOIMAGERY.ORTHOPHOTOS"
-# Pixels of white that are no roof: the BD ORTHO has white where it has no photo.
+_PDOK = "https://service.pdok.nl/hwh/luchtfoto{}/wms/v1_0"
+# Pixels of white that are no roof, but ground without a photo.
 _WHITE = 25
 
 _ONTARIO = (
@@ -158,6 +162,8 @@ def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], B
         return _windows(photo, client, ground)
     if photo.collection == BD_ORTHO:
         return _orthos(photo, client, ground)
+    if photo.collection == ORTHO_HR:
+        return _dutch(photo, client, ground)
     if photo.collection in ONTARIO:
         return _exports(photo, client, ground)
     known = {
@@ -558,7 +564,7 @@ def _picture(client: httpx.Client, url: str, asked: dict, box: Box) -> np.ndarra
             if pause is None:
                 response.raise_for_status()
                 # Some errors have the status of a picture.
-                if not response.content.startswith(_PNG):
+                if not response.content.startswith(_PICTURES):
                     raise DownloadError(f"{response.url}: {response.text[:200]}")
                 with Image.open(io.BytesIO(response.content)) as image:
                     return np.asarray(image.convert("RGBA")).transpose(2, 0, 1)
@@ -597,14 +603,41 @@ def _orthos(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], 
     if _ortho_years(client, ground) == {photo.year}:
         # The newest photo of a place can be in the layers of today alone.
         layers = "", ".IRC"
-    elif (shown(layers[0], ground.at(_WMS_LEVEL)) == 255).all():
-        raise DownloadError(f"no {BD_ORTHO} of {photo.year} on {ground}")
+    return _with_infrared(photo, ground, *(partial(shown, layer) for layer in layers))
+
+
+def _dutch(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], Block]:
+    """The photo of the Netherlands of a year. The host has no PNG."""
+
+    def shown(kind: str, ending: str, box: Box) -> np.ndarray:
+        asked = {
+            "VERSION": "1.1.1",
+            "LAYERS": f"{photo.year}_{ORTHO_HR}{ending}",
+            "SRS": ground.crs,
+            "FORMAT": "image/jpeg",
+        }
+        return _pictures(client, _PDOK.format(kind), asked, box)[:3]
+
+    return _with_infrared(
+        photo, ground, partial(shown, "rgb", ""), partial(shown, "cir", "IR")
+    )
+
+
+def _with_infrared(
+    photo: Photo,
+    ground: Box,
+    colours: Callable[[Box], np.ndarray],
+    false_colours: Callable[[Box], np.ndarray],
+) -> Callable[[Box], Block]:
+    """A photo of two layers, both white where there is none. The second shows the
+    near infrared as red, and the red as green."""
+    if (colours(ground.at(_WMS_LEVEL)) == 255).all():
+        raise DownloadError(f"no {photo.collection} of {photo.year} on {ground}")
 
     def read(tile: Box) -> Block:
         box, coarse = tile.at(photo.level), tile.at(photo.edge_level)
-        colour = shown(layers[0], box)
-        # Its near infrared is shown as red, and its red as green.
-        infrared, _, green = shown(layers[1], coarse)
+        colour = colours(box)
+        infrared, _, green = false_colours(coarse)
         step = box.shape[0] // coarse.shape[0]
         # Snow is as white, but not in the near infrared.
         white = (infrared == 255).repeat(step, 0).repeat(step, 1)
