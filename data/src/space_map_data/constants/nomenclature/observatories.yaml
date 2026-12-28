@@ -881,23 +881,25 @@
     - slug: mmt
       name: MMT Observatory
       qid: Q779895
-      lat: 31.6883
-      lon: -110.885
+      lat: 31.68887
+      lon: -110.8852
       kind: optical
       light: [visible, infrared]
       aperture_m: 6.5
       first_light: "2000-05"
       operators: [Q503419]
       sources:
+        position: OpenStreetMap
         first_light: "https://www.mmto.org/?p=25"
     - slug: tillinghast-telescope
       name: Tillinghast Telescope
       qid: Q123914718
-      lat: 31.68071
-      lon: -110.8781
+      lat: 31.681
+      lon: -110.87838
       kind: optical
       aperture_m: 1.5
       sources:
+        position: OpenStreetMap
         aperture_m: the name
     - slug: minerva
       name: Miniature Exoplanet Radial Velocity Array
@@ -1433,9 +1435,11 @@
     - slug: reber-radio-telescope
       name: Reber Radio Telescope
       qid: Q7302126
-      lat: 38.4302
-      lon: -79.8179
+      lat: 38.43048
+      lon: -79.81736
       kind: radio
+      sources:
+        position: OpenStreetMap
 - slug: ligo-livingston
   name: LIGO Livingston Observatory
   type: telescope
@@ -3210,10 +3214,12 @@
     - slug: nancay-radioheliograph
       name: Nançay Radioheliograph
       qid: Q60946301
-      lat: 47.37735
-      lon: 2.19296
+      lat: 47.38146
+      lon: 2.19533
       kind: solar
       light: [radio]
+      sources:
+        position: OpenStreetMap
     - slug: nenufar
       name: NenuFAR
       qid: Q60846054
@@ -3837,12 +3843,14 @@
   name: Dwingeloo Radio Observatory
   type: telescope
   qid: Q2719207
-  lat: 52.81194
-  lon: 6.39611
+  lat: 52.81213
+  lon: 6.39634
   country: NL
   kind: radio
   aperture_m: 25
   operators: [Q132990435]
+  sources:
+    position: OpenStreetMap
 - slug: uccle
   name: Royal Observatory of Belgium
   type: observatory
@@ -3865,13 +3873,15 @@
   name: Effelsberg 100 m Radio Telescope
   type: telescope
   qid: Q705139
-  lat: 50.52472
-  lon: 6.88278
+  lat: 50.52483
+  lon: 6.88361
   country: DE
   kind: radio
   light: [millimetre, radio]
   aperture_m: 100
   operators: [Q543646]
+  sources:
+    position: OpenStreetMap
 - slug: tira
   name: TIRA Radar
   type: telescope
@@ -3999,12 +4009,14 @@
   name: Geneva Observatory
   type: observatory
   qid: Q679176
-  lat: 46.30798
-  lon: 6.1358
+  lat: 46.30834
+  lon: 6.13396
   country: CH
   opened: 1967
   mpc_code: "517"
   operators: [Q503473]
+  sources:
+    position: OpenStreetMap
 - slug: heidelberg-konigstuhl
   name: Heidelberg-Königstuhl State Observatory
   type: observatory
