@@ -17,6 +17,7 @@ from space_map_data.launch_imagery.grid import Box
 
 TANEGASHIMA = Box.of_tiles(14, 28303, 5422, 28303, 5422)
 MAHIA = Box.of_tiles(14, 32573, 11765, 32573, 11765)
+CALERN = Box.of_tiles(14, 17014, 4209, 17014, 4209)
 PHOTO = sites._gsi(2025, ("Q3",))
 
 
@@ -125,7 +126,7 @@ class TestWindows:
 
     @pytest.fixture(autouse=True)
     def _no_waiting(self, monkeypatch):
-        monkeypatch.setattr(aerial, "_IGN_RETRY", 0)
+        monkeypatch.setattr(aerial, "_WMS_RETRY", 0)
 
     def test_puts_each_window_on_the_ground_it_shows(self):
         """Windows whose red is their longitude and green their latitude, and no
@@ -186,6 +187,67 @@ class TestWindows:
         client = _client(lambda _: httpx.Response(200, content=b"<ServiceException>"))
         with pytest.raises(DownloadError, match="ServiceException"):
             aerial.reader(self.PHOTO, client, self.LA_PALMA)
+
+
+class TestOrthos:
+    PHOTO = sites._bd_ortho(2023, ("Q3",))
+
+    def _read(self, newest: int, has: set[str]) -> tuple[list[np.ndarray], set[str]]:
+        """A block of a service whose layers ``has`` have a photo, white in the west
+        and with a white roof in each window, and the layers asked for."""
+        west, _, east, _ = CALERN.bounds
+        asked = set()
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            query = request.url.params
+            if query["SERVICE"] == "WFS":
+                assert "INTERSECTS(geom,POLYGON((43.7" in query["CQL_FILTER"]
+                parts = [{"properties": {"pva": newest}}] * 2
+                return httpx.Response(200, json={"features": parts})
+            layer = query["LAYERS"].removeprefix("ORTHOIMAGERY.ORTHOPHOTOS")
+            asked.add(layer)
+            assert query["CRS"] == "CRS:84"
+            left, _, right, _ = map(float, query["BBOX"].split(","))
+            width, height = int(query["WIDTH"]), int(query["HEIGHT"])
+            assert max(width, height) <= 1024
+            share = np.linspace(left - west, right - west, width) / (east - west)
+            pixels = np.full((height, width, 3), 255, np.uint8)
+            if layer in has:
+                shown = (200, 90, 80) if "IRC" in layer else (90, 80, 70)
+                pixels[:, share > 0.25] = shown
+                # The first corner of a window.
+                pixels[:4, :4] = 255
+            file = io.BytesIO()
+            Image.fromarray(pixels).save(file, "png")
+            return httpx.Response(200, content=file.getvalue())
+
+        read = aerial.reader(self.PHOTO, _client(answer), CALERN)
+        return read(CALERN), asked
+
+    @pytest.mark.parametrize(
+        ("newest", "layers"),
+        [(2023, {"", ".IRC"}), (2026, {"2023", ".IRC.2023"})],
+    )
+    def test_the_newest_photo_is_in_the_layers_of_today(self, newest, layers):
+        (colour, infrared), asked = self._read(newest, layers)
+        assert asked == layers
+        height, width = CALERN.at(16).shape
+        assert colour.shape == (4, height, width)
+        assert infrared.shape == (2, *CALERN.at(15).shape)
+        assert colour[:, 9, -9].tolist() == [90, 80, 70, 1]
+        assert infrared[:, 9, -9].tolist() == [80, 200]
+
+    def test_white_is_no_photo_but_on_a_roof(self):
+        (colour, infrared), _ = self._read(2023, {"", ".IRC"})
+        height, width = colour.shape[1:]
+        assert not colour[:, :, : width // 4 - 4].any()
+        assert not infrared[:, :, : width // 8 - 4].any()
+        assert colour[:, height // 2 + 1, width // 2 + 1].tolist() == [255] * 3 + [1]
+        assert colour[3, :, width // 4 + 4 :].all()
+
+    def test_a_year_without_the_department_is_refused(self):
+        with pytest.raises(DownloadError, match="no bd-ortho of 2023"):
+            self._read(2026, set())
 
 
 class TestFromFiles:

@@ -6,6 +6,8 @@ On disk, in the folder of the site::
         what is mapped on those tiles, with its release in the metadata
     gsi-<level>-<tiles>/building.geojson
         what the GSI has there, for a site in Japan
+    bdtopo-<level>-<tiles>/building.geojson
+        what the BD TOPO has there, for a site in France
     canopy-<level>-<tiles>/<quadkey>.tif
         the heights of trees there, for a site without lidar
     lidar-<dataset>/<node>.laz, nodes.json
@@ -35,7 +37,7 @@ from space_map_data.export.sidecar_io import write_atomic
 
 from ..grid import Box
 from ..sites import BLOCK_LEVEL
-from . import canopy, frames, gsi, lidar, outlines
+from . import bdtopo, canopy, frames, gsi, lidar, outlines
 from .config import Flight, Model, Structures
 from .fetch import fetched
 from .terrain import HEIGHTS
@@ -83,7 +85,9 @@ class StructureFiles:
         """Whether all is there for the ground of ``blocks``."""
         return HEIGHTS.exists() and not (
             self._missing_outlines()
-            or not all(path.exists() for path in (*self._gsi, *self.canopy))
+            or not all(
+                path.exists() for path in (*self._gsi, *self._bdtopo, *self.canopy)
+            )
             or not all(self.seams(flight).exists() for flight in self._with_seams)
             or any(self._missing_nodes(cloud, blocks) for cloud in self._clouds)
             or self._missing_models()
@@ -100,6 +104,9 @@ class StructureFiles:
         for path in self._gsi:
             if force or not path.exists():
                 write_atomic(path, gsi.fetch(client, self.structures.mapped))
+        for path in self._bdtopo:
+            if force or not path.exists():
+                write_atomic(path, bdtopo.fetch(client, self.structures.mapped))
         for path in self.canopy:
             if force or not path.exists():
                 agent = client.headers["User-Agent"]
@@ -138,6 +145,7 @@ class StructureFiles:
         return [
             *map(self._outline, outlines.KINDS),
             *self._gsi,
+            *self._bdtopo,
             *self.canopy,
             *(
                 self._node(cloud, node)
@@ -152,9 +160,9 @@ class StructureFiles:
 
     def outlines(self, kind: str) -> list[dict]:
         """The rows of Overture of a kind, with their ``geometry`` in shapely,
-        and the buildings of the GSI and the towers that it lacks."""
+        and the buildings of the GSI and the towers that it lacks. Those of the BD
+        TOPO are in place of the ones on their ground."""
         rows = outlines.read(self._outline(kind))
-        moved = {name: metres for name, *metres in self.structures.moved}
         if kind == "building" and (named := self.structures.parts):
             rows = [row for row in rows if row["id"] not in named]
             rows += [
@@ -162,19 +170,13 @@ class StructureFiles:
                 for row in outlines.read(self._outline("building_part"))
                 if row["building_id"] in named or row["id"] in named
             ]
-        mapped = {row["id"]: row for row in rows}
-        rows = [
-            outlines.moved(row, *moved[row["id"]]) if row["id"] in moved else row
-            for row in rows
-        ]
-        rows += [
-            outlines.beside(mapped[row["id"]], row)
-            for row in rows
-            if row["id"] in self.structures.annexed
-        ]
+        rows = self._placed(rows)
         if kind == "building":
             for path in self._gsi:
                 rows = gsi.merged(rows, gsi.read(path.read_bytes()))
+            for path in self._bdtopo:
+                own = self._placed(bdtopo.read(path.read_bytes()))
+                rows = gsi.merged(own, rows)
             rows += [
                 outlines.unmapped(tower.building, tower.height, *tower.foot)
                 for tower in self.structures.towers
@@ -182,6 +184,20 @@ class StructureFiles:
             ]
         given = self.structures.given
         return [row | {"height": given.get(row["id"], row["height"])} for row in rows]
+
+    def _placed(self, rows: list[dict]) -> list[dict]:
+        """``rows`` with those of ``moved`` in their place, then what is beside those of
+        ``annexed``."""
+        moved = {name: metres for name, *metres in self.structures.moved}
+        placed = [
+            outlines.moved(row, *moved[row["id"]]) if row["id"] in moved else row
+            for row in rows
+        ]
+        return placed + [
+            outlines.beside(row, dome)
+            for row, dome in zip(rows, placed, strict=True)
+            if row["id"] in self.structures.annexed
+        ]
 
     def built(self, blocks: list[Block]) -> list[Block]:
         """Those of ``blocks`` that a building can lean over or put in shadow."""
@@ -239,6 +255,17 @@ class StructureFiles:
         return [folder / "building.geojson"] if self.structures.gsi else []
 
     @property
+    def _bdtopo(self) -> list[Path]:
+        """What the BD TOPO has mapped, if the site takes it."""
+        folder = self.folder / f"bdtopo-{self._mapped}"
+        return [folder / "building.geojson"] if self.structures.bdtopo else []
+
+    @property
+    def bdtopo_updated(self) -> str:
+        """The day of the last change to it, or nothing."""
+        return "".join(bdtopo.updated(path.read_bytes()) for path in self._bdtopo)
+
+    @property
     def canopy(self) -> list[Path]:
         """The heights of the trees of a site without lidar."""
         if self.structures.lidar:
@@ -281,7 +308,8 @@ class StructureFiles:
 
     def _asked(self, blocks: list[Block]) -> dict:
         """What a list of the lidar is for, as JSON has it."""
-        mapped = self._outline("building").read_bytes()
+        paths = self._outline("building"), *self._bdtopo
+        mapped = b"".join(path.read_bytes() for path in paths)
         feet = [tower.foot for tower in self.structures.towers if tower.foot]
         asked = hashlib.sha256(mapped + json.dumps(feet).encode())
         return {

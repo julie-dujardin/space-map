@@ -68,10 +68,10 @@ _MAX_TILES = 64
 _PAD_ERROR_DEG = 0.01
 
 # Collections of photos: LINZ's of a region, the GSI's yearly tiles, the part of
-# the NGS's survey of the coasts that has the south of Texas, Spain's, and NOAA's
-# copy of NAIP for Hawaii.
+# the NGS's survey of the coasts that has the south of Texas, Spain's, France's,
+# and NOAA's copy of NAIP for Hawaii.
 LINZ, GSI, NGS, PNOA = "hawkes-bay", "nendophoto", "GC2601a", "PNOA"
-NAIP_HAWAII = "HI_NAIP_2021_9668"
+BD_ORTHO, NAIP_HAWAII = "bd-ortho", "HI_NAIP_2021_9668"
 # The finest level that the edge of the water is read at.
 _EDGE_LEVEL = 15
 
@@ -204,6 +204,21 @@ def _pnoa(year: int, metres: float, seasons: tuple[str, ...]) -> Photo:
         license="CC BY 4.0",
         # The words that the IGN asks for on derived works.
         attribution=f"Obra derivada de PNOA {year} CC-BY 4.0 scne.es.",
+    )
+
+
+def _bd_ortho(year: int, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=BD_ORTHO,
+        year=year,
+        level=16,
+        metres=0.2,
+        seasons=seasons,
+        source="https://geoservices.ign.fr/bdortho",
+        organisation="IGN France",
+        license="Licence Ouverte 2.0",
+        # The licence asks for the source and its date.
+        attribution=f"Imagery: IGN, BD ORTHO® {year}. Edited by Space Map.",
     )
 
 

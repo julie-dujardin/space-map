@@ -83,6 +83,7 @@ _LATER = {
     "tree_m",
     "rebuilt",
     "gsi",
+    "bdtopo",
     "parts",
     "by_eye",
     "canopy_off",

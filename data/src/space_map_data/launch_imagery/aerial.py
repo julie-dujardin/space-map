@@ -8,6 +8,7 @@
 - NOAA has NAIP for Hawaii. The Planetary Computer lacks Maui, and has an older
   mosaic of Maunakea, half of it under snow.
 - The IGN of Spain has a WMS with a layer for each year, without near infrared.
+- The IGN of France has one too, with a second layer for the near infrared.
 """
 
 import io
@@ -19,6 +20,7 @@ from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
 from functools import lru_cache, partial
 
+import cv2
 import httpx
 import numpy as np
 import rasterio
@@ -35,7 +37,7 @@ from rasterio.warp import reproject, transform_bounds
 from space_map_data.download.downloader import DownloadError, transient_wait
 
 from .grid import Box
-from .sites import GSI, LINZ, NAIP_HAWAII, NGS, PNOA, Photo
+from .sites import BD_ORTHO, GSI, LINZ, NAIP_HAWAII, NGS, PNOA, Photo
 
 # The photo hosts get two connections at most.
 WORKERS = 2
@@ -80,14 +82,19 @@ _MERCATOR = "EPSG:3857"
 # Half the width of the web map, in its metres.
 _MERCATOR_EDGE = math.pi * 6_378_137
 
-_IGN = "https://www.ign.es/wms/pnoa-historico"
-# Pixels along a window: the service fails at a whole block.
-_IGN_SIDE = 1024
-# Seconds before a window is asked for again.
-_IGN_RETRY = 5
+# Seconds before a picture of a WMS is asked for again.
+_WMS_RETRY = 5
 # The level that says whether a year has some ground: its blocks have 16 pixels.
-_IGN_LEVEL = 8
+_WMS_LEVEL = 8
+# Pixels along a window: that of Spain fails at a whole block.
+_WMS_SIDE = 1024
 _PNG = b"\x89PNG"
+
+_PNOA = "https://www.ign.es/wms/pnoa-historico"
+_GEOPF = "https://data.geopf.fr"
+_ORTHO = "ORTHOIMAGERY.ORTHOPHOTOS"
+# Pixels of white that are no roof: the BD ORTHO has white where it has no photo.
+_WHITE = 25
 
 # The red, green and blue of a block with the number of the file that each pixel
 # is from, 0 for none; then its green and near infrared if the photo has them.
@@ -115,6 +122,8 @@ def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], B
         return _Tiles(photo, client)
     if photo.collection == PNOA:
         return _windows(photo, client, ground)
+    if photo.collection == BD_ORTHO:
+        return _orthos(photo, client, ground)
     known = {LINZ: _sheets, NGS: _squares, NAIP_HAWAII: _quarters}
     files = known.get(photo.collection, _items)
     return partial(
@@ -426,56 +435,119 @@ class _Tiles:
         raise DownloadError(f"{url} did not answer: {reason}")
 
 
+def _pictures(client: httpx.Client, url: str, asked: dict, box: Box) -> np.ndarray:
+    """What a WMS shows on ``box``: red, green, blue and alpha."""
+    out = np.zeros((4, *box.shape), np.uint8)
+    for y in range(box.y0, box.y1, _WMS_SIDE):
+        for x in range(box.x0, box.x1, _WMS_SIDE):
+            part = Box(box.level, x, y, x + _WMS_SIDE, y + _WMS_SIDE).overlap(box)
+            out[:, *part.within(box)] = _picture(client, url, asked, part)
+    return out
+
+
+def _picture(client: httpx.Client, url: str, asked: dict, box: Box) -> np.ndarray:
+    height, width = box.shape
+    asked = {
+        "SERVICE": "WMS",
+        "REQUEST": "GetMap",
+        "STYLES": "",
+        "BBOX": ",".join(map(str, box.bounds)),
+        "WIDTH": width,
+        "HEIGHT": height,
+        "FORMAT": "image/png",
+        "TRANSPARENT": "TRUE",
+    } | asked
+    reason = ""
+    for attempt in range(_ATTEMPTS):
+        # The cache of Spain keeps an error for a year, under the address that had it.
+        query = asked | ({"TRY": attempt} if attempt else {})
+        try:
+            response = client.get(url, params=query, timeout=60)
+        except httpx.TransportError as error:
+            reason, pause = type(error).__name__, float(_WMS_RETRY)
+        else:
+            pause = transient_wait(response, _WMS_RETRY)
+            if pause is None:
+                response.raise_for_status()
+                # Some errors have the status of a picture.
+                if not response.content.startswith(_PNG):
+                    raise DownloadError(f"{response.url}: {response.text[:200]}")
+                with Image.open(io.BytesIO(response.content)) as image:
+                    return np.asarray(image.convert("RGBA")).transpose(2, 0, 1)
+            reason = f"HTTP {response.status_code}"
+        time.sleep(pause)
+    raise DownloadError(f"{url} did not send {box}: {reason}")
+
+
 def _windows(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], Block]:
     """The PNOA of a year, which has only some of the regions of Spain."""
-
-    def window(box: Box) -> np.ndarray:
-        height, width = box.shape
-        asked = {
-            "SERVICE": "WMS",
-            "VERSION": "1.1.1",
-            "REQUEST": "GetMap",
-            "LAYERS": f"{PNOA}{photo.year}",
-            "STYLES": "",
-            "SRS": box.crs,
-            "BBOX": ",".join(map(str, box.bounds)),
-            "WIDTH": width,
-            "HEIGHT": height,
-            "FORMAT": "image/png",
-            "TRANSPARENT": "TRUE",
-        }
-        reason = ""
-        for attempt in range(_ATTEMPTS):
-            # Its cache keeps an error for a year, under the address that had it.
-            query = asked | ({"TRY": attempt} if attempt else {})
-            try:
-                response = client.get(_IGN, params=query, timeout=60)
-            except httpx.TransportError as error:
-                reason, pause = type(error).__name__, float(_IGN_RETRY)
-            else:
-                pause = transient_wait(response, _IGN_RETRY)
-                if pause is None:
-                    response.raise_for_status()
-                    # Some errors have the status of a picture.
-                    if not response.content.startswith(_PNG):
-                        raise DownloadError(f"{response.url}: {response.text[:200]}")
-                    with Image.open(io.BytesIO(response.content)) as image:
-                        return np.asarray(image.convert("RGBA")).transpose(2, 0, 1)
-                reason = f"HTTP {response.status_code}"
-            time.sleep(pause)
-        raise DownloadError(f"{_IGN} did not send {box}: {reason}")
-
-    if not window(ground.at(_IGN_LEVEL))[3].any():
+    asked = {
+        "VERSION": "1.1.1",
+        "LAYERS": f"{PNOA}{photo.year}",
+        "SRS": ground.crs,
+    }
+    shown = partial(_pictures, client, _PNOA, asked)
+    if not shown(ground.at(_WMS_LEVEL))[3].any():
         raise DownloadError(f"no {PNOA} of {photo.year} on {ground}")
 
     def read(tile: Box) -> Block:
-        box = tile.at(photo.level)
-        colour = np.zeros((4, *box.shape), np.uint8)
-        for y in range(box.y0, box.y1, _IGN_SIDE):
-            for x in range(box.x0, box.x1, _IGN_SIDE):
-                part = Box(box.level, x, y, x + _IGN_SIDE, y + _IGN_SIDE)
-                colour[:, *part.within(box)] = window(part)
+        colour = shown(tile.at(photo.level))
         colour[3] = colour[3] >= 128
         return [colour * colour[3]]
 
     return read
+
+
+def _orthos(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], Block]:
+    """The BD ORTHO of a year, which has only some of the departments of France."""
+
+    def shown(layer: str, box: Box) -> np.ndarray:
+        # Longitudes first, which EPSG:4326 has second in this version.
+        asked = {"VERSION": "1.3.0", "LAYERS": f"{_ORTHO}{layer}", "CRS": "CRS:84"}
+        return _pictures(client, f"{_GEOPF}/wms-r", asked, box)[:3]
+
+    layers = str(photo.year), f".IRC.{photo.year}"
+    if _ortho_years(client, ground) == {photo.year}:
+        # The newest photo of a place can be in the layers of today alone.
+        layers = "", ".IRC"
+    elif (shown(layers[0], ground.at(_WMS_LEVEL)) == 255).all():
+        raise DownloadError(f"no {BD_ORTHO} of {photo.year} on {ground}")
+
+    def read(tile: Box) -> Block:
+        box, coarse = tile.at(photo.level), tile.at(photo.edge_level)
+        colour = shown(layers[0], box)
+        # Its near infrared is shown as red, and its red as green.
+        infrared, _, green = shown(layers[1], coarse)
+        step = box.shape[0] // coarse.shape[0]
+        # Snow is as white, but not in the near infrared.
+        white = (infrared == 255).repeat(step, 0).repeat(step, 1)
+        white = (white & (colour == 255).all(0)).astype(np.uint8)
+        seen = 1 - cv2.morphologyEx(white, cv2.MORPH_OPEN, np.ones((_WHITE, _WHITE)))
+        return [
+            np.concatenate([colour * seen, seen[None]]),
+            np.stack([green, infrared]) * seen[::step, ::step],
+        ]
+
+    return read
+
+
+def _ortho_years(client: httpx.Client, ground: Box) -> set[int]:
+    """The years of the newest BD ORTHO on ``ground``."""
+    west, south, east, north = ground.bounds
+    corners = (south, west), (south, east), (north, east), (north, west), (south, west)
+    ring = ",".join(f"{lat} {lon}" for lat, lon in corners)
+    response = client.get(
+        f"{_GEOPF}/wfs/ows",
+        params={
+            "SERVICE": "WFS",
+            "VERSION": "2.0.0",
+            "REQUEST": "GetFeature",
+            "TYPENAMES": f"{_ORTHO}.GRAPHE-MOSAIQUAGE:graphe_bdortho",
+            "PROPERTYNAME": "pva",
+            "CQL_FILTER": f"INTERSECTS(geom,POLYGON(({ring})))",
+            "OUTPUTFORMAT": "application/json",
+        },
+        timeout=120,
+    )
+    response.raise_for_status()
+    return {part["properties"]["pva"] for part in response.json()["features"]}

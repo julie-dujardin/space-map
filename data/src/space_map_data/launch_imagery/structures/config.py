@@ -228,6 +228,8 @@ class Structures:
     rebuilt: bool = False
     # Whether the map of the GSI has buildings that Overture lacks.
     gsi: bool = False
+    # Whether the buildings are those of the BD TOPO, where it has some.
+    bdtopo: bool = False
     # Buildings by id that are drawn as their mapped parts, and parts by id that are
     # drawn beside the rest of their building.
     parts: tuple[str, ...] = ()

@@ -3,7 +3,7 @@
 from collections import defaultdict
 
 from ..sites import ImagerySite, Photo
-from . import gsi
+from . import bdtopo, gsi
 from .config import Structures
 from .files import StructureFiles
 
@@ -57,6 +57,20 @@ def structure_credits(files: StructureFiles, site: ImagerySite) -> list[dict]:
                 }
             ]
             if files.structures.gsi
+            else []
+        ),
+        *(
+            [
+                {
+                    "organisation": "IGN France",
+                    "source": bdtopo.SOURCE,
+                    "license": bdtopo.LICENSE,
+                    # The licence asks for the source and its date.
+                    "attribution": f"Buildings: IGN, BD TOPO®, {day}. Edited by "
+                    "Space Map.",
+                }
+            ]
+            if (day := files.bdtopo_updated)
             else []
         ),
         _LIDARS.get(files.structures.lidar, _USGS)
@@ -120,6 +134,8 @@ def photo_attribution(files: StructureFiles, site: ImagerySite) -> str:
         "(CC BY 4.0), edited"
     )
     own = ", and of the vector tiles of the GSI" if files.structures.gsi else ""
+    if day := files.bdtopo_updated:
+        own = f", and of the BD TOPO® of the IGN, {day}"
     return (
         f"{lines} Buildings put upright with "
         f"outlines of {', '.join(outlines)}, through Overture Maps{own}{heights}."
@@ -152,5 +168,7 @@ def _other_sources(files: StructureFiles) -> dict[str, set[str]]:
             for source in row["sources"]:
                 licence = source["license"] or _ODBL
                 found[source["dataset"]].add(licence.replace("ODbL-", "ODbL "))
-    found.pop(_OPENSTREETMAP, None)
+    # They have credits of their own.
+    for name in (_OPENSTREETMAP, bdtopo.DATASET):
+        found.pop(name, None)
     return dict(sorted(found.items()))

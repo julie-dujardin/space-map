@@ -1,0 +1,154 @@
+"""What the sites in France have of their own: the buildings of the BD TOPO."""
+
+import json
+from dataclasses import asdict, replace
+
+import httpx
+import pytest
+import shapely
+
+from space_map_data.download.downloader import DownloadError
+from space_map_data.launch_imagery import build, sites
+from space_map_data.launch_imagery.grid import Box
+from space_map_data.launch_imagery.sites import ImagerySite
+from space_map_data.launch_imagery.structures import bdtopo, outlines
+from space_map_data.launch_imagery.structures import files as structure_files
+from space_map_data.launch_imagery.structures.config import Flight, Structures
+from space_map_data.launch_imagery.structures.credits import (
+    photo_attribution,
+    structure_credits,
+)
+from space_map_data.launch_imagery.structures.files import StructureFiles
+
+AREA = Box.of_tiles(14, 17014, 4209, 17014, 4209)
+CALERN = Structures(
+    lidar=None,
+    area=None,
+    mapped=AREA,
+    flights=(Flight(2023, day="2023-07-10"),),
+    bdtopo=True,
+)
+
+
+def _building(name: str, west: float, height: float | None = 6.4, **said) -> dict:
+    """A building of one degree, whose roof has heights over the sea."""
+    ring = [[west + x, y, 1276.6] for x, y in ((0, 0), (1, 0), (1, 1), (0, 1), (0, 0))]
+    return {
+        "type": "Feature",
+        "geometry": {"type": "MultiPolygon", "coordinates": [[ring]]},
+        "properties": {
+            "cleabs": name,
+            "etat_de_l_objet": "En service",
+            "hauteur": height,
+            "nombre_d_etages": 0,
+            "date_creation": "2007-05-15T05:31:58.303Z",
+            "date_modification": None,
+        }
+        | said,
+    }
+
+
+def _content(*features: dict) -> bytes:
+    return json.dumps({"features": features}).encode()
+
+
+def _overture(name: str, west: float, dataset: str) -> dict:
+    row = outlines.unmapped(name, 9, west + 0.5, 0.5, 1)
+    sources = [{"dataset": dataset, "license": None, "property": ""}]
+    return row | {"geometry": shapely.box(west, 0, west + 1, 1), "sources": sources}
+
+
+class TestBuildings:
+    def test_asks_for_the_next_page_until_it_has_all(self):
+        buildings = [_building(str(number), number) for number in range(5)]
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            query = request.url.params
+            south, west, north, east, _ = query["BBOX"].split(",")
+            assert (float(west), float(south), float(east), float(north)) == AREA.bounds
+            assert query["SORTBY"] == "cleabs"
+            start = int(query["STARTINDEX"])
+            page = {"features": buildings[start : start + 2], "numberMatched": 5}
+            return httpx.Response(200, json=page)
+
+        with httpx.Client(transport=httpx.MockTransport(answer)) as client:
+            rows = bdtopo.read(bdtopo.fetch(client, AREA))
+        assert [row["id"] for row in rows] == ["0", "1", "2", "3", "4"]
+
+    @pytest.mark.parametrize("matched", [0, 3])
+    def test_an_answer_without_buildings_is_an_error(self, matched):
+        page = {"features": [], "numberMatched": matched}
+        transport = httpx.MockTransport(lambda _: httpx.Response(200, json=page))
+        with httpx.Client(transport=transport) as client, pytest.raises(DownloadError):
+            bdtopo.fetch(client, AREA)
+
+    def test_has_the_height_over_the_ground_of_what_stands(self):
+        hall, hut = bdtopo.read(
+            _content(
+                _building("hall", 0),
+                _building("hut", 2, None, nombre_d_etages=2),
+                _building("plan", 4, etat_de_l_objet="En projet"),
+            )
+        )
+        assert (hall["height"], hall["num_floors"]) == (6.4, None)
+        assert (hut["height"], hut["num_floors"]) == (None, 2)
+        assert hall["geometry"].geom_type == "Polygon" and not hall["geometry"].has_z
+        assert outlines.measured(hall) is None
+
+    def test_is_as_old_as_its_last_change(self):
+        changed = _building("a", 0, date_modification="2025-02-07T21:59:15.285Z")
+        assert bdtopo.updated(_content(changed, _building("b", 2))) == "2025-02-07"
+
+
+class TestFiles:
+    @pytest.fixture
+    def files(self, tmp_path, monkeypatch) -> StructureFiles:
+        """A site whose hall is on both maps, and a dome on that of Overture."""
+        rows = {
+            "building": [
+                _overture("osm-hall", 0.1, "OpenStreetMap"),
+                _overture("osm-dome", 5, "Microsoft ML Buildings"),
+            ]
+        }
+        monkeypatch.setattr(outlines, "read", lambda path: rows.get(path.stem, []))
+        monkeypatch.setattr(structure_files, "HEIGHTS", tmp_path)
+        files = StructureFiles(CALERN, tmp_path)
+        for path in (*map(files._outline, outlines.KINDS), *files.all()[3:-1]):
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(_content(_building("hall", 0)))
+        return files
+
+    def test_official_buildings_are_in_place_of_the_others(self, files):
+        hall, dome = files.outlines("building")
+        assert (hall["id"], hall["height"]) == ("hall", 6.4)
+        assert dome["id"] == "osm-dome"
+        assert not files.outlines("infrastructure")
+
+    def test_an_official_building_can_be_moved_too(self, files):
+        moved = replace(files.structures, moved=(("hall", 30, 0),))
+        first, *_ = replace(files, structures=moved).outlines("building")
+        assert first["geometry"].bounds[0] == pytest.approx(30 / 111320, rel=1e-3)
+
+    def test_needs_the_official_buildings(self, files):
+        assert files.complete([])
+        (path,) = files._bdtopo
+        assert path in files.all()
+        path.unlink()
+        assert not files.complete([])
+
+    def test_the_credits_have_the_source_and_its_date(self, files):
+        site = ImagerySite("c", "C", ((6.92, 43.75),), sites._bd_ortho(2023, ("Q3",)))
+        credits = structure_credits(files, site)
+        own = [work for work in credits if work["organisation"] == "IGN France"]
+        assert {work["license"] for work in own} == {"Licence Ouverte 2.0"}
+        assert ["BD TOPO®, 2007-05-15" in own[0]["attribution"], len(own)] == [True, 2]
+        assert "BD ORTHO® 2023" in own[1]["attribution"]
+        (overture,) = (w for w in credits if w["organisation"].startswith("Overture"))
+        assert "BD TOPO" not in overture["attribution"]
+        assert "BD TOPO® of the IGN, 2007-05-15" in photo_attribution(files, site)
+
+
+def test_a_site_without_the_bd_topo_does_not_say_so():
+    said = asdict(replace(CALERN, bdtopo=False), dict_factory=build._said)
+    assert "bdtopo" not in said
+    assert asdict(CALERN, dict_factory=build._said)["bdtopo"]
