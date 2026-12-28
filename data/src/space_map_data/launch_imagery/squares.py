@@ -1,6 +1,7 @@
-"""Photos and point clouds in files of a square kilometre: those of swisstopo and of
-the states of Germany. Each state has a host of its own: one more is an entry in
-``PHOTOS`` and one in ``CLOUDS``."""
+"""Photos and point clouds in files of a square kilometre: those of swisstopo, of the
+states of Germany and of Canada, and squares of its height models. Each state of
+Germany has a host of its own: one more is an entry in ``PHOTOS`` and one in
+``CLOUDS``."""
 
 import json
 import re
@@ -17,6 +18,11 @@ from .structures.fetch import fetched
 
 _SWISSTOPO = "https://data.geo.admin.ch/api/stac/v0.9/collections/ch.swisstopo"
 _GEOBASIS_NRW = "https://www.opengeodata.nrw.de/produkte/geobasis"
+_NRCAN = "https://canelevation-{}.s3.ca-central-1.amazonaws.com"
+_ONTARIO_FOREST = (
+    "https://services1.arcgis.com/TJH5KDher0W13Kgo/arcgis/rest/services/"
+    "FRI_Data_Access/FeatureServer/0/query"
+)
 
 
 # West, south, east, north.
@@ -94,6 +100,48 @@ def _index(folder: str, client: httpx.Client, _bounds: Bounds) -> Iterator[str]:
             yield f"{_GEOBASIS_NRW}/{folder}/{file['name']}"
 
 
+def _bucket(project: str, client: httpx.Client, _bounds: Bounds) -> Iterator[str]:
+    """The point clouds of a project in the CanElevation series, all of them."""
+    bucket = _NRCAN.format("lidar-point-clouds")
+    query = {"list-type": "2", "prefix": f"pointclouds_nuagespoints/{project}/"}
+    more = True
+    while more:
+        page = fetched(client, str(httpx.URL(f"{bucket}/", params=query))).decode()
+        for key in re.findall(r"<Key>([^<]+\.laz)</Key>", page):
+            yield f"{bucket}/{key}"
+        if more := re.search(r"<NextContinuationToken>([^<]+)", page):
+            query["continuation-token"] = more[1]
+
+
+def _forest(client: httpx.Client, bounds: Bounds) -> Iterator[str]:
+    """The point clouds of the forest inventory of Ontario."""
+    query = {
+        "f": "json",
+        "where": "1=1",
+        "geometry": ",".join(map(str, bounds)),
+        "geometryType": "esriGeometryEnvelope",
+        "inSR": "4326",
+        "outFields": "Download_LAZ",
+        "returnGeometry": "false",
+    }
+    page = fetched(client, str(httpx.URL(_ONTARIO_FOREST, params=query)))
+    for tile in json.loads(page)["features"]:
+        yield tile["attributes"]["Download_LAZ"]
+
+
+def _models(project: str, _client: httpx.Client, bounds: Bounds) -> Iterator[str]:
+    """The height models of a project in the CanElevation series, with each square
+    kilometre after a #. The name of the model is left open."""
+    models = f"{_NRCAN.format('dem')}/hrdem-lidar/{project}-1m-{{}}.tif"
+    west, south, east, north = (
+        int(edge // 1000) for edge in transform_bounds("EPSG:4326", _ATLAS, *bounds)
+    )
+    for x in range(west, east + 1):
+        for y in range(south, north + 1):
+            yield f"{models}#{x}_{y}"
+
+
+_ATLAS, _CSRS_17 = "EPSG:3979", "EPSG:2958"
 _LV95, _UTM_32 = "EPSG:2056", "EPSG:25832"
 _SQUARE = r"(?P<east>\d+)[-_](?P<north>\d+)"
 PHOTOS = {
@@ -108,7 +156,10 @@ PHOTOS = {
         partial(_index, "lusat/akt/dop/dop_jp2_f10"),
     ),
 }
-# The heights are over the sea, as those of the USGS: LN02 and DHHN2016.
+# The one whose links are height models.
+HRDEM = "hrdem_GrandMtl"
+# The heights are over the sea, as those of the USGS: LN02, DHHN2016 and, in Canada,
+# CGVD2013.
 CLOUDS = {
     "swisssurface3d": Product(
         _LV95,
@@ -119,5 +170,25 @@ CLOUDS = {
         _UTM_32,
         rf"3dm_32_{_SQUARE}_1_nw",
         partial(_index, "hm/3dm_l_las/3dm_l_las"),
+    ),
+    "GTA_2023": Product(
+        _CSRS_17,
+        r"ON_TRCA2023_\d+_NAD83CSRS_UTMZ17_1km_E(?P<east>\d{3})0_N(?P<north>\d{4})0",
+        partial(_bucket, "TRCA/GTA_2023"),
+    ),
+    "ON_Sudbury_UTM17_2023": Product(
+        _CSRS_17,
+        r"1km17(?P<east>\d{3})0(?P<north>\d{4})02023LSUDBURY",
+        partial(_bucket, "ON/ON_Sudbury_UTM17_2023"),
+    ),
+    "fri_spl": Product(
+        _CSRS_17,
+        r"1kmZ17(?P<east>\d{3})0(?P<north>\d{4})0(?P<year>\d{4})L",
+        _forest,
+    ),
+    HRDEM: Product(
+        _ATLAS,
+        r"(?P<east>-?\d+)_(?P<north>-?\d+)$",
+        partial(_models, "QC-DIF_GrandMtl_MTM7_2018"),
     ),
 }

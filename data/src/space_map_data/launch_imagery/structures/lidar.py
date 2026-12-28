@@ -26,7 +26,8 @@ from space_map_data.download.downloader import DownloadError
 
 from ..aerial import nz_sheets
 from ..grid import Box, blur
-from ..squares import CLOUDS
+from ..squares import CLOUDS, HRDEM
+from . import rasters
 from .fetch import fetched
 
 _BUCKET = "https://s3-us-west-2.amazonaws.com/usgs-lidar-public"
@@ -50,6 +51,8 @@ _GAP = 25
 
 def fetch(client: httpx.Client, dataset: str, listed: dict, node: str) -> bytes:
     """The LAZ file of a node of a `listing`."""
+    if dataset == HRDEM:
+        return rasters.cloud(client.headers["User-Agent"], listed["links"][node])
     if "links" in listed:
         content = fetched(client, listed["links"][node])
         return _packed(content, dataset) if content.startswith(_ZIP) else content

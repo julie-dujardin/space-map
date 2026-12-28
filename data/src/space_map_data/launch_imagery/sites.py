@@ -72,11 +72,17 @@ _PAD_ERROR_DEG = 0.01
 # Collections of photos: LINZ's of a region, the GSI's yearly tiles, the part of
 # the NGS's survey of the coasts that has the south of Texas, Spain's, France's,
 # NOAA's copy of NAIP for Hawaii, Switzerland's with the first year of its near
-# infrared, and that of a state of Germany.
+# infrared, that of a state of Germany, and Géomont's of the Estrie in Quebec.
 LINZ, GSI, NGS, PNOA = "hawkes-bay", "nendophoto", "GC2601a", "PNOA"
 BD_ORTHO, NAIP_HAWAII = "bd-ortho", "HI_NAIP_2021_9668"
 SWISSIMAGE, _SWISS_INFRARED = "swissimage-dop10", 2026
-NRW = "dop10-nw"
+NRW, ESTRIE = "dop10-nw", "geomont-estrie"
+# The projects of Ontario, with the years of the service that has each.
+ONTARIO = {
+    "ALGONQUIN2015": "2013to2017",
+    "COOP2021": "2018to2022",
+    "SCOOP2023": "2023to2027",
+}
 # The finest level that the edge of the water is read at.
 _EDGE_LEVEL = 15
 
@@ -103,7 +109,7 @@ class Photo:
     def has_infrared(self) -> bool:
         if self.collection == SWISSIMAGE:
             return self.year >= _SWISS_INFRARED
-        return self.collection not in (GSI, NGS, PNOA)
+        return self.collection not in (GSI, NGS, PNOA, ESTRIE)
 
     @property
     def edge_level(self) -> int:
@@ -258,6 +264,37 @@ def _nrw(year: int, seasons: tuple[str, ...]) -> Photo:
         license="dl-de/zero-2-0",
         attribution=f"Imagery: Geobasis NRW, {year}. Edited by Space Map.",
     )
+
+
+def _ontario(project: str, year: int, metres: float, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=project,
+        year=year,
+        level=16,
+        metres=metres,
+        seasons=seasons,
+        source="https://data.ontario.ca/dataset/open-ontario-imagery",
+        organisation="Ontario MNR",
+        license="OGL-Ontario 1.0",
+        # The words that the ministry asks for.
+        attribution="Imagery: Data provided by the Ontario Ministry of Natural "
+        f"Resources © Kings Printer for Ontario, {year}. Licensed under the Ontario "
+        "Open Government Licence. Edited by Space Map.",
+    )
+
+
+_ESTRIE_2023 = Photo(
+    collection=ESTRIE,
+    year=2023,
+    level=16,
+    metres=0.2,
+    seasons=("Q2",),
+    source="https://www.donneesquebec.ca/recherche/dataset/"
+    "geomont-orthophotographies-2023-region-de-l-estrie",
+    organisation="Géomont",
+    license="CC BY 4.0",
+    attribution="Imagery: © Géomont, 2023. Edited by Space Map.",
+)
 
 
 _NGS_2026 = Photo(

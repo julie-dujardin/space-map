@@ -11,9 +11,12 @@
 - The IGN of France has one too, with a second layer for the near infrared.
 - swisstopo has files of a square kilometre, with near infrared from 2026 on.
 - Geobasis NRW has them for its state of Germany, with near infrared.
+- Ontario has an image service with the photos of many projects, with near infrared.
+- Quebec has a WMS with those that Géomont made of the Estrie, without.
 """
 
 import io
+import json
 import math
 import re
 import threading
@@ -27,6 +30,7 @@ import cv2
 import httpx
 import numpy as np
 import rasterio
+import shapely
 from PIL import Image
 from rasterio.enums import ColorInterp, Resampling
 from rasterio.io import MemoryFile
@@ -39,8 +43,18 @@ from rasterio.warp import reproject, transform_bounds
 
 from space_map_data.download.downloader import DownloadError, transient_wait
 
-from .grid import Box
-from .sites import BD_ORTHO, GSI, LINZ, NAIP_HAWAII, NGS, PNOA, Photo
+from .grid import Box, shrunk
+from .sites import (
+    BD_ORTHO,
+    ESTRIE,
+    GSI,
+    LINZ,
+    NAIP_HAWAII,
+    NGS,
+    ONTARIO,
+    PNOA,
+    Photo,
+)
 from .squares import PHOTOS
 from .structures.fetch import fetched
 
@@ -96,10 +110,20 @@ _WMS_SIDE = 1024
 _PNG = b"\x89PNG"
 
 _PNOA = "https://www.ign.es/wms/pnoa-historico"
+_QUEBEC = "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wms/Imagerie"
+_ESTRIE = "Orthomosaique_{0}_{0}_Partenariat_Estrie_20cm_RVB"
 _GEOPF = "https://data.geopf.fr"
 _ORTHO = "ORTHOIMAGERY.ORTHOPHOTOS"
 # Pixels of white that are no roof: the BD ORTHO has white where it has no photo.
 _WHITE = 25
+
+_ONTARIO = (
+    "https://ws.geoservices.lrc.gov.on.ca/arcgis5/rest/services/AerialImagery/"
+    "GEO_Imagery_Data_Service_{}/ImageServer"
+)
+# Seconds that it can take for a block.
+_ONTARIO_WAIT = 180
+_TIFF = b"II*\0"
 
 # Files that are kept for the next blocks: two rows of a site.
 _KEPT = 20
@@ -130,10 +154,12 @@ def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], B
     """What fetches a block of ``photo``, which is a tile on ``ground``."""
     if photo.collection == GSI:
         return _Tiles(photo, client)
-    if photo.collection == PNOA:
+    if photo.collection in (PNOA, ESTRIE):
         return _windows(photo, client, ground)
     if photo.collection == BD_ORTHO:
         return _orthos(photo, client, ground)
+    if photo.collection in ONTARIO:
+        return _exports(photo, client, ground)
     known = {
         LINZ: _sheets,
         NGS: _squares,
@@ -542,15 +568,14 @@ def _picture(client: httpx.Client, url: str, asked: dict, box: Box) -> np.ndarra
 
 
 def _windows(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], Block]:
-    """The PNOA of a year, which has only some of the regions of Spain."""
-    asked = {
-        "VERSION": "1.1.1",
-        "LAYERS": f"{PNOA}{photo.year}",
-        "SRS": ground.crs,
-    }
-    shown = partial(_pictures, client, _PNOA, asked)
+    """A WMS with a layer for each year, which has only some ground."""
+    url, layer = _PNOA, f"{PNOA}{photo.year}"
+    if photo.collection == ESTRIE:
+        url, layer = _QUEBEC, _ESTRIE.format(photo.year)
+    asked = {"VERSION": "1.1.1", "LAYERS": layer, "SRS": ground.crs}
+    shown = partial(_pictures, client, url, asked)
     if not shown(ground.at(_WMS_LEVEL))[3].any():
-        raise DownloadError(f"no {PNOA} of {photo.year} on {ground}")
+        raise DownloadError(f"no {photo.collection} of {photo.year} on {ground}")
 
     def read(tile: Box) -> Block:
         colour = shown(tile.at(photo.level))
@@ -613,3 +638,78 @@ def _ortho_years(client: httpx.Client, ground: Box) -> set[int]:
     )
     response.raise_for_status()
     return {part["properties"]["pva"] for part in response.json()["features"]}
+
+
+def _exports(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], Block]:
+    """The photos of a project of Ontario."""
+    service = _ONTARIO.format(ONTARIO[photo.collection])
+
+    def asked(what: str, query: dict) -> bytes:
+        url = httpx.URL(f"{service}/{what}", params=query)
+        return fetched(client, str(url), wait=_ONTARIO_WAIT)
+
+    query = {
+        "f": "json",
+        # The others are overviews.
+        "where": f"Project = '{photo.collection}' AND Category = 1",
+        "geometry": ",".join(map(str, ground.bounds)),
+        "geometryType": "esriGeometryEnvelope",
+        # It ignores the geometry without this.
+        "spatialRel": "esriSpatialRelIntersects",
+        "inSR": 4326,
+        "outSR": 4326,
+        "outFields": "OBJECTID",
+    }
+    listed = json.loads(asked("query", query))
+    if "error" in listed or listed.get("exceededTransferLimit"):
+        raise DownloadError(f"{service} did not list {ground}")
+    files = {
+        file["attributes"]["OBJECTID"]: shapely.multipoints(
+            np.concatenate(file["geometry"]["rings"])
+        ).bounds
+        for file in listed["features"]
+    }
+    if not files:
+        raise DownloadError(f"no {photo.collection} on {ground}")
+
+    def read(tile: Box) -> Block:
+        box, coarse = tile.at(photo.level), tile.at(photo.edge_level)
+        height, width = box.shape
+        # The service is slow to find them itself.
+        near = [file for file, bounds in files.items() if _over(bounds, tile)]
+        if not near:
+            shapes = (4, *box.shape), (2, *coarse.shape)
+            return [np.zeros(shape, np.uint8) for shape in shapes]
+        rule = {"mosaicMethod": "esriMosaicLockRaster", "lockRasterIds": near}
+        query = {
+            "f": "image",
+            "bbox": ",".join(map(str, box.bounds)),
+            "bboxSR": 4326,
+            "imageSR": 4326,
+            "size": f"{width},{height}",
+            "format": "tiff",
+            "interpolation": "RSP_CubicConvolution",
+            "mosaicRule": json.dumps(rule),
+        }
+        content = asked("exportImage", query)
+        if not content.startswith(_TIFF):
+            raise DownloadError(f"{service} did not send {box}: {content[:200]}")
+        with rasterio.open(io.BytesIO(content)) as file:
+            bands = _joined(file.read())
+        # It has no alpha, and 0 in all bands where it has no photo.
+        colour = np.concatenate([bands[:3], bands.any(0, keepdims=True)])
+        infrared = [shrunk(bands[band], coarse.shape) for band in (1, 3)]
+        return [colour, np.rint(infrared).astype(np.uint8)]
+
+    return read
+
+
+def _joined(bands: np.ndarray) -> np.ndarray:
+    """``bands`` without the gaps of a pixel that the service leaves between files."""
+    near = np.ones((3, 3), np.uint8)
+    seen = np.asarray(bands.any(0), np.uint8)
+    gaps = cv2.morphologyEx(seen, cv2.MORPH_CLOSE, near) > seen
+    count = cv2.filter2D(seen, cv2.CV_32F, near)[gaps]
+    for band in bands:
+        band[gaps] = np.rint(cv2.filter2D(band, cv2.CV_32F, near)[gaps] / count)
+    return bands

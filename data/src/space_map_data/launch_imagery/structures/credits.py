@@ -3,6 +3,7 @@
 from collections import defaultdict
 
 from ..sites import ImagerySite, Photo
+from ..squares import HRDEM
 from . import bdtopo, gsi, prints
 from .config import Structures
 from .files import StructureFiles
@@ -11,6 +12,15 @@ _OPENSTREETMAP = "OpenStreetMap"
 # That of the themes of Overture that the outlines are from.
 _ODBL = "ODbL 1.0"
 _CANOPY = "https://registry.opendata.aws/dataforgood-fb-forestsv2/"
+_CANELEVATION = {
+    "organisation": "Natural Resources Canada",
+    "source": "https://open.canada.ca/data/en/dataset/"
+    "7069387e-9986-4297-9f55-0288e9676947",
+    "license": "OGL-Canada 2.0",
+    # The words that the licence asks for.
+    "attribution": "Heights and trees: Natural Resources Canada, CanElevation Series. "
+    "Contains information licensed under the Open Government Licence – Canada.",
+}
 # What is known of a point cloud by its name, without its year, and of all others.
 _LIDARS = {
     "NZ23_Hawkes": {
@@ -36,6 +46,22 @@ _LIDARS = {
         "license": "dl-de/zero-2-0",
         "attribution": "Heights and trees: Geobasis NRW, 3D-Messdaten. Edited by "
         "Space Map.",
+    },
+    "GTA_2023": _CANELEVATION,
+    "ON_Sudbury_UTM17_2023": _CANELEVATION,
+    HRDEM: _CANELEVATION
+    | {
+        "source": "https://open.canada.ca/data/en/dataset/"
+        "957782bf-847c-4644-a757-e383c0057995"
+    },
+    "fri_spl": {
+        "organisation": "Ontario MNR",
+        "source": "https://geohub.lio.gov.on.ca/maps/"
+        "lio::forest-resources-inventory-leaf-on-lidar/about",
+        "license": "OGL-Ontario 1.0",
+        "attribution": "Heights and trees: Ontario Ministry of Natural Resources, "
+        "Forest Resources Inventory. Contains information licensed under the Open "
+        "Government Licence – Ontario.",
     },
 }
 _USGS = {
