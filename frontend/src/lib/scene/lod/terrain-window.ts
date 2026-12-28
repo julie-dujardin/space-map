@@ -276,6 +276,8 @@ function updateTiledWindow(
 		return !!held;
 	}
 
+	// The heights of some bodies are radii.
+	const datumKm = meta.absolute_radius ? radiusKm : 0;
 	const abort = new AbortController();
 	state.abort = abort;
 	const asked = performance.now();
@@ -295,7 +297,8 @@ function updateTiledWindow(
 			})),
 			tileSize: tiles.tile_size,
 			scaleKm: tiles.scale_km ?? 0,
-			biasKm: (tiles.bias_km ?? 0) - (meta.absolute_radius ? radiusKm : 0),
+			biasKm: (tiles.bias_km ?? 0) - datumKm,
+			nullKm: tiles.null_km === undefined ? undefined : tiles.null_km - datumKm,
 			radius: kmToScene(radiusKm),
 			unitsPerKm: kmToScene(1),
 			rows: grid.rows,

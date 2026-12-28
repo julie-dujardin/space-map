@@ -98,6 +98,9 @@ export interface TilesBlock extends CreditFields {
 	/** Height pyramids only: `km = bias_km + scale_km · value / 65535`. */
 	scale_km?: number;
 	bias_km?: number;
+	/** Height pyramids with unmapped ground only: the km at which the globe
+	 *  stands there. Blue is 255 on that ground, and no other pixel has it. */
+	null_km?: number;
 }
 
 /** The centre of a star system comes before its stars, as the Sun comes before

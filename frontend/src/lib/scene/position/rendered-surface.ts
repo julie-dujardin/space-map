@@ -156,9 +156,9 @@ export function triangleNormalKm(
 	return [n[0] * s, n[1] * s, n[2] * s];
 }
 
-/** Single-channel height rows for synchronous per-frame sampling. Tier-swapped
- *  maps are `DataTexture`s, rows already CPU-side (v=0=south); the initial low
- *  tier is an image texture, read back once per body (~2 MB). */
+/** Height rows for synchronous per-frame sampling, as `bilinearHeightTexel`
+ *  reads them. The rows of a `DataTexture` are already CPU-side (v=0=south); a
+ *  low tier that is an image texture is read back once per body (~2 MB). */
 interface HeightField {
 	data: Uint8Array | Uint8ClampedArray | Float32Array;
 	width: number;
@@ -200,7 +200,7 @@ function loadLowField(bodyId: string, meta: DisplacementMeta): Promise<HeightFie
 	if (load) return load;
 	load = (async () => {
 		const bitmap = await fetchHeightBitmap(displacementTierUrl(meta, 'low'));
-		const rows = bitmap && (await readHeightRows(bitmap, 0, bitmap.height - 1));
+		const rows = bitmap && (await readHeightRows(bitmap, meta));
 		if (!bitmap || !rows) {
 			// fetchHeightBitmap already logged the cause.
 			bitmap?.close();

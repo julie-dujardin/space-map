@@ -1343,9 +1343,18 @@
 	/** A material's height map as the vertex shader reads it: how far a vertex
 	 *  moves along its normal, by its uv. */
 	function reliefOf(material: MeshStandardMaterial): ((u: number, v: number) => number) | null {
-		const image = material.displacementMap?.image as HTMLImageElement | undefined;
+		const image = material.displacementMap?.image as
+			| HTMLImageElement
+			| { data: Uint8Array; width: number; height: number }
+			| undefined;
 		if (!image?.width) return null;
 		const { width: w, height: h } = image;
+		const { displacementScale: scale, displacementBias: bias } = material;
+		// The rows of a data texture start in the south.
+		if ('data' in image) {
+			return (u, v) =>
+				bias + scale * bilinearHeightTexel(image.data, w, h, u * w - 0.5, v * h - 0.5);
+		}
 		const canvas = document.createElement('canvas');
 		canvas.width = w;
 		canvas.height = h;
@@ -1355,7 +1364,6 @@
 		const rgba = ctx.getImageData(0, 0, w, h).data;
 		const heights = new Uint8Array(w * h);
 		for (let i = 0; i < heights.length; i++) heights[i] = rgba[i * 4];
-		const { displacementScale: scale, displacementBias: bias } = material;
 		return (u, v) =>
 			bias + scale * bilinearHeightTexel(heights, w, h, u * w - 0.5, (1 - v) * h - 0.5);
 	}

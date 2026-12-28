@@ -7,6 +7,7 @@ import {
 	type MeshStandardMaterial,
 	NoColorSpace,
 	RedFormat,
+	RGFormat,
 	type Texture,
 	type TextureLoader,
 	UnsignedByteType,
@@ -28,6 +29,18 @@ export interface DisplacementMeta extends TextureBundleMeta {
 	scale_km: number;
 	bias_km: number;
 	absolute_radius: boolean;
+	/** The km at which the globe stands on ground that nobody mapped. Present on
+	 *  a map with such ground only, whose tiers have alpha 0 there. */
+	null_km?: number;
+}
+
+/**
+ * The stand-in for unmapped ground of a map with `null_km`, in texel value.
+ * Every texture of such a map has two channels, the height and whether it was
+ * measured, and this value as its `userData.nullTexel`.
+ */
+function nullTexelOf(meta: DisplacementMeta): number | undefined {
+	return meta.null_km === undefined ? undefined : (meta.null_km - meta.bias_km) / meta.scale_km;
 }
 
 /**
@@ -49,22 +62,33 @@ export async function attachDisplacementMap(
 	sphereRadius: number,
 	kmToLocal: number = kmToScene(1)
 ): Promise<Texture | null> {
-	const url = displacementTierUrl(dispMeta, tier);
-	let texture: Texture;
-	try {
-		texture = await new Promise<Texture>((resolve, reject) => {
-			textureLoader.load(url, resolve, undefined, reject);
-		});
-	} catch (err) {
-		console.warn(`Failed to load displacement map ${url}:`, err);
-		return null;
-	}
-
-	texture.colorSpace = NoColorSpace;
+	const texture =
+		dispMeta.null_km === undefined
+			? await tierImage(dispMeta, tier, textureLoader)
+			: await tierMap(dispMeta, tier, true);
+	if (!texture) return null;
 	material.displacementMap = texture;
 	setDisplacementScale(material, dispMeta, sphereRadius, kmToLocal);
 	material.needsUpdate = true;
 	return texture;
+}
+
+async function tierImage(
+	meta: DisplacementMeta,
+	tier: string,
+	textureLoader: TextureLoader
+): Promise<Texture | null> {
+	const url = displacementTierUrl(meta, tier);
+	try {
+		const texture = await new Promise<Texture>((resolve, reject) => {
+			textureLoader.load(url, resolve, undefined, reject);
+		});
+		texture.colorSpace = NoColorSpace;
+		return texture;
+	} catch (err) {
+		console.warn(`Failed to load displacement map ${url}:`, err);
+		return null;
+	}
 }
 
 /** Scale and bias that put a texel of `dispMeta`'s map at its true height
@@ -99,29 +123,43 @@ export async function fetchHeightBitmap(url: string): Promise<ImageBitmap | null
  *  would exceed browser canvas-area caps (and block the main thread in one go). */
 const STRIP_PX = 4_000_000;
 
-/** R-channel rows `[y0..y1]`, read in strips with a yield between so large
- *  tiers don't freeze the frame loop. Hidden tabs skip yields: no frame to
- *  protect, and timer throttling would stretch a 16k decode to tens of minutes. */
+/** The heights of a tier of `meta`, north row first: a byte a pixel, or two for
+ *  a map with unmapped ground, the second 255 where there is a height. Read in
+ *  strips with a yield between so large tiers don't freeze the frame loop.
+ *  Hidden tabs skip yields: no frame to protect, and timer throttling would
+ *  stretch a 16k decode to tens of minutes. */
 export async function readHeightRows(
 	bitmap: ImageBitmap,
-	y0: number,
-	y1: number
+	meta: DisplacementMeta
 ): Promise<Uint8Array | null> {
-	const w = bitmap.width;
+	const { width: w, height: h } = bitmap;
+	const nullTexel = nullTexelOf(meta);
+	const nullByte = nullTexel === undefined ? undefined : Math.round(nullTexel * 255);
 	const stripH = Math.max(1, Math.floor(STRIP_PX / w));
 	const canvas = document.createElement('canvas');
 	canvas.width = w;
-	canvas.height = Math.min(stripH, y1 - y0 + 1);
+	canvas.height = Math.min(stripH, h);
 	const ctx = canvas.getContext('2d', { willReadFrequently: true });
 	if (!ctx) return null;
-	const out = new Uint8Array(w * (y1 - y0 + 1));
-	for (let y = y0; y <= y1; y += stripH) {
-		const hh = Math.min(stripH, y1 - y + 1);
+	// Clear pixels would show the strip before.
+	ctx.globalCompositeOperation = 'copy';
+	const channels = nullByte === undefined ? 1 : 2;
+	const out = new Uint8Array(w * h * channels);
+	for (let y = 0; y < h; y += stripH) {
+		const hh = Math.min(stripH, h - y);
 		ctx.drawImage(bitmap, 0, y, w, hh, 0, 0, w, hh);
 		const px = ctx.getImageData(0, 0, w, hh).data;
-		const base = (y - y0) * w;
-		for (let i = 0; i < w * hh; i++) out[base + i] = px[i * 4];
-		if (!document.hidden && y + stripH <= y1) await new Promise((r) => setTimeout(r));
+		const base = y * w * channels;
+		if (nullByte === undefined) {
+			for (let i = 0; i < w * hh; i++) out[base + i] = px[i * 4];
+		} else {
+			for (let i = 0; i < w * hh; i++) {
+				const known = px[i * 4 + 3] === 255;
+				out[base + i * 2] = known ? px[i * 4] : nullByte;
+				out[base + i * 2 + 1] = known ? 255 : 0;
+			}
+		}
+		if (!document.hidden && y + stripH < h) await new Promise((r) => setTimeout(r));
 	}
 	return out;
 }
@@ -179,32 +217,40 @@ export async function swapDisplacementTier(bo: BodyObjects, tier: string): Promi
 }
 
 /**
- * A tier's map as single-channel R8: a 16k RGBA upload with mips would be
- * ~700 MB of VRAM against ~134 MB, and the shaders only read `.r`/`.x`.
+ * A tier's map with the channels of `readHeightRows`: a 16k RGBA upload with
+ * mips would be ~700 MB of VRAM against ~134 MB for one channel.
  */
-async function tierMap(meta: DisplacementMeta, tier: string): Promise<DataTexture | null> {
+async function tierMap(
+	meta: DisplacementMeta,
+	tier: string,
+	mipmaps = false
+): Promise<DataTexture | null> {
 	const bitmap = await fetchHeightBitmap(displacementTierUrl(meta, tier));
 	if (!bitmap) return null;
 	const w = bitmap.width;
 	const h = bitmap.height;
-	const rows = await readHeightRows(bitmap, 0, h - 1);
+	const rows = await readHeightRows(bitmap, meta);
 	bitmap.close();
 	if (!rows) return null;
 	// Flip rows in place (DataTexture buffers ignore flipY; v=1 must stay
 	// north) — a second full-size buffer would double the 16k tier's 134 MB.
-	const tmp = new Uint8Array(w);
+	const stride = rows.length / h;
+	const tmp = new Uint8Array(stride);
 	for (let y = 0; y < h >> 1; y++) {
-		const top = rows.subarray(y * w, (y + 1) * w);
-		const bottom = rows.subarray((h - 1 - y) * w, (h - y) * w);
+		const top = rows.subarray(y * stride, (y + 1) * stride);
+		const bottom = rows.subarray((h - 1 - y) * stride, (h - y) * stride);
 		tmp.set(top);
 		top.set(bottom);
 		bottom.set(tmp);
 	}
-	const tex = new DataTexture(rows, w, h, RedFormat, UnsignedByteType);
+	const nullTexel = nullTexelOf(meta);
+	const format = nullTexel === undefined ? RedFormat : RGFormat;
+	const tex = new DataTexture(rows, w, h, format, UnsignedByteType);
+	if (nullTexel !== undefined) tex.userData.nullTexel = Math.round(nullTexel * 255) / 255;
 	tex.colorSpace = NoColorSpace;
 	tex.magFilter = LinearFilter;
-	tex.minFilter = LinearFilter;
-	tex.generateMipmaps = false;
+	tex.minFilter = mipmaps ? LinearMipmapLinearFilter : LinearFilter;
+	tex.generateMipmaps = mipmaps;
 	// Odd widths (16383, the WebP limit) break the default 4-byte row alignment.
 	tex.unpackAlignment = 1;
 	tex.needsUpdate = true;
@@ -230,12 +276,15 @@ async function pyramidMap(bo: BodyObjects, meta: DisplacementMeta): Promise<Data
  */
 async function pyramidHeights(meta: DisplacementMeta, tiles: TilesBlock): Promise<DataTexture> {
 	const signal = new AbortController().signal;
+	const nullTexel = nullTexelOf(meta);
+	const nulls = nullTexel !== undefined;
 	const halves = await Promise.all(
-		[0, 1].map((x) => loadHeightTile(tileUrl(tiles, '', 0, x, 0), true, signal))
+		[0, 1].map((x) => loadHeightTile(tileUrl(tiles, '', 0, x, 0), true, nulls, signal))
 	);
 	const size = halves[0].size;
 	const width = 2 * size;
-	const data = new Float32Array(width * size);
+	const channels = nulls ? 2 : 1;
+	const data = new Float32Array(width * size * channels);
 	// The two codings state km in the same frame.
 	const gain = (tiles.scale_km ?? 0) / 65535 / meta.scale_km;
 	const offset = ((tiles.bias_km ?? 0) - meta.bias_km) / meta.scale_km;
@@ -243,11 +292,20 @@ async function pyramidHeights(meta: DisplacementMeta, tiles: TilesBlock): Promis
 		for (let row = 0; row < size; row++) {
 			const src = row * size;
 			const dst = row * width + x * size;
-			for (let i = 0; i < size; i++) data[dst + i] = heights[src + i] * gain + offset;
+			if (!nulls) {
+				for (let i = 0; i < size; i++) data[dst + i] = heights[src + i] * gain + offset;
+				continue;
+			}
+			for (let i = 0; i < size; i++) {
+				const known = !Number.isNaN(heights[src + i]);
+				data[(dst + i) * 2] = known ? heights[src + i] * gain + offset : nullTexel;
+				data[(dst + i) * 2 + 1] = known ? 1 : 0;
+			}
 		}
 	});
-	const tex = new DataTexture(data, width, size, RedFormat, FloatType);
+	const tex = new DataTexture(data, width, size, nulls ? RGFormat : RedFormat, FloatType);
 	tex.userData.heightStep = gain;
+	if (nulls) tex.userData.nullTexel = nullTexel;
 	tex.colorSpace = NoColorSpace;
 	tex.magFilter = LinearFilter;
 	tex.minFilter = LinearMipmapLinearFilter;
@@ -258,23 +316,30 @@ async function pyramidHeights(meta: DisplacementMeta, tiles: TilesBlock): Promis
 }
 
 /** The map and each halving of it down to one pixel, by the mean of the
- *  pixels each one covers. Sides are powers of two. */
-function mipChain(data: Float32Array, width: number, height: number): CompressedTextureMipmap[] {
+ *  pixels each one covers, channel by channel. Sides are powers of two. */
+export function mipChain(
+	data: Float32Array,
+	width: number,
+	height: number
+): CompressedTextureMipmap[] {
+	const channels = data.length / (width * height);
 	const chain = [{ data, width, height }];
 	while (width > 1 || height > 1) {
 		const w = Math.max(1, width >> 1);
 		const h = Math.max(1, height >> 1);
 		const sx = width / w;
 		const sy = height / h;
-		const out = new Float32Array(w * h);
+		const out = new Float32Array(w * h * channels);
 		for (let y = 0; y < h; y++) {
 			for (let x = 0; x < w; x++) {
-				let sum = 0;
-				for (let dy = 0; dy < sy; dy++) {
-					const row = (y * sy + dy) * width + x * sx;
-					for (let dx = 0; dx < sx; dx++) sum += data[row + dx];
+				for (let c = 0; c < channels; c++) {
+					let sum = 0;
+					for (let dy = 0; dy < sy; dy++) {
+						const row = (y * sy + dy) * width + x * sx;
+						for (let dx = 0; dx < sx; dx++) sum += data[(row + dx) * channels + c];
+					}
+					out[(y * w + x) * channels + c] = sum / (sx * sy);
 				}
-				out[y * w + x] = sum / (sx * sy);
 			}
 		}
 		chain.push({ data: out, width: w, height: h });
@@ -286,10 +351,9 @@ function mipChain(data: Float32Array, width: number, height: number): Compressed
 }
 
 /**
- * Bilinear texel of a single-channel height map at `(fx, fy)`, matching the
- * GPU's sampling: wrap S, clamp T. Bytes count 255 to the unit, floats are
- * texels as they are. `data` may be a row window with its own height and
- * re-based `fy`; a ±1-row margin keeps clamping equivalent to the full map.
+ * Bilinear texel of the first channel of a height map at `(fx, fy)`, matching
+ * the GPU's sampling: wrap S, clamp T. Bytes count 255 to the unit, floats are
+ * texels as they are.
  */
 export function bilinearHeightTexel(
 	data: Uint8Array | Uint8ClampedArray | Float32Array,
@@ -302,12 +366,13 @@ export function bilinearHeightTexel(
 	const y0 = Math.floor(fy);
 	const tx = fx - x0;
 	const ty = fy - y0;
-	const wrapCol = (x: number) => ((x % w) + w) % w;
+	const channels = data.length / (w * h);
+	const wrapCol = (x: number) => (((x % w) + w) % w) * channels;
 	const clampRow = (y: number) => (y < 0 ? 0 : y > h - 1 ? h - 1 : y);
 	const c0 = wrapCol(x0);
 	const c1 = wrapCol(x0 + 1);
-	const r0 = clampRow(y0) * w;
-	const r1 = clampRow(y0 + 1) * w;
+	const r0 = clampRow(y0) * w * channels;
+	const r1 = clampRow(y0 + 1) * w * channels;
 	const top = data[r0 + c0] * (1 - tx) + data[r0 + c1] * tx;
 	const bot = data[r1 + c0] * (1 - tx) + data[r1 + c1] * tx;
 	const texel = top * (1 - ty) + bot * ty;

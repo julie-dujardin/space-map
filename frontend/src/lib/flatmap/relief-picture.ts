@@ -113,6 +113,6 @@ export async function loadReliefTile(
 	tile: ReliefTile,
 	signal: AbortSignal
 ): Promise<ImageBitmap> {
-	const { heights, size } = await loadHeightTile(url, true, signal);
+	const { heights, size } = await loadHeightTile(url, true, false, signal);
 	return createImageBitmap(new ImageData(reliefTilePixels(heights, size, tile), size, size));
 }

@@ -18,7 +18,7 @@ import {
 	patchOfTile
 } from '#lib/scene/lod/tile-window.ts';
 import { gridHeights, gridTiles, tileOfKey } from './grid-heights';
-import { heightValues, packHeightBytes, packHeightValues } from './heights';
+import { heightValues, packHeightBytes, packHeightValues, packKnownHeights } from './heights';
 
 export interface TileRequest {
 	type: 'tile';
@@ -26,6 +26,8 @@ export interface TileRequest {
 	url: string;
 	/** The answer keeps the part of a step that a tile of a patch states. */
 	fine: boolean;
+	/** The pyramid has unmapped ground. */
+	nulls: boolean;
 }
 
 /** A patch as the grid needs it: where its tiles are, and their cache token. */
@@ -46,6 +48,9 @@ export interface GridRequest {
 	/** A vertex is `biasKm + scaleKm · value / 65535` above the sphere. */
 	scaleKm: number;
 	biasKm: number;
+	/** Where a vertex on unmapped ground is above the sphere, for a pyramid
+	 *  that has some. */
+	nullKm?: number;
 	/** Radius of the sphere in the mesh's units, and those units per km. */
 	radius: number;
 	unitsPerKm: number;
@@ -64,7 +69,9 @@ export interface TileResponse {
 	type: 'tile';
 	id: number;
 	size: number;
-	/** South row first: two bytes per pixel, or one number when `fine`. */
+	/** South row first: two bytes per pixel, or one number when `fine`. Unmapped
+	 *  ground is NaN in the numbers, and the bytes have a third for it: see
+	 *  `packKnownHeights`. */
 	heights: Uint8Array | Float32Array;
 }
 
@@ -118,7 +125,9 @@ async function decodeTile(
 
 async function sendTile(request: TileRequest, signal: AbortSignal): Promise<void> {
 	const { rgba, size } = await decodeTile(request.url, signal);
-	const heights = request.fine ? packHeightValues(rgba, size) : packHeightBytes(rgba, size);
+	const { fine, nulls } = request;
+	const packBytes = nulls ? packKnownHeights : packHeightBytes;
+	const heights = fine ? packHeightValues(rgba, size, nulls) : packBytes(rgba, size);
 	post.postMessage({ type: 'tile', id: request.id, size, heights } satisfies TileResponse, [
 		heights.buffer
 	]);
@@ -130,7 +139,8 @@ const gridCache = new Map<number, Uint16Array | Float32Array>();
 let gridRoot = '';
 
 async function sendGrid(request: GridRequest, signal: AbortSignal): Promise<void> {
-	const { rows, columns, tileSize, maxLevel, patches } = request;
+	const { rows, columns, tileSize, maxLevel, patches, scaleKm, biasKm, nullKm } = request;
+	const nullValue = nullKm === undefined ? undefined : ((nullKm - biasKm) / scaleKm) * 65535;
 	const versions = [request.version, ...patches.map((patch) => patch.version)];
 	const root = `${request.root}?${versions.join()}`;
 	if (root !== gridRoot) gridCache.clear();
@@ -155,7 +165,7 @@ async function sendGrid(request: GridRequest, signal: AbortSignal): Promise<void
 			const url = `${request.root}${tilePath(CHART_FOLDER[chart], level, x, y)}?v=${version}`;
 			try {
 				const { rgba, size } = await decodeTile(url, signal);
-				gridCache.set(key, heightValues(rgba, size, fine));
+				gridCache.set(key, heightValues(rgba, size, fine, nullValue));
 			} catch {
 				// Its vertices take the level below.
 				if (signal.aborted) return;
@@ -165,14 +175,7 @@ async function sendGrid(request: GridRequest, signal: AbortSignal): Promise<void
 	await Promise.all(Array.from({ length: GRID_FETCHES }, fetchNext));
 	signal.throwIfAborted();
 
-	const riseKm = gridHeights(
-		rows,
-		columns,
-		(key) => gridCache.get(key),
-		tileSize,
-		request.scaleKm,
-		request.biasKm
-	);
+	const riseKm = gridHeights(rows, columns, (key) => gridCache.get(key), tileSize, scaleKm, biasKm);
 	for (const key of [...gridCache.keys()]) if (!needed.has(key)) gridCache.delete(key);
 	if (!riseKm) throw new Error('no height tiles for the grid');
 

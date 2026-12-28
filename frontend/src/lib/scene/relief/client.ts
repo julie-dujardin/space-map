@@ -76,14 +76,16 @@ function absolute(url: string): string {
 	return new URL(url, location.href).href;
 }
 
-/** The height tile at `url`, decoded: as numbers when `fine`, else as bytes. */
+/** The height tile at `url`, decoded: as numbers when `fine`, else as bytes.
+ *  `nulls` is for a pyramid with unmapped ground, which has `null_km`. */
 export function loadHeightTile(
 	url: string,
 	fine: boolean,
+	nulls: boolean,
 	signal: AbortSignal
 ): Promise<TileResponse> {
 	return ask(
-		(id) => ({ type: 'tile', id, url: absolute(url), fine }),
+		(id) => ({ type: 'tile', id, url: absolute(url), fine, nulls }),
 		signal
 	) as Promise<TileResponse>;
 }

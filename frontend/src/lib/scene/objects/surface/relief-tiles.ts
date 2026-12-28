@@ -442,7 +442,7 @@ function heightTiles(fine: boolean): TileKind {
 		type,
 		colorSpace: NoColorSpace,
 		async load(url, signal): Promise<LoadedTile> {
-			const tile = await loadHeightTile(url, fine, signal);
+			const tile = await loadHeightTile(url, fine, false, signal);
 			const texture = new DataTexture(tile.heights, tile.size, tile.size, format, type);
 			return { texture, release: () => texture.dispose() };
 		}
