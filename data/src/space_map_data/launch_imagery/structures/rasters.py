@@ -1,34 +1,33 @@
 """Point clouds made from height models, where a site can get no points."""
 
 import io
+import math
 
 import laspy
 import numpy as np
 import rasterio
 from pyproj import CRS
 from rasterio.transform import xy
-from rasterio.windows import from_bounds
+from rasterio.windows import Window
 
 from ..aerial import GDAL
 
 # The classes of the points: of the surface, and of the ground.
-_SURFACE, _GROUND = 1, 2
+_KINDS = 1, 2
 _SIDE = 1000
 
 
-def cloud(agent: str, link: str) -> bytes:
-    """The LAZ file of a square kilometre of a ``link`` of `squares`: a point of the
-    surface and one of the ground for each metre."""
-    models, _, square = link.partition("#")
+def cloud(agent: str, link: str, models: tuple[str, ...]) -> bytes:
+    """The LAZ file of a square kilometre of a ``link`` of `squares`: a point for each
+    pixel of its ``models``, that of the surface and that of the ground."""
+    url, _, square = link.partition("#")
     west, south = (int(edge) * _SIDE for edge in square.split("_"))
     parts = []
     with rasterio.Env(GDAL_HTTP_USERAGENT=agent, **GDAL):
-        for model, kind in (("dsm", _SURFACE), ("dtm", _GROUND)):
-            with rasterio.open(f"/vsicurl/{models.format(model)}") as source:
+        for model, kind in zip(models, _KINDS, strict=True):
+            with rasterio.open(f"/vsicurl/{url.format(model)}") as source:
                 crs = source.crs
-                window = from_bounds(
-                    west, south, west + _SIDE, south + _SIDE, source.transform
-                )
+                window = _window(source, west, south)
                 heights = source.read(1, window=window, masked=True)
                 placed = source.window_transform(window)
             row, column = np.nonzero(~np.ma.getmaskarray(heights))
@@ -44,3 +43,11 @@ def cloud(agent: str, link: str) -> bytes:
     out = io.BytesIO()
     points.write(out, do_compress=True)
     return out.getvalue()
+
+
+def _window(source: rasterio.DatasetReader, west: int, south: int) -> Window:
+    """The pixels with their middle in a square, which can be on its edge."""
+    left, top = ~source.transform @ (west, south + _SIDE)
+    side = round(_SIDE / source.res[0])
+    column, row = math.ceil(left - 0.5), math.floor(top + 0.5)
+    return Window.from_slices((row, row + side), (column, column + side))

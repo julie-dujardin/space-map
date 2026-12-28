@@ -1,7 +1,8 @@
 """Photos and point clouds in files of a square, most of a kilometre: those of
 swisstopo, of the states of Germany, of the Netherlands, of Canada and of the Australian
-Capital Territory, and squares of Canada's height models. Each state of Germany has a
-host of its own: one more is an entry in ``PHOTOS`` and one in ``CLOUDS``."""
+Capital Territory, and squares of the height models of Canada and Austria. Each state of
+Germany has a host of its own: one more is an entry in ``PHOTOS`` and one in
+``CLOUDS``."""
 
 import json
 import re
@@ -22,6 +23,8 @@ _GEOBASIS_NRW = "https://www.opengeodata.nrw.de/produkte/geobasis"
 _GEOBASIS_BB = "https://data.geobasis-bb.de/geobasis/daten"
 _LDBV = "https://geoservices.bayern.de/services/poly2metalink/metalink"
 _AHN = "https://basisdata.nl/hwh-ahn"
+# The height models of Austria, as they were on a day.
+_BEV = "https://data.bev.gv.at/download/ALS/{0}/20250915/ALS_{0}_CRS3035RES50000m"
 _NRCAN = "https://canelevation-{}.s3.ca-central-1.amazonaws.com"
 _HRDEM = f"{_NRCAN.format('dem')}/hrdem-lidar"
 _ONTARIO_FOREST = (
@@ -54,6 +57,9 @@ class Product:
     # Metres along a file, and how far apart the numbers of two in a row are.
     side: int = 1000
     step: int = 1
+    # The names of the models of the surface and of the ground, where the links are
+    # those of height models. They leave the name open, and have the square after a #.
+    models: tuple[str, ...] = ()
     # Whether the point clouds do not say their projection.
     bare: bool = False
 
@@ -179,7 +185,7 @@ def _unlisted(
         yield link(*square)
 
 
-_ATLAS, _CSRS_17 = "EPSG:3979", "EPSG:2958"
+_ATLAS, _CSRS_17, _LAEA = "EPSG:3979", "EPSG:2958", "EPSG:3035"
 _LV95, _RD = "EPSG:2056", "EPSG:28992"
 _UTM_32, _UTM_33 = "EPSG:25832", "EPSG:25833"
 _SQUARE = r"(?P<east>\d+)[-_](?P<north>\d+)"
@@ -198,10 +204,9 @@ PHOTOS = {
     BAVARIA: Product(_UTM_32, rf"32{_SQUARE}", partial(_metalink, "dop20rgb")),
     BRANDENBURG: Product(_UTM_33, rf"dop_33{_SQUARE}", partial(_page, "dop/rgbi_tif")),
 }
-# The one whose links are height models.
-HRDEM = "hrdem_GrandMtl"
-# The heights are over the sea, as those of the USGS: LN02, DHHN2016, NAP, AHD and,
-# in Canada, CGVD2013.
+HRDEM, BEV_ALS = "hrdem_GrandMtl", "bev_als"
+# The heights are over the sea, as those of the USGS: LN02, DHHN2016, NAP, AHD, EVRF2000
+# in Austria, and CGVD2013 in Canada.
 CLOUDS = {
     "swisssurface3d": Product(
         _LV95,
@@ -262,8 +267,19 @@ CLOUDS = {
         partial(
             _unlisted,
             _ATLAS,
-            # The name of the model is left open.
             lambda x, y: f"{_HRDEM}/QC-DIF_GrandMtl_MTM7_2018-1m-{{}}.tif#{x}_{y}",
         ),
+        models=("dsm", "dtm"),
+    ),
+    BEV_ALS: Product(
+        _LAEA,
+        rf"{_SQUARE}$",
+        partial(
+            _unlisted,
+            _LAEA,
+            # A file has 50 km.
+            lambda x, y: f"{_BEV}N{y // 50 * 50}000E{x // 50 * 50}000.tif#{x}_{y}",
+        ),
+        models=("DSM", "DTM"),
     ),
 }

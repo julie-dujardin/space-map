@@ -13,6 +13,8 @@
 - swisstopo has files of a square kilometre, with near infrared from 2026 on.
 - Geobasis NRW, the LDBV of Bavaria and the LGB of Brandenburg have them for their
   states of Germany. That of Bavaria has no near infrared.
+- The BEV of Austria has a file for a whole flight, with its near infrared in
+  another, which is not read.
 - Ontario has an image service with the photos of many projects, with near infrared.
 - Quebec has a WMS with those that Géomont made of the Estrie, without.
 - The Australian Capital Territory has tiles on the grid of its zone, without near
@@ -52,6 +54,7 @@ from .grid import Box, shrunk
 from .sites import (
     ACT,
     BD_ORTHO,
+    BEV,
     ESTRIE,
     GSI,
     LINZ,
@@ -100,6 +103,8 @@ _NGS = "https://noaa-eri-pds.s3.amazonaws.com"
 _NGS_SIDE = 80
 
 _NOAA = "https://coastalimagery.blob.core.windows.net/digitalcoast"
+
+_BEV = "https://data.bev.gv.at/download/DOP"
 
 _GSI = "https://cyberjapandata.gsi.go.jp/xyz"
 _GSI_ZOOM, _GSI_SIDE = 18, 256
@@ -204,6 +209,7 @@ def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], B
         NAIP_HAWAII: _quarters,
         **dict.fromkeys(LINZ, _sheets),
         **dict.fromkeys(PHOTOS, _kilometres),
+        **dict.fromkeys(BEV, _flight),
     }
     files = known.get(photo.collection, _items)
     return partial(
@@ -415,6 +421,12 @@ def _kilometres(photo: Photo, client: httpx.Client, ground: Box) -> Files:
             yield photograph
 
     return files
+
+
+def _flight(photo: Photo, _client: httpx.Client, _ground: Box) -> Files:
+    """The one file of a flight of the BEV, for any tile."""
+    link = f"{_BEV}/{BEV[photo.collection]}_Mosaik_RGB.tif"
+    return lambda _tile: iter([link])
 
 
 def _unpacked(archive: bytes) -> io.BytesIO:

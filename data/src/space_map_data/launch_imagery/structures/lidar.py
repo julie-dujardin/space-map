@@ -27,7 +27,7 @@ from space_map_data.download.downloader import DownloadError
 
 from ..aerial import nz_sheets
 from ..grid import Box, blur
-from ..squares import CLOUDS, HRDEM, Product
+from ..squares import CLOUDS, Product
 from . import act, rasters
 from .fetch import fetched
 
@@ -59,11 +59,11 @@ def fetch(client: httpx.Client, dataset: str, listed: dict, node: str) -> bytes:
     """The LAZ file of a node of a `listing`."""
     if dataset == act.DATASET:
         return act.fetch(client, node)
-    if dataset == HRDEM:
-        return rasters.cloud(client.headers["User-Agent"], listed["links"][node])
     if "links" in listed:
-        content = fetched(client, listed["links"][node])
-        product = CLOUDS[dataset.partition("-")[0]]
+        product, link = CLOUDS[dataset.partition("-")[0]], listed["links"][node]
+        if product.models:
+            return rasters.cloud(client.headers["User-Agent"], link, product.models)
+        content = fetched(client, link)
         if product.bare or content.startswith(_ZIP):
             return _placed(content, product)
         return content

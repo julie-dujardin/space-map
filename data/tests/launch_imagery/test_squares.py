@@ -22,6 +22,7 @@ EFFELSBERG = Box.over(14, 6.8827, 50.5247, 6.8829, 50.5248)
 ESTEC = Box.over(14, 4.4202, 52.2182, 4.4203, 52.2183)
 WETTZELL = Box.over(14, 12.8773, 49.1449, 12.8775, 49.1451)
 POTSDAM = Box.over(14, 13.0635, 52.3788, 13.0637, 52.379)
+FIGL = Box.over(14, 15.9207, 48.0825, 15.9209, 48.0826)
 NOTHING = np.array([], object)
 
 
@@ -252,6 +253,12 @@ class TestPhotos:
         assert (colour == np.array([50, 60, 70, 1])[:, None, None]).all()
         assert (infrared == np.array([60, 200])[:, None, None]).all()
 
+    def test_a_flight_of_austria_is_one_file(self):
+        photo = sites._bev("bev-2023250", 2023, ("Q3",))
+        assert not photo.has_infrared
+        (link,) = aerial._flight(photo, _client(_ldbv()), FIGL)(FIGL)
+        assert str(link).endswith("/download/DOP/20240625/2023250_Mosaik_RGB.tif")
+
 
 class TestClouds:
     @pytest.fixture
@@ -336,6 +343,50 @@ class TestClouds:
             listed = lidar.listing(client, "als_bb", [POTSDAM], NOTHING)
             assert listed["nodes"] == [name]
             assert lidar.fetch(client, "als_bb", listed, name) == cloud
+
+    def test_a_cloud_of_austria_is_made_from_its_height_models(
+        self, tmp_path, monkeypatch
+    ):
+        ((east, north),) = CLOUDS["bev_als"].squares(FIGL)
+        corner = east // 50 * 50_000, north // 50 * 50_000
+        surface = np.full((1000, 1000), 870, np.float32)
+        # The north-west corner, and a metre that the model lacks.
+        surface[0, 0], surface[5, 5] = 900, -9999
+        for model, heights in (("DSM", surface), ("DTM", np.full_like(surface, 860))):
+            with rasterio.open(
+                tmp_path / f"{model}.tif",
+                "w",
+                driver="GTiff",
+                width=1000,
+                height=1000,
+                count=1,
+                dtype="float32",
+                nodata=-9999,
+                crs="EPSG:3035",
+                transform=from_origin(east * 1000 - 0.5, north * 1000 + 999.5, 1, 1),
+            ) as file:
+                file.write(heights, 1)
+        opened, links = rasterio.open, []
+
+        def local(path: str):
+            links.append(path)
+            return opened(tmp_path / f"{path.partition('ALS_')[2][:3]}.tif")
+
+        monkeypatch.setattr(rasterio, "open", local)
+        with _client(lambda _: httpx.Response(404)) as client:
+            listed = lidar.listing(client, "bev_als", [FIGL], NOTHING)
+            assert listed["nodes"] == [f"{east}_{north}"]
+            content = lidar.fetch(client, "bev_als", listed, listed["nodes"][0])
+        assert links[0].endswith(f"mN{corner[1]}E{corner[0]}.tif")
+        with laspy.open(io.BytesIO(content)) as file:
+            assert file.header.parse_crs() == CRS("EPSG:3035")
+            cloud = file.read()
+        kinds = np.asarray(cloud.classification)
+        assert np.bincount(kinds).tolist() == [0, 999_999, 1_000_000]
+        assert (np.asarray(cloud.z)[kinds == 2] == 860).all()
+        (top,) = np.flatnonzero(np.asarray(cloud.z) == 900)
+        assert np.asarray(cloud.x)[top] == east * 1000
+        assert np.asarray(cloud.y)[top] == north * 1000 + 999
 
     @pytest.mark.parametrize(
         ("dataset", "file"),

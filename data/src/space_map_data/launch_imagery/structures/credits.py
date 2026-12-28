@@ -3,7 +3,7 @@
 from collections import defaultdict
 
 from ..sites import ImagerySite, Photo
-from ..squares import HRDEM
+from ..squares import BEV_ALS, HRDEM
 from . import act, bdtopo, gsi, prints
 from .config import Structures
 from .files import StructureFiles
@@ -99,6 +99,13 @@ _LIDARS = {
         "https://data.geobasis-bb.de/geobasis/daten/als/",
         "dl-de/by-2-0",
         "© GeoBasis-DE/LGB, dl-de/by-2-0. Edited by Space Map.",
+    ),
+    BEV_ALS: _lidar(
+        "BEV",
+        "https://data.bev.gv.at/",
+        "CC BY 4.0",
+        "© Bundesamt für Eich- und Vermessungswesen (BEV) and the states of Austria. "
+        "Edited by Space Map.",
     ),
     **{
         ahn: _lidar(

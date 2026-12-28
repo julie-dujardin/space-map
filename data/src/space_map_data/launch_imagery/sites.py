@@ -79,6 +79,8 @@ PNOA, BD_ORTHO = "PNOA", "bd-ortho"
 # With the first year of its near infrared.
 SWISSIMAGE, _SWISS_INFRARED = "swissimage-dop10", 2026
 NRW, BAVARIA, BRANDENBURG = "dop10-nw", "dop20-by", "dop20-bb"
+# The flights of Austria: the day that the BEV published each, and its number.
+BEV = {"bev-2023250": "20240625/2023250", "bev-2024460": "20250415/2024460"}
 # The Netherlands' finer one, Wallonia's of a spring, and Flanders' of a summer.
 ORTHO_HR, PRINTEMPS, OMZ = "orthoHR", "ortho-printemps", "OMZ"
 ESTRIE = "geomont-estrie"
@@ -114,7 +116,7 @@ class Photo:
     def has_infrared(self) -> bool:
         if self.collection == SWISSIMAGE:
             return self.year >= _SWISS_INFRARED
-        return self.collection not in (GSI, NGS, PNOA, ESTRIE, ACT, BAVARIA)
+        return self.collection not in (GSI, NGS, PNOA, ESTRIE, ACT, BAVARIA, *BEV)
 
     @property
     def edge_level(self) -> int:
@@ -300,6 +302,21 @@ def _brandenburg(year: int, seasons: tuple[str, ...]) -> Photo:
         license="dl-de/by-2-0",
         attribution=f"Imagery: © GeoBasis-DE/LGB, dl-de/by-2-0, {year}. Edited by "
         "Space Map.",
+    )
+
+
+def _bev(flight: str, year: int, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=flight,
+        year=year,
+        level=16,
+        metres=0.2,
+        seasons=seasons,
+        source="https://data.bev.gv.at/",
+        organisation="BEV",
+        license="CC BY 4.0",
+        attribution="Imagery: © Bundesamt für Eich- und Vermessungswesen (BEV), "
+        f"{year}. Edited by Space Map.",
     )
 
 
