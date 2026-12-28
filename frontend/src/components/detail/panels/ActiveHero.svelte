@@ -5,6 +5,8 @@
 	import HeroSkeleton from '../frame/skeleton/HeroSkeleton.svelte';
 	import ObjectHeader from '../frame/ObjectHeader.svelte';
 	import SurfaceHero from '../sections/SurfaceHero.svelte';
+	import PlacesMap from '../sections/observatory/PlacesMap.svelte';
+	import { OBSERVATORY_TYPE_SLUGS } from '#lib/format/feature-type.ts';
 	import PanoramaMinimap from '../../panorama/PanoramaMinimap.svelte';
 	import GalleryHero from '../sections/GalleryHero.svelte';
 	import StarChart from '../frame/StarChart.svelte';
@@ -68,6 +70,10 @@
 	const appState = getContext<AppState>('appState');
 
 	let data = $derived(load.data);
+	/** The type of place that a page of observatories or telescopes lists. */
+	let placesType = $derived(
+		load.observatories && OBSERVATORY_TYPE_SLUGS[load.groupDetail?.global?.slug ?? '']
+	);
 	let starChart = $derived(load.groupDetail?.global?.star_chart);
 	/** Wide enough for names beside the stars, and no taller than the drawer is wide. */
 	const HERO_CHART = { minAspect: 1, maxAspect: 1.6, class: 'rounded-md' };
@@ -146,6 +152,12 @@
 	{/if}
 {/snippet}
 
+{#snippet placesMapSnippet()}
+	{#if load.observatories && placesType}
+		<PlacesMap index={load.observatories} type={placesType} />
+	{/if}
+{/snippet}
+
 {#snippet objectHeaderHero()}
 	<ObjectHeader
 		global={data?.global ?? null}
@@ -163,7 +175,9 @@
 					? lineupHeroSnippet
 					: starChart
 						? starChartSnippet
-						: undefined}
+						: placesType
+							? placesMapSnippet
+							: undefined}
 		galleryHref={imageHref(appState, 0, MAIN_GALLERY)}
 		onShowGallery={() => appState.setImage(0, MAIN_GALLERY)}
 		listHref={tabHref(appState, 'images')}

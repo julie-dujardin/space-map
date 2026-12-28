@@ -8,14 +8,20 @@
 	import ObjectStats from '../sections/ObjectStats.svelte';
 	import ObjectDescription from '../sections/ObjectDescription.svelte';
 	import FeatureProperties from '../sections/FeatureProperties.svelte';
+	import ObservatorySections from '../sections/observatory/ObservatorySections.svelte';
+	import { observatoryTypeStats } from '../sections/observatory/observatory-stats';
 	import ObjectLinks from '../sections/ObjectLinks.svelte';
 	import SourcesFooter, { type Source as CitedSource } from '../sections/SourcesFooter.svelte';
 	import type { ProviderKey } from '#lib/credits/providers.ts';
 	import {
 		EARTH_FEATURE_CREDITS,
 		FEATURE_LIST_CREDITS,
-		featureCredits
+		featureCredits,
+		FINDS_CREDITS
 	} from '#lib/credits/feature-sources.ts';
+	import { loadTextureCredits, type TextureSource } from '#lib/credits/texture-credits.ts';
+	import { EARTH_ID } from '#lib/constants.ts';
+	import { OBSERVATORY_TYPE_SLUGS } from '#lib/format/feature-type.ts';
 	import { cultureSource } from '../sections/culture-credits';
 	import MemberStrip from '../members/MemberStrip.svelte';
 	import BodyCrossRefs from './overview/BodyCrossRefs.svelte';
@@ -194,6 +200,27 @@
 
 	let data = $derived(load.data);
 	let groupDetail = $derived(load.groupDetail);
+	let observatory = $derived(feature ? load.observatories?.places[feature.featureId] : undefined);
+	/** The type of place that a page of observatories or telescopes lists. */
+	let observatoryType = $derived(
+		groupSlug && load.observatories ? OBSERVATORY_TYPE_SLUGS[groupSlug] : undefined
+	);
+	/** The map of Earth in the hero of those pages. */
+	let placesMapCredit = $state.raw<TextureSource>();
+	$effect(() => {
+		if (observatoryType) loadTextureCredits().then((c) => (placesMapCredit = c.get(EARTH_ID)));
+	});
+	let imagery = $derived(
+		observatoryType && placesMapCredit
+			? [
+					{
+						key: 'places-map',
+						label: placesMapCredit.organisation,
+						url: placesMapCredit.source
+					}
+				]
+			: lineup.overviewCredits.imagery
+	);
 	let linkIdentifiers = $derived(
 		star ? starIdentifiers(star) : planet ? planetIdentifiers(planet.planet) : []
 	);
@@ -503,12 +530,13 @@
 	let shownFeatureCredits = $derived.by((): readonly ProviderKey[] => {
 		if (feature) {
 			const detail = load.featureDetail?.global;
-			return detail ? featureCredits(detail) : [];
+			return detail ? featureCredits(detail, observatory) : [];
 		}
 		const group = groupDetail?.global;
 		if (group?.feature_type_count != null)
 			return [...FEATURE_LIST_CREDITS.iau, ...EARTH_FEATURE_CREDITS];
-		return group?.source ? FEATURE_LIST_CREDITS[group.source] : [];
+		const list = group?.source ? FEATURE_LIST_CREDITS[group.source] : [];
+		return observatoryType === 'observatory' ? [...list, ...FINDS_CREDITS] : list;
 	});
 	// The figures of a small-body collection are SBDB's, also where the lineup has
 	// too few spheres to claim SBDB itself.
@@ -623,10 +651,12 @@
 				{m.open_in_map()}
 			</a>
 		{/if}
-		{#if isGroupMode && groupDetail?.global}
+		{#if observatoryType && load.observatories}
+			<StatCardRow stats={observatoryTypeStats(observatoryType, load.observatories)} size="lg" />
+		{:else if isGroupMode && groupDetail?.global}
 			<GroupStatCards global={groupDetail.global} localized={groupDetail.localized} />
 		{:else if feature}
-			<FeatureStatCards {feature} detail={load.featureDetail} />
+			<FeatureStatCards {feature} detail={load.featureDetail} observatories={load.observatories} />
 		{:else if star}
 			<div class="flex flex-col gap-2">
 				{#each starCards as stats, i (i)}
@@ -698,11 +728,19 @@
 			/>
 		{/each}
 		{#if feature}
+			{#if observatory && load.observatories}
+				<ObservatorySections
+					id={String(feature.featureId)}
+					place={observatory}
+					index={load.observatories}
+				/>
+			{/if}
 			<FeatureProperties
 				{feature}
 				detail={load.featureDetail}
 				hostId={body?.data.id}
 				hostName={body?.data.name ?? undefined}
+				{observatory}
 			/>
 		{:else if star}
 			<StarSections sections={starPanelSections} />
@@ -746,6 +784,7 @@
 				{cat}
 				{groupDetail}
 				{members}
+				observatories={load.observatories}
 				{active}
 				onFigureCredits={(credits) => (figureCredits = credits)}
 			/>
@@ -768,7 +807,7 @@
 			sbdb={lineup.overviewCredits.sbdb || smallBodyGroupCredit}
 			mpc={(smallBodyGroupCredit && !cometGroupCredit) || groupSlug === CAT_DWARF_PLANETS}
 			wikidata={lineup.overviewCredits.wikidata || cometGroupCredit}
-			imagery={lineup.overviewCredits.imagery}
+			{imagery}
 		/>
 	</div>
 {/if}

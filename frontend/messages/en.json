@@ -1328,7 +1328,6 @@
 	"telescope_kind_gravitational_wave": "Gravitational waves",
 	"telescope_aperture": "Aperture",
 	"telescope_first_light": "First light",
-	"telescope_ended": "End of operation",
 	"telescope_under_construction": "Under construction",
 	"telescope_site": "Site",
 	"site_telescopes": "Telescopes",

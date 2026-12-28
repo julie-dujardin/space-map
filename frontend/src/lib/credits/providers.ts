@@ -23,7 +23,10 @@ export type ProviderKey =
 	| 'jpl-satellite-physical'
 	| 'mpc'
 	| 'mpc-observatories'
+	| 'nasa-dsn'
+	| 'nasa-exoplanet-archive'
 	| 'openstreetmap'
+	| 'pydsn'
 	| 'sbdb'
 	| 'ssodnet'
 	| 'truecolortools'
@@ -74,6 +77,21 @@ export const PROVIDERS: Record<ProviderKey, Provider> = {
 		url: 'https://www.minorplanetcenter.net/iau/lists/ObsCodesF.html',
 		name: m.source_mpc_name,
 		role: m.source_observatory_positions_role
+	},
+	'nasa-exoplanet-archive': {
+		url: 'https://exoplanetarchive.ipac.caltech.edu/',
+		name: m.source_nasa_exoplanet_archive_name,
+		role: m.source_nasa_exoplanet_archive_role
+	},
+	'nasa-dsn': {
+		url: 'https://eyes.nasa.gov/apps/dsn-now/dsn.html',
+		name: m.network_dsn,
+		role: m.source_dsn_role
+	},
+	pydsn: {
+		url: 'https://bsky.app/profile/dsn-status.bot.country',
+		name: m.source_pydsn_name,
+		role: m.source_pydsn_role
 	},
 	openstreetmap: {
 		url: 'https://www.openstreetmap.org/copyright',

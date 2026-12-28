@@ -254,8 +254,8 @@
 {/if}
 {#if sources.length}
 	<!-- One line per credit. The title gives up its tail to the ellipsis — it is
-	     in the tooltip, and this is a panel, not a bibliography — so the note,
-	     which says why the work is here, always fits. -->
+	     in the tooltip, and this is a panel, not a bibliography — before the
+	     note, which says why the work is here and leaves it a quarter. -->
 	<div class="text-xs/5 text-muted-foreground">
 		<span>{m.metadata_sources_prefix()}</span>
 		{#each sources as source (source.key)}
@@ -268,7 +268,10 @@
 					dir="auto"
 					class="truncate">{source.label}</Link
 				>
-				{#if source.note}<span class="text-muted-subtle ms-1 shrink-0">({source.note})</span>{/if}
+				{#if source.note}<span
+						class="text-muted-subtle ms-1 max-w-3/4 shrink-0 truncate"
+						title={source.note}>({source.note})</span
+					>{/if}
 			</div>
 		{/each}
 	</div>

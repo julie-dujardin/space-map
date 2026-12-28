@@ -4,11 +4,12 @@
 	import { isIauFeature } from '#lib/fetch/nomenclature/feature-id.ts';
 	import type { NomenclatureFeature } from '#lib/fetch/nomenclature/fetch.ts';
 	import { localizeFeatures, type FeatureDetailData } from '#lib/fetch/nomenclature/details.ts';
+	import type { ObservatoryPlace } from '#lib/fetch/nomenclature/observatories.ts';
 	import { EARTH_ID } from '#lib/constants.ts';
 	import { formatEarthCoordinates } from '#lib/format/coordinates.ts';
 	import { formatDegrees, formatQuantity } from '#lib/format/quantities.ts';
 	import { diameterReading, type Reading } from '#lib/format/readings.ts';
-	import { formatApprovalDate, formatIsoDate } from '#lib/format/date.ts';
+	import { formatApprovalDate } from '#lib/format/date.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import Section from './kit/Section.svelte';
@@ -33,9 +34,12 @@
 		/** Host body, so the quadrangle row can open its Surface tab. */
 		hostId?: string;
 		hostName?: string;
+		/** The entry of an observatory or a telescope in their index, which has
+		 *  sections of its own for its light and its telescopes. */
+		observatory?: ObservatoryPlace;
 	}
 
-	let { feature, detail, hostId, hostName }: Props = $props();
+	let { feature, detail, hostId, hostName, observatory }: Props = $props();
 
 	let glb = $derived(detail?.global);
 	let wd = $derived(detail?.global?.wikidata);
@@ -45,7 +49,13 @@
 	);
 	let contains = $derived(localizeFeatures(glb?.contains ?? [], loc));
 	let isGroundPlace = $derived(glb?.source === 'telescopes');
-	let satelliteFeatures = $derived(localizeFeatures(glb?.satellite_features ?? [], loc));
+	let satelliteFeatures = $derived(
+		observatory ? [] : localizeFeatures(glb?.satellite_features ?? [], loc)
+	);
+	// Radar and the Sun are what a telescope is for, which its light does not say.
+	let showsKind = $derived(
+		!observatory?.light?.length || glb?.kind === 'solar' || glb?.kind === 'radar'
+	);
 
 	// IAU diameters span small craters in metres to maria of thousands of km.
 	let diameter = $derived.by<Reading | null>(() => {
@@ -168,20 +178,8 @@
 	{#if glb?.under_construction}
 		<Row label={m.ops_status()} value={m.telescope_under_construction()} />
 	{/if}
-	{#if glb?.kind}
+	{#if glb?.kind && showsKind}
 		<Row label={m.telescope_kind()} value={telescopeKindLabel(glb.kind)} />
-	{/if}
-	{#if glb?.aperture_m}
-		<Row
-			label={m.telescope_aperture()}
-			value={formatQuantity({ value: glb.aperture_m, unit: 'metre' })}
-		/>
-	{/if}
-	{#if glb?.first_light}
-		<Row label={m.telescope_first_light()} value={formatIsoDate(glb.first_light)} />
-	{/if}
-	{#if glb?.ended}
-		<Row label={m.telescope_ended()} value={formatIsoDate(glb.ended)} />
 	{/if}
 	{#if loc?.operators?.length}
 		<Row label={m.group_label_operators({ count: loc.operators.length })}>

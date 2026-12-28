@@ -10,11 +10,24 @@ import {
 import { fetchGalaxyHero, isGalaxy } from '#lib/fetch/extrasolar/galaxies.ts';
 import { extrasolarObjectId, planetObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { fetchFeatureDetail, type FeatureDetailData } from '#lib/fetch/nomenclature/details.ts';
+import {
+	fetchObservatories,
+	type ObservatoryIndex
+} from '#lib/fetch/nomenclature/observatories.ts';
+import { OBSERVATORY_TYPE_SLUGS, OBSERVATORY_TYPES } from '#lib/format/feature-type.ts';
 import { fetchFigureDetail } from '#lib/fetch/extrasolar/figures.ts';
 import { fetchGroupDetail, type GroupDetailData } from '#lib/fetch/groups/details.ts';
 import { figureKey } from '#lib/fetch/groups/registry.ts';
 import type { Focusable } from '#lib/state/focusable.ts';
 import { featureDetailToObjectData, groupDetailToObjectData } from '#lib/state/detail-adapters.ts';
+
+/** Without the index a page still has what its own entry says. */
+function observatoryIndex(): Promise<ObservatoryIndex | null> {
+	return fetchObservatories().catch((err: unknown) => {
+		console.warn('[observatories] no index:', err);
+		return null;
+	});
+}
 
 export interface DetailLoadDeps {
 	focusable: () => Focusable;
@@ -27,6 +40,8 @@ export class DetailLoad {
 	data = $state<ObjectDetailData | null>(null);
 	featureDetail = $state<FeatureDetailData | null>(null);
 	groupDetail = $state<GroupDetailData | null>(null);
+	/** What observatories found, on the page of one, of a telescope or of their types. */
+	observatories = $state.raw<ObservatoryIndex | null>(null);
 	/** A galaxy's survey picture. Most galaxies have no object entry to hold it. */
 	hero = $state.raw<ObjectImage | null>(null);
 	loading = $state(true);
@@ -49,6 +64,7 @@ export class DetailLoad {
 			this.data = null;
 			this.featureDetail = null;
 			this.groupDetail = null;
+			this.observatories = null;
 			this.hero = null;
 			// Surface a rejected fetch as an alert panel; stale loads (key moved on)
 			// are ignored so an old failure can't overwrite a newer focus.
@@ -93,10 +109,12 @@ export class DetailLoad {
 			}
 			if (current.kind === 'feature') {
 				const f = current.feature;
-				fetchFeatureDetail(current.body.data.id, f.featureId)
-					.then((detail) => {
+				const index = OBSERVATORY_TYPES.has(f.typeCode) ? observatoryIndex() : null;
+				Promise.all([fetchFeatureDetail(current.body.data.id, f.featureId), index])
+					.then(([detail, observatories]) => {
 						if (d.focusableId() !== key) return;
 						this.featureDetail = detail;
+						this.observatories = observatories;
 						this.data = featureDetailToObjectData(detail, f);
 						this.loading = false;
 					})
@@ -105,10 +123,14 @@ export class DetailLoad {
 			}
 			if (current.kind === 'group') {
 				const { slug, figure } = current;
-				(figure ? fetchFigureDetail(slug, figure) : fetchGroupDetail(slug))
-					.then((detail) => {
+				Promise.all([
+					figure ? fetchFigureDetail(slug, figure) : fetchGroupDetail(slug),
+					slug in OBSERVATORY_TYPE_SLUGS ? observatoryIndex() : null
+				])
+					.then(([detail, observatories]) => {
 						if (d.focusableId() !== key) return;
 						this.groupDetail = detail;
+						this.observatories = observatories;
 						this.data = groupDetailToObjectData(detail, figure ? figureKey(slug, figure) : slug);
 						this.loading = false;
 					})

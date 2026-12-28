@@ -7,6 +7,7 @@
 	import RingSystemTiles from '../../sections/crossref/RingSystemTiles.svelte';
 	import PlanetarySystemTiles from '../../sections/crossref/PlanetarySystemTiles.svelte';
 	import PropertyMemberList from '../../sections/PropertyMemberList.svelte';
+	import ObservatoryTypeSections from '../../sections/observatory/ObservatoryTypeSections.svelte';
 	import ChildGroups from '../../sections/ChildGroups.svelte';
 	import CultureFigures from '../../sections/CultureFigures.svelte';
 	import FeatureTypeFamilies from '../../sections/FeatureTypeFamilies.svelte';
@@ -35,11 +36,14 @@
 		CAT_STRUCTURE_ACTIVITY,
 		CATEGORY_SLUG_PREFIX,
 		COMPACT_ROOT,
+		FT_OBSERVATORY,
+		FT_TELESCOPE,
 		SKY_CULTURE_SLUG_PREFIX
 	} from '#lib/fetch/groups/registry.ts';
 	import { EARTH_ID } from '#lib/constants.ts';
 	import { PROPERTY_ACCENT, type CategoryConfig } from '#lib/state/category-config.ts';
 	import type { FeatureFamily, GroupDetailData } from '#lib/fetch/groups/details.ts';
+	import type { ObservatoryIndex } from '#lib/fetch/nomenclature/observatories.ts';
 	import type { MembersState } from '../../state/members-state.svelte';
 	import { groupTypeLabelPlural } from '#lib/format/group.ts';
 	import * as m from '#lib/paraglide/messages.js';
@@ -50,13 +54,15 @@
 		cat: CategoryConfig;
 		groupDetail: GroupDetailData | null;
 		members: MembersState;
+		/** Set on the pages of observatories and telescopes. */
+		observatories: ObservatoryIndex | null;
 		/** The overview is the tab in view. */
 		active: boolean;
 		/** The sources of a culture page's figures or of the plots' lines, for the footer. */
 		onFigureCredits?: (credits: Source[]) => void;
 	}
 
-	let { slug, cat, groupDetail, members, active, onFigureCredits }: Props = $props();
+	let { slug, cat, groupDetail, members, observatories, active, onFigureCredits }: Props = $props();
 
 	let notableMembers = $derived(members.notableMembers);
 	let memberNames = $derived(members.memberNames);
@@ -240,5 +246,8 @@
 	{:else}
 		<ChildGroups childGroups={visibleChildGroups} />
 	{/if}
+{/if}
+{#if observatories && (slug === FT_OBSERVATORY || slug === FT_TELESCOPE)}
+	<ObservatoryTypeSections {slug} index={observatories} />
 {/if}
 <GroupProperties global={groupDetail?.global ?? null} localized={groupDetail?.localized ?? null} />

@@ -935,7 +935,6 @@
 	"telescope_kind_gravitational_wave": "引力波",
 	"telescope_aperture": "口径",
 	"telescope_first_light": "首光",
-	"telescope_ended": "停止运行",
 	"telescope_under_construction": "建设中",
 	"telescope_site": "所在地点",
 	"site_telescopes": "望远镜",

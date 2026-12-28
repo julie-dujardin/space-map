@@ -2,6 +2,9 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import StatCardRow from './kit/StatCardRow.svelte';
 	import type { Stat } from './kit/StatCard.svelte';
+	import { observatoryStats } from './observatory/observatory-stats';
+	import type { ObservatoryIndex } from '#lib/fetch/nomenclature/observatories.ts';
+	import { activityFeed } from '#lib/state/activity.svelte.ts';
 	import { isIauFeature } from '#lib/fetch/nomenclature/feature-id.ts';
 	import type { NomenclatureFeature } from '#lib/fetch/nomenclature/fetch.ts';
 	import type { FeatureDetailData } from '#lib/fetch/nomenclature/details.ts';
@@ -11,14 +14,20 @@
 	interface Props {
 		feature: NomenclatureFeature;
 		detail: FeatureDetailData | null;
+		observatories: ObservatoryIndex | null;
 	}
-	let { feature, detail }: Props = $props();
+	let { feature, detail, observatories }: Props = $props();
 
 	// How big, how deep or tall, when it was named — coordinates place the
 	// feature rather than describe it, so they stay a property row below.
 	// Wikidata length is skipped when it only restates the IAU diameter, and
 	// area is skipped entirely: its few values are unreliable.
 	let stats = $derived.by<Stat[]>(() => {
+		if (detail?.global?.source === 'telescopes') {
+			const id = String(feature.featureId);
+			const feed = observatories?.places[id]?.signals ? activityFeed() : null;
+			return observatoryStats(id, detail.global, observatories, feed);
+		}
 		const out: Stat[] = [];
 		const diameterM = isIauFeature(feature.featureId) ? feature.diameterM : 0;
 		if (diameterM > 0)

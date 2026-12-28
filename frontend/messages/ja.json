@@ -1140,7 +1140,6 @@
 	"telescope_kind_gravitational_wave": "重力波",
 	"telescope_aperture": "口径",
 	"telescope_first_light": "ファーストライト",
-	"telescope_ended": "運用終了",
 	"telescope_under_construction": "建設中",
 	"telescope_site": "所在施設",
 	"site_telescopes": "望遠鏡",
