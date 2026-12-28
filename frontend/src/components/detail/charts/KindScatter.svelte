@@ -10,12 +10,11 @@
 		clipSegment,
 		LINE_STYLES,
 		tooltipRows,
-		type KindPlotConfig,
 		type LineSet,
 		type NamedPoint,
-		type PlotAxis,
 		type PlotPoint,
-		type PlotPoints
+		type PlotPoints,
+		type ScatterConfig
 	} from '#lib/charts/kind-plot.ts';
 	import {
 		logDomain,
@@ -29,20 +28,33 @@
 	import { quantityIsolate } from '#lib/format/bidi.ts';
 	import { formatNumber } from '#lib/format/quantities.ts';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
-	import type { FocusObject } from '#lib/state/focusable.ts';
-	import { focusClick, focusHref } from '#lib/state/focus-link.ts';
+	import type { FocusFeature, FocusObject } from '#lib/state/focusable.ts';
+	import { targetClick, targetHref, type LinkTarget } from '#lib/state/focus-link.ts';
 	import ScatterAxes from './ScatterAxes.svelte';
 
 	interface Props {
-		config: KindPlotConfig;
+		config: ScatterConfig;
 		data: PlotPoints;
-		lines: LineSet[];
+		lines?: LineSet[];
+		/** A line that holds each value until the next point, by x. */
+		steps?: { x: number; y: number }[];
 		ariaLabel: string;
+		/** What the id of a point links to: an object by default. */
+		target?: (id: string) => LinkTarget;
 	}
-	let { config, data, lines, ariaLabel }: Props = $props();
+	let {
+		config,
+		data,
+		lines = [],
+		steps = [],
+		ariaLabel,
+		target = (id) => ({ id })
+	}: Props = $props();
 
 	const appState = getContext<AppState | undefined>('appState');
 	const focusObject = getContext<FocusObject | undefined>('focusObject');
+	const focusFeature = getContext<FocusFeature | undefined>('focusFeature');
+	let nav = $derived({ appState, focusObject, focusFeature });
 
 	const HEIGHT = 240;
 	const M = { top: 8, right: 10, bottom: 32 };
@@ -82,13 +94,18 @@
 	let height = $derived(config.aspect ? width * config.aspect : HEIGHT);
 	let innerH = $derived(Math.max(0, height - M.top - M.bottom));
 	let y = $derived(axisScale(config.y, data.ys, innerH, true));
-	let yFormat = $derived(tickFormat(y.ticks));
+	let yFormat = $derived(config.y.tick ?? tickFormat(y.ticks));
 	let left = $derived(
 		Math.max(MIN_LEFT, ...y.ticks.map((t) => textWidth(yFormat(t), TICK_FONT, 400) + TITLE_ROOM))
 	);
 	let innerW = $derived(Math.max(0, width - left - M.right));
 
-	function axisScale(axis: PlotAxis, values: number[], length: number, vertical: boolean) {
+	function axisScale(
+		axis: ScatterConfig['x'],
+		values: number[],
+		length: number,
+		vertical: boolean
+	) {
 		const range: [number, number] = vertical === !axis.reversed ? [length, 0] : [0, length];
 		if (axis.scale === 'log') {
 			const extent = axis.domain ?? logExtent(values);
@@ -150,7 +167,7 @@
 		const powers = ticks.every((t) => Number.isInteger(Math.log10(t)));
 		return (v) => (powers ? (powerOfTenLabel(v) ?? formatNumber(v)) : formatNumber(v));
 	}
-	let xFormat = $derived(tickFormat(x.ticks));
+	let xFormat = $derived(config.x.tick ?? tickFormat(x.ticks));
 
 	let canvas = $state<HTMLCanvasElement | null>(null);
 	$effect(() => {
@@ -238,10 +255,14 @@
 	let labels = $derived(
 		innerW > 0
 			? placeLabels(
-					labelled.map((s) => ({ px: s.px, py: s.py, width: textWidth(s.name) })),
+					labelled.map((s) => ({
+						px: s.px,
+						py: s.py,
+						width: textWidth(s.name, LABEL_FONT, s.own ? 700 : 500)
+					})),
 					innerW,
 					innerH,
-					{ lineHeight: LABEL_FONT, dotRadius: namedR + 1 }
+					{ lineHeight: LABEL_FONT, dotRadius: namedR + 1, drop: config.named?.dropCrowded }
 				)
 			: []
 	);
@@ -268,6 +289,14 @@
 				return [{ key: `${s}-${l}`, a, b, angle, start, at, label: line.label, set }];
 			})
 		);
+	});
+
+	/** The path of `steps`, to the right end of the frame. */
+	let stepPath = $derived.by(() => {
+		if (innerW === 0 || steps.length === 0) return null;
+		const [first, ...rest] = steps;
+		const turns = rest.map((p) => `H${x.scale(p.x)}V${y.scale(p.y)}`);
+		return `M${x.scale(first.x)},${y.scale(first.y)}${turns.join('')}H${innerW}`;
 	});
 
 	type Hit = { point: PlotPoint | NamedPoint; px: number; py: number; named: boolean };
@@ -317,7 +346,7 @@
 	/** A tap lands on the chart, not on a point's link. */
 	function onclick(e: MouseEvent) {
 		if (!hitId || (e.target as Element).closest('a')) return;
-		focusClick(focusObject, hitId, hitName ?? '')(e);
+		targetClick(nav, target(hitId), hitName ?? '')(e);
 	}
 </script>
 
@@ -387,6 +416,14 @@
 			<svg {width} {height} viewBox="0 0 {width} {height}" class="absolute inset-0">
 				<g transform="translate({left},{M.top})">
 					<rect width={innerW} height={innerH} fill="none" class="stroke-border" stroke-width="1" />
+					{#if stepPath}
+						<path
+							d={stepPath}
+							fill="none"
+							class="stroke-muted-foreground/60 pointer-events-none"
+							stroke-width="1.2"
+						/>
+					{/if}
 					{#each drawnLines as line (line.key)}
 						{@const style = LINE_STYLES[line.set.style]}
 						<line
@@ -415,16 +452,17 @@
 						{/if}
 					{/each}
 					{#each named as s, i (s.id)}
+						{@const r = s.own ? namedR + 1.5 : namedR}
 						{@const label = s.labelled ? labels[labelled.indexOf(s)] : undefined}
 						<a
-							href={focusHref(appState, s.id, s.name)}
-							onclick={focusClick(focusObject, s.id, s.name)}
+							href={targetHref(appState, target(s.id), s.name)}
+							onclick={targetClick(nav, target(s.id), s.name)}
 							aria-label={s.name}
 						>
 							<circle
 								cx={s.px}
 								cy={s.py}
-								r={hit?.named && hit.point === data.named[i] ? namedR + 1.5 : namedR}
+								r={hit?.named && hit.point === data.named[i] ? r + 1.5 : r}
 								class="fill-foreground stroke-background"
 								stroke-width="1.5"
 							/>
@@ -435,6 +473,7 @@
 									text-anchor={label.anchor}
 									dominant-baseline="central"
 									class="point-label"
+									style:font-weight={s.own ? 700 : undefined}
 								>
 									{s.name}
 								</text>
@@ -458,8 +497,8 @@
 					{#if hit && !hit.named}
 						{#if hitId}
 							<a
-								href={focusHref(appState, hitId, hitName ?? '')}
-								onclick={focusClick(focusObject, hitId, hitName ?? '')}
+								href={targetHref(appState, target(hitId), hitName ?? '')}
+								onclick={targetClick(nav, target(hitId), hitName ?? '')}
 								aria-label={hitName ?? hitId}
 							>
 								<circle cx={hit.px} cy={hit.py} r={12} fill="transparent" />

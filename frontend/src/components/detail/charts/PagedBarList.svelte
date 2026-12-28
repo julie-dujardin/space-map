@@ -49,7 +49,7 @@
 		</div>
 		<div class="border-border/60 border-t"></div>
 		<ul class="flex flex-col gap-2 pt-1 text-sm">
-			{#each visible as e (e.name)}
+			{#each visible as e (e)}
 				<li class="flex flex-col gap-1">
 					<div class="flex items-baseline justify-between gap-2">
 						{@render label(e)}

@@ -86,6 +86,8 @@ export interface PlotAxis {
 	/** A fixed domain, low to high. The plot leaves out a value outside it. */
 	domain?: [number, number];
 	ticks?: number[];
+	/** The text of a tick; a plain number or a power of ten by default. */
+	tick?: (v: number) => string;
 	/** High values at the left, or at the bottom. */
 	reversed?: boolean;
 }
@@ -103,17 +105,29 @@ export interface LineSet {
 	source?: { label: () => string; url: string; note: () => string };
 }
 
-export interface KindPlotConfig {
+/** What the drawing of a plot needs of its config. */
+export interface ScatterConfig {
+	x: Omit<PlotAxis, 'column'>;
+	y: Omit<PlotAxis, 'column'>;
+	/** Height over width. Without it the chart has a fixed height. */
+	aspect?: number;
+	/** Small dots, for a dense sample. */
+	fine?: boolean;
+	/** The colour of the plot area at each y value. It fades toward the high
+	 *  x values, the faint end of a magnitude axis. */
+	tint?: (y: number) => string;
+	/** The radius of the dots of named points, and whether a name with no free
+	 *  spot is left out. */
+	named?: { r: number; dropCrowded?: boolean };
+}
+
+export interface KindPlotConfig extends ScatterConfig {
 	file: string;
 	title: () => string;
 	/** What the plot shows, in a line under its title. */
 	about: () => string;
 	x: PlotAxis;
 	y: PlotAxis;
-	/** Height over width. Without it the chart has a fixed height. */
-	aspect?: number;
-	/** Small dots, for a dense sample. */
-	fine?: boolean;
 	/** The root page colours its points by the class in this column. */
 	classes?: { column: string; names: string; colours: Record<string, string> };
 	/** Points to name: the star plot's `named` rows, the planet plot's Solar
@@ -125,9 +139,6 @@ export interface KindPlotConfig {
 		r: number;
 		legend?: () => string;
 	};
-	/** The colour of the plot area at each y value. It fades toward the high
-	 *  x values, the faint end of a magnitude axis. */
-	tint?: (y: number) => string;
 	/** The legend of a root page's points, beside its minimum values. */
 	pointLabel?: () => string;
 	/** The legend of a ring. */
@@ -486,6 +497,8 @@ export interface NamedPoint {
 	y: number;
 	name: string;
 	labelled: boolean;
+	/** The object of the page: a larger dot and a bold name. */
+	own?: boolean;
 }
 
 export interface PlotPoints {
@@ -665,7 +678,7 @@ export function classLegend(
 /** A tooltip value: three significant figures, or on a log axis a power of
  *  ten far from 1. The tooltip takes the page's direction, so the figure is
  *  isolated: "1.2×10⁻¹⁵" would read backwards in RTL. */
-export function formatPlotValue(axis: PlotAxis, v: number): string {
+export function formatPlotValue(axis: ScatterConfig['x'], v: number): string {
 	if (axis.format) return axis.format(v);
 	const a = Math.abs(v);
 	const far = axis.scale === 'log' && a !== 0 && (a < 0.01 || a >= 1e5);
@@ -673,7 +686,7 @@ export function formatPlotValue(axis: PlotAxis, v: number): string {
 }
 
 /** The tooltip rows of a point: the name of each value and the value. */
-export function tooltipRows(config: KindPlotConfig, p: { x: number; y: number; ring?: boolean }) {
+export function tooltipRows(config: ScatterConfig, p: { x: number; y: number; ring?: boolean }) {
 	return ([config.x, config.y] as const).map((axis, i): [string, string] => [
 		(p.ring && axis.minimumTip?.()) || axis.tip(),
 		formatPlotValue(axis, i === 0 ? p.x : p.y)

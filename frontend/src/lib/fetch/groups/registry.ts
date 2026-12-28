@@ -60,6 +60,8 @@ export const SMALL_BODY_FLAG_SLUG_PREFIX = 'flag-';
 /** Mirrors ``FEATURE_TYPE_SLUG_PREFIX`` in
  *  ``data/constants/nomenclature/feature_types.py``. */
 export const FEATURE_TYPE_SLUG_PREFIX = 'ft-';
+export const FT_OBSERVATORY = 'ft-observatory';
+export const FT_TELESCOPE = 'ft-telescope';
 
 /** Mirrors ``FAMILY_SLUG_PREFIX`` in ``data/constants/stars/families.py``. */
 export const STAR_FAMILY_SLUG_PREFIX = 'star-';

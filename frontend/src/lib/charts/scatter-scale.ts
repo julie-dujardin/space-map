@@ -81,14 +81,14 @@ function overlaps(a: Box, b: Box): boolean {
  * Names for a few dots, each beside its own dot where it hits no other name,
  * no other named dot and no edge of the plot. Right of the dot first, then
  * left, above, below and the corners. The first spot inside the plot is the
- * fallback when every spot is taken.
+ * fallback when every spot is taken; with `drop` the name is left out (null).
  */
 export function placeLabels(
 	dots: readonly LabelledDot[],
 	plotW: number,
 	plotH: number,
-	{ gap = 6, lineHeight = 10, dotRadius = 4 } = {}
-): PlacedLabel[] {
+	{ gap = 6, lineHeight = 10, dotRadius = 4, drop = false } = {}
+): (PlacedLabel | null)[] {
 	const half = lineHeight / 2;
 	const dotBoxes = dots.map((d) => ({
 		x0: d.px - dotRadius,
@@ -133,6 +133,7 @@ export function placeLabels(
 				!placed.some((p) => overlaps(p, b)) &&
 				!dotBoxes.some((other, j) => j !== i && overlaps(other, b))
 		);
+		if (!free && drop) return null;
 		const [label, b] = free ?? inside[0] ?? spots[0];
 		placed.push(b);
 		return label;

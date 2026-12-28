@@ -59,6 +59,12 @@ describe('placeLabels', () => {
 
 	it('keeps a name inside the plot', () => {
 		const [label] = placeLabels([{ px: 290, py: 50, width: 30 }], 300, 100);
-		expect(label.anchor).toBe('end');
+		expect(label?.anchor).toBe('end');
+	});
+
+	it('leaves out a name with no free spot when asked to', () => {
+		const crowd = Array.from({ length: 12 }, () => ({ px: 100, py: 50, width: 30 }));
+		expect(placeLabels(crowd, 300, 100, { drop: true })).toContain(null);
+		expect(placeLabels(crowd, 300, 100)).not.toContain(null);
 	});
 });

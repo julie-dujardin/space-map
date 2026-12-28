@@ -4,7 +4,7 @@
 	import BinnedBars from '#lib/charts/BinnedBars.svelte';
 	import OverlayLine from '#lib/charts/OverlayLine.svelte';
 
-	type Kind = 'launch' | 'discovery' | 'naming';
+	type Kind = 'launch' | 'discovery' | 'asteroid' | 'naming';
 	interface Props {
 		histogram: Record<string, number>;
 		kind: Kind;
@@ -14,12 +14,14 @@
 
 	function tooltipCount(n: number): string {
 		if (kind === 'discovery') return m.tooltip_discoveries_count({ count: n });
+		if (kind === 'asteroid') return m.observatory_asteroids_found_count({ count: formatNumber(n) });
 		if (kind === 'naming') return m.tooltip_names_approved_count({ count: n });
 		return m.tooltip_launches_count({ count: n });
 	}
 
 	function ariaLabel(): string {
 		if (kind === 'discovery') return m.group_discovery_activity();
+		if (kind === 'asteroid') return m.observatory_asteroids_found();
 		if (kind === 'naming') return m.group_naming_activity();
 		return m.group_launch_activity();
 	}

@@ -6,7 +6,12 @@
  *  in-repo IAU constants backfilling the four codes that have no entity. */
 
 import * as m from '#lib/paraglide/messages.js';
-import { FEATURE_TYPE_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
+import {
+	FEATURE_TYPE_SLUG_PREFIX,
+	FT_OBSERVATORY,
+	FT_TELESCOPE
+} from '#lib/fetch/groups/registry.ts';
+import type { ObservatoryPlace } from '#lib/fetch/nomenclature/observatories.ts';
 import type { TelescopeKind } from '#lib/fetch/nomenclature/details.ts';
 
 // Generated keys, looked up dynamically.
@@ -28,6 +33,16 @@ export function featureTypeDescription(slug: string | undefined): string | undef
  *  type that `after` names. */
 export const PAGELESS_FEATURE_TYPES: Record<string, { label: () => string; after: string }> = {
 	L2: { label: m.travel_launch_pad, after: 'ft-launch-site' }
+};
+
+/** The codes of observatories, ground stations and telescopes. */
+export const OBSERVATORY_TYPES: ReadonlySet<string> = new Set(['O1', 'O2', 'O3']);
+
+/** Their pages, with the type of place that each lists. */
+export const OBSERVATORY_TYPE_SLUGS: Record<string, ObservatoryPlace['type']> = {
+	[FT_OBSERVATORY]: 'observatory',
+	'ft-ground-station': 'ground-station',
+	[FT_TELESCOPE]: 'telescope'
 };
 
 /** Localized name of a type code. `slugs` has the page of each code that has one. */
