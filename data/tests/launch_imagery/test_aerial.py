@@ -251,21 +251,42 @@ class TestOrthos:
             self._read(2026, set())
 
 
-class TestDutch:
-    def test_its_near_infrared_is_in_another_service(self):
+_SPRING = "/arcgis/services/IMAGERIE/ORTHO_2026_PRINTEMPS"
+
+
+class TestLayered:
+    @pytest.mark.parametrize(
+        "photo, colours, false_colours",
+        [
+            (
+                sites._ortho_hr(2025, ("Q1",)),
+                "/hwh/luchtfotorgb/wms/v1_0 2025_orthoHR",
+                "/hwh/luchtfotocir/wms/v1_0 2025_orthoHRIR",
+            ),
+            (
+                sites._printemps(2026, ("Q2",)),
+                f"{_SPRING}/MapServer/WMSServer 0",
+                f"{_SPRING}_IR/MapServer/WMSServer 0",
+            ),
+            (
+                sites._omz(2024, ("Q3",)),
+                "/OMZ/wms OMZRGB24VL",
+                "/OMZ/wms OMZNIR24VL",
+            ),
+        ],
+    )
+    def test_its_near_infrared_is_in_another_layer(self, photo, colours, false_colours):
         def answer(request: httpx.Request) -> httpx.Response:
             query = request.url.params
             assert query["FORMAT"] == "image/jpeg"
-            shown = {
-                "/hwh/luchtfotorgb/wms/v1_0 2025_orthoHR": (90, 80, 70),
-                "/hwh/luchtfotocir/wms/v1_0 2025_orthoHRIR": (200, 90, 80),
-            }[f"{request.url.path} {query['LAYERS']}"]
+            shown = {colours: (90, 80, 70), false_colours: (200, 90, 80)}[
+                f"{request.url.path} {query['LAYERS']}"
+            ]
             size = int(query["WIDTH"]), int(query["HEIGHT"])
             file = io.BytesIO()
             Image.new("RGB", size, shown).save(file, "jpeg", quality=100)
             return httpx.Response(200, content=file.getvalue())
 
-        photo = sites._ortho_hr(2025, ("Q1",))
         colour, infrared = aerial.reader(photo, _client(answer), WESTERBORK)(WESTERBORK)
         assert colour[3].all()
         assert colour[:3, 9, 9].tolist() == pytest.approx([90, 80, 70], abs=2)

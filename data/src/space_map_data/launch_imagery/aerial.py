@@ -9,7 +9,7 @@
   mosaic of Maunakea, half of it under snow.
 - The IGN of Spain has a WMS with a layer for each year, without near infrared.
 - The IGN of France has one too, with a second layer for the near infrared, and so
-  has PDOK for the Netherlands.
+  have PDOK for the Netherlands, Wallonia, and Flanders, whose photo has Brussels.
 - swisstopo has files of a square kilometre, with near infrared from 2026 on.
 - Geobasis NRW has them for its state of Germany, with near infrared.
 - Ontario has an image service with the photos of many projects, with near infrared.
@@ -52,9 +52,11 @@ from .sites import (
     LINZ,
     NAIP_HAWAII,
     NGS,
+    OMZ,
     ONTARIO,
     ORTHO_HR,
     PNOA,
+    PRINTEMPS,
     Photo,
 )
 from .squares import PHOTOS
@@ -112,12 +114,33 @@ _WMS_SIDE = 1024
 # How a PNG and a JPEG start.
 _PICTURES = b"\x89PNG", b"\xff\xd8"
 
-_PNOA = "https://www.ign.es/wms/pnoa-historico"
-_QUEBEC = "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wms/Imagerie"
-_ESTRIE = "Orthomosaique_{0}_{0}_Partenariat_Estrie_20cm_RVB"
+_PDOK = "https://service.pdok.nl/hwh/luchtfoto"
+_SPW = "https://geoservices.wallonie.be/arcgis/services/IMAGERIE/ORTHO_{}_PRINTEMPS"
+_FLANDERS = "https://geo.api.vlaanderen.be/OMZ/wms"
+# The WMS and the layer of the colours of a year, and those of its near infrared.
+_WMS = {
+    PNOA: (("https://www.ign.es/wms/pnoa-historico", "PNOA{}"),),
+    ESTRIE: (
+        (
+            "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wms/Imagerie",
+            "Orthomosaique_{0}_{0}_Partenariat_Estrie_20cm_RVB",
+        ),
+    ),
+    ORTHO_HR: (
+        (f"{_PDOK}rgb/wms/v1_0", "{}_orthoHR"),
+        (f"{_PDOK}cir/wms/v1_0", "{}_orthoHRIR"),
+    ),
+    PRINTEMPS: (
+        (f"{_SPW}/MapServer/WMSServer", "0"),
+        (f"{_SPW}_IR/MapServer/WMSServer", "0"),
+    ),
+    OMZ: ((_FLANDERS, "OMZRGB{1}VL"), (_FLANDERS, "OMZNIR{1}VL")),
+}
+# Those that are read as JPEG, as that of the Netherlands has no PNG. They are white
+# where they have no photo.
+_OPAQUE = ORTHO_HR, PRINTEMPS, OMZ
 _GEOPF = "https://data.geopf.fr"
 _ORTHO = "ORTHOIMAGERY.ORTHOPHOTOS"
-_PDOK = "https://service.pdok.nl/hwh/luchtfoto{}/wms/v1_0"
 # Pixels of white that are no roof, but ground without a photo.
 _WHITE = 25
 
@@ -158,12 +181,10 @@ def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], B
     """What fetches a block of ``photo``, which is a tile on ``ground``."""
     if photo.collection == GSI:
         return _Tiles(photo, client)
-    if photo.collection in (PNOA, ESTRIE):
+    if photo.collection in _WMS:
         return _windows(photo, client, ground)
     if photo.collection == BD_ORTHO:
         return _orthos(photo, client, ground)
-    if photo.collection == ORTHO_HR:
-        return _dutch(photo, client, ground)
     if photo.collection in ONTARIO:
         return _exports(photo, client, ground)
     known = {
@@ -574,21 +595,20 @@ def _picture(client: httpx.Client, url: str, asked: dict, box: Box) -> np.ndarra
 
 
 def _windows(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], Block]:
-    """A WMS with a layer for each year, which has only some ground."""
-    url, layer = _PNOA, f"{PNOA}{photo.year}"
-    if photo.collection == ESTRIE:
-        url, layer = _QUEBEC, _ESTRIE.format(photo.year)
-    asked = {"VERSION": "1.1.1", "LAYERS": layer, "SRS": ground.crs}
-    shown = partial(_pictures, client, url, asked)
-    if not shown(ground.at(_WMS_LEVEL))[3].any():
-        raise DownloadError(f"no {photo.collection} of {photo.year} on {ground}")
+    """A WMS of `_WMS`, which has only some ground in each year."""
+    opaque = photo.collection in _OPAQUE
 
-    def read(tile: Box) -> Block:
-        colour = shown(tile.at(photo.level))
-        colour[3] = colour[3] >= 128
-        return [colour * colour[3]]
+    def shown(url: str, layer: str, box: Box) -> np.ndarray:
+        asked = {
+            "VERSION": "1.1.1",
+            "LAYERS": layer.format(photo.year, photo.year % 100),
+            "SRS": ground.crs,
+            "FORMAT": "image/jpeg" if opaque else "image/png",
+        }
+        return _pictures(client, url.format(photo.year), asked, box)
 
-    return read
+    layers = [partial(shown, *layer) for layer in _WMS[photo.collection]]
+    return _layered(photo, ground, *layers, opaque=opaque)
 
 
 def _orthos(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], Block]:
@@ -597,55 +617,42 @@ def _orthos(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], 
     def shown(layer: str, box: Box) -> np.ndarray:
         # Longitudes first, which EPSG:4326 has second in this version.
         asked = {"VERSION": "1.3.0", "LAYERS": f"{_ORTHO}{layer}", "CRS": "CRS:84"}
-        return _pictures(client, f"{_GEOPF}/wms-r", asked, box)[:3]
+        return _pictures(client, f"{_GEOPF}/wms-r", asked, box)
 
     layers = str(photo.year), f".IRC.{photo.year}"
     if _ortho_years(client, ground) == {photo.year}:
         # The newest photo of a place can be in the layers of today alone.
         layers = "", ".IRC"
-    return _with_infrared(photo, ground, *(partial(shown, layer) for layer in layers))
-
-
-def _dutch(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], Block]:
-    """The photo of the Netherlands of a year. The host has no PNG."""
-
-    def shown(kind: str, ending: str, box: Box) -> np.ndarray:
-        asked = {
-            "VERSION": "1.1.1",
-            "LAYERS": f"{photo.year}_{ORTHO_HR}{ending}",
-            "SRS": ground.crs,
-            "FORMAT": "image/jpeg",
-        }
-        return _pictures(client, _PDOK.format(kind), asked, box)[:3]
-
-    return _with_infrared(
-        photo, ground, partial(shown, "rgb", ""), partial(shown, "cir", "IR")
+    return _layered(
+        photo, ground, *(partial(shown, layer) for layer in layers), opaque=True
     )
 
 
-def _with_infrared(
-    photo: Photo,
-    ground: Box,
-    colours: Callable[[Box], np.ndarray],
-    false_colours: Callable[[Box], np.ndarray],
+def _layered(
+    photo: Photo, ground: Box, *layers: Callable[[Box], np.ndarray], opaque: bool
 ) -> Callable[[Box], Block]:
-    """A photo of two layers, both white where there is none. The second shows the
-    near infrared as red, and the red as green."""
-    if (colours(ground.at(_WMS_LEVEL)) == 255).all():
+    """A photo of a layer with its colours, and maybe one with its near infrared as red
+    and its red as green. Where there is no photo they have no alpha, or both are
+    white if they are ``opaque``."""
+    *colour, alpha = layers[0](ground.at(_WMS_LEVEL))
+    if np.equal(colour, 255).all() if opaque else not alpha.any():
         raise DownloadError(f"no {photo.collection} of {photo.year} on {ground}")
 
     def read(tile: Box) -> Block:
         box, coarse = tile.at(photo.level), tile.at(photo.edge_level)
-        colour = colours(box)
-        infrared, _, green = false_colours(coarse)
+        *colour, alpha = layers[0](box)
+        infrared = [layer(coarse) for layer in layers[1:]]
+        seen = (alpha >= 128).astype(np.uint8)
         step = box.shape[0] // coarse.shape[0]
-        # Snow is as white, but not in the near infrared.
-        white = (infrared == 255).repeat(step, 0).repeat(step, 1)
-        white = (white & (colour == 255).all(0)).astype(np.uint8)
-        seen = 1 - cv2.morphologyEx(white, cv2.MORPH_OPEN, np.ones((_WHITE, _WHITE)))
+        if opaque:
+            # Snow is as white, but not in the near infrared.
+            white = (infrared[0][0] == 255).repeat(step, 0).repeat(step, 1)
+            white = (white & np.equal(colour, 255).all(0)).astype(np.uint8)
+            square = np.ones((_WHITE, _WHITE))
+            seen = 1 - cv2.morphologyEx(white, cv2.MORPH_OPEN, square)
         return [
-            np.concatenate([colour * seen, seen[None]]),
-            np.stack([green, infrared]) * seen[::step, ::step],
+            np.stack([*(band * seen for band in colour), seen]),
+            *(bands[[2, 0]] * seen[::step, ::step] for bands in infrared),
         ]
 
     return read

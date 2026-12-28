@@ -72,10 +72,11 @@ _PAD_ERROR_DEG = 0.01
 # Collections of photos: LINZ's of a region, the GSI's yearly tiles, the part of
 # the NGS's survey of the coasts that has the south of Texas, Spain's, France's,
 # NOAA's copy of NAIP for Hawaii, Switzerland's with the first year of its near
-# infrared, that of a state of Germany, the finer one of the Netherlands, and
-# Géomont's of the Estrie in Quebec.
+# infrared, that of a state of Germany, the finer one of the Netherlands,
+# Wallonia's of a spring, Flanders' of a summer, and Géomont's of the Estrie in Quebec.
 LINZ, GSI, NGS, PNOA = "hawkes-bay", "nendophoto", "GC2601a", "PNOA"
 BD_ORTHO, ORTHO_HR = "bd-ortho", "orthoHR"
+PRINTEMPS, OMZ = "ortho-printemps", "OMZ"
 NAIP_HAWAII = "HI_NAIP_2021_9668"
 SWISSIMAGE, _SWISS_INFRARED = "swissimage-dop10", 2026
 NRW, ESTRIE = "dop10-nw", "geomont-estrie"
@@ -279,6 +280,37 @@ def _ortho_hr(year: int, seasons: tuple[str, ...]) -> Photo:
         organisation="Beeldmateriaal Nederland",
         license="CC BY 4.0",
         attribution=f"Imagery: beeldmateriaal.nl, {year}. Edited by Space Map.",
+    )
+
+
+def _printemps(year: int, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=PRINTEMPS,
+        year=year,
+        level=16,
+        metres=0.25,
+        seasons=seasons,
+        source="https://geoportail.wallonie.be/",
+        organisation="SPW",
+        license="CC BY 4.0",
+        attribution="Imagery: Service public de Wallonie (SPW), Orthophotos "
+        f"{year} Printemps. Edited by Space Map.",
+    )
+
+
+def _omz(year: int, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=OMZ,
+        year=year,
+        level=16,
+        metres=0.4,
+        seasons=seasons,
+        source="https://www.vlaanderen.be/datavindplaats",
+        organisation="Digitaal Vlaanderen",
+        license="Modellicentie Gratis Hergebruik v1.0",
+        # The words that the record of the data asks for.
+        attribution=f"Bron: Luchtopnamen Digitaal Vlaanderen, {year}. "
+        "Edited by Space Map.",
     )
 
 
