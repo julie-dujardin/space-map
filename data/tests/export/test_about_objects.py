@@ -383,9 +383,14 @@ def _export(out) -> None:
                 "naif-499:1": {
                     "source": "iau",
                     "wikidata_qid": "Q2",
-                    "images": [{}],
+                    "images": [
+                        {"source_url": "https://commons.wikimedia.org/wiki/File:A.jpg"}
+                    ],
                 },
-                "naif-499:pad": {"source": "gcat"},
+                "naif-499:pad": {
+                    "source": "gcat",
+                    "images": [{"source_url": "https://example.org/hand-placed"}],
+                },
                 "naif-499:vlt": {"source": "telescopes", "wikidata_qid": "Q3"},
                 "naif-499:tira": {
                     "source": "telescopes",

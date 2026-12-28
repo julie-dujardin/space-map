@@ -562,7 +562,7 @@ interface GlobalObjectData {
 // Images collected from Wikidata P18/P154 + Wikipedia pageimages (all languages)
 interface ObjectImage {
   file: string;           // Commons filename, used as the bundle directory name
-  source_url: string;     // Wikimedia Commons file page URL (for license/attribution)
+  source_url: string;     // Commons file page URL, or the page that a hand-placed picture is from
   kind: "photo" | "logo" | "locator" | "radar";  // "locator" feature-only; "radar" = small-body shape-model render
   variants: { [label in "s" | "m" | "xl"]?: string };  // label → extension
   attr: "free" | "credit" | "other";  // attribution tier for social-card use (see images.md)

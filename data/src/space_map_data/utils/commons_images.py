@@ -12,13 +12,16 @@ The on-disk layout after download is::
 
 ``<filename>`` is the full canonical Commons filename (underscore form, including
 extension) — it is the stable Commons identity.
+
+A picture from elsewhere can be put there by hand and named in
+``manual-extra.json``. Its ``metadata.json`` has the ``page_url`` it is from.
 """
 
 import json
 import logging
 import re
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 import orjson
 
@@ -32,9 +35,9 @@ logger = logging.getLogger(__name__)
 COMMONS_DIR = SOURCES_IMAGES_DIR / "commons"
 IMAGES_DIR = COMMONS_DIR / "images"
 MANUAL_EXTRA_PATH = COMMONS_DIR / "manual-extra.json"
-# Shelves of an object's page that a manual-extra entry can name instead of
-# the object's own pictures.
-MANUAL_EXTRA_GALLERIES = frozenset({"rings"})
+# What a manual-extra entry can name instead of an object's own pictures: its
+# rings shelf, or that its key is the id of a surface feature.
+MANUAL_EXTRA_GALLERIES = frozenset({"rings", "features"})
 
 _WIKIDATA_IMAGE_PIDS = ("P18", "P154")
 # P18 photo + P242 locator map (USGS-style IAU feature outline). Logo (P154)
@@ -462,14 +465,15 @@ def read_download_metadata(filename: str) -> dict | None:
 
 
 def read_manual_extras() -> dict[str, list[dict]]:
-    """Read manually-curated extra images keyed by ``Object.id``.
+    """Read manually-curated extra images keyed by ``Object.id``, or by the id
+    of a surface feature.
 
-    Lets us inject Commons images for objects whose Wikidata/Wikipedia
-    discovery missed them. Same on-disk shape as ``object_images.json``:
-    ``{object_id: [{"file": ..., "kind": ...}, ...]}``. An entry with
-    ``"gallery": "rings"`` goes to the object's ring pictures instead of its
-    own (see ``MANUAL_EXTRA_GALLERIES``). Filenames are normalised to
-    canonical (underscore) form on read.
+    Lets us inject images that the Wikidata/Wikipedia discovery missed. Same
+    on-disk shape as ``object_images.json``:
+    ``{object_id: [{"file": ..., "kind": ...}, ...]}``. An entry with a
+    ``"gallery"`` does not go to the object's own pictures (see
+    ``MANUAL_EXTRA_GALLERIES``). Filenames are normalised to canonical
+    (underscore) form on read.
     """
     manual_extra = local(MANUAL_EXTRA_PATH)
     if not manual_extra.exists():
@@ -514,6 +518,19 @@ def is_servable_on_disk(filename: str) -> bool:
     if not meta:
         return False
     return bool(meta.get("license_servable"))
+
+
+def page_url(filename: str) -> str:
+    """The page that a picture is from."""
+    meta = read_download_metadata(filename) or {}
+    return (
+        meta.get("page_url")
+        or f"https://commons.wikimedia.org/wiki/File:{quote(filename)}"
+    )
+
+
+def is_from_commons(filename: str) -> bool:
+    return "page_url" not in (read_download_metadata(filename) or {})
 
 
 def write_download_metadata(filename: str, payload: dict) -> None:

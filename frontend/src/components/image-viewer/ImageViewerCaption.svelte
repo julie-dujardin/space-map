@@ -95,6 +95,7 @@
 	// Commons/Wikidata metadata can't ride in.
 	const safeLicenseUrl = $derived(safeHttpUrl(attribution?.license_url));
 	const safeSourceUrl = $derived(safeHttpUrl(image?.source_url));
+	const onCommons = $derived(safeSourceUrl?.startsWith('https://commons.wikimedia.org/'));
 
 	let expanded = $state(false);
 	let viewportRef = $state<HTMLElement | null>(null);
@@ -216,7 +217,7 @@
 				target="_blank"
 				rel="noopener noreferrer"
 				class="inline-flex items-center gap-1"
-				>{image?.url ? m.image_view_source() : m.image_view_on_commons()}<ExternalLinkIcon
+				>{onCommons ? m.image_view_on_commons() : m.image_view_source()}<ExternalLinkIcon
 					class="size-3 shrink-0"
 				/></a
 			>

@@ -538,11 +538,12 @@ class TestTelescopes:
             "under_construction": True,
             "mpc_code": "695",
             "position_source": "openstreetmap",
+            "works": [{"title": "A book", "url": "https://example.org"}],
         }
         for feature_id, fields in {
             "peak": {"wikidata_qid": "Q6"},
             "a-small": {"aperture_m": 0.9, "kind": "solar"},
-            "b-unknown": {"kind": "radio"},
+            "b-unknown": {"kind": "radio", "types": ["Q8", "A plain name"]},
             "c-large": facts
             | {
                 "wikidata_qid": "Q5",
@@ -581,6 +582,7 @@ class TestTelescopes:
                 "Q1": labelled({"en": "AURA"}),
                 "Q5": labelled({"en": "Mayall"}) | {"claims": claims},
                 "Q6": labelled({"en": "Peak"}),
+                "Q8": labelled({"en": "model", "fr": "maquette"}),
                 "Q23548": labelled({"en": "NASA"}),
                 "Q189325": labelled({"en": "JPL"}),
             }
@@ -598,6 +600,7 @@ class TestTelescopes:
             "under_construction": True,
             "mpc_code": "695",
             "position_source": "openstreetmap",
+            "works": [{"title": "A book", "url": "https://example.org"}],
         }
         assert "aperture_m" not in details.global_data["naif-399:b-unknown"]
 
@@ -609,6 +612,18 @@ class TestTelescopes:
     def test_the_largest_telescope_of_a_site_is_first(self, details):
         held = details.global_data["naif-399:peak"]["satellite_features"]
         assert [r["secondary_id"] for r in held] == ["c-large", "a-small", "b-unknown"]
+
+    def test_a_type_is_an_item_or_plain_text(self, details):
+        types = {
+            lang: details.localized_data[lang]["naif-399:b-unknown"]["instance_of"]
+            for lang in ("en", "fr", "de")
+        }
+        plain = {"name": "A plain name"}
+        assert types == {
+            "en": [{"name": "model"}, plain],
+            "fr": [{"name": "maquette"}, plain],
+            "de": [plain],
+        }
 
     def test_an_operator_with_a_page_links_to_it(self, details):
         """An agency, a manufacturer, or another place of the list."""

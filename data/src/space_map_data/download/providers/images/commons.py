@@ -40,6 +40,7 @@ from space_map_data.utils.commons_images import (
     extract_wikidata_filenames,
     image_dir,
     is_excluded,
+    is_from_commons,
     license_is_servable,
     parse_upload_url,
     read_download_metadata,
@@ -209,14 +210,14 @@ class CommonsDownloader(Downloader):
                 "Filtered out %d excluded-prefix image filenames", len(excluded)
             )
 
-        # 3) Manually-curated extras keyed by Object.id. Only the filenames
-        # matter here — the per-object mapping is consumed downstream by
-        # ``image_selection`` to merge them into ``object_images.json``.
+        # 3) Hand-picked extras. ``image_selection`` gives them to their pages.
         manual_files: set[str] = set()
         for entries in read_manual_extras().values():
             for entry in entries:
                 manual_files.add(entry["file"])
-        manual_files = {f for f in manual_files if not is_excluded(f)}
+        manual_files = {
+            f for f in manual_files if not is_excluded(f) and is_from_commons(f)
+        }
         new_manual = manual_files - commons
         commons |= manual_files
         if new_manual:

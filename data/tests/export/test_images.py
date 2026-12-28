@@ -6,6 +6,7 @@ this only exercises bundle/render given a pre-selected entry.
 
 import gzip
 import io
+import json
 from pathlib import Path
 from typing import ClassVar
 
@@ -232,6 +233,15 @@ class TestCollectObjectImages:
             == "https://commons.wikimedia.org/wiki/File:A_%28crop%29.jpg"
         )
 
+    def test_a_picture_from_elsewhere_links_to_its_page(self, tmp_path, layout):
+        _stage_download(tmp_path, "A.jpg")
+        path = layout["downloads"] / "A.jpg" / "metadata.json"
+        page = {"page_url": "https://example.org/a"}
+        path.write_text(json.dumps(json.loads(path.read_text()) | page))
+        result = _collect("A.jpg")
+        assert result is not None
+        assert result[0]["source_url"] == "https://example.org/a"
+
     def test_kind_passes_through_from_cache_entry(self, tmp_path, layout):
         _stage_download(tmp_path, "Logo.png")
         result = _collect("Logo.png", kind="logo")
@@ -294,6 +304,8 @@ class TestAttributionTier:
             ("KOGL Type 1", "credit"),
             ("OGL 3", "credit"),
             ("FAL", "credit"),
+            ("CC BY-NC 2.5", "other"),
+            ("CC BY-ND 4.0", "other"),
             ("GPL", "other"),
             ("GPLv2", "other"),
             (None, "other"),

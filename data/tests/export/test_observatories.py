@@ -23,6 +23,8 @@ from space_map_data.tracking.dailylog import DailyLog
 from tests.conftest import EntityStub, labelled, make_object
 from tests.extrasolar.export_registry import planet, star, write_registry
 
+pytestmark = pytest.mark.usefixtures("overlay")
+
 VOYAGER_2 = "probe-49000448"
 
 
@@ -135,7 +137,11 @@ def planets(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def found(session, planets, signals):
+def found(session, planets, signals, overlay):
+    overlay.write_text(
+        "- {slug: hidden, name: Hidden, lat: 1, lon: 2, country: FR, kind: radio,"
+        " label: false}"
+    )
     _add_places(session)
     _asteroid(session, 1, "Palomar", "2002-03-04", "NEAT")
     _asteroid(session, 2, "Palomar", "1960-09-24", "K. Sarneczky, T. Gehrels")
@@ -158,8 +164,9 @@ def found(session, planets, signals):
 
 
 class TestPlaces:
-    def test_every_place_has_its_facts(self, found):
-        assert len(found.places) == len(ground_places())
+    def test_every_place_with_a_label_has_its_facts(self, found):
+        assert ground_places()[-1].slug == "hidden"
+        assert found.places.keys() == {p.slug for p in ground_places()[:-1]}
         site = found.places["kitt-peak"]
         assert (site["type"], site["country"], site["opened"]) == (
             "observatory",

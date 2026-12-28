@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session
 
+from space_map_data.constants.nomenclature import observatories
 from space_map_data.export.names import ObjectNames
 from space_map_data.export.position.elements.celestrak_source import CelesTrakElements
 from space_map_data.export.wikidata import WikidataEntity, WikidataEntityCache
@@ -252,3 +253,13 @@ def labelled(labels: dict[str, str]) -> WikidataEntity:
 def object_names(session: Session) -> ObjectNames:
     """Names from the test database, with no Wikidata entities."""
     return ObjectNames(EntityStub(), session)
+
+
+@pytest.fixture
+def overlay(monkeypatch, tmp_path) -> Iterator[Path]:
+    """The path of the overlay of `ground_places`. No file is there."""
+    path = tmp_path / "places.yaml"
+    monkeypatch.setattr(observatories, "OVERLAY_PATH", path)
+    observatories.ground_places.cache_clear()
+    yield path
+    observatories.ground_places.cache_clear()

@@ -1,6 +1,6 @@
 # Images
 
-Sourced from Wikimedia Commons (Wikidata P18 image + P154 logo for objects; P18 image + P242 locator map for surface features) and Wikipedia pageimages across all supported languages. Downloaded during the `commons` download step; the export step generates per-image thumbnail bundles.
+Sourced from Wikimedia Commons (Wikidata P18 image + P154 logo for objects; P18 image + P242 locator map for surface features) and Wikipedia pageimages across all supported languages, plus a few hand-placed pictures. Downloaded during the `commons` download step; the export step generates per-image thumbnail bundles.
 
 At selection time (ingest) candidates redundant with the app's own rendering are dropped using the Commons `Categories` metadata: orbit/trajectory diagrams, Solar-System schematic & size-comparison diagrams (including localized text-baked variants), and locator maps. Small-body radar / shape-model renders (asteroid/NEO radar) are kept but tagged `kind: "radar"` so they can be filtered once 3D shape rendering replaces them — planetary surface radar maps (Magellan/Venus, Cassini/Titan) are real imagery and stay `photo`. Country groups draw images only from their member objects (their own Wikidata image is a geographic locator map, irrelevant here).
 
@@ -40,9 +40,9 @@ Each entry carries an `attr` tier derived from the Commons `LicenseShortName`, s
 |--------|---------|------------------|
 | `free`   | No credit required | CC0, Public domain / PD-*, "No restrictions", "Copyrighted free use" |
 | `credit` | Usable with a text credit | CC BY, CC BY-SA, "Attribution", GODL, KOGL, OGL, FAL |
-| `other`  | Can't be honoured in a card | copyleft software licenses (GPL), unknown/missing |
+| `other`  | Can't be honoured in a card | NC and ND licenses, copyleft software licenses (GPL), unknown/missing |
 
-NC/ND/fair-use never appear — they're dropped at download. The credit string (artist + license) lives only in the per-image metadata, so a `credit` consumer resolves it for the single image it actually uses.
+NC/ND/fair-use pictures of Commons and Wikipedia are dropped at download, so only a hand-placed picture can be NC or ND. The credit string (artist + license) lives only in the per-image metadata, so a `credit` consumer resolves it for the single image it actually uses.
 
 ## Survey cutouts (`ObjectImage.survey`)
 
@@ -54,7 +54,7 @@ Embedded in every raster variant as an EXIF ImageDescription with the envelope `
 
 ```typescript
 interface ImageMetadata {
-  source_url: string;    // Commons file page URL
+  source_url: string;    // Commons file page URL, or the page that a hand-placed picture is from
   license?: { name?: string; url?: string };       // from Commons extmetadata
   artist?: string | { [lang: string]: string };    // multilang or bare string
   description?: string | { [lang: string]: string };

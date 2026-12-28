@@ -12,11 +12,14 @@ from space_map_data.constants.nomenclature.observatories import (
     Light,
     TelescopeKind,
     discovery_place,
+    ground_place_refs,
     ground_places,
 )
 from space_map_data.ingest.providers.earth_places import place_row, replace_places
 from space_map_data.ingest.providers.telescopes import build_telescope_features
 from space_map_data.models.feature import Feature, FeatureSource
+
+pytestmark = pytest.mark.usefixtures("overlay")
 
 
 @pytest.fixture
@@ -85,6 +88,11 @@ class TestGroundPlace:
             TELESCOPE | {"parent": "other"},
             TELESCOPE | {"opened": 1980},
             SITE | {"mpc_sites_since": 1898},
+            SITE | {"label_extent_m": 0},
+            SITE | {"label_extent_m": 1.5},
+            SITE | {"types": [2001]},
+            SITE | {"works": [{"title": "No link"}]},
+            SITE | {"works": [{"title": "", "url": "https://example.org"}]},
         ],
     )
     def test_a_bad_entry_fails(self, bad):
@@ -142,6 +150,47 @@ class TestRows:
         assert credits["OpenStreetMap"] == "openstreetmap"
         assert credits["MPC observatory"] == "mpc-observatories"
         assert credits["set by hand"] is credits["item"] is None
+
+
+class TestOverlay:
+    """More places, from the download dir."""
+
+    PLACE = """
+- slug: hidden-dish
+  name: Hidden Dish
+  lat: 1
+  lon: 2
+  country: FR
+  kind: radio
+  label: false
+  label_extent_m: 300
+  types: [Q5, A plain name]
+  works: [{title: A book, url: "https://example.org"}]
+"""
+
+    def test_its_places_join_those_of_the_manifest(self, overlay):
+        overlay.write_text(self.PLACE)
+        rows = {row["feature_id"]: row for row in build_telescope_features()}
+        row = rows["hidden-dish"]
+        assert "kitt-peak" in rows
+        assert (row["has_label"], row["label_extent_m"]) == (False, 300)
+        assert row["types"] == ["Q5", "A plain name"]
+        assert row["works"] == [{"title": "A book", "url": "https://example.org"}]
+        assert rows["kitt-peak"]["has_label"] is True
+
+    def test_a_type_is_downloaded_only_where_it_is_an_item(self, overlay):
+        overlay.write_text(self.PLACE)
+        assert "Q5" in ground_place_refs()
+        assert "A plain name" not in ground_place_refs()
+
+    def test_it_may_have_only_comments(self, overlay):
+        overlay.write_text("# Nothing yet\n")
+        assert "kitt-peak" in {place.slug for place in ground_places()}
+
+    def test_a_slug_of_the_manifest_is_taken(self, overlay):
+        overlay.write_text(self.PLACE.replace("hidden-dish", "kitt-peak"))
+        with pytest.raises(ValueError, match="kitt-peak"):
+            ground_places()
 
 
 class TestReplacePlaces:

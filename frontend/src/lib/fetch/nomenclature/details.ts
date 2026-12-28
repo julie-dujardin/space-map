@@ -15,6 +15,7 @@ import {
 } from '#lib/fetch/bundle-pair.ts';
 import { isIauFeature, type FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import type {
+	CitedWork,
 	CurrencyQuantity,
 	EntityRef,
 	ObjectImage,
@@ -64,6 +65,8 @@ export interface FeatureGlobalData {
 	/** Who the position of an observatory or a telescope is from, if not the
 	 *  Wikidata item. Absent for one set by hand. */
 	position_source?: 'openstreetmap' | 'mpc-observatories';
+	/** What the entry is from. */
+	works?: CitedWork[];
 	/** What the feature belongs to: "Abel" for the IAU's "Abel A", a launch
 	 *  site for a pad, an observatory for a telescope. */
 	parent_feature?: EntityRef;

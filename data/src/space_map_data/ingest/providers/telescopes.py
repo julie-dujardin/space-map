@@ -31,7 +31,7 @@ def _position_credit(place: GroundPlace) -> str | None:
 
 
 def build_telescope_features() -> list[dict]:
-    """The rows of the manifest."""
+    """The rows of `ground_places`."""
     places = ground_places()
     rows = [
         {
@@ -41,7 +41,9 @@ def build_telescope_features() -> list[dict]:
             "parent_feature_id": place.parent,
             "wikidata_qid": place.qid,
             "feature_type_code": SITE_TYPES[place.type],
-            "label_extent_m": TELESCOPE_EXTENT_M if place.parent else SITE_EXTENT_M,
+            "label_extent_m": place.label_extent_m
+            or (TELESCOPE_EXTENT_M if place.parent else SITE_EXTENT_M),
+            "has_label": place.label,
             "kind": place.kind,
             "aperture_m": place.aperture_m,
             "first_light": place.first_light,
@@ -51,6 +53,8 @@ def build_telescope_features() -> list[dict]:
             "position_source": _position_credit(place),
             "mpc_code": place.mpc_code,
             "operator_qids": place.operators or None,
+            "types": place.types or None,
+            "works": place.works or None,
         }
         for place in places
     ]

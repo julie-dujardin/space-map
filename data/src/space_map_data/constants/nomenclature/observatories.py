@@ -5,6 +5,8 @@
 no site around it is an entry of its own. Dishes, arrays, radars and particle
 detectors are telescopes too. A site that never observed or tracked anything,
 such as an office, is not listed, and a telescope that is gone keeps its entry.
+``places.yaml`` in the manual overlays of the download dir can add more, with
+the same fields.
 
 The fields of an entry:
 
@@ -23,6 +25,11 @@ The fields of an entry:
 - ``operators``: the Wikidata items of the organizations that run it.
 - ``country``: the ISO 3166 code of today's country, on every entry of the top
   level. A territory has the code of its state (Puerto Rico is US), Antarctica AQ.
+- ``label``: false for one that the map shows only while it is selected.
+- ``label_extent_m``: the size of the label [m], where the default does not fit.
+- ``types``: what it is, after what its Wikidata item says: Wikidata items, or
+  text that is the same in every language.
+- ``works``: what the entry is from, as ``title`` and ``url``. Its page cites them.
 
 Those of an observatory or a ground station only:
 
@@ -63,7 +70,9 @@ from space_map_data.constants.nomenclature.feature_types import (
     OBSERVATORY,
     TELESCOPE,
 )
+from space_map_data.utils.paths import SOURCES_MANUAL_DIR
 
+OVERLAY_PATH = SOURCES_MANUAL_DIR / "places.yaml"
 _MANIFEST = Path(__file__).with_suffix(".yaml")
 
 # The feature type code of each ``type``.
@@ -108,6 +117,12 @@ KIND_LIGHT = {
 
 _DATE = re.compile(r"\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?")
 _QID = re.compile(r"Q[1-9]\d*")
+
+
+def is_qid(text: str) -> bool:
+    return _QID.fullmatch(text) is not None
+
+
 _MPC_CODE = re.compile(r"[0-9A-Z]\d\d")
 _COUNTRY = re.compile(r"[A-Z]{2}")
 
@@ -119,7 +134,7 @@ def _in_order(first: str | None, last: str | None) -> bool:
 
 @dataclass(frozen=True, kw_only=True)
 class GroundPlace:
-    """An entry of the manifest."""
+    """An entry of the manifest or of the overlay."""
 
     slug: str
     name: str
@@ -141,6 +156,10 @@ class GroundPlace:
     mpc_sites: list[str] = field(default_factory=list)
     mpc_sites_since: int | None = None
     operators: list[str] = field(default_factory=list)
+    label: bool = True
+    label_extent_m: int | None = None
+    types: list[str] = field(default_factory=list)
+    works: list[dict[str, str]] = field(default_factory=list)
     sources: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -168,7 +187,16 @@ class GroundPlace:
             and all(isinstance(d, str) and _DATE.fullmatch(d) for d in dates)
             and _in_order(self.first_light, self.ended)
             and not (self.under_construction and dates)
-            and all(_QID.fullmatch(q) for q in qids)
+            and all(is_qid(q) for q in qids)
+            and (
+                self.label_extent_m is None
+                or (isinstance(self.label_extent_m, int) and self.label_extent_m > 0)
+            )
+            and all(work.keys() == {"title", "url"} for work in self.works)
+            and all(
+                isinstance(text, str) and text
+                for text in (*self.types, *(t for w in self.works for t in w.values()))
+            )
             and (self.mpc_code is None or _MPC_CODE.fullmatch(self.mpc_code))
             and (self.mpc_sites_since is None or self.mpc_sites)
             and -90 <= self.lat <= 90
@@ -176,11 +204,14 @@ class GroundPlace:
             and self.sources.keys() <= sourced
         )
         if not valid:
-            raise ValueError(f"{_MANIFEST.name}: bad entry {self}")
+            raise ValueError(f"Places of Earth: bad entry {self}")
 
 
 def _entries() -> Iterator[GroundPlace]:
-    for row in yaml.safe_load(_MANIFEST.read_text()):
+    rows = yaml.safe_load(_MANIFEST.read_text())
+    if OVERLAY_PATH.exists():
+        rows += yaml.safe_load(OVERLAY_PATH.read_text()) or []
+    for row in rows:
         held = row.pop("telescopes", ())
         for entry in (row, *({**h, "parent": row["slug"]} for h in held)):
             if "kind" in entry:
@@ -195,15 +226,18 @@ def ground_places() -> tuple[GroundPlace, ...]:
     """Every entry, each after the site that holds it."""
     places = tuple(_entries())
     ids = Counter(
-        i for p in places for i in (p.qid, p.mpc_code, *p.mpc_sites) if i is not None
+        i
+        for p in places
+        for i in (p.slug, p.qid, p.mpc_code, *p.mpc_sites)
+        if i is not None
     )
     if shared := [i for i, n in ids.items() if n > 1]:
-        raise ValueError(f"{_MANIFEST.name}: two entries have {shared}")
+        raise ValueError(f"Places of Earth: two entries have {shared}")
     types = {p.slug: p.type for p in places}
     if inside := [
         p.slug for p in places if p.parent and types[p.parent] == "telescope"
     ]:
-        raise ValueError(f"{_MANIFEST.name}: inside a telescope: {inside}")
+        raise ValueError(f"Places of Earth: inside a telescope: {inside}")
     return places
 
 
@@ -226,5 +260,11 @@ def discovery_place(mpc_site: str, date: str) -> str | None:
     return place.slug
 
 
-def operator_qids() -> set[str]:
-    return {qid for place in ground_places() for qid in place.operators}
+def ground_place_refs() -> set[str]:
+    """The items that entries name besides their own."""
+    return {
+        text
+        for place in ground_places()
+        for text in (*place.operators, *place.types)
+        if is_qid(text)
+    }

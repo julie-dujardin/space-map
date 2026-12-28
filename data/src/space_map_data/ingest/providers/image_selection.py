@@ -163,6 +163,7 @@ def ingest() -> None:
         desc="Selecting per-feature images",
         unit="feat",
     )
+    _merge_manual_extras(feature_selections, gallery="features")
     _write_cache(FEATURE_IMAGES_PATH, "features", feature_selections)
     _log_written(FEATURE_IMAGES_PATH, "features", feature_selections, features)
 

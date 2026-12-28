@@ -424,6 +424,15 @@ class TestMergeManualExtras:
         image_selection._merge_manual_extras(selections)
         assert selections == {}
 
+    def test_a_features_entry_joins_the_pictures_of_the_feature(self, layout, extras):
+        _stage_metadata(layout, "Dish.jpg")
+        extras({"a-dish": [{"file": "Dish.jpg", "gallery": "features"}]})
+        selections: dict[str, list[dict]] = {}
+        image_selection._merge_manual_extras(selections)
+        assert selections == {}
+        image_selection._merge_manual_extras(selections, gallery="features")
+        assert selections == {"a-dish": [{"file": "Dish.jpg", "kind": "photo"}]}
+
     def test_unknown_gallery_is_skipped(self, layout, extras):
         _stage_metadata(layout, "Saturn_Equinox.jpg")
         extras({"naif-699": [{"file": "Saturn_Equinox.jpg", "gallery": "moons"}]})

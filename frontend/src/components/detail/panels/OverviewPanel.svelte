@@ -535,10 +535,11 @@
 	});
 	let translatedText = $derived(cultureText?.translations?.[getLocale()]);
 	let figureCredits = $state.raw<CitedSource[]>([]);
-	let groupWorkCredits = $derived.by<CitedSource[]>(() => {
+	let workCredits = $derived.by<CitedSource[]>(() => {
 		const out: CitedSource[] = [
 			...(groupDetail?.global?.ring_sources ?? []),
-			...(groupDetail?.global?.radiation_sources ?? [])
+			...(groupDetail?.global?.radiation_sources ?? []),
+			...((feature && load.featureDetail?.global?.works) || [])
 		].map((s) => ({
 			key: s.url,
 			label: s.title,
@@ -758,7 +759,7 @@
 		/>
 		<SourcesFooter
 			global={data?.global ?? null}
-			works={groupWorkCredits}
+			works={workCredits}
 			earthSat={earthSatCredit}
 			featureCredits={shownFeatureCredits}
 			wikipediaLicensed={!!data?.localized?.wikipedia?.extract}

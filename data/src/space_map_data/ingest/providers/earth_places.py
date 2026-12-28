@@ -45,7 +45,7 @@ def replace_places(rows_by_source: dict[FeatureSource, list[dict]]) -> None:
         raise RuntimeError(
             f"Ids of the places of Earth: malformed {malformed}, shared {shared}."
             " An id is in URLs, so change that of the newer feature: a pad has its"
-            " code in PAD_ID_CODES, a telescope its slug in observatories.yaml."
+            " code in PAD_ID_CODES, a telescope its slug in observatories.yaml or places.yaml."
         )
     session = get_session()
     session.execute(delete(Feature).where(Feature.source.in_(rows_by_source)))

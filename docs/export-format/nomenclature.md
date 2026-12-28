@@ -7,7 +7,8 @@ stays cheap. `source` in the detail tier tells who lists a feature:
 - `gcat`: the launch sites and pads of the General Catalog of Artificial Space
   Objects, on Earth (`ingest/providers/launch_places.py`).
 - `telescopes`: the observatories, ground stations and telescopes on Earth, from
-  the hand-made list `constants/nomenclature/observatories.yaml`.
+  the hand-made list `constants/nomenclature/observatories.yaml` and the overlay
+  `sources/metadata/manual/places.yaml` of the download dir.
 
 A feature id is the IAU's number, or a slug (`[a-z0-9-]+`, never digits only)
 for a feature of another source. Slugs are in URLs, so they do not depend on
@@ -85,6 +86,7 @@ the bucket from a URL.
     ended?: string;                // partial ISO date of the last observation; absent for one that still works, and where the date is not known
     under_construction?: true;     // it does not observe yet; no `first_light` or `ended`
     mpc_code?: string;             // observatory code of the Minor Planet Center
+    works?: { title: string; url: string }[]; // what a hand-written entry is from; the page cites them
     position_source?: 'openstreetmap' | 'mpc-observatories'; // who to credit for the position, if not the Wikidata item; OpenStreetMap's licence (ODbL) requires it. Absent for the item's position and for one set by hand
     parent_feature?: EntityRef;    // same body: parent of an IAU satellite feature, or what holds a launch place, a pad or a telescope
     satellite_features?: EntityRef[]; // inverse of parent_feature, without those that have `group`; largest telescope first, else by name
@@ -113,7 +115,7 @@ the bucket from a URL.
     description?: string;
     aliases?: string[];            // the Wikidata label in `lang` that the IAU name replaces (en, de, es, fr, it, pl, pt; not the IAU name without case or a trailing "(…)"), then the Wikidata aliases, each without a trailing "(…)"; never the name in the labels file, and never an alias that contains that name as whole words, case-insensitive ("Cratere Tycho" for "Tycho"). With `group`: only the longer name of the source ("Launch Complex 39A")
     operators?: EntityRef[];       // who runs a site or a telescope: a link to the `org-` page, else to the feature's page if it is a feature itself (an observatory), else to the Wikipedia article; one without a page or a label in this language is left out
-    instance_of?: EntityRef[];     // resolved P31 refs
+    instance_of?: EntityRef[];     // resolved P31 refs, then the `types` of a hand-written entry
     named_after?: EntityRef[];     // resolved P138 refs
     part_of?: EntityRef[];         // resolved P361 refs
     inside_of?: EntityRef[];       // containing feature(s): Wikidata P706/P361, else derived from bbox/radius geometry. A feature or a body of the map has the name of its page in this language, and the features are sorted by it
@@ -166,7 +168,7 @@ item. Many places have no item, so a page credits Wikidata only with
 
 `nomenclature/observatories/__global__.json.gz` (~60 kB) has every place of the
 list with its facts and what it found, for the pages of the places and of their
-feature types. An absent field is not known.
+feature types. One that the map labels only while it is selected is not in it. An absent field is not known.
 
 ```typescript
 interface Observatories {

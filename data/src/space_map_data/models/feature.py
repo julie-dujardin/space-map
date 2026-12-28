@@ -69,6 +69,12 @@ class Feature(Base):
     operator_qids: Mapped[list[str] | None] = mapped_column(
         JSON(none_as_null=True), default=None
     )
+    types: Mapped[list[str] | None] = mapped_column(
+        JSON(none_as_null=True), default=None
+    )
+    works: Mapped[list[dict[str, str]] | None] = mapped_column(
+        JSON(none_as_null=True), default=None
+    )
     center_lon: Mapped[float | None] = mapped_column(
         default=None
     )  # center longitude [deg]

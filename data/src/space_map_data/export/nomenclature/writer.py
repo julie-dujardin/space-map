@@ -48,6 +48,7 @@ from urllib.parse import quote
 import orjson
 from sqlalchemy.orm import Session
 
+from space_map_data.constants.nomenclature.observatories import is_qid
 from space_map_data.constants.nomenclature.quadrangles import QUADRANGLE_QIDS
 from space_map_data.constants.providers import LANGUAGES
 from space_map_data.export.images import collect_feature_images, localized_image_titles
@@ -158,6 +159,7 @@ TELESCOPE_FACTS = (
     "under_construction",
     "mpc_code",
     "position_source",
+    "works",
 )
 
 logger = logging.getLogger(__name__)
@@ -963,6 +965,18 @@ def _build_detail_localized(
                 ref = resolve_entity_ref(extracted[claim.key], lang, wikidata_entities)
                 if ref:
                     data[claim.key] = ref.to_dict()
+
+    types = [
+        ref.to_dict()
+        for text in feature.types or ()
+        if (
+            ref := resolve_entity_ref(text, lang, wikidata_entities)
+            if is_qid(text)
+            else EntityRef(name=text)
+        )
+    ]
+    if types:
+        data["instance_of"] = data.get("instance_of", []) + types
 
     inside_of = _build_inside_of(
         feature,

@@ -25,8 +25,8 @@ from space_map_data.constants.minor_planet_moons import minor_planet_moon_qids
 from space_map_data.constants.nebulae.families import NEBULA_FAMILY_PAGES
 from space_map_data.constants.nomenclature.feature_types import FEATURE_TYPES
 from space_map_data.constants.nomenclature.observatories import (
+    ground_place_refs,
     ground_places,
-    operator_qids,
 )
 from space_map_data.constants.nomenclature.quadrangles import quadrangle_qids
 from space_map_data.constants.object_names import NAME_ENTITIES
@@ -179,10 +179,10 @@ class WikidataDownloader(Downloader):
             fetch_desc="earth-sat catalogs",
         )
         self._fetch_entities(
-            operator_qids(),
+            ground_place_refs(),
             referenced_dir,
             limit=None,
-            fetch_desc="telescope operators",
+            fetch_desc="telescope operators and types",
         )
         # The sky-culture export names the constellation pages from these.
         self._fetch_entities(

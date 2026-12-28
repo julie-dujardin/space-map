@@ -105,15 +105,16 @@ class _Finds:
 def build_observatories(
     session: Session, names: ObjectNames, extrasolar_dir: Path = TILES_DIR
 ) -> Observatories:
-    """Every place that the map shows, with its facts and its discoveries."""
+    """Every place that the map labels, with its facts and its discoveries."""
     features = {
         feature.feature_id: feature
         for feature in session.query(Feature)
         .filter(*renderable_feature_filter())
         .filter(Feature.source == FeatureSource.telescopes)
     }
-    listed = [place for place in ground_places() if place.slug in features]
-    if missing := len(ground_places()) - len(listed):
+    labelled = [place for place in ground_places() if place.label]
+    listed = [place for place in labelled if place.slug in features]
+    if missing := len(labelled) - len(listed):
         logger.warning("%d places of the manifest are not in the database", missing)
     place_names = {
         slug: feature_names(feature, names.entities)

@@ -1,7 +1,7 @@
 """Hand-authored overlays under ``sources/metadata/manual/``.
 
 Same idea as the model ``manual/`` dir and Commons ``manual-extra.json``: data
-the automated providers can't discover, merged at search/export time.
+the automated providers can't discover.
 
 - ``aliases.json`` — ``{object_id: {lang: [alias, ...]}}``, extra search names.
 - ``objects.json`` — objects with no DB row / position chunk, folded into the
@@ -12,6 +12,8 @@ the automated providers can't discover, merged at search/export time.
   a description. ``interior`` is ``BodyInterior`` in JSON plus its own
   ``sources`` table, since these bodies are not in ``references.py``; see
   ``export/objects/interior.interior_from_mapping``.
+- ``places.yaml`` — more places of Earth, in the format of
+  ``constants/nomenclature/observatories.yaml``, which reads it.
 """
 
 import logging

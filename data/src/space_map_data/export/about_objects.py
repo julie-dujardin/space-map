@@ -550,7 +550,10 @@ def _scan_features(nomenclature_dir: Path, tally: _Tally) -> None:
             providers = {key for key in credited if key}
             if entry.get("wikidata_qid"):
                 providers.add("wikidata")
-            if entry.get("images"):
+            if any(
+                image["source_url"].startswith("https://commons.wikimedia.org/")
+                for image in entry.get("images") or ()
+            ):
                 providers.add("commons")
             sources.update(providers)
     for lang in LANGUAGES:

@@ -36,7 +36,6 @@ from collections import deque
 from collections.abc import Callable, Iterable
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import quote
 
 import orjson
 from PIL import Image, ImageFile, ImageOps, ImageSequence
@@ -53,6 +52,7 @@ from space_map_data.utils.commons_images import (
     is_excluded,
     is_servable_on_disk,
     is_survey_cutout,
+    page_url,
     read_download_metadata,
     sdc_statements,
     source_path,
@@ -392,7 +392,7 @@ def _build_entry(filename: str, kind: str) -> dict | None:
 
     entry: dict = {
         "file": filename,
-        "source_url": f"https://commons.wikimedia.org/wiki/File:{quote(filename)}",
+        "source_url": page_url(filename),
         "kind": kind,
         "variants": bundle["variants"],
         "attr": _attribution_tier((bundle.get("license") or {}).get("name")),
@@ -685,7 +685,7 @@ def _viewer_payload(filename: str) -> dict:
     base_em = (base.get("imageinfo") or {}).get("extmetadata") or {}
 
     payload: dict = {
-        "source_url": f"https://commons.wikimedia.org/wiki/File:{quote(filename)}",
+        "source_url": page_url(filename),
     }
     license_block = _license_block(base_em)
     if license_block:
@@ -880,8 +880,7 @@ def _merge_locale_field(
     return merged
 
 
-# Attribution tiers for the social-card image picker. NC/ND/fair-use never
-# reach here (dropped at download). ``free`` keywords must stay precise: a
+# Attribution tiers for the social-card image picker. ``free`` keywords must stay precise: a
 # false positive would serve a credit-requiring image with no credit.
 _FREE_LICENSE_KEYWORDS = (
     "cc0",
@@ -901,18 +900,21 @@ _CREDIT_LICENSE_KEYWORDS = (
     "fal",
     "free art",
 )
+_RESTRICTED_LICENSE = re.compile(r"\b(nc|nd)\b")
 
 
 def _attribution_tier(license_name: str | None) -> str:
     """Classify a LicenseShortName by what crediting it demands.
 
     ``free`` needs no credit, ``credit`` is usable with a front-loaded text
-    attribution, ``other`` (copyleft software licenses, unknowns) can't be
-    honoured within a social card.
+    attribution, ``other`` (NC and ND, copyleft software licenses, unknowns)
+    can't be honoured within a social card.
     """
     if not license_name:
         return "other"
     lower = license_name.lower()
+    if _RESTRICTED_LICENSE.search(lower):
+        return "other"
     if any(kw in lower for kw in _FREE_LICENSE_KEYWORDS):
         return "free"
     if any(kw in lower for kw in _CREDIT_LICENSE_KEYWORDS):
