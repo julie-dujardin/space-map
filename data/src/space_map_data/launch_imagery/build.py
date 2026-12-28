@@ -78,6 +78,7 @@ _LATER = {
     "shadows",
     "heights",
     "moved",
+    "annexed",
     "wooded",
     "tree_m",
     "rebuilt",

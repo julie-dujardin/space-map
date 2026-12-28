@@ -197,6 +197,8 @@ class Structures:
     # lidar has the building. Then the metres across of a dome that the map has
     # too small or square, or whose shutters hide its ball from the lidar.
     moved: tuple[tuple[str, float, float] | tuple[str, float, float, float], ...] = ()
+    # Those of ``moved`` with a dome, by id, whose outline has other roofs too.
+    annexed: tuple[str, ...] = ()
     # Settlements of low houses under tall trees, whose crowns the lidar has.
     wooded: tuple[Box, ...] = ()
     # Metres of the tallest tree in the lidar, where they are over the usual 25.
@@ -1136,6 +1138,72 @@ LICK = Structures(
     # Crowns have a median of 0.36 to 0.40 north of the ridge, and 0.13 where it burnt in
     # August 2020. Shrubs that grew back are under 0.25.
     alive=0.25,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
+
+MCDONALD = Structures(
+    lidar="TX_WestTexas_B7_2018",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 6911, 5395, 6920, 5403),
+    flights=(
+        Flight(
+            2024,
+            Seams("2024_Texas_Image_Dates", _TEXAS),
+            height_km=4,
+            off_km=0.2,
+        ),
+        Flight(
+            2020,
+            Seams("Seamlines_tx48_2020", _TEXAS),
+            height_km=2,
+            off_km=-0.2,
+            cost=0.3,
+        ),
+        Flight(
+            2022,
+            Seams("Texas_2022_Image_Dates", _TEXAS, layer=1),
+            height_km=6.5,
+            off_km=-0.2,
+            cost=0.5,
+        ),
+        Flight(
+            2018,
+            Seams("TX_2018Seamlines", _TEXAS),
+            height_km=5.25,
+            off_km=-0.4,
+            cost=0.7,
+        ),
+    ),
+    # What aligns the mirror of the Hobby-Eberly, as the lidar has it.
+    water_towers=(
+        WaterTower(
+            "Center of curvature tower",
+            32,
+            place=(-104.014565, 30.681459),
+            tank=4.4,
+            pillar=True,
+        ),
+    ),
+    bare=(
+        "4eb107f4-6769-4318-aab9-489c57f9434b",  # ground beside a new dish
+        "5170ff55-9d8a-4ecb-8308-6178b93ce06e",  # a pool
+        "2e5f709f-7d14-4516-9fd5-24b1252c1a16",  # a yard
+        "feda0584-d9a9-4fa1-9745-075d8df10404",  # the next one
+        "bbb6ae59-2ba6-4d67-810f-4dfa00990403",  # a fence
+    ),
+    # Where the lidar has the balls: that of the Hobby-Eberly, which the map has too
+    # small, and that of the Harlan J. Smith, hidden by its shutters.
+    moved=(
+        ("2b208c61-044e-48fd-b6f3-36eda0cf007d", -2.5, 4.1, 29.4),
+        ("df4d135f-cc13-4a4f-a77a-17ce76198f8a", 1.7, 2.1, 24),
+    ),
+    annexed=(
+        "2b208c61-044e-48fd-b6f3-36eda0cf007d",
+        "df4d135f-cc13-4a4f-a77a-17ce76198f8a",
+    ),
     fitted=True,
     hilly=True,
     domes=True,

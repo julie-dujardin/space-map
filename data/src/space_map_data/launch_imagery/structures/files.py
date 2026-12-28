@@ -162,9 +162,15 @@ class StructureFiles:
                 for row in outlines.read(self._outline("building_part"))
                 if row["building_id"] in named or row["id"] in named
             ]
+        mapped = {row["id"]: row for row in rows}
         rows = [
             outlines.moved(row, *moved[row["id"]]) if row["id"] in moved else row
             for row in rows
+        ]
+        rows += [
+            outlines.beside(mapped[row["id"]], row)
+            for row in rows
+            if row["id"] in self.structures.annexed
         ]
         if kind == "building":
             for path in self._gsi:

@@ -27,6 +27,8 @@ _RELEASES = (
 
 # What a source gives where it does not give the whole row.
 _HEIGHT = "/properties/height"
+# Half the metres across of the least roof beside a dome.
+_THIN_M = 1
 
 
 def fetch(client: httpx.Client, box: Box) -> dict[str, bytes]:
@@ -79,6 +81,20 @@ def moved(row: dict, east: float, north: float, across: float = 0) -> dict:
 def domed(row: dict) -> bool:
     """Whether a dome is on all of its outline, though the lidar has it roughly."""
     return row.get("domed", False)
+
+
+def beside(row: dict, dome: dict) -> dict:
+    """What the outline of ``row`` has past its ``dome``, as a building. The map can
+    have the dome too small, which leaves slivers."""
+    rest = row["geometry"].difference(dome["geometry"])
+    thin = _THIN_M / DEGREE_M
+    rest = rest.buffer(-thin).buffer(thin).intersection(rest)
+    return row | {
+        "id": f"{row['id']} beside",
+        "geometry": rest,
+        "names": None,
+        "sources": [],
+    }
 
 
 def unmapped(name: str, height: float, lon: float, lat: float, across: float) -> dict:

@@ -288,6 +288,23 @@ def test_an_outline_goes_to_where_the_building_is(tmp_path, monkeypatch):
     assert off["geometry"].centroid.y < other["geometry"].centroid.y
 
 
+def test_the_roofs_beside_a_dome_stay_a_building(tmp_path, monkeypatch):
+    # A hall of 40 by 20 m with a dome of 24 m on its west end.
+    north, east = 1 / 111320, 1 / 111320 / math.cos(math.radians(38))
+    hall = shapely.box(-75, 38, -75 + 40 * east, 38 + 20 * north)
+    rows = [{"id": "hall", "height": 7.0, "names": None, "geometry": hall}]
+    monkeypatch.setattr(outlines, "read", lambda _path: rows)
+    structures = replace(
+        CAPE_CANAVERAL, towers=(), moved=(("hall", -12, 0, 24),), annexed=("hall",)
+    )
+    dome, rest = StructureFiles(structures, tmp_path).outlines("building")
+    assert outlines.domed(dome) and not outlines.domed(rest)
+    assert rest["geometry"].intersection(dome["geometry"]).area < 1e-15
+    # The slivers past the dome go.
+    assert rest["geometry"].geom_type == "Polygon"
+    assert rest["geometry"].area == pytest.approx(20 * 20 * north * east, rel=0.1)
+
+
 def test_a_tower_that_the_map_lacks_is_an_outline(tmp_path, monkeypatch):
     monkeypatch.setattr(outlines, "read", lambda _path: [])
     tower = Tower("Mast", height=90, foot=(-80.6, 28.6, 10))

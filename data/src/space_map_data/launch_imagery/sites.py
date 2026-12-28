@@ -30,6 +30,7 @@ from .structures.config import (
     MAHIA,
     MASSEYS,
     MAUNAKEA,
+    MCDONALD,
     MOUNT_WILSON,
     PALOMAR,
     STARBASE,
@@ -359,6 +360,19 @@ _WITHOUT_PAD = (
         ),
         _naip(2024, 16, 0.6, ("Q2",)),
         LICK,
+    ),
+    ImagerySite(
+        "mcdonald",
+        "McDonald Observatory",
+        (
+            # Hobby-Eberly, Harlan J. Smith and Otto Struve, then the laser station.
+            (-104.01474, 30.68141),
+            (-104.02201, 30.67175),
+            (-104.02279, 30.67152),
+            (-104.02358, 30.68047),
+        ),
+        _naip(2024, 16, 0.6, ("Q4",)),
+        MCDONALD,
     ),
 )
 
