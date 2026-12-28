@@ -38,6 +38,7 @@ from .structures.config import (
     STARBASE,
     TANEGASHIMA,
     UCHINOURA,
+    VLA,
     WALLOPS,
     Structures,
 )
@@ -501,6 +502,20 @@ _WITHOUT_PAD = (
         _naip(2022, 16, 0.6, ("Q4",)),
         GREEN_BANK,
         near_km=2,
+    ),
+    ImagerySite(
+        "vla",
+        "Karl G. Jansky Very Large Array",
+        (
+            # The middle, and the last dish of each arm.
+            (-107.61773, 34.07875),
+            (-107.6242, 34.1301),
+            (-107.5586, 34.0533),
+            (-107.6694, 34.0499),
+        ),
+        _naip(2024, 16, 0.3, ("Q2",)),
+        VLA,
+        near_km=1.5,
     ),
 )
 

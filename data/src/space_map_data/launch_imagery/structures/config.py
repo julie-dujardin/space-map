@@ -8,6 +8,7 @@ _FLORIDA, _TEXAS = "America/New_York", "America/Chicago"
 _VIRGINIA, _ARIZONA = "America/New_York", "America/Phoenix"
 _CALIFORNIA, _NEW_MEXICO = "America/Los_Angeles", "America/Denver"
 _DSN_34M = "Deep Space Network 34-meter/Deep Space Network 34-meter.glb"
+_NEW_MEXICO = "America/Denver"
 
 
 @dataclass(frozen=True)
@@ -1414,4 +1415,92 @@ GREEN_BANK = Structures(
     fitted=True,
     hilly=True,
     domes=True,
+)
+
+# The arms to the north, the east and the west: where the axes of their dishes point,
+# from the shadows of the legs over them, and the places 4, 8 and so on to 36, where
+# the dishes stand in the photo.
+_VLA_ARMS = (
+    (
+        66,
+        (
+            (-107.618461, 34.080024),
+            (-107.618746, 34.082731),
+            (-107.619160, 34.086670),
+            (-107.619687, 34.091684),
+            (-107.620319, 34.097689),
+            (-107.621144, 34.105520),
+            (-107.621872, 34.112436),
+            (-107.622784, 34.121094),
+            (-107.623784, 34.130564),
+        ),
+    ),
+    (
+        185,
+        (
+            (-107.616886, 34.078252),
+            (-107.613582, 34.076970),
+            (-107.608811, 34.075117),
+            (-107.602728, 34.072758),
+            (-107.595448, 34.069932),
+            (-107.587043, 34.066668),
+            (-107.577571, 34.062989),
+            (-107.567077, 34.058912),
+            (-107.555600, 34.054451),
+        ),
+    ),
+    (
+        308,
+        (
+            (-107.619655, 34.078072),
+            (-107.622680, 34.076374),
+            (-107.627047, 34.073922),
+            (-107.632607, 34.070800),
+            (-107.639266, 34.067061),
+            (-107.646954, 34.062744),
+            (-107.655618, 34.057876),
+            (-107.665216, 34.052483),
+            (-107.675712, 34.046583),
+        ),
+    ),
+)
+
+VLA = Structures(
+    lidar="NM_SouthCentral_B9_2018",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 6581, 5083, 6596, 5094),
+    flights=(
+        Flight(
+            2024,
+            Seams("2024_New_Mexico_Image_Dates", _NEW_MEXICO),
+            height_km=8,
+            walls_m=0.3,
+        ),
+        Flight(
+            2022, Seams("Seamlines_NM35_2022", _NEW_MEXICO), height_km=7.5, cost=0.4
+        ),
+        Flight(
+            2020,
+            Seams("2020_New_Mexico_Image_Dates", _NEW_MEXICO),
+            height_km=4,
+            cost=0.5,
+        ),
+    ),
+    models=tuple(
+        Model(_DSN_34M, lon, lat, height=None, heading=heading, scale=25 / 34)
+        for heading, arm in _VLA_ARMS
+        for lon, lat in arm
+    ),
+    stood=tuple(
+        Stood(year, lon, lat, across=26, height=27)
+        for year, places in (
+            (2024, slice(None)),
+            (2022, slice(1, None, 2)),
+            (2020, slice(4)),
+        )
+        for _, arm in _VLA_ARMS
+        for lon, lat in arm[places]
+    ),
+    fitted=True,
 )
