@@ -69,11 +69,12 @@ _PAD_ERROR_DEG = 0.01
 
 # Collections of photos: LINZ's of a region, the GSI's yearly tiles, the part of
 # the NGS's survey of the coasts that has the south of Texas, Spain's, France's,
-# NOAA's copy of NAIP for Hawaii, and Switzerland's with the first year of its near
-# infrared.
+# NOAA's copy of NAIP for Hawaii, Switzerland's with the first year of its near
+# infrared, and that of a state of Germany.
 LINZ, GSI, NGS, PNOA = "hawkes-bay", "nendophoto", "GC2601a", "PNOA"
 BD_ORTHO, NAIP_HAWAII = "bd-ortho", "HI_NAIP_2021_9668"
 SWISSIMAGE, _SWISS_INFRARED = "swissimage-dop10", 2026
+NRW = "dop10-nw"
 # The finest level that the edge of the water is read at.
 _EDGE_LEVEL = 15
 
@@ -238,6 +239,20 @@ def _swissimage(year: int, metres: float, seasons: tuple[str, ...]) -> Photo:
         organisation="swisstopo",
         license="OGD swisstopo",
         attribution=f"Imagery: ©swisstopo, SWISSIMAGE {year}. Edited by Space Map.",
+    )
+
+
+def _nrw(year: int, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=NRW,
+        year=year,
+        level=16,
+        metres=0.1,
+        seasons=seasons,
+        source="https://www.opengeodata.nrw.de/produkte/geobasis/lusat/akt/dop/",
+        organisation="Geobasis NRW",
+        license="dl-de/zero-2-0",
+        attribution=f"Imagery: Geobasis NRW, {year}. Edited by Space Map.",
     )
 
 

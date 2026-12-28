@@ -30,6 +30,13 @@ _LIDARS = {
         "attribution": "Heights and trees: ©swisstopo, swissSURFACE3D. Edited by "
         "Space Map.",
     },
+    "3dm_nw": {
+        "organisation": "Geobasis NRW",
+        "source": "https://www.opengeodata.nrw.de/produkte/geobasis/hm/3dm_l_las/",
+        "license": "dl-de/zero-2-0",
+        "attribution": "Heights and trees: Geobasis NRW, 3D-Messdaten. Edited by "
+        "Space Map.",
+    },
 }
 _USGS = {
     "organisation": "USGS",

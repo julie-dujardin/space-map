@@ -10,6 +10,7 @@
 - The IGN of Spain has a WMS with a layer for each year, without near infrared.
 - The IGN of France has one too, with a second layer for the near infrared.
 - swisstopo has files of a square kilometre, with near infrared from 2026 on.
+- Geobasis NRW has them for its state of Germany, with near infrared.
 """
 
 import io
@@ -41,6 +42,7 @@ from space_map_data.download.downloader import DownloadError, transient_wait
 from .grid import Box
 from .sites import BD_ORTHO, GSI, LINZ, NAIP_HAWAII, NGS, PNOA, Photo
 from .squares import PHOTOS
+from .structures.fetch import fetched
 
 # The photo hosts get two connections at most.
 WORKERS = 2
@@ -99,6 +101,11 @@ _ORTHO = "ORTHOIMAGERY.ORTHOPHOTOS"
 # Pixels of white that are no roof: the BD ORTHO has white where it has no photo.
 _WHITE = 25
 
+# Files that are kept for the next blocks: two rows of a site.
+_KEPT = 20
+
+# The links of the files of a photo on a tile, or the files.
+Files = Callable[[Box], Iterator[str | io.BytesIO]]
 # The red, green and blue of a block with the number of the file that each pixel
 # is from, 0 for none; then its green and near infrared if the photo has them.
 Block = list[np.ndarray]
@@ -139,9 +146,7 @@ def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], B
     )
 
 
-def _from_files(
-    photo: Photo, agent: str, files: Callable[[Box], Iterator[str]], tile: Box
-) -> Block:
+def _from_files(photo: Photo, agent: str, files: Files, tile: Box) -> Block:
     """Files of red, green, blue and near infrared if the photo has it: where
     they overlap the first one with data shows."""
     box, coarse = tile.at(photo.level), tile.at(photo.edge_level)
@@ -156,7 +161,10 @@ def _from_files(
                 # Each of the workers has its own.
                 **{**GDAL, "GDAL_HTTP_MAX_TOTAL_CONNECTIONS": 1},
             ),
-            _opened(f"/vsicurl/{link}", photo.has_infrared) as source,
+            _opened(
+                f"/vsicurl/{link}" if isinstance(link, str) else link,
+                photo.has_infrared,
+            ) as source,
         ):
             # A file has alpha as its last band, or no more than its colours.
             alpha = source.count == (4 if photo.has_infrared else 3)
@@ -179,7 +187,9 @@ def _from_files(
 
 
 @contextmanager
-def _opened(path: str, has_infrared: bool) -> Generator[rasterio.DatasetReader]:
+def _opened(
+    path: str | io.BytesIO, has_infrared: bool
+) -> Generator[rasterio.DatasetReader]:
     """A photo. NAIP has years whose near infrared says that it is alpha."""
     with rasterio.open(path) as source:
         if (
@@ -297,11 +307,9 @@ def nz_sheets(box: Box, scale: int) -> list[str]:
     return names
 
 
-def _kilometres(
-    photo: Photo, client: httpx.Client, ground: Box
-) -> Callable[[Box], Iterator[str]]:
-    """The links of the files of a square kilometre on a tile, as the mosaic was in
-    the year of the photo: the newest file of each square by then."""
+def _kilometres(photo: Photo, client: httpx.Client, ground: Box) -> Files:
+    """The files of a square kilometre on a tile, as the mosaic was in the year of
+    the photo: the newest file of each square by then."""
     product = PHOTOS[photo.collection]
     there = [
         file
@@ -315,12 +323,32 @@ def _kilometres(
         file.square: file.url for file in sorted(there, key=lambda file: file.year)
     }
 
-    def files(tile: Box) -> Iterator[str]:
-        for square in sorted(product.squares(tile)):
-            if square in newest:
-                yield newest[square]
+    whole, one = lru_cache(_KEPT)(partial(fetched, client)), threading.Lock()
+
+    def files(tile: Box) -> Iterator[str | io.BytesIO]:
+        for square in sorted(product.squares(tile) & newest.keys()):
+            link = newest[square]
+            if not link.endswith(".jp2"):
+                yield link
+                continue
+            # GDAL would read such a file over and over at the host. One at a
+            # time: a file takes much memory.
+            with one:
+                photograph = _decoded(whole(link), photo, tile)
+            yield photograph
 
     return files
+
+
+def _decoded(content: bytes, photo: Photo, tile: Box) -> io.BytesIO:
+    """A JPEG 2000 as TIFF: a warp would decode each part of it many times. At half
+    its size if that is still finer than the tile, which is five times faster."""
+    half = 2 * photo.metres <= tile.at(photo.level).metres
+    with rasterio.Env(**GDAL), MemoryFile(ext="tif") as tiff:
+        level = {"overview_level": 0} if half else {}
+        with rasterio.open(io.BytesIO(content), **level) as source:
+            copy(source, tiff.name, driver="GTiff", TILED="YES")
+        return io.BytesIO(tiff.read())
 
 
 def _squares(

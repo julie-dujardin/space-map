@@ -1,4 +1,6 @@
-"""Photos and point clouds in files of a square kilometre: those of swisstopo."""
+"""Photos and point clouds in files of a square kilometre: those of swisstopo and of
+the states of Germany. Each state has a host of its own: one more is an entry in
+``PHOTOS`` and one in ``CLOUDS``."""
 
 import json
 import re
@@ -10,10 +12,11 @@ import httpx
 from rasterio.warp import transform_bounds
 
 from .grid import Box
-from .sites import SWISSIMAGE
+from .sites import NRW, SWISSIMAGE
 from .structures.fetch import fetched
 
 _SWISSTOPO = "https://data.geo.admin.ch/api/stac/v0.9/collections/ch.swisstopo"
+_GEOBASIS_NRW = "https://www.opengeodata.nrw.de/produkte/geobasis"
 
 
 # West, south, east, north.
@@ -83,7 +86,15 @@ def _stac(
         url = next((k["href"] for k in page["links"] if k["rel"] == "next"), "")
 
 
-_LV95 = "EPSG:2056"
+def _index(folder: str, client: httpx.Client, _bounds: Bounds) -> Iterator[str]:
+    """The files of a folder of Geobasis NRW, which lists the whole state."""
+    listing = json.loads(fetched(client, f"{_GEOBASIS_NRW}/{folder}/index.json"))
+    for part in listing["datasets"]:
+        for file in part["files"]:
+            yield f"{_GEOBASIS_NRW}/{folder}/{file['name']}"
+
+
+_LV95, _UTM_32 = "EPSG:2056", "EPSG:25832"
 _SQUARE = r"(?P<east>\d+)[-_](?P<north>\d+)"
 PHOTOS = {
     SWISSIMAGE: Product(
@@ -91,12 +102,22 @@ PHOTOS = {
         rf"swissimage-dop10_(?P<year>\d+)_{_SQUARE}",
         partial(_stac, "swissimage-dop10", r"_0\.1_2056\.tif$"),
     ),
+    NRW: Product(
+        _UTM_32,
+        rf"dop10rgbi_32_{_SQUARE}_1_nw_(?P<year>\d+)",
+        partial(_index, "lusat/akt/dop/dop_jp2_f10"),
+    ),
 }
-# The heights are over the sea, as those of the USGS: LN02.
+# The heights are over the sea, as those of the USGS: LN02 and DHHN2016.
 CLOUDS = {
     "swisssurface3d": Product(
         _LV95,
         rf"swisssurface3d_(?P<year>\d+)_{_SQUARE}",
         partial(_stac, "swisssurface3d", r"\.(las\.zip|laz)$"),
+    ),
+    "3dm_nw": Product(
+        _UTM_32,
+        rf"3dm_32_{_SQUARE}_1_nw",
+        partial(_index, "hm/3dm_l_las/3dm_l_las"),
     ),
 }

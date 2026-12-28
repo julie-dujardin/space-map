@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 import rasterio
 from pyproj import CRS, Transformer
+from rasterio.io import MemoryFile
 from rasterio.transform import from_origin
 
 from space_map_data.download.downloader import DownloadError
@@ -17,6 +18,7 @@ from space_map_data.launch_imagery.squares import CLOUDS, PHOTOS
 from space_map_data.launch_imagery.structures import lidar
 
 ZIMMERWALD = Box.over(14, 7.465, 46.8765, 7.4651, 46.8766)
+EFFELSBERG = Box.over(14, 6.8827, 50.5247, 6.8829, 50.5248)
 NOTHING = np.array([], object)
 
 
@@ -37,6 +39,18 @@ def _swisstopo(*files: str):
         after = {"rel": "next", "href": f"https://host/items?page={page + 1}"}
         more = [after] if page + 1 < len(files) else []
         return httpx.Response(200, json={"features": [found], "links": more})
+
+    return answer
+
+
+def _geobasis(*names: str, content: bytes = b""):
+    """The listing of a folder of Geobasis NRW, and the same bytes for its files."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("index.json"):
+            files = [{"name": name} for name in names]
+            return httpx.Response(200, json={"datasets": [{"files": files}]})
+        return httpx.Response(200, content=content)
 
     return answer
 
@@ -109,6 +123,43 @@ class TestPhotos:
         assert (colour[:3] == 90).all()
         assert colour[3].all()
 
+    def test_a_file_of_nrw_is_fetched_once_and_has_near_infrared(self):
+        product = PHOTOS[sites.NRW]
+        ((east, north),) = product.squares(EFFELSBERG)
+        with MemoryFile() as memory:
+            with memory.open(
+                driver="JP2OpenJPEG",
+                width=250,
+                height=250,
+                count=4,
+                dtype="uint8",
+                crs=product.crs,
+                transform=from_origin(east * 1000, (north + 1) * 1000, 4, 4),
+                QUALITY=100,
+                REVERSIBLE="YES",
+            ) as file:
+                file.write(
+                    np.full((4, 250, 250), 1, np.uint8)
+                    * np.array([50, 60, 70, 200], np.uint8)[:, None, None]
+                )
+            content = memory.read()
+        name = "dop10rgbi_32_{}_{}_1_nw_{}.jp2"
+        there = [name.format(east, north, 2025), name.format(east + 50, north, 2025)]
+        listing, fetched = _geobasis(*there, content=content), []
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            fetched.append(request.url.path.rpartition("/")[2])
+            return listing(request)
+
+        client = _client(answer)
+        client.headers["User-Agent"] = "agent"
+        read = aerial.reader(sites._nrw(2025, ("Q2",)), client, EFFELSBERG)
+        for _ in range(2):
+            colour, infrared = read(EFFELSBERG)
+        assert fetched == ["index.json", there[0]]
+        assert (colour == np.array([50, 60, 70, 1])[:, None, None]).all()
+        assert (infrared == np.array([60, 200])[:, None, None]).all()
+
 
 class TestClouds:
     @pytest.fixture
@@ -159,3 +210,14 @@ class TestClouds:
         name = "swisssurface3d_2019_2601-1191_2056_5728.las.zip"
         with _client(_swisstopo(name)) as client, pytest.raises(DownloadError):
             lidar.listing(client, "swisssurface3d-2023", [ZIMMERWALD], NOTHING)
+
+    def test_a_cloud_of_nrw_has_no_year(self):
+        ((east, north),) = CLOUDS["3dm_nw"].squares(EFFELSBERG)
+        names = [f"3dm_32_{east + step}_{north}_1_nw" for step in (0, 50)]
+        answer = _geobasis(*(f"{name}.laz" for name in names), content=b"LASF")
+        with _client(answer) as client:
+            listed = lidar.listing(client, "3dm_nw", [EFFELSBERG], NOTHING)
+            assert listed["nodes"] == names[:1]
+            assert lidar.nodes_over(listed, EFFELSBERG) == names[:1]
+            assert not lidar.nodes_over(listed, ZIMMERWALD)
+            assert lidar.fetch(client, "3dm_nw", listed, names[0]) == b"LASF"
