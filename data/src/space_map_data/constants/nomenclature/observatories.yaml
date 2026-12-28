@@ -152,6 +152,7 @@
       lat: 20.7082
       lon: -156.257
       kind: optical
+      light: [visible, infrared]
       aperture_m: 3.67
       operators: [Q3607176]
     - slug: faulkes-telescope-north
@@ -845,6 +846,7 @@
       lat: 32.7013
       lon: -109.892
       kind: optical
+      light: [visible, infrared]
       aperture_m: 1.83
       first_light: "1993"
       mpc_code: "290"
@@ -5848,6 +5850,7 @@
   lon: 89.6825
   country: CN
   kind: radio
+  light: [millimetre, radio]
   under_construction: true
   aperture_m: 110
   operators: [Q320644]
@@ -6209,6 +6212,7 @@
   lon: 99.21695
   country: TH
   kind: radio
+  light: [millimetre, radio]
   aperture_m: 40
   operators: [Q6633860]
 - slug: bosscha
