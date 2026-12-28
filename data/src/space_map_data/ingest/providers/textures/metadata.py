@@ -35,6 +35,7 @@ _DRAWING_KEYS = (
     "height_offset",
     "height_nodata",
     "nodata_fill_km",
+    "null_km",
 )
 
 
@@ -129,6 +130,8 @@ def drawing_digest(entry: dict) -> str | None:
         drawing["blank"] = config.NO_DATA_RGB
         if "column" in entry["units"]:
             drawing["gaps"] = "grey"
+    if "null_km" in entry:
+        drawing["null_recipe"] = image_io.NULL_RECIPE
     coloured = entry.get("colour_from_scale")
     if coloured:
         drawing["stops"] = image_io.scale_stops(

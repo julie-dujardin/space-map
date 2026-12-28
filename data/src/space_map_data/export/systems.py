@@ -229,6 +229,8 @@ def tiles_block(meta: dict) -> dict:
     ``{NN}/`` frame directory before ``{z}`` when ``frames`` is set.
     ``ocean`` is set on a sparse pyramid: the sRGB colour of the tiles that it
     leaves out, which ``presence.bin`` beside ``{z}`` lists.
+    ``null_km`` is set on a height pyramid with gaps, whose pixels with no height
+    have a blue of 255: the height the globe stands at there.
     ``light_gamma`` is set on the star map's pyramid, whose tiles hold linear
     light: ``light = (byte / 255) ** light_gamma``.
     ``since`` is set on the cloud tiles, which have a pyramid per snapshot, in
@@ -246,6 +248,7 @@ def tiles_block(meta: dict) -> dict:
         block["scale_km"] = meta["displacement_scale_km"]
         block["bias_km"] = meta["displacement_bias_km"]
     for key in (
+        "null_km",
         "frames",
         "alpha",
         "ocean",
@@ -571,6 +574,7 @@ def displacement_block(meta: dict) -> dict:
         "scale_km": meta["displacement_scale_km"],
         "bias_km": meta["displacement_bias_km"],
         "absolute_radius": meta.get("absolute_radius", False),
+        **({"null_km": meta["null_km"]} if "null_km" in meta else {}),
         "source": meta["source"],
         "organisation": meta["organisation"],
         "type": meta["type"],

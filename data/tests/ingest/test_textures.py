@@ -1827,7 +1827,7 @@ class TestRepairThinGaps:
         assert repair_thin_gaps(elev, finite) == 16
         assert np.allclose(elev[0], elev[1])
 
-    def test_wide_gap_keeps_a_core_for_the_flat_fill(self):
+    def test_wide_gap_keeps_a_core_with_no_value(self):
         elev, finite = self._grid(nan_cols=range(2, 14))
         repair_thin_gaps(elev, finite)
         assert not np.isfinite(elev[:, 7]).any()

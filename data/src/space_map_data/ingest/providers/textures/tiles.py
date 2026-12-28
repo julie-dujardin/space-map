@@ -51,6 +51,7 @@ from .image_io import (
     HeightRaster,
     fill_nodata,
     mean_column,
+    measured_mean,
     memmap_page,
     open_height_raster,
     open_image,
@@ -74,6 +75,8 @@ FILL_RECIPE = 2
 OCEAN_RECIPE = 1
 # Same, for the pyramids of values.
 VALUES_RECIPE = 1
+# Same, for the height pyramids that mark the ground with no height.
+NULL_RECIPE = 1
 
 # Bicubic reach in source pixels at unit scale; it widens when shrinking.
 _FILTER_SUPPORT = 2.0
@@ -926,8 +929,11 @@ class Layer:
     blank: tuple[float, ...] | None = None
     # The highest level of ground with no data, in every band of a picture.
     nodata: int | None = None
-    # Give the values as the fields of a ``ValueCoding``, with their gaps.
+    # Give the values as [value · share, share], the fields of a ``ValueCoding``
+    # and of a ``HeightCoding`` with nulls. Gaps stay as they are.
     shares: bool = False
+    # Take gaps of a few pixels from the values around them.
+    repair: bool = True
 
     @property
     def height(self) -> int:
@@ -956,9 +962,10 @@ class Layer:
             band = self.to_values(self._stored(y0, y1, c0, c1))
             known = np.isfinite(band)
             return np.stack([np.where(known, band, 0), known], -1, dtype=np.float32)
-        # A dead edge column would otherwise sink to the fill height and cut a
-        # trench along its meridian. The repair reads as far as it fills, so a
-        # part of the raster needs that much around it to match the whole.
+        if not self.repair:
+            return np.ascontiguousarray(self.to_values(self._stored(y0, y1, c0, c1)))
+        # The repair reads as far as it fills, so a part of the raster needs
+        # that much around it to match the whole.
         reach = GAP_REPAIR_PASSES
         top, bottom = max(y0 - reach, 0), min(y1 + reach, self.height)
         band = self.to_values(self._stored(top, bottom, c0 - reach, c1 + reach))
@@ -1861,13 +1868,14 @@ def open_polar_brightness_layer(
 
 def height_range_km(layers: Sequence[Layer]) -> tuple[float, float, int]:
     """Lowest and highest valid height across the layers, and the count of
-    samples in gaps too wide to interpolate."""
+    samples of the base with no height: an inset shows the base there."""
     lo, hi, gaps = math.inf, -math.inf, 0
     for layer in layers:
         for y0 in range(0, layer.height, _SCAN_ROWS):
             km = layer.rows(y0, min(y0 + _SCAN_ROWS, layer.height))
             valid = np.isfinite(km)
-            gaps += int(km.size - valid.sum())
+            if layer is layers[0]:
+                gaps += int(km.size - valid.sum())
             if valid.any():
                 lo = min(lo, float(km[valid].min()))
                 hi = max(hi, float(km[valid].max()))
@@ -1882,24 +1890,42 @@ class HeightCoding:
     byte, and ``km = bias_km + step_km · (256·R + G + B/256)``. A pyramid's own
     tiles hold 16 bits and blue is zero. The tiles of a patch use blue too:
     their pixels are a hundred times as fine as the pyramid's, and a whole
-    step from one to the next would be a staircase."""
+    step from one to the next would be a staircase.
+
+    With ``nulls``, blue is 255 where there is no height, and the builder holds
+    [km · share, share] until a tile is written, where share is the part of the
+    pixel that has a height: a level averages measured ground only.
+    """
 
     bias_km: float
     step_km: float
-    # Height the gaps in the source sink to.
+    # What red and green say where there is no height, for a reader that
+    # ignores blue.
     fill_km: float
+    nulls: bool = False
 
     @classmethod
     def for_range(
-        cls, lo_km: float, hi_km: float, quantum_km: float, fill_km: float | None
+        cls,
+        lo_km: float,
+        hi_km: float,
+        quantum_km: float,
+        fill_km: float | None,
+        nulls: bool = False,
     ) -> HeightCoding:
         """Step at the source's own quantum when 16 bits span the range at it —
         a finer step only stores resampling noise, at a bit per pixel each
         halving."""
         step = max(quantum_km, (hi_km - lo_km) / HEIGHT_LEVELS, 1e-9)
-        return cls(lo_km, step, lo_km if fill_km is None else fill_km)
+        return cls(lo_km, step, lo_km if fill_km is None else fill_km, nulls)
 
     def pack(self, km: np.ndarray) -> np.ndarray:
+        if self.nulls:
+            km = measured_mean(km[..., 0], km[..., 1])
+            known = np.isfinite(km)
+            rgb = replace(self, nulls=False).pack(np.where(known, km, self.fill_km))
+            rgb[~known, 2] = 255
+            return rgb
         code = np.rint((km - self.bias_km) / self.step_km)
         code = np.clip(code, 0, HEIGHT_LEVELS).astype(np.uint16)
         rgb = np.zeros((*code.shape, 3), dtype=np.uint8)
@@ -1921,11 +1947,13 @@ class HeightCoding:
         return rgb
 
     def unpack(self, rgb: np.ndarray) -> np.ndarray:
-        """The heights of a tile, in km."""
-        code = (
-            rgb[..., 0].astype(np.float64) * 256.0 + rgb[..., 1] + rgb[..., 2] / 256.0
-        )
-        return (self.bias_km + self.step_km * code).astype(np.float32)
+        """The heights of a tile, in km, or its fields with ``nulls``."""
+        known = rgb[..., 2] == 0
+        code = rgb[..., 0].astype(np.float64) * 256.0 + rgb[..., 1]
+        if not self.nulls:
+            code += rgb[..., 2] / 256.0
+        km = (self.bias_km + self.step_km * code).astype(np.float32)
+        return np.stack([km * known, known], -1, dtype=np.float32) if self.nulls else km
 
 
 @dataclass(frozen=True)
@@ -2514,10 +2542,8 @@ class PyramidBuilder:
         """The layers over rows ``y0:y1`` and columns ``x0:x1`` of the finest
         level, insets over the base."""
         if self.base is not None:
-            return self._filled(
-                self.base.window(
-                    level_width(self.max_level), self._lat_edges(y0, y1), x0, x1
-                )
+            return self.base.window(
+                level_width(self.max_level), self._lat_edges(y0, y1), x0, x1
             )
         base, *insets = self.layers
         return self._composite(
@@ -2539,7 +2565,7 @@ class PyramidBuilder:
         full = [i for i, weight in enumerate(weights) if (weight == 1.0).all()]
         top = full[-1] if full else -1
         if top < 0:
-            band = self._filled(base.window(width, lat_edges, x0, x1))
+            band = base.window(width, lat_edges, x0, x1)
         else:
             band = insets[top].window(width, lat_edges, x0, x1)
             if band.dtype.kind == "f" and not np.isfinite(band).all():
@@ -2556,12 +2582,6 @@ class PyramidBuilder:
                 band = band.copy()
             band[first:last] = _over(band[first:last], patch, alpha)
         return band
-
-    def _filled(self, values: np.ndarray) -> np.ndarray:
-        """Heights with their gaps at the fill height."""
-        if isinstance(self.coding, HeightCoding) and not np.isfinite(values).all():
-            values = np.where(np.isfinite(values), values, self.coding.fill_km)
-        return values
 
     def _brightness_window(self, y0: int, y1: int, x0: int, x1: int) -> np.ndarray:
         """Brightness over rows ``y0:y1`` and columns ``x0:x1`` of the finest
@@ -2858,9 +2878,9 @@ class CapBuilder(PyramidBuilder):
 
     def _composite_square(self, y0: int, y1: int, x0: int, x1: int) -> np.ndarray:
         if self.base is not None:
-            return self._filled(self.base.cap(self.cap, y0, y1, x0, x1))
+            return self.base.cap(self.cap, y0, y1, x0, x1)
         base, *insets = self.layers
-        values = self._filled(base.cap(self.cap, y0, y1, x0, x1))
+        values = base.cap(self.cap, y0, y1, x0, x1)
         if not insets:
             return values
         lats = self.cap.latitudes(y0, y1, x0, x1)

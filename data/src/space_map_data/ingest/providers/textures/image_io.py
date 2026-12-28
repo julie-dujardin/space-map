@@ -19,8 +19,8 @@ from PIL import Image, ImageColor
 from scipy.spatial import KDTree
 
 from . import config
-from .alignment import cell_points, sphere_points
-from .encoding import linear_to_srgb
+from .alignment import align_cylindrical, cell_points, sphere_points
+from .encoding import linear_to_srgb, resize
 from .harmonics import gravity_anomaly, magnetic_field
 from .leisa import band_depth
 
@@ -41,13 +41,14 @@ _AVERAGE_BAND_OUT_ROWS = 256
 # Bump when a map of values or of a band of latitude is drawn in another way, so
 # that every such map is drawn again.
 RECIPE = 1
+# The same, for the height maps that mark the ground with no height.
+NULL_RECIPE = 1
 
 # Rows of a raster of values that are coloured at a time.
 _VALUE_BAND_ROWS = 1024
 
-# Neighbour-interpolation passes over nodata before falling back to the flat
-# fill; each pass closes one pixel from either side, so 4 repairs slivers up to
-# 8 px wide and leaves genuinely unmapped regions to `fill`.
+# Neighbour-interpolation passes over nodata; each closes one pixel from either
+# side, so 4 repairs slivers up to 8 px wide.
 GAP_REPAIR_PASSES = 4
 
 # Decoded bytes a chunked TIFF keeps for the reads beside the last one.
@@ -433,7 +434,7 @@ def colour_values(
     outside ``lat_range``. A raster larger or smaller than the tiers is resampled
     before it is coloured, so that values are averaged and not colours."""
     samples, factor, offset, nodata = _open_values(path, layout, grid)
-    values = _box_average(
+    values, _ = _box_average(
         samples, path.name, scale=factor, offset=offset, nodata=nodata
     )
     for mask in masks or []:
@@ -442,7 +443,7 @@ def colour_values(
             raise ValueError(
                 f"{mask.name}: a mask of {other.shape}, but the map is {samples.shape}"
             )
-        there = _box_average(other, mask.name, scale=1, offset=0, nodata=blank)
+        there, _ = _box_average(other, mask.name, scale=1, offset=0, nodata=blank)
         values[~np.isfinite(there)] = np.nan
     gaps = ~np.isfinite(values)
     block = samples.shape[1] // values.shape[1]
@@ -777,23 +778,64 @@ def open_pds_height_raster(src: Path, *, unit: str = "m") -> HeightRaster:
     )
 
 
+@dataclass(frozen=True)
+class HeightMap:
+    """A height map with ground that nobody measured.
+
+    It holds [km · share, share] as float images, where share is the part of a
+    pixel that has a height, so a smaller map averages measured ground only.
+    """
+
+    total: Image.Image
+    share: Image.Image
+    # The heights of grey 0 and 255.
+    lo_km: float
+    hi_km: float
+    # Where the globe stands without a height.
+    null_km: float
+
+    @property
+    def size(self) -> tuple[int, int]:
+        return self.total.size
+
+    def resized(self, max_dim: int) -> Image.Image:
+        """The map at a tier's size: grey, with alpha 0 where there is no
+        height."""
+        km = measured_mean(
+            *(np.asarray(resize(field, max_dim)) for field in (self.total, self.share))
+        )
+        known = np.isfinite(km)
+        km = np.where(known, km, self.null_km)
+        level = (km - self.lo_km) / max(self.hi_km - self.lo_km, 1e-6)
+        grey = np.rint(np.clip(level, 0.0, 1.0) * 255.0).astype(np.uint8)
+        return Image.fromarray(np.stack([grey, grey, grey, known * np.uint8(255)], -1))
+
+
+def measured_mean(total: np.ndarray, share: np.ndarray) -> np.ndarray:
+    """The mean of the measured part of each pixel, from [value · share] and
+    share. NaN where less than half of the pixel has a value."""
+    gaps = np.full(share.shape, np.nan, np.float32)
+    return np.divide(total, share, out=gaps, where=share >= 0.5)
+
+
 def open_displacement_source(
     src: Path,
+    alignment: dict,
     *,
     unit: str = "m",
     scale: float | None = None,
     offset: float | None = None,
     nodata: float | None = None,
-    nodata_fill_km: float | None = None,
-) -> tuple[Image.Image, float, float]:
-    """DEM/height source → 8-bit grayscale tile + the km range it encodes.
+    null_km: float | None = None,
+) -> tuple[Image.Image | HeightMap, float, float]:
+    """DEM/height source → 8-bit grayscale map in the renderer's alignment +
+    the km range it encodes.
 
     Value km is elevation for most DEMs, or absolute radius for those that
-    store it (the renderer subtracts its sphere radius then).
-    ``nodata_fill_km`` sets the elevation gaps sink to (default: the lowest
-    valid terrain; partial-coverage DEMs pass 0 to rest at the datum). Returns
-    the tile + the km at texel 0 and 255 so the renderer scales displacement
-    to true relief.
+    store it (the renderer subtracts its sphere radius then). A source with
+    gaps needs ``null_km``, the height the globe stands at there. Returns the
+    map + the km at texel 0 and 255 so the renderer scales displacement to true
+    relief.
     """
     raster = open_height_raster(
         src, unit=unit, scale=scale, offset=offset, nodata=nodata
@@ -802,11 +844,12 @@ def open_displacement_source(
     return _bake_displacement(
         raster.samples,
         src.name,
+        alignment,
         scale=raster.scale,
         offset=raster.offset,
         nodata=raster.nodata,
         unit_km=raster.unit_km,
-        nodata_fill_km=nodata_fill_km,
+        null_km=null_km,
     )
 
 
@@ -828,14 +871,8 @@ def _gap_front(known: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 def repair_thin_gaps(elev: np.ndarray, finite: np.ndarray) -> int:
     """Fill narrow nodata slivers from their neighbours in place; return px fixed.
 
-    Global DEMs routinely ship a dead edge column or blank polar row (Schenk's
-    Enceladus, Magellan Venus). Sinking those to the flat fill cuts a canyon one
-    texel wide, which the cylindrical alignment shift can park mid-map — a lit
-    ridge with a shadow trench either side, visible from pole to pole.
-
     Only the advancing front is materialised as coordinates, so the extra
-    working set stays proportional to gap perimeter, not gap area — a
-    half-unmapped DEM like Io must not cost another whole-image array.
+    working set stays proportional to gap perimeter, not gap area.
     """
     h, w = elev.shape
     known = finite.copy()
@@ -871,9 +908,10 @@ def _box_average(
     offset: float,
     nodata: float | None,
     unit: float = 1.0,
-) -> np.ndarray:
+) -> tuple[np.ndarray, np.ndarray]:
     """The values ``(raw·scale + offset)·unit`` of a raster, box-averaged to
-    just above the widest tier. A block with no data at all is NaN.
+    just above the widest tier, and the share of each block that has data. A
+    block with none is NaN.
 
     Read in row-bands so peak RAM stays near one band: the Mars blend is
     10.6 GiB int16 and a whole-image float64 expansion would need ~43 GiB.
@@ -897,6 +935,7 @@ def _box_average(
         )
 
     out = np.empty((out_h, out_w), dtype=np.float32)
+    share = np.empty_like(out)
     crop_w = out_w * ds  # drop the ≤ds-1 ragged edge cols
     for oy0 in range(0, out_h, _AVERAGE_BAND_OUT_ROWS):
         oy1 = min(oy0 + _AVERAGE_BAND_OUT_ROWS, out_h)
@@ -910,52 +949,45 @@ def _box_average(
         sums = value.reshape(blocks).sum(axis=(1, 3))
         counts = valid.reshape(blocks).sum(axis=(1, 3))
         out[oy0:oy1] = np.where(counts > 0, sums / np.maximum(counts, 1), np.nan)
-    return out
+        share[oy0:oy1] = counts / ds**2
+    return out, share
 
 
 def _bake_displacement(
     mm: np.ndarray,
     src_name: str,
+    alignment: dict,
     *,
     scale: float,
     offset: float,
     nodata: float | None,
     unit_km: float,
-    nodata_fill_km: float | None,
-) -> tuple[Image.Image, float, float]:
-    """A height array as an 8-bit tile + its km range."""
-    out_elev = _box_average(
+    null_km: float | None,
+) -> tuple[Image.Image | HeightMap, float, float]:
+    """A height array as an 8-bit map + its km range."""
+    km, share = _box_average(
         mm, src_name, scale=scale, offset=offset, nodata=nodata, unit=unit_km
     )
     del mm
 
-    finite = np.isfinite(out_elev)
-    if finite.any():
-        lo = float(out_elev[finite].min())
-        hi = float(out_elev[finite].max())
-    else:
-        log.warning("%s: no valid height pixels; defaulting flat", src_name)
-        lo, hi = 0.0, 1.0
-    # Gaps sink to the lowest terrain by default; partial-coverage DEMs pass a
-    # datum-relative fill (0 km) so unmapped regions rest at the reference
-    # ellipsoid instead of the deepest basin.
-    fill = lo if nodata_fill_km is None else nodata_fill_km
-    n_gap = int((~finite).sum())
-    n_repaired = repair_thin_gaps(out_elev, finite) if n_gap else 0
-    if n_gap:
-        log.info(
-            "%s: %d/%d output px unmapped (%d interpolated, %d filled at %.3f km)",
-            src_name,
-            n_gap,
-            out_elev.size,
-            n_repaired,
-            n_gap - n_repaired,
-            fill,
+    known = np.isfinite(km)
+    if not known.any():
+        raise ValueError(f"{src_name}: no valid height samples")
+    lo, hi = float(km[known].min()), float(km[known].max())
+    if null_km is not None:
+        fields = (np.where(known, km * share, 0), share)
+        total, part = (
+            align_cylindrical(Image.fromarray(field), **alignment) for field in fields
         )
-    out_elev[~np.isfinite(out_elev)] = fill
-    norm = np.clip((out_elev - lo) / max(hi - lo, 1e-6), 0.0, 1.0)
-    gray = (norm * 255.0).astype(np.uint8)
-    return Image.fromarray(gray, mode="L").convert("RGB"), lo, hi
+        return HeightMap(total, part, lo, hi, null_km), lo, hi
+    if not known.all():
+        raise ValueError(
+            f"{src_name}: {int((~known).sum())} px have no height, and the entry "
+            "has no `null_km`"
+        )
+    norm = np.clip((km - lo) / max(hi - lo, 1e-6), 0.0, 1.0)
+    grey = Image.fromarray((norm * 255.0).astype(np.uint8))
+    return align_cylindrical(grey, **alignment).convert("RGB"), lo, hi
 
 
 def open_specular_source(src: Path) -> Image.Image:

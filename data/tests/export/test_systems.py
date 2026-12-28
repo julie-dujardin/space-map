@@ -561,6 +561,21 @@ class TestTilesBlock:
             -8.201,
             65.535,
         )
+        assert "null_km" not in block and "null_km" not in block["tiles"]
+
+    def test_a_height_map_with_gaps_states_where_the_globe_stands(self):
+        """A height of 0 is one too."""
+        heights = {
+            "id": "naif-501_displacement",
+            "source": "https://example.com/dem",
+            "organisation": "USGS",
+            "type": "cylindrical_displacement",
+            "displacement_bias_km": -3.1,
+            "displacement_scale_km": 20.0,
+            "null_km": 0,
+        }
+        block = displacement_block(heights | {"tiles": heights | self.DESCRIPTOR})
+        assert (block["null_km"], block["tiles"]["null_km"]) == (0, 0)
 
 
 class TestPatchObjectBundles:

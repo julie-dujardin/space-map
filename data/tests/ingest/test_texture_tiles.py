@@ -7,7 +7,7 @@ import time
 import zlib
 from dataclasses import replace
 from pathlib import Path
-from typing import cast
+from typing import ClassVar, cast
 
 import Imath
 import numpy as np
@@ -20,6 +20,9 @@ from scipy import ndimage
 from space_map_data.ingest.providers.textures import (
     TextureProcessor,
     config,
+    image_io,
+    processor,
+    save_webp,
     skybox,
     tiles,
 )
@@ -29,6 +32,7 @@ from space_map_data.ingest.providers.textures.image_io import (
     colour_values,
     open_height_raster,
 )
+from space_map_data.ingest.providers.textures.metadata import drawing_digest
 
 TILE = 16
 
@@ -245,9 +249,19 @@ class TestHeightCoding:
         coding = tiles.HeightCoding.for_range(0.0, 131.07, 1e-3, None)
         assert coding.step_km == pytest.approx(2e-3)
 
-    def test_gaps_sink_to_the_lowest_terrain_unless_told(self):
+    def test_a_gap_reads_as_the_lowest_terrain_unless_told(self):
         assert tiles.HeightCoding.for_range(-3.0, 4.0, 1e-3, None).fill_km == -3.0
         assert tiles.HeightCoding.for_range(-3.0, 4.0, 1e-3, 0.0).fill_km == 0.0
+
+    def test_a_pixel_half_measured_has_the_mean_of_that_half(self):
+        coding = tiles.HeightCoding.for_range(-3.0, 4.0, 1e-3, 0.0, nulls=True)
+        fields = np.array([[[1.0, 0.5], [1.0, 0.49], [0, 0], [-3, 1]]], np.float32)
+        rgb = coding.pack(fields)
+        assert rgb[0, :, 2].tolist() == [0, 255, 255, 0]
+        assert _decode_km(rgb, coding)[0] == pytest.approx([2.0, 0.0, 0.0, -3.0])
+        assert coding.unpack(rgb)[0] == pytest.approx(
+            np.array([[2, 1], [0, 0], [0, 0], [-3, 1]])
+        )
 
 
 class TestHeightPyramid:
@@ -273,35 +287,6 @@ class TestHeightPyramid:
         decoded = _decode_km(_stitch(tmp_path / "out", 0), coding) * 1000
         mean = metres.reshape(TILE, 2, 2 * TILE, 2).mean(axis=(1, 3))
         assert np.abs(decoded - mean).max() <= 0.51
-
-    def test_gaps_take_the_fill_height(self, tmp_path):
-        metres = np.zeros((2 * TILE, 4 * TILE), dtype=np.int16)
-        metres[:, 2 * TILE :] = 1000
-        metres[:, :TILE] = -32768
-        layer = _height_layer(metres)
-        lo, hi, gaps = tiles.height_range_km([layer])
-        coding = tiles.HeightCoding.for_range(lo, hi, 1e-3, 0.75)
-        tiles.PyramidBuilder("test", [layer], tmp_path / "out", 1, coding).build()
-
-        # Four columns on each side are thin enough to interpolate.
-        assert (lo, hi, gaps) == (0.0, 1.0, (TILE - 8) * 2 * TILE)
-        decoded = _decode_km(_stitch(tmp_path / "out", 1), coding)
-        assert decoded[0, TILE // 2] == pytest.approx(0.75)
-        assert decoded[0, 3 * TILE // 2] == 0.0
-
-    def test_dead_edge_column_does_not_cut_a_trench(self, tmp_path):
-        """Global DEMs often ship a blank last column, which sits on the
-        ±180° seam."""
-        metres = np.full((2 * TILE, 4 * TILE), 500, dtype=np.int16)
-        metres[:, -1] = -32768
-        layer = _height_layer(metres)
-        _lo, _hi, gaps = tiles.height_range_km([layer])
-        coding = tiles.HeightCoding.for_range(-1.0, 1.0, 1e-3, None)
-        tiles.PyramidBuilder("test", [layer], tmp_path / "out", 1, coding).build()
-
-        assert gaps == 0
-        decoded = _decode_km(_stitch(tmp_path / "out", 1), coding)
-        assert np.abs(decoded - 0.5).max() < 1e-6
 
     def test_inset_replaces_the_base_inside_its_band(self, tmp_path):
         base = _height_layer(np.zeros((2 * TILE, 4 * TILE), dtype=np.int16))
@@ -1941,6 +1926,166 @@ SCALE = {
 }
 LAYOUT = {"shape": [24, 64], "sample": "<i2", "scale": 0.1, "nodata": -1}
 BAND = [-67.5, 67.5]
+
+
+class TestNullHeights:
+    """Ground that nobody measured has no height, in the tiers and the tiles."""
+
+    ENTRY: ClassVar[dict] = {
+        "body": "naif-501",
+        "source": "https://example.com/dem",
+        "organisation": "USGS",
+        "type": "cylindrical_displacement",
+        "file": "dem.tif",
+        "null_km": 0,
+    }
+
+    @pytest.fixture(autouse=True)
+    def _exact(self, monkeypatch):
+        """Lossless tiers, one at the size of the source and one at half."""
+        monkeypatch.setattr(
+            processor,
+            "save_webp",
+            lambda *args, **kwargs: save_webp(*args, **kwargs | {"lossless": True}),
+        )
+        monkeypatch.setattr(config, "EXPORT_SIZES", [2 * TILE])
+        targets = [(2 * TILE, "low", None), (4 * TILE, "high", None)]
+        monkeypatch.setattr(config, "SIZE_TARGETS", targets)
+
+    def _build(self, monkeypatch, tmp_path, metres: np.ndarray, **extra):
+        """The folder of the tiles, their descriptor and that of the tiers."""
+        entry = {k: v for k, v in (self.ENTRY | extra).items() if v is not None}
+        proc = TestProcessTiles._processor(monkeypatch, tmp_path, [entry])
+        tifffile.imwrite(
+            tmp_path / "raw" / "dem.tif",
+            metres,
+            extratags=[(42113, "s", 0, "-32768", True)],
+        )
+        monkeypatch.setattr(proc, "_mark_texture_available", lambda *_: None)
+        proc._process_displacement(entry, force=True)
+        proc.process_tiles()
+        name = "naif-501_displacement"
+        tiers = json.loads((tmp_path / "textures" / name / "metadata.json").read_text())
+        meta = json.loads((tmp_path / "meta" / name / "metadata.json").read_text())
+        return tmp_path / "tiles" / name, meta, tiers
+
+    @staticmethod
+    def _tier(tmp_path, tier: str) -> np.ndarray:
+        path = tmp_path / "textures" / "naif-501_displacement" / f"{tier}.webp"
+        return np.asarray(Image.open(path).convert("RGBA"))
+
+    @staticmethod
+    def _metres() -> np.ndarray:
+        """Two gaps, one a pixel wide and one of a quarter of the globe."""
+        metres = _terrain(4 * TILE, 2 * TILE)
+        metres[:, 3 * TILE + 1] = metres[:, :TILE] = -32768
+        return metres
+
+    def test_a_gap_of_any_width_stays_null(self, tmp_path, monkeypatch):
+        metres = self._metres()
+        gaps = metres == -32768
+        out, meta, tiers = self._build(monkeypatch, tmp_path, metres)
+        assert meta["null_km"] == tiers["null_km"] == 0
+
+        rgb = _stitch(out, meta["max_level"])
+        assert np.array_equal(rgb[..., 2], np.where(gaps, 255, 0))
+        km = meta["displacement_bias_km"] + (
+            rgb[..., 0].astype(int) * 256 + rgb[..., 1]
+        ) * (meta["displacement_scale_km"] / tiles.HEIGHT_LEVELS)
+        assert np.abs(km - metres / 1000)[~gaps].max() < 1e-4
+        assert km[gaps] == pytest.approx(meta["displacement_bias_km"])
+
+        tier = self._tier(tmp_path, "high")
+        assert np.array_equal(tier[..., 3], np.where(gaps, 0, 255))
+        km = (
+            tiers["displacement_bias_km"]
+            + tier[..., 0] / 255 * (tiers["displacement_scale_km"])
+        )
+        half_step = tiers["displacement_scale_km"] / 510 + 1e-6
+        assert np.abs(km - np.where(gaps, 0, metres / 1000)).max() <= half_step
+
+    def test_blue_is_0_or_255_at_each_level_and_on_the_caps(
+        self, tmp_path, monkeypatch
+    ):
+        out, _, _ = self._build(monkeypatch, tmp_path, self._metres())
+        folders = [out / "0", out / "1", out / "north" / "1", out / "south" / "1"]
+        for folder in folders:
+            blues = [np.asarray(Image.open(p))[..., 2] for p in folder.rglob("*.webp")]
+            assert set(np.unique(blues)) == {0, 255}, folder
+
+    def test_a_mixed_block_averages_measured_samples_only(self, tmp_path, monkeypatch):
+        metres = np.full((2 * TILE, 4 * TILE), 1000, np.int16)
+        metres[0, 0] = 0
+        # One, two and three samples of a block of four.
+        metres[0, 20] = metres[0, 24:26] = metres[0, 28:30] = metres[1, 28] = -32768
+        metres[1, 20:22] = 400
+        metres[1, 24:26] = 200, 400
+        out, meta, _ = self._build(monkeypatch, tmp_path, metres)
+        coding = tiles.HeightCoding(meta["displacement_bias_km"], 1e-3, 0.0)
+        level = _stitch(out, 0)[0, 10:16:2]
+        assert level[:, 2].tolist() == [0, 0, 255]
+        assert _decode_km(level[None], coding)[0, :2] == pytest.approx([0.6, 0.3])
+
+    def test_the_range_does_not_depend_on_the_key(self, tmp_path, monkeypatch):
+        """Nor on a repair, which stays between the heights it reads."""
+        monkeypatch.setattr(config, "WEBP_MAX", 2 * TILE)
+        metres = self._metres()
+        metres[:, :TILE] = 0
+        keys = ("displacement_bias_km", "displacement_scale_km")
+        ranges = []
+        for how in ({}, {"null_km": None, "repair_gaps": True}):
+            _, meta, _ = self._build(monkeypatch, tmp_path, metres, **how)
+            ranges.append([meta[key] for key in keys])
+        assert ranges[0] == ranges[1]
+
+    def test_gaps_need_the_key(self, tmp_path, monkeypatch):
+        with pytest.raises(ValueError, match="has no `null_km`"):
+            self._build(monkeypatch, tmp_path, self._metres(), null_km=None)
+        # The tiers average the samples of a block, and here none is empty.
+        monkeypatch.setattr(config, "WEBP_MAX", 2 * TILE)
+        thin = np.where(np.arange(4 * TILE) == 9, -32768, _terrain(4 * TILE, 2 * TILE))
+        with pytest.raises(ValueError, match="32 samples have no height"):
+            self._build(monkeypatch, tmp_path, thin.astype(np.int16), null_km=None)
+
+    def test_a_repair_closes_thin_gaps_only(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(config, "WEBP_MAX", 2 * TILE)
+        repair = {"null_km": None, "repair_gaps": True}
+        metres = np.full((2 * TILE, 4 * TILE), 500, np.int16)
+        metres[:, -1] = -32768
+        out, meta, tiers = self._build(monkeypatch, tmp_path, metres, **repair)
+        assert not _stitch(out, meta["max_level"]).any()
+        assert "null_km" not in meta and "null_km" not in tiers
+        metres[:, 20:31] = -32768
+        with pytest.raises(ValueError, match="have no height"):
+            self._build(monkeypatch, tmp_path, metres, **repair)
+
+    def test_only_an_entry_with_the_key_gets_a_new_version(self, monkeypatch):
+        plain = {k: v for k, v in self.ENTRY.items() if k != "null_km"}
+        repaired = plain | {"repair_gaps": True}
+        assert drawing_digest(plain) is drawing_digest(repaired) is None
+        assert drawing_digest(self.ENTRY) != drawing_digest(self.ENTRY | {"null_km": 1})
+        before = [drawing_digest(e) for e in (self.ENTRY, plain | {"height_unit": "m"})]
+        monkeypatch.setattr(image_io, "NULL_RECIPE", image_io.NULL_RECIPE + 1)
+        after = [drawing_digest(e) for e in (self.ENTRY, plain | {"height_unit": "m"})]
+        assert [a == b for a, b in zip(before, after, strict=True)] == [False, True]
+
+    def test_the_version_of_a_pyramid_without_the_key_stands(
+        self, tmp_path, monkeypatch
+    ):
+        signatures = []
+        real = tiles.signature_version
+
+        def version(signature: dict) -> str:
+            signatures.append(signature)
+            return real(signature)
+
+        monkeypatch.setattr(tiles, "signature_version", version)
+        whole = _terrain(4 * TILE, 2 * TILE)
+        for how in ({"null_km": None}, {"null_km": None, "repair_gaps": True}, {}):
+            self._build(monkeypatch, tmp_path, whole, **how)
+        plain, repaired, nulls = signatures
+        assert plain == repaired
+        assert nulls == plain | {"null": {"recipe": tiles.NULL_RECIPE, "km": 0}}
 
 
 class TestValuePyramid:

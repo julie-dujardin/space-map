@@ -21,6 +21,9 @@ bodies:
   attribution: "NASA/USGS — MGS MOLA + Mars Express HRSC blended global DEM (200 m/px). Elevation relative to the areoid."
   file: Mars_HRSC_MOLA_BlendDEM_Global_200mp_v2.tif
   type: cylindrical_displacement
+  # A part of one column at 180° is empty. It is not in the version of the
+  # pyramid: a rebuild draws the same tiles.
+  repair_gaps: true
   layer:
     kind: relief
     name: elevation

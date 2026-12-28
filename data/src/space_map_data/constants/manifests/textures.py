@@ -391,6 +391,26 @@ def _check_datum(datum: object, absolute_radius: bool, where: str) -> None:
         )
 
 
+def check_heights(entry: dict, where: str) -> None:
+    """Check what an entry says of the gaps in its heights: `null_km`, the
+    height the globe stands at where there is none, or `repair_gaps: true`,
+    which takes gaps of a few pixels from the ground around them."""
+    keys = entry.keys() & {"null_km", "repair_gaps"}
+    if not keys:
+        return
+    if entry.get("type") != _HEIGHT_TYPE or len(keys) > 1:
+        raise ValueError(f"{where}: `null_km` or `repair_gaps` is for a height map")
+    if "repair_gaps" in entry:
+        if entry["repair_gaps"] is not True:
+            raise ValueError(f"{where}: `repair_gaps` is true or left out")
+        return
+    if type(entry["null_km"]) not in (int, float):
+        raise ValueError(f"{where}: `null_km` is a height in km")
+    # Both blend heights, and the tiles of a patch need blue for them.
+    if extra := entry.keys() & {"insets", "patches"}:
+        raise ValueError(f"{where}: `null_km` with `{min(extra)}`")
+
+
 def check_layer(entry: dict, where: str) -> None:
     """Check the `variant` of an entry, and its `layer` if it is an instrument
     layer: a map that the reader chooses, and that is never the default or a
@@ -657,6 +677,7 @@ def load_entries(textures_dir: Path) -> list[dict]:
             where = f"{manifest.name}: {entry.get('body')!r}"
             check_observers(entry, where)
             check_layer(entry, where)
+            check_heights(entry, where)
             entry["_source_dir"] = source_dir
         entries.extend(valid)
     check_impressions(entries)

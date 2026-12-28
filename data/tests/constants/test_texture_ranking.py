@@ -13,6 +13,7 @@ import pytest
 from space_map_data.constants.manifests.textures import (
     ALT_INFIX,
     LAYER_INFIX,
+    check_heights,
     check_impressions,
     check_layer,
     layer_files,
@@ -121,6 +122,23 @@ class TestCheckLayer:
             check_layer(good | {"tiles": "only"}, "x")
         with pytest.raises(ValueError, match="not for a relief"):
             check_layer(good | {"colour_from_scale": True}, "x")
+
+    def test_what_an_entry_says_of_gaps_in_its_heights(self):
+        entry = _entry("naif-499", "dem.tif") | {"type": "cylindrical_displacement"}
+        for good in ({}, {"null_km": 0}, {"null_km": 445.9}, {"repair_gaps": True}):
+            check_heights(entry | good, "x")
+        for bad, reason in (
+            ({"null_km": "0"}, "a height in km"),
+            ({"null_km": True}, "a height in km"),
+            ({"null_km": None}, "a height in km"),
+            ({"null_km": 0, "insets": []}, "with `insets`"),
+            ({"null_km": 0, "patches": []}, "with `patches`"),
+            ({"null_km": 0, "repair_gaps": True}, "for a height map"),
+            ({"null_km": 0, "type": "cylindrical"}, "for a height map"),
+            ({"repair_gaps": False}, "true or left out"),
+        ):
+            with pytest.raises(ValueError, match=reason):
+                check_heights(entry | bad, "x")
 
     def test_a_relief_of_whole_radii_names_its_datum(self):
         entry = _entry("naif-499", "dem.tif") | {"type": "cylindrical_displacement"}

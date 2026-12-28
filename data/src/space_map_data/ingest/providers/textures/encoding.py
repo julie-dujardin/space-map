@@ -50,6 +50,7 @@ def save_webp(
     path: Path,
     lossless: bool,
     max_bytes: int | None = config.MAX_FILE_BYTES,
+    exact: bool = False,
 ) -> dict:
     """Save ``img`` as WebP, honoring an optional hard size cap.
 
@@ -60,9 +61,10 @@ def save_webp(
     ``MIN_DIM_AFTER_SHRINK`` (at which point we give up and keep the last
     best-effort output). Lossless saves skip the degradation loop — if a
     lossless save overflows the cap the caller needs to downsize the source.
+    ``exact`` keeps the colour under clear pixels.
     """
     if lossless or max_bytes is None:
-        img.save(path, "webp", **webp_kwargs(lossless))
+        img.save(path, "webp", exact=exact, **webp_kwargs(lossless))
         size = path.stat().st_size
         if max_bytes is not None and size > max_bytes:
             log.warning(
@@ -87,7 +89,7 @@ def save_webp(
     quality = 80
     size = 0
     while True:
-        current.save(path, "webp", quality=quality)
+        current.save(path, "webp", quality=quality, exact=exact)
         size = path.stat().st_size
         if size <= max_bytes:
             break

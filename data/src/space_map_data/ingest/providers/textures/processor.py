@@ -9,7 +9,7 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from functools import cached_property
+from functools import cached_property, partial
 from pathlib import Path
 
 import numpy as np
@@ -44,6 +44,7 @@ from .alignment import align_cylindrical, entry_alignment
 from .encoding import resize, save_webp, size_target, tier_for_size
 from .image_io import (
     ChunkedTiff,
+    HeightMap,
     colour_ramp,
     colour_values,
     mend_column,
@@ -435,7 +436,7 @@ class TextureProcessor:
 
     def _export(
         self,
-        img: Image.Image,
+        img: Image.Image | HeightMap,
         object_id: str,
         out_dir: Path,
         filename_suffix: str = "",
@@ -452,12 +453,16 @@ class TextureProcessor:
         sizes.append(capped)
 
         exports: dict[str, dict] = {}
+        nulls = isinstance(img, HeightMap)
+        draw = img.resized if isinstance(img, HeightMap) else partial(resize, img)
 
         for size in sizes:
             tier = tier_for_size(size)
-            resized = resize(img, size)
             rec = save_webp(
-                resized, out_dir / f"{tier}{filename_suffix}.webp", lossless=False
+                draw(size),
+                out_dir / f"{tier}{filename_suffix}.webp",
+                lossless=False,
+                exact=nulls,
             )
             exports[tier] = rec
 
@@ -478,9 +483,10 @@ class TextureProcessor:
             largest_rec = exports[max(exports, key=lambda t: exports[t]["width"])]
             if largest_rec["size_bytes"] < 300 * 1024:
                 exports["high"] = save_webp(
-                    resize(img, largest_rec["width"]),
+                    draw(largest_rec["width"]),
                     out_dir / f"high{filename_suffix}.webp",
                     lossless=True,
+                    exact=nulls,
                 )
 
         return exports
@@ -1038,6 +1044,11 @@ class TextureProcessor:
                 "alignment": entry_alignment(alpha),
                 "quality": config.TILE_ALPHA_QUALITY,
             }
+        if "null_km" in entry:
+            signature["null"] = {
+                "recipe": tiles.NULL_RECIPE,
+                "km": entry["null_km"],
+            }
         if light is not None:
             signature["light_gamma"] = light.gamma
         if coloured:
@@ -1168,7 +1179,12 @@ class TextureProcessor:
                         chunked=tiles.is_compressed(path),
                     )
                     quanta.append(tiles.height_quantum_km(raster))
-                    layers.append(tiles.height_layer(raster, placement))
+                    layers.append(
+                        replace(
+                            tiles.height_layer(raster, placement),
+                            repair=bool(entry.get("repair_gaps")),
+                        )
+                    )
                 elif light is not None:
                     layers.append(tiles.open_light_layer(path, placement))
                 elif coloured:
@@ -1214,9 +1230,16 @@ class TextureProcessor:
                 ]
             if is_height:
                 lo, hi, gaps = tiles.height_range_km(layers)
+                nulls = "null_km" in entry
+                if gaps and not nulls:
+                    raise ValueError(
+                        f"{pyramid_id}: {gaps} samples have no height, and the "
+                        "entry has no `null_km`"
+                    )
                 coding = tiles.HeightCoding.for_range(
-                    lo, hi, min(quanta), entry.get("nodata_fill_km")
+                    lo, hi, min(quanta), entry.get("nodata_fill_km"), nulls
                 )
+                layers = [replace(layer, shares=nulls) for layer in layers]
                 log.info(
                     "%s: %.3f..%.3f km in %.2f m steps, %d source px unmapped",
                     pyramid_id,
@@ -1285,6 +1308,8 @@ class TextureProcessor:
             metadata["displacement_bias_km"] = coding.bias_km
             metadata["displacement_scale_km"] = coding.step_km * tiles.HEIGHT_LEVELS
             metadata["absolute_radius"] = bool(entry.get("absolute_radius", False))
+            if coding.nulls:
+                metadata["null_km"] = entry["null_km"]
         if light is not None:
             metadata["light_gamma"] = light.gamma
         meta_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1698,14 +1723,14 @@ class TextureProcessor:
         out_dir.mkdir(parents=True, exist_ok=True)
         img, elev_min_km, elev_max_km = open_displacement_source(
             src,
+            entry_alignment(entry),
             unit=entry.get("height_unit", "m"),
             scale=entry.get("height_scale"),
             offset=entry.get("height_offset"),
             nodata=entry.get("height_nodata"),
-            nodata_fill_km=entry.get("nodata_fill_km"),
+            null_km=entry.get("null_km"),
         )
-        source_dims = [img.width, img.height]
-        img = align_cylindrical(img, **entry_alignment(entry))
+        source_dims = list(img.size)
         exports = self._export(img, object_id, out_dir)
         self._prune_stale_tiers(out_dir, exports, object_id)
 
@@ -1723,6 +1748,7 @@ class TextureProcessor:
                 "displacement_bias_km": elev_min_km,
                 "displacement_scale_km": elev_max_km - elev_min_km,
                 "absolute_radius": bool(entry.get("absolute_radius", False)),
+                **({"null_km": entry["null_km"]} if "null_km" in entry else {}),
             },
         )
         log.info(
