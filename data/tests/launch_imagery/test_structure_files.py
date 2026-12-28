@@ -184,7 +184,9 @@ class TestLidar:
         assert listed["nodes"] == [name]
         assert lidar.nodes_over(listed, ground) == [name]
         assert not lidar.nodes_over(listed, AREA)
-        assert lidar.node_url("NZ23_Hawkes", name).endswith(f"/NZ23_Hawkes/{name}.laz")
+        file = _client(lambda asked: httpx.Response(200, text=asked.url.path))
+        content = lidar.fetch(file, "NZ23_Hawkes", listed, name)
+        assert content.endswith(f"/NZ23_Hawkes/{name}.laz".encode())
 
     def test_the_smallest_nodes_are_for_buildings_alone(self):
         west, south, east, north = AREA.bounds

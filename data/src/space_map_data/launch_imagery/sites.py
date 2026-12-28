@@ -69,9 +69,11 @@ _PAD_ERROR_DEG = 0.01
 
 # Collections of photos: LINZ's of a region, the GSI's yearly tiles, the part of
 # the NGS's survey of the coasts that has the south of Texas, Spain's, France's,
-# and NOAA's copy of NAIP for Hawaii.
+# NOAA's copy of NAIP for Hawaii, and Switzerland's with the first year of its near
+# infrared.
 LINZ, GSI, NGS, PNOA = "hawkes-bay", "nendophoto", "GC2601a", "PNOA"
 BD_ORTHO, NAIP_HAWAII = "bd-ortho", "HI_NAIP_2021_9668"
+SWISSIMAGE, _SWISS_INFRARED = "swissimage-dop10", 2026
 # The finest level that the edge of the water is read at.
 _EDGE_LEVEL = 15
 
@@ -96,6 +98,8 @@ class Photo:
 
     @property
     def has_infrared(self) -> bool:
+        if self.collection == SWISSIMAGE:
+            return self.year >= _SWISS_INFRARED
         return self.collection not in (GSI, NGS, PNOA)
 
     @property
@@ -219,6 +223,21 @@ def _bd_ortho(year: int, seasons: tuple[str, ...]) -> Photo:
         license="Licence Ouverte 2.0",
         # The licence asks for the source and its date.
         attribution=f"Imagery: IGN, BD ORTHO® {year}. Edited by Space Map.",
+    )
+
+
+def _swissimage(year: int, metres: float, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=SWISSIMAGE,
+        year=year,
+        level=16,
+        # 0.25 over the Alps, though its files have pixels of 0.1 there too.
+        metres=metres,
+        seasons=seasons,
+        source="https://www.swisstopo.admin.ch/en/orthoimage-swissimage-10",
+        organisation="swisstopo",
+        license="OGD swisstopo",
+        attribution=f"Imagery: ©swisstopo, SWISSIMAGE {year}. Edited by Space Map.",
     )
 
 

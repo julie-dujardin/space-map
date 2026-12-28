@@ -20,6 +20,7 @@ from space_map_data.launch_imagery.sites import (
     ImagerySite,
     Photo,
     _naip,
+    _swissimage,
 )
 from space_map_data.launch_imagery.store import Store
 from space_map_data.launch_imagery.structures import lidar, pack, terrain, tiles
@@ -1114,6 +1115,13 @@ class TestCredits:
         assert "this work has been derived is owned by" in named["NIWA"]
         assert "USGS" not in named
         assert "lidar of NIWA (CC BY 4.0), edited" in photo_attribution(files, site)
+
+    def test_knows_a_cloud_of_any_year_by_its_name(self, files_of):
+        files = files_of("OpenStreetMap", cloud="swisssurface3d-2022")
+        works = structure_credits(files, self._site(_swissimage(2023, 0.1, ("Q3",))))
+        lines = [w["attribution"] for w in works if w["organisation"] == "swisstopo"]
+        assert len(lines) == 2
+        assert all("©swisstopo" in line for line in lines)
 
     def test_a_photo_of_another_collection_has_its_own_years(self, files_of):
         photo = replace(_NGS_2026, year=2025, attribution="NGS, 2025.")

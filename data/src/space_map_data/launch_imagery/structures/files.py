@@ -129,13 +129,14 @@ class StructureFiles:
                 )
                 content = json.dumps(listed | self._asked(blocks))
                 write_atomic(self._list(cloud), content.encode())
-            nodes = self._listed(cloud)["nodes"]
+            listed = self._listed(cloud)
+            nodes = listed["nodes"]
             todo = nodes if force else self._missing_nodes(cloud, blocks)
             log.info("%s: %d files of %s to fetch", self.folder.name, len(todo), cloud)
 
-            def fetch(node: str, cloud: str = cloud) -> None:
-                url = lidar.node_url(cloud, node)
-                write_atomic(self._node(cloud, node), fetched(client, url))
+            def fetch(node: str, cloud: str = cloud, listed: dict = listed) -> None:
+                content = lidar.fetch(client, cloud, listed, node)
+                write_atomic(self._node(cloud, node), content)
 
             with ThreadPoolExecutor(_WORKERS) as pool:
                 list(pool.map(fetch, todo))

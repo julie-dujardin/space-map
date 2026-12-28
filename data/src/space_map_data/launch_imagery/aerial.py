@@ -9,6 +9,7 @@
   mosaic of Maunakea, half of it under snow.
 - The IGN of Spain has a WMS with a layer for each year, without near infrared.
 - The IGN of France has one too, with a second layer for the near infrared.
+- swisstopo has files of a square kilometre, with near infrared from 2026 on.
 """
 
 import io
@@ -18,6 +19,7 @@ import threading
 import time
 from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from functools import lru_cache, partial
 
 import cv2
@@ -38,6 +40,7 @@ from space_map_data.download.downloader import DownloadError, transient_wait
 
 from .grid import Box
 from .sites import BD_ORTHO, GSI, LINZ, NAIP_HAWAII, NGS, PNOA, Photo
+from .squares import PHOTOS
 
 # The photo hosts get two connections at most.
 WORKERS = 2
@@ -124,7 +127,12 @@ def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], B
         return _windows(photo, client, ground)
     if photo.collection == BD_ORTHO:
         return _orthos(photo, client, ground)
-    known = {LINZ: _sheets, NGS: _squares, NAIP_HAWAII: _quarters}
+    known = {
+        LINZ: _sheets,
+        NGS: _squares,
+        NAIP_HAWAII: _quarters,
+        **dict.fromkeys(PHOTOS, _kilometres),
+    }
     files = known.get(photo.collection, _items)
     return partial(
         _from_files, photo, client.headers["User-Agent"], files(photo, client, ground)
@@ -150,8 +158,8 @@ def _from_files(
             ),
             _opened(f"/vsicurl/{link}", photo.has_infrared) as source,
         ):
-            # NAIP's have no alpha. That of the others is their last band.
-            alpha = photo.has_infrared and source.count == 4
+            # A file has alpha as its last band, or no more than its colours.
+            alpha = source.count == (4 if photo.has_infrared else 3)
             with warped(source, box, Resampling.cubic, alpha) as view:
                 values = view.read([1, 2, 3, view.count])
             take = (values[3] >= 128) & (colour[3] == 0)
@@ -287,6 +295,32 @@ def nz_sheets(box: Box, scale: int) -> list[str]:
             for column in columns
         ]
     return names
+
+
+def _kilometres(
+    photo: Photo, client: httpx.Client, ground: Box
+) -> Callable[[Box], Iterator[str]]:
+    """The links of the files of a square kilometre on a tile, as the mosaic was in
+    the year of the photo: the newest file of each square by then."""
+    product = PHOTOS[photo.collection]
+    there = [
+        file
+        for file in product.files(client, ground)
+        if file.year <= photo.year
+        and replace(photo, year=file.year).has_infrared == photo.has_infrared
+    ]
+    if photo.year not in {file.year for file in there}:
+        raise DownloadError(f"no {photo.collection} of {photo.year} on {ground}")
+    newest = {
+        file.square: file.url for file in sorted(there, key=lambda file: file.year)
+    }
+
+    def files(tile: Box) -> Iterator[str]:
+        for square in sorted(product.squares(tile)):
+            if square in newest:
+                yield newest[square]
+
+    return files
 
 
 def _squares(

@@ -11,7 +11,7 @@ _OPENSTREETMAP = "OpenStreetMap"
 # That of the themes of Overture that the outlines are from.
 _ODBL = "ODbL 1.0"
 _CANOPY = "https://registry.opendata.aws/dataforgood-fb-forestsv2/"
-# What is known of a point cloud by its name, and of all others.
+# What is known of a point cloud by its name, without its year, and of all others.
 _LIDARS = {
     "NZ23_Hawkes": {
         "organisation": "NIWA",
@@ -22,6 +22,13 @@ _LIDARS = {
         "New Zealand 2023 - 2024, through OpenTopography (CC BY 4.0). Copyright in "
         "the underlying dataset from which this work has been derived is owned by "
         "National Institute of Water and Atmospheric Research Limited (NIWA).",
+    },
+    "swisssurface3d": {
+        "organisation": "swisstopo",
+        "source": "https://www.swisstopo.admin.ch/en/height-model-swisssurface3d",
+        "license": "OGD swisstopo",
+        "attribution": "Heights and trees: ©swisstopo, swissSURFACE3D. Edited by "
+        "Space Map.",
     },
 }
 _USGS = {
@@ -73,7 +80,7 @@ def structure_credits(files: StructureFiles, site: ImagerySite) -> list[dict]:
             if (day := files.bdtopo_updated)
             else []
         ),
-        _LIDARS.get(files.structures.lidar, _USGS)
+        (_own_lidar(files.structures) or _USGS)
         if files.structures.lidar
         else {
             "organisation": "Meta and World Resources Institute",
@@ -124,7 +131,7 @@ def photo_attribution(files: StructureFiles, site: ImagerySite) -> str:
     """The credit line of a photo whose buildings are put upright."""
     outlines = ["© OpenStreetMap contributors (ODbL)", *_other_sources(files)]
     lidar = "the USGS 3D Elevation Program"
-    if own := _LIDARS.get(files.structures.lidar):
+    if own := _own_lidar(files.structures):
         lidar = f"{own['organisation']} ({own['license']}), edited"
     lines = " ".join(line for _, line in _pictures(files.structures, site))
     heights = (
@@ -140,6 +147,11 @@ def photo_attribution(files: StructureFiles, site: ImagerySite) -> str:
         f"{lines} Buildings put upright with "
         f"outlines of {', '.join(outlines)}, through Overture Maps{own}{heights}."
     )
+
+
+def _own_lidar(structures: Structures) -> dict | None:
+    """What is known of its point cloud, if that is not of the USGS."""
+    return _LIDARS.get((structures.lidar or "").partition("-")[0])
 
 
 def _pictures(structures: Structures, site: ImagerySite) -> list[tuple[Photo, str]]:
