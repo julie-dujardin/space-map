@@ -6346,7 +6346,6 @@
   lon: 41.58714
   country: RU
   kind: radio
-  aperture_m: 576
   first_light: "1974-07-12"
 - slug: baksan
   name: Baksan Neutrino Observatory
