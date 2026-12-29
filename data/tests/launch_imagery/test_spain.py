@@ -1,17 +1,20 @@
 import io
 import json
+from dataclasses import replace
 
 import httpx
 import laspy
 import numpy as np
 import pytest
 import rasterio
+from PIL import Image
 from pyproj import CRS
 from rasterio.transform import from_origin
 
-from space_map_data.launch_imagery import sites
+from space_map_data.download.downloader import DownloadError
+from space_map_data.launch_imagery import aerial, sites
 from space_map_data.launch_imagery.grid import Box
-from space_map_data.launch_imagery.sites import ImagerySite
+from space_map_data.launch_imagery.sites import PNOA_NEWEST, ImagerySite
 from space_map_data.launch_imagery.squares import CLOUDS, ICGC, REDIAM
 from space_map_data.launch_imagery.structures import lidar, outlines
 from space_map_data.launch_imagery.structures.config import Flight, Structures
@@ -87,6 +90,38 @@ class TestHeightModels:
         (top,) = np.flatnonzero(heights == 2195)
         assert np.asarray(cloud.x)[top] == east * 1000 + 0.5
         assert np.asarray(cloud.y)[top] == north * 1000 + 999.5
+
+
+class TestNewestPhotos:
+    PHOTO = sites._pnoa(2025, 0.15, ("Q2",), PNOA_NEWEST)
+    TILE = Box.of_tiles(14, 16151, 4803, 16151, 4803)
+
+    @staticmethod
+    def _answer(request: httpx.Request) -> httpx.Response:
+        """A photo of June 2025, by the index of the mosaic."""
+        asked = request.url.params
+        if asked["REQUEST"] == "GetFeatureInfo":
+            assert asked["LAYERS"] == asked["QUERY_LAYERS"] == "OI.MosaicElement"
+            assert asked["BBOX"] == ",".join(map(str, TestNewestPhotos.TILE.bounds))
+            return httpx.Response(200, text="    FECHA = '2025-06'\n")
+        assert asked["LAYERS"] == "OI.OrthoimageCoverage"
+        file = io.BytesIO()
+        size = int(asked["WIDTH"]), int(asked["HEIGHT"])
+        Image.new("RGBA", size, (90, 80, 70, 255)).save(file, "png")
+        return httpx.Response(200, content=file.getvalue())
+
+    def test_shows_a_tile_of_the_year(self):
+        with httpx.Client(transport=httpx.MockTransport(self._answer)) as client:
+            (colour,) = aerial.reader(self.PHOTO, client, self.TILE)(self.TILE)
+        assert colour.shape == (4, *self.TILE.at(16).shape)
+        assert (colour == np.array([90, 80, 70, 1])[:, None, None]).all()
+
+    def test_a_tile_of_another_year_is_refused(self):
+        photo = replace(self.PHOTO, year=2022)
+        with httpx.Client(transport=httpx.MockTransport(self._answer)) as client:
+            read = aerial.reader(photo, client, self.TILE)
+            with pytest.raises(DownloadError, match="no PNOA-MA of 2022"):
+                read(self.TILE)
 
 
 class TestCredits:

@@ -7,7 +7,8 @@
   near infrared: a public bucket has a file for each 45 seconds of arc.
 - NOAA has NAIP for Hawaii. The Planetary Computer lacks Maui, and has an older
   mosaic of Maunakea, half of it under snow.
-- The IGN of Spain has a WMS with a layer for each year, without near infrared.
+- The IGN of Spain has a WMS with a layer for each year, without near infrared, and
+  one with the newest photos.
 - The IGN of France has one too, with a second layer for the near infrared, and so
   have PDOK for the Netherlands, Wallonia, and Flanders, whose photo has Brussels.
 - swisstopo has files of a square kilometre, with near infrared from 2026 on.
@@ -81,6 +82,7 @@ from .sites import (
     ONTARIO,
     ORTHO_HR,
     PNOA,
+    PNOA_NEWEST,
     PRINTEMPS,
     TUSCANY,
     Photo,
@@ -148,6 +150,7 @@ _WMS_SIDE = 1024
 # How a PNG and a JPEG start.
 _PICTURES = b"\x89PNG", b"\xff\xd8"
 
+_PNOA_NEWEST = "https://www.ign.es/wms-inspire/pnoa-ma"
 _PDOK = "https://service.pdok.nl/hwh/luchtfoto"
 _SPW = "https://geoservices.wallonie.be/arcgis/services/IMAGERIE/ORTHO_{}_PRINTEMPS"
 _FLANDERS = "https://geo.api.vlaanderen.be/OMZ/wms"
@@ -155,6 +158,7 @@ _PORTUGAL = "https://geo.dgterritorio.gov.pt/wms/ortos{}"
 # The WMS and the layer of the colours of a year, and those of its near infrared.
 _WMS = {
     PNOA: (("https://www.ign.es/wms/pnoa-historico", "PNOA{}"),),
+    PNOA_NEWEST: ((_PNOA_NEWEST, "OI.OrthoimageCoverage"),),
     ESTRIE: (
         (
             "https://servicesmatriciels.mern.gouv.qc.ca/erdas-iws/ogc/wms/Imagerie",
@@ -222,6 +226,8 @@ def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], B
     """What fetches a block of ``photo``, which is a tile on ``ground``."""
     if photo.collection in (GSI, ACT):
         return _Tiles(photo, client)
+    if photo.collection == PNOA_NEWEST:
+        return _newest(photo, client, ground)
     if photo.collection in _WMS:
         return _windows(photo, client, ground)
     if photo.collection == BD_ORTHO:
@@ -912,6 +918,36 @@ def _windows(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box],
 
     layers = [partial(shown, *layer) for layer in _WMS[photo.collection]]
     return _layered(photo, ground, *layers, opaque=opaque)
+
+
+def _newest(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], Block]:
+    """The newest photos of Spain. A region has a new one every few years, so each tile
+    is checked for the year."""
+    read, layer = _windows(photo, client, ground), "OI.MosaicElement"
+
+    def checked(tile: Box) -> Block:
+        asked = {
+            "SERVICE": "WMS",
+            "VERSION": "1.1.1",
+            "REQUEST": "GetFeatureInfo",
+            "LAYERS": layer,
+            "QUERY_LAYERS": layer,
+            "STYLES": "",
+            "SRS": tile.crs,
+            "BBOX": ",".join(map(str, tile.bounds)),
+            "WIDTH": 101,
+            "HEIGHT": 101,
+            "X": 50,
+            "Y": 50,
+            "FORMAT": "image/png",
+            "INFO_FORMAT": "text/plain",
+        }
+        said = fetched(client, str(httpx.URL(_PNOA_NEWEST, params=asked))).decode()
+        if f"FECHA = '{photo.year}-" not in said:
+            raise DownloadError(f"no {photo.collection} of {photo.year} on {tile}")
+        return read(tile)
+
+    return checked
 
 
 def _orthos(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], Block]:

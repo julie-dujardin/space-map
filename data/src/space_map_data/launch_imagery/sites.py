@@ -77,7 +77,9 @@ GSI, ACT = "nendophoto", "ACT_Aerial_Imagery_202512"
 NAIP_HAWAII = "HI_NAIP_2021_9668"
 # The part of the survey of the coasts that has the south of Texas.
 NGS = "GC2601a"
-PNOA, BD_ORTHO = "PNOA", "bd-ortho"
+# The layers of a year, and the newest photos: those of a year can be there alone.
+PNOA, PNOA_NEWEST = "PNOA", "PNOA-MA"
+BD_ORTHO = "bd-ortho"
 # With the first year of its near infrared.
 SWISSIMAGE, _SWISS_INFRARED = "swissimage-dop10", 2026
 NRW, BAVARIA, BRANDENBURG = "dop10-nw", "dop20-by", "dop20-bb"
@@ -127,8 +129,8 @@ class Photo:
             return self.year >= _SWISS_INFRARED
         if self.collection == MAARUUM:
             return self.year <= _ESTONIAN_INFRARED
-        without = GSI, NGS, PNOA, ESTRIE, ACT, BAVARIA, HESSE
-        return self.collection not in (*without, *BEV)
+        others = GSI, NGS, PNOA, PNOA_NEWEST, ESTRIE, ACT, BAVARIA, HESSE, *BEV
+        return self.collection not in others
 
     @property
     def edge_level(self) -> int:
@@ -230,9 +232,11 @@ def _gsi(year: int, seasons: tuple[str, ...]) -> Photo:
     )
 
 
-def _pnoa(year: int, metres: float, seasons: tuple[str, ...]) -> Photo:
+def _pnoa(
+    year: int, metres: float, seasons: tuple[str, ...], collection: str = PNOA
+) -> Photo:
     return Photo(
-        collection=PNOA,
+        collection=collection,
         year=year,
         level=16,
         metres=metres,
