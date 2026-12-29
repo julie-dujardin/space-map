@@ -240,7 +240,7 @@ class TestLidar:
                 roof = 10 <= row < 20 and 10 <= column < 20
                 points.append((*place, 15.0 if roof else 5.0, 6 if roof else 2))
                 if row == column == 30:
-                    points.append((*place, 900.0, 18))
+                    points += [(*place, 900.0, kind) for kind in (7, 18, 23)]
         _cloud(tmp_path / "a.laz", points, crs)
         top, low = lidar.cells([tmp_path / "a.laz"], box)
         heights = lidar.heights(top, lidar.ground(low))

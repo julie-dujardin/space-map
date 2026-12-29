@@ -44,8 +44,8 @@ _SHEETS = {
     "NZ21_South": (1000, "CL2_{0}_2020_{1}_{2}"),
 }
 _ZIP = b"PK"
-# Classes of the points: the ground, and what is noise.
-_GROUND, _NOISE = 2, (7, 18)
+# Classes of the points: the ground, and what is noise or what a survey took back.
+_GROUND, _NOISE = 2, (7, 18, 23)
 _CHUNK = 4_000_000
 # The least side of the nodes that all ground has, in metres of web Mercator:
 # with them it has some four points for each square metre. And the degrees

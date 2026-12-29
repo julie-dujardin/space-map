@@ -742,6 +742,12 @@ class TestCheck:
         with pytest.raises(ValueError, match="no outline gone"):
             self._check(_Site([self.GANTRY], **{name: (("gone", 3, -4),)}))
 
+    def test_names_a_height_of_neither_a_building_nor_a_tank(self):
+        tank = self.PAD | {"id": "tank"}
+        self._check(_Site([self.GANTRY], [tank], heights=(("id", 9), ("tank", 6))))
+        with pytest.raises(ValueError, match="no outline tank"):
+            self._check(_Site([self.GANTRY], heights=(("tank", 6),)))
+
     def test_names_a_solar_telescope_that_is_gone(self):
         telescope = SolarTelescope("gone", (0, 0), 11, 31, 38, 180, 32, 11, 9, 33)
         with pytest.raises(ValueError, match="no outline gone"):

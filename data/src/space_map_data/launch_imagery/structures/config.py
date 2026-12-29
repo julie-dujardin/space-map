@@ -1,5 +1,6 @@
 """The sites with surveyed structures, and what was measured for each one."""
 
+import math
 from dataclasses import dataclass, replace
 
 from ..grid import Box
@@ -218,8 +219,8 @@ class Model:
     # The longitude, the latitude and the metres across of the ground on which the
     # photo shows the real thing.
     pictured: tuple[float, float, float] | None = None
-    # Degrees that its dish is tipped down from how the file has it, on its x axis:
-    # the dish then faces 90 degrees clockwise of ``heading``.
+    # Degrees that its dish is tipped down from how the file has it. That of Green
+    # Bank then faces 90 degrees clockwise of ``heading``, and NASA's along it.
     tip: float = 0
 
 
@@ -247,7 +248,7 @@ class Structures:
     stood: tuple[Stood, ...] = ()
     # The point cloud for the ground that ``lidar`` lacks.
     older_lidar: str | None = None
-    # Metres of buildings in the photo, by id, where the map has another height.
+    # Metres of buildings and tanks, by id, where the map has another height or none.
     heights: tuple[tuple[str, float], ...] = ()
     # Metres east and north from where the map has an outline, by id, to where the
     # lidar has the building. Then the metres across of a dome that the map has
@@ -1729,6 +1730,132 @@ MOUNT_GRAHAM = Structures(
     # Crowns have a median of 0.20 around the telescopes, and 0.08 where it burnt in
     # June 2017.
     alive=0.15,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
+
+# The dishes of VERITAS where the lidar has them, 12 m wide, parked: their middle, and
+# where they face.
+_VERITAS = (
+    (-110.952064, 31.675527, 16),
+    (-110.952753, 31.675087, 11),
+    (-110.951899, 31.674535, 7),
+    (-110.950946, 31.674901, 0),
+)
+
+
+def _behind(
+    lon: float, lat: float, facing: float, metres: float
+) -> tuple[float, float]:
+    """The foot of a dish so many metres behind its middle."""
+    angle, degree = math.radians(facing), 111_320
+    east, north = metres * math.sin(angle) / degree, metres * math.cos(angle) / degree
+    return lon - east / math.cos(math.radians(lat)), lat - north
+
+
+WHIPPLE = Structures(
+    lidar="AZ_CochiseCounty_1_2020",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 6281, 5304, 6295, 5312),
+    flights=(
+        Flight(
+            2025,
+            day="2025-08-04",
+            # From the roofs of the lidar to those of the photo.
+            leans=(
+                ("5a9e4f1c-c42b-4fe8-9f6d-3968355985b4", -0.1, -0.08),  # MMT
+                ("53b243c6-499d-3651-ad58-336a613d719d", -0.04, -0.06),
+                ("5ae932b4-298d-4f08-b68a-7f730ad77f12", 0, 0),  # VERITAS
+            ),
+            # The sun at 10:10 and at 10:33 there.
+            shadows=(
+                (-110.88, 31.685, -0.67, 0.2),
+                (-110.952, 31.675, -0.54, 0.22),
+            ),
+        ),
+        Flight(
+            2023,
+            Seams("2023_Arizona_Image_Dates", _ARIZONA),
+            height_km=12,
+            exposures=True,
+            east_west=True,
+        ),
+        Flight(2021, Seams("Seamlines_AZ4_2021", _ARIZONA), height_km=2.5),
+    ),
+    # The domes of the 1.5 m and the 1.2 m telescope are on one building.
+    parts=(
+        "53b243c6-499d-3651-ad58-336a613d719d",
+        "366b2c4d-2bd8-300f-b3a0-ea3e7f094ffc",
+    ),
+    moved=(
+        ("53b243c6-499d-3651-ad58-336a613d719d", 0, 0, 8.7),
+        ("366b2c4d-2bd8-300f-b3a0-ea3e7f094ffc", 0.5, 0.4, 6.6),
+        # On the map as in the photo. Trees and slopes mislead the search.
+        ("471e9ad0-8397-4659-af18-f52cf5191823", 0, 0),
+        ("88d8d908-a25c-465b-9788-e0d0b22fb9f7", 0, 0),
+    ),
+    traced=(
+        # The MMT, whose building turns, as it stands in the photo.
+        (
+            "5a9e4f1c-c42b-4fe8-9f6d-3968355985b4",
+            (
+                (-110.885311, 31.688962),
+                (-110.885079, 31.688962),
+                (-110.885079, 31.688782),
+                (-110.885311, 31.688782),
+            ),
+        ),
+    ),
+    # Two tanks that the map has as buildings too.
+    bare=(
+        "806ed1f6-20ab-46f2-a050-a9a34b57f027",
+        "a751e4b9-ca88-46b2-b071-a9f69dd75718",
+    ),
+    # In the lidar.
+    heights=(
+        # Beside MEarth, with its roof rolled off to the south there.
+        ("88d8d908-a25c-465b-9788-e0d0b22fb9f7", 3.6),
+        ("e16e3f98-9a0c-338d-814d-9c017856b632", 6.1),
+        ("3d69874d-2329-371c-9f82-a13f7af0fdc1", 7.9),
+    ),
+    # From its shadow: the lidar is older.
+    by_eye=(("320f75fa-997b-4c5c-8e19-96f021b0154e", 2.4),),
+    # DSN's 34 m antenna stands in for them.
+    models=tuple(
+        Model(
+            _DSN_34M,
+            *_behind(lon, lat, facing, 3),
+            height=None,
+            heading=facing,
+            scale=12 / 34,
+            tip=90,
+        )
+        for lon, lat, facing in _VERITAS
+    ),
+    stood=(
+        *(
+            Stood(year, lon, lat, across=13, height=13)
+            for year in (2025, 2023, 2021)
+            for lon, lat, _ in _VERITAS
+        ),
+        # In the lidar, these are no trees: the stands for the cameras of VERITAS, the
+        # huts beside them and a trailer, a tank and a generator behind the MMT, a
+        # telescope that stays in the photo, a roof that was rolled off, and tanks that
+        # the map lacks.
+        Stood(2020, -110.952011, 31.675599, across=19, height=9),
+        Stood(2020, -110.952721, 31.675162, across=17, height=9),
+        Stood(2020, -110.951968, 31.674609, across=17, height=9),
+        Stood(2020, -110.951888, 31.674625, across=10, height=9),
+        Stood(2020, -110.950938, 31.674986, across=15, height=9),
+        Stood(2020, -110.952610, 31.674988, across=13, height=6),
+        Stood(2020, -110.884588, 31.689161, across=15, height=9),
+        Stood(2020, -110.952778, 31.674795, across=14, height=15),
+        Stood(2020, -110.878052, 31.684059, across=14, height=5),
+        Stood(2020, -110.878208, 31.684665, across=14, height=6),
+        Stood(2020, -110.878122, 31.684339, across=5, height=4),
+    ),
     fitted=True,
     hilly=True,
     domes=True,

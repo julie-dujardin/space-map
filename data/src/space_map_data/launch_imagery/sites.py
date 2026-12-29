@@ -42,6 +42,7 @@ from .structures.config import (
     UCHINOURA,
     VLA,
     WALLOPS,
+    WHIPPLE,
     YERKES,
     Structures,
 )
@@ -846,6 +847,19 @@ _WITHOUT_PAD = (
         ),
         _naip(2023, 16, 0.3, ("Q4",)),
         MOUNT_GRAHAM,
+    ),
+    ImagerySite(
+        "whipple",
+        "Fred Lawrence Whipple Observatory",
+        (
+            # The MMT, the Tillinghast telescope, MEarth, and VERITAS.
+            (-110.8852, 31.68887),
+            (-110.87838, 31.681),
+            (-110.87807, 31.68418),
+            (-110.952, 31.6751),
+        ),
+        _naip(2025, 16, 0.6, ("Q3",)),
+        WHIPPLE,
     ),
 )
 
