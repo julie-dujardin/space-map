@@ -678,10 +678,10 @@ describe.skipIf(!HAS_EXPORT)('real pairs', () => {
 	});
 
 	it('lets Procyon A carry the halo of Procyon, and leaves Kepler-16 its own', async () => {
-		const procyon = await nodesOf(56040586);
+		const procyon = await nodesOf(1666653322);
 		const pairs = drawnPairs(procyon);
 		expect(pairs[0].orbit.barycentre).toBe(0);
-		expect(haloCarrier(56040586, procyon, pairs)).toBe(pairs[0].first);
+		expect(haloCarrier(1666653322, procyon, pairs)).toBe(pairs[0].first);
 		const kepler = await nodesOf(20657986);
 		expect(haloCarrier(20657986, kepler, drawnPairs(kepler))).toBe(20657986);
 	});
