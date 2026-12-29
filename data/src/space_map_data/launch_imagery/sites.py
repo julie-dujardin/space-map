@@ -877,7 +877,7 @@ _WITHOUT_PAD = (
         ),
         _ACT_2025,
         CANBERRA_DSCC,
-        lava=True,
+        cliffs=True,
     ),
     ImagerySite(
         "honeysuckle-creek",
@@ -887,6 +887,7 @@ _WITHOUT_PAD = (
         _ACT_2025,
         HONEYSUCKLE_CREEK,
         host="canberra-deep-space",
+        cliffs=True,
     ),
 )
 
