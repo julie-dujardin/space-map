@@ -135,3 +135,26 @@ describe('out-of-range lines', () => {
 		]);
 	});
 });
+
+describe('coverage pause', () => {
+	beforeEach(() => vi.clearAllMocks());
+	const edge = {
+		topic: 'coverage-pause',
+		name: 'Earth',
+		direction: 'forward',
+		jd: 2469808
+	} as const;
+
+	it('says where the data ends when playback ran into the edge', () => {
+		showNotice(edge);
+		expect(toast.info.mock.calls[0][0]).toBe('Reached end of available data');
+	});
+
+	it('says that the date changed when a date past the edge was asked for', () => {
+		showNotice({ ...edge, asked: 2469808 + 365 });
+		expect(toast.info.mock.calls[0][0]).toBe('Date changed');
+		expect(toast.info.mock.calls[0][1].description).toBe(
+			'Earth has no position data at Jan 1, 2051. The map now shows Jan 1, 2050.'
+		);
+	});
+});

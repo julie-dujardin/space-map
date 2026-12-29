@@ -1,7 +1,13 @@
+import { toast } from 'svelte-sonner';
 import * as m from '#lib/paraglide/messages.js';
 import { formatJulianDate } from '#lib/format/date.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
-import { endLastingToast, forgetClosedToast, showLastingToast } from '#lib/lasting-toast.ts';
+import {
+	READ_MS,
+	endLastingToast,
+	forgetClosedToast,
+	showLastingToast
+} from '#lib/lasting-toast.ts';
 import type { Impression, Notice, OutOfRangeNotice, UncoveredBodies } from '#lib/scene/notice.ts';
 
 /** Names shown in full on a line; past this many, the rest are counted. */
@@ -51,6 +57,19 @@ function outOfRangeLines(notice: OutOfRangeNotice): string[] {
  *  later date can make false. */
 export const UNPLACED_TOAST = 'object-unplaced';
 
+/** Says that the map changed the date, on an arrival or at an edge of the data. */
+export function showClockMoved(name: string, from: number, to: number): void {
+	toast.info(m.clock_moved_title(), {
+		id: 'clock-moved',
+		description: m.clock_moved_body({
+			name,
+			from: formatJulianDate(from),
+			to: formatJulianDate(to)
+		}),
+		duration: READ_MS
+	});
+}
+
 /** The notices shown as toasts. The page shows an artist's impression in a box. */
 type ToastNotice = Exclude<Notice, Impression>;
 type ToastTopic = ToastNotice['topic'];
@@ -80,6 +99,10 @@ export function showNotice(notice: ToastNotice): void {
 		case 'coverage-pause': {
 			const { name } = notice;
 			const date = formatJulianDate(notice.jd);
+			if (notice.asked !== undefined) {
+				showClockMoved(name, notice.asked, notice.jd);
+				return;
+			}
 			showLastingToast('info', notice.topic, m.coverage_pause_title(), {
 				description:
 					notice.direction === 'forward'

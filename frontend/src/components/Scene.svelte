@@ -109,14 +109,12 @@
 		const oldId = appState.view.id;
 		const view = appState.syncFromPopState(popped);
 		if (!view || view.id === oldId) return;
-		// Back to the entry's own date, then to the object: `goTo` moves the
-		// clock again only when the object has no place at that date.
-		if (!view.isNow) clock.jumpTo(dateToJD(view.date));
-		else if (!clock.live) clock.now();
+		if (view.isNow && !clock.live) clock.now();
 		isNavigatingBack = true;
 		void map
 			.goTo(view.id, {
 				camera: 'cut',
+				at: view.isNow ? undefined : dateToJD(view.date),
 				// A trip owns its dates: the clock stays on the entry's.
 				clock: view.type === UrlType.Nav ? 'keep' : 'snap',
 				view: () => ({

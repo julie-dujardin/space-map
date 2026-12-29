@@ -318,6 +318,8 @@ export interface Callbacks {
 	): void;
 	/** The reader clicked a star or a nebula. It takes the focus once it loads. */
 	onStarPick?(): void;
+	/** The clock is about to advance. `inView` is the body in view, if any. */
+	beforeClock?(inView: PositionedBody | undefined): void;
 	/** Start of a drawn frame: the bodies hold this frame's positions and the
 	 *  camera has not been moved yet. `dtMs` is 0 on a frame that follows a
 	 *  skipped one. */

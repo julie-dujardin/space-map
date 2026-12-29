@@ -3,20 +3,32 @@ import { dateToJD, FIRST_DATE_JD, jdToDate, LAST_DATE_JD, MS_PER_DAY } from '#li
 /** How long a scrub has to hold still to count as come to rest. */
 const SETTLE_MS = 400;
 
-/** Optional boundary stops consulted only inside `tick()`. `setJD` bypasses
- *  them — slider scrubs cross freely. */
-interface BoundaryStops {
-	forwardJd: number | null;
-	backwardJd: number | null;
-	onHit: (jd: number) => void;
+/** How far the clock may go. An open side is infinite. */
+interface ClockBounds {
+	/** The dates the clock can be put on. A seek past them lands on the edge. */
+	range: readonly [first: number, last: number];
+	/** Where a running clock stops, inside `range`. A seek crosses it, and so
+	 *  does a clock started again on it. */
+	wall: readonly [first: number, last: number];
+	/** The clock stands at the edge `jd`: a run stopped there, or a seek asked
+	 *  for `asked`, past it. */
+	onEdge: (jd: number, asked?: number) => void;
 }
+
+const UNBOUNDED: ClockBounds = {
+	range: [-Infinity, Infinity],
+	wall: [-Infinity, Infinity],
+	onEdge: () => {}
+};
 
 /**
  * Simulation clock. Advances Julian Date by real elapsed time × timeScale;
  * timeScale === 0 means paused. `play()` re-resumes the previous non-zero scale.
  *
- * The clock holds only dates that a `Date` holds. A seek past them stops it at
- * the end of that range.
+ * While the map shows the Solar System, the clock stays on the dates that the
+ * planets' ephemeris covers. A date past them puts it on the nearest covered
+ * one, and playback pauses there. At another star or a galaxy the clock takes
+ * every date that a `Date` holds.
  */
 export class SimClock {
 	jd = $state(0);
@@ -44,7 +56,7 @@ export class SimClock {
 	live = $state(false);
 	private lastRealMs = 0;
 	private prevScale = 1;
-	private stops: BoundaryStops | null = null;
+	private bounds = UNBOUNDED;
 	private settleTimer: ReturnType<typeof setTimeout> | null = null;
 	/** The promises of {@link jumpTo} that wait for a frame at their date. */
 	private arrivals: { jumps: number; resolve: () => void }[] = [];
@@ -56,8 +68,8 @@ export class SimClock {
 		this.lastRealMs = performance.now();
 	}
 
-	/** @internal Advance jd by real elapsed time. Clamps to an armed boundary
-	 *  stop and pauses. */
+	/** @internal Advance jd by real elapsed time. Stops and pauses at an edge of
+	 *  the bounds. */
 	tick(nowMs: number): void {
 		const dt = nowMs - this.lastRealMs;
 		this.lastRealMs = nowMs;
@@ -65,30 +77,12 @@ export class SimClock {
 		// From the date asked for: past the range of `Date`, `jd` is only its edge.
 		const from = this.askedJd;
 		const proposed = from + (dt / MS_PER_DAY) * this.timeScale;
-		const stops = this.stops;
-		if (stops !== null) {
-			if (
-				this.timeScale > 0 &&
-				stops.forwardJd !== null &&
-				proposed >= stops.forwardJd &&
-				from < stops.forwardJd
-			) {
-				this.move(stops.forwardJd);
-				this.pause();
-				stops.onHit(stops.forwardJd);
-				return;
-			}
-			if (
-				this.timeScale < 0 &&
-				stops.backwardJd !== null &&
-				proposed <= stops.backwardJd &&
-				from > stops.backwardJd
-			) {
-				this.move(stops.backwardJd);
-				this.pause();
-				stops.onHit(stops.backwardJd);
-				return;
-			}
+		const edge = this.edgeAhead(from, proposed);
+		if (edge !== null) {
+			this.move(edge);
+			this.pause();
+			this.bounds.onEdge(edge);
+			return;
 		}
 		this.move(proposed);
 		if (this.askedJd === this.jd) return;
@@ -106,16 +100,29 @@ export class SimClock {
 		}
 	}
 
-	/** Put the clock on `jd`, or on the nearest date it can hold. */
-	private move(jd: number): void {
-		this.askedJd = jd;
-		this.jd = Math.min(Math.max(jd, FIRST_DATE_JD), LAST_DATE_JD);
+	/** The edge that a run from `from` to `to` stops at, or null. */
+	private edgeAhead(from: number, to: number): number | null {
+		const { range, wall } = this.bounds;
+		if (this.timeScale > 0) {
+			if (from < wall[1] && to >= wall[1]) return wall[1];
+			return to >= range[1] ? range[1] : null;
+		}
+		if (from > wall[0] && to <= wall[0]) return wall[0];
+		return to <= range[0] ? range[0] : null;
 	}
 
-	/** @internal Arm or replace the boundary stops consulted by {@link tick};
-	 *  `null` clears. */
-	setBoundaryStops(stops: BoundaryStops | null): void {
-		this.stops = stops;
+	/** Put the clock on `jd`, or on the nearest date it can hold. */
+	private move(jd: number): void {
+		const [first, last] = this.bounds.range;
+		this.askedJd = Math.min(Math.max(jd, first), last);
+		this.jd = Math.min(Math.max(this.askedJd, FIRST_DATE_JD), LAST_DATE_JD);
+	}
+
+	/** @internal Replace the bounds. A clock outside the new range jumps to its edge. */
+	setBounds(bounds: ClockBounds): void {
+		this.bounds = bounds;
+		const [first, last] = bounds.range;
+		if (this.askedJd < first || this.askedJd > last) void this.jumpTo(this.askedJd);
 	}
 
 	/** Caller passes the unsigned magnitude; direction is applied here. */
@@ -143,10 +150,16 @@ export class SimClock {
 		this.seeked = true;
 		this.live = false;
 		this.lastRealMs = performance.now();
+		const edge = this.askedJd;
+		if (edge !== jd) {
+			if (jd > edge ? this.timeScale > 0 : this.timeScale < 0) this.pause();
+			this.bounds.onEdge(edge, jd);
+		}
 		this.settleAfterPause();
 	}
 
 	/** Move the clock to `jd` in one jump, so that listeners react to it once.
+	 *  A date past the ones the clock can show lands on the nearest of them.
 	 *  The promise resolves when a frame shows the bodies at that date. Until
 	 *  the data of the date loads, the map shows the date before the jump, and
 	 *  the measures answer for that date. */
@@ -232,8 +245,7 @@ export class SimClock {
 		return jdToDate(this.jd);
 	}
 
-	/** Move the clock to `date` in one jump. The promise resolves as the promise
-	 *  of {@link jumpTo} does. */
+	/** Move the clock to `date` in one jump, as {@link jumpTo} does. */
 	setDate(date: Date): Promise<void> {
 		return this.jumpTo(dateToJD(date));
 	}
