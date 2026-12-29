@@ -188,6 +188,12 @@ class StructureFiles:
                 for tower in self.structures.towers
                 if tower.foot
             ]
+            rows += [
+                outlines.moved(
+                    outlines.unmapped(name, None, lon, lat, across), 0, 0, across
+                )
+                for name, lon, lat, across in self.structures.unmapped_domes
+            ]
         given = self.structures.given
         return [row | {"height": given.get(row["id"], row["height"])} for row in rows]
 

@@ -308,6 +308,19 @@ def test_the_roofs_beside_a_dome_stay_a_building(tmp_path, monkeypatch):
     assert rest["geometry"].area == pytest.approx(20 * 20 * north * east, rel=0.1)
 
 
+def test_a_dome_that_the_map_lacks_is_a_round_outline(tmp_path, monkeypatch):
+    monkeypatch.setattr(outlines, "read", lambda _path: [])
+    structures = replace(
+        CAPE_CANAVERAL, towers=(), unmapped_domes=(("North dome", -80.6, 28.6, 12),)
+    )
+    (dome,) = StructureFiles(structures, tmp_path).outlines("building")
+    assert outlines.domed(dome) and dome["id"] == "North dome"
+    assert dome["geometry"].centroid.coords[0] == pytest.approx((-80.6, 28.6))
+    west, south, east, north = dome["geometry"].bounds
+    assert (north - south) * 111320 == pytest.approx(12, rel=0.01)
+    assert (east - west) * 111320 * 0.878 == pytest.approx(12, rel=0.01)
+
+
 def test_a_tower_that_the_map_lacks_is_an_outline(tmp_path, monkeypatch):
     monkeypatch.setattr(outlines, "read", lambda _path: [])
     tower = Tower("Mast", height=90, foot=(-80.6, 28.6, 10))

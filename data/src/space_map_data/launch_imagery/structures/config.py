@@ -253,6 +253,9 @@ class Structures:
     # lidar has the building. Then the metres across of a dome that the map has
     # too small or square, or whose shutters hide its ball from the lidar.
     moved: tuple[tuple[str, float, float] | tuple[str, float, float, float], ...] = ()
+    # Domes that the map lacks or has as a part of an outline: a name, the longitude,
+    # the latitude and the metres across.
+    unmapped_domes: tuple[tuple[str, float, float, float], ...] = ()
     # Those of ``moved`` with a dome, by id, whose outline has other roofs too.
     annexed: tuple[str, ...] = ()
     # Settlements of low houses under tall trees, whose crowns the lidar has.
@@ -281,7 +284,9 @@ class Structures:
     fitted: bool = False
     # Whether the ground falls enough under the buildings to move their shadows.
     hilly: bool = False
-    # Whether a round roof is a dome. Without it, one is as flat as the others.
+    # Whether a round roof is a dome. Without it, one is as flat as the others, but
+    # for those whose metres across are known. In a town, many a hipped roof and
+    # tree over a house would pass for one.
     domes: bool = False
 
     @property
@@ -1518,6 +1523,47 @@ VLA = Structures(
         for _, arm in _VLA_ARMS
         for lon, lat in arm[places]
     ),
+    fitted=True,
+)
+
+YERKES = Structures(
+    lidar="USGS_LPC_WI_SEWRPC_2017_LAS_2019",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 8319, 4313, 8327, 4320),
+    flights=(
+        Flight(
+            2024, Seams("2024_Wisconsin_Image_Dates", _TEXAS), height_km=6.5, off_km=0.8
+        ),
+        Flight(2022, Seams("Seamlines_WI55_2022", _TEXAS), height_km=6.5, cost=0.3),
+        Flight(
+            2020,
+            Seams("2020_Wisconsin_Image_Dates", _TEXAS),
+            height_km=6.75,
+            off_km=-0.4,
+            cost=0.5,
+        ),
+        Flight(
+            2018,
+            Seams("WI_2018_ImageDates", _TEXAS),
+            height_km=5.75,
+            off_km=0.4,
+            cost=0.7,
+        ),
+    ),
+    # Where the lidar has them: the dome of the refractor, and the rest of the building.
+    moved=(
+        ("a88eed18-8b5f-442f-82b8-4c68521d4fcf", 4.2, 0.5, 28),
+        ("7660396b-6b5a-4d33-9a10-eb134bcd9ac6", 3, 0.6),
+    ),
+    # Those of the building, and of a hut to the south.
+    unmapped_domes=(
+        ("North-east dome", -88.5559027, 42.5705495, 8.4),
+        ("South-east dome", -88.5559007, 42.5701553, 9),
+        ("South dome of the hut", -88.5573185, 42.5693993, 5.4),
+        ("North dome of the hut", -88.5573195, 42.5695320, 5.4),
+    ),
+    tree_m=38,
     fitted=True,
 )
 

@@ -334,7 +334,8 @@ class Buildings:
         """The dome that the lidar has on an outline, with its heights over the
         ground."""
         site, box = self.survey.site, self.survey.box
-        if not site.structures.domes:
+        known = domed(site.buildings[number])
+        if not (known or site.structures.domes):
             return None
         own = self.survey.owner == number
         if not own.any():
@@ -352,9 +353,7 @@ class Buildings:
         places = self.terrain.plane(lon, lat)
         heights = heights - np.median(self.survey.ground[own])
         there = shapely.contains_xy(room, *places.T) & (heights > _LEAST_M)
-        return Dome.of(
-            flat, places[there], heights[there], whole=domed(site.buildings[number])
-        )
+        return Dome.of(flat, places[there], heights[there], whole=known)
 
     def _domed(
         self, number: int, flat: Polygon, foot: float, dome: Dome

@@ -105,7 +105,9 @@ def around(row: dict, dome: dict) -> dict:
     return row | {"geometry": shapely.MultiPolygon([*thick])} if len(thick) else row
 
 
-def unmapped(name: str, height: float, lon: float, lat: float, across: float) -> dict:
+def unmapped(
+    name: str, height: float | None, lon: float, lat: float, across: float
+) -> dict:
     """The row of a square building that the map lacks, ``across`` metres
     wide."""
     north = across / DEGREE_M / 2

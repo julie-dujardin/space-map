@@ -611,6 +611,16 @@ class TestTelescopes:
         (thing,) = self._things(observatory(domes=False), land)
         assert thing.height == pytest.approx(12, abs=0.3)
 
+    def test_a_known_dome_needs_no_search_of_the_site(self, land, observatory):
+        middle = land.flat(_square(200, 200, 60)).centroid
+        round_one = shapely.transform(
+            middle.buffer(8), lambda points: np.stack(land.degrees(points), -1)
+        )
+        survey = observatory(domes=False, outline=round_one)
+        survey.site.buildings[0]["domed"] = True
+        (dome,) = self._things(survey, land)
+        assert dome.height == pytest.approx(20, abs=0.3)
+
     def test_the_tube_of_a_solar_telescope_comes_down_from_its_tower(self, land):
         house = _square(200, 200, 60)
         telescope = SolarTelescope(

@@ -41,6 +41,7 @@ from .structures.config import (
     UCHINOURA,
     VLA,
     WALLOPS,
+    YERKES,
     Structures,
 )
 
@@ -821,6 +822,13 @@ _WITHOUT_PAD = (
         ),
         _naip(2022, 16, 0.3, ("Q4",)),
         ARECIBO,
+    ),
+    ImagerySite(
+        "yerkes",
+        "Yerkes Observatory",
+        ((-88.55673, 42.57035),),
+        _naip(2024, 16, 0.6, ("Q4",)),
+        YERKES,
     ),
 )
 
