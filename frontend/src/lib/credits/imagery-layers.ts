@@ -8,6 +8,7 @@
 import * as m from '#lib/paraglide/messages.js';
 import type { LayerFields } from '#lib/fetch/surface-maps.ts';
 import { layerMapName } from '#lib/format/surface-map.ts';
+import type { CreditWork } from './credit-works';
 import type { TextureDistribution } from '#lib/host.ts';
 
 export type ImageryLayer =
@@ -61,14 +62,12 @@ export function rowQualifier(
 }
 
 /** The credit fields every layer's metadata block carries. */
-export interface CreditFields {
-	source: string;
-	organisation: string;
-	license?: string;
+export interface CreditFields extends CreditWork {
+	/** The works of a layer made from several, which the other fields join. */
+	credits?: CreditWork[];
 	/** Who may serve this layer, absent where anyone may — see
 	 *  `textureAllowed` in `#lib/host.ts`. Only surface maps carry one today. */
 	distribution?: TextureDistribution;
-	attribution?: string;
 	description?: string;
 	/** An artist's picture of a body no camera has resolved. */
 	artist_impression?: boolean;

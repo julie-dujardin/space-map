@@ -212,13 +212,11 @@
 	});
 	let imagery = $derived(
 		observatoryType && placesMapCredit
-			? [
-					{
-						key: 'places-map',
-						label: placesMapCredit.organisation,
-						url: placesMapCredit.source
-					}
-				]
+			? placesMapCredit.works.map(({ organisation, source }) => ({
+					key: organisation,
+					label: organisation,
+					url: source
+				}))
 			: lineup.overviewCredits.imagery
 	);
 	let linkIdentifiers = $derived(

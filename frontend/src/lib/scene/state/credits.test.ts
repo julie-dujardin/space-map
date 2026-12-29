@@ -29,6 +29,57 @@ describe('CreditsStore imagery', () => {
 		expect(credits.imageryOf('surface')).toHaveLength(1);
 	});
 
+	describe('of sites', () => {
+		const osm = { source: 'https://example.org/osm', organisation: 'OpenStreetMap' };
+		const cape = {
+			id: 'cape',
+			source: 'https://example.org/cape',
+			organisation: 'USDA',
+			structures: { credits: [osm] }
+		};
+		const same = { ...mosaic, id: 'wide' };
+		const jezero = { id: 'jezero', source: cape.source, organisation: 'USDA' };
+		const names = (credits: CreditsStore) =>
+			credits.imageryOf('site').map((credit) => credit.organisation);
+
+		it('leaves them out until they are on screen', () => {
+			configureHost({ tilesUrl: 'https://tiles.example.org' });
+			const credits = new CreditsStore();
+			const tiles = { ...mosaic, patches: [cape] };
+			credits.setSurface('naif-399', 'naif-3', { ...map, tiles });
+			expect([...credits.imagery.values()].map((credit) => credit.organisation)).toEqual([
+				'USGS',
+				'NASA'
+			]);
+		});
+
+		it('keeps the works of each site apart, its photo and heights together', () => {
+			const credits = new CreditsStore();
+			credits.setSites('naif-399', 'naif-3', [
+				{ pyramid: mosaic, patches: [cape, jezero] },
+				{ pyramid: map, patches: [{ ...jezero }] }
+			]);
+			const rows = credits.imageryOf('site').map((c) => [c.site, c.organisation]);
+			expect(rows).toEqual([
+				['cape', 'USDA'],
+				['cape', 'OpenStreetMap'],
+				['jezero', 'USDA']
+			]);
+		});
+
+		it('credits those on screen, and none once they go', () => {
+			const credits = new CreditsStore();
+			credits.setSites('naif-399', 'naif-3', [{ pyramid: mosaic, patches: [cape, same] }]);
+			expect(names(credits)).toEqual(['USDA', 'OpenStreetMap']);
+			const { imageryVersion } = credits;
+			credits.setSites('naif-399', 'naif-3', [{ pyramid: mosaic, patches: [cape, same] }]);
+			expect(credits.imageryVersion).toBe(imageryVersion);
+			credits.setSites('naif-399', 'naif-3', [{ pyramid: mosaic, patches: [] }]);
+			expect(names(credits)).toEqual([]);
+			expect(credits.hasSites('naif-399')).toBe(false);
+		});
+	});
+
 	it('credits a height map and the other work in its tile pyramid', () => {
 		configureHost({ tilesUrl: 'https://tiles.example.org' });
 		const credits = new CreditsStore();
@@ -71,6 +122,21 @@ describe('CreditsStore imagery', () => {
 		credits.registerImagery('topography', 'naif-499', 'naif-4', map);
 		credits.registerImagery('topography', 'naif-499', 'naif-4', mosaic);
 		expect(credits.imageryOf('topography').map((credit) => credit.source)).toEqual([map.source]);
+	});
+
+	it('credits each work of a layer made from several', () => {
+		const credits = new CreditsStore();
+		const clouds = { source: map.source, organisation: 'USGS, NASA', credits: [map, mosaic] };
+		credits.registerImagery('clouds', 'naif-399', 'naif-3', clouds);
+		const works = credits
+			.imageryOf('clouds')
+			.map(({ organisation, source }) => [organisation, source]);
+		expect(works).toEqual([
+			['USGS', map.source],
+			['NASA', mosaic.source]
+		]);
+		credits.registerImagery('clouds', 'naif-399', 'naif-3', { ...clouds, credits: [layer, map] });
+		expect(credits.imageryOf('clouds')).toHaveLength(2);
 	});
 
 	it('keeps every work of a ring bundle', () => {

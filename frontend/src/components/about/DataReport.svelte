@@ -11,6 +11,7 @@
 	import { ltrIsolate } from '#lib/format/bidi.ts';
 	import { formatNumber, formatQuantity, formatUnit, ucfirst } from '#lib/format/quantities.ts';
 	import { getLocale } from '#lib/host.ts';
+	import { creditSources } from '#lib/credits/credit-works.ts';
 	import { layerLabel } from '#lib/credits/imagery-layers.ts';
 	import { COMPARABLES } from '#lib/compare/comparables.ts';
 	import { rocketBySlug, rocketsCompareHref } from '#lib/compare/rockets.ts';
@@ -413,7 +414,18 @@
 {#snippet source(credit: Credit)}
 	{@const style = 'text-xs text-muted-foreground 2xl:text-sm 2xl:text-foreground'}
 	<div>
-		{#if credit.source}
+		{#if credit.credits}
+			<span class={style}
+				>{#each creditSources(credit.credits) as { href, name }, i (name)}{#if i}<span class="mx-1"
+							>·</span
+						>{/if}<a
+						{href}
+						target="_blank"
+						rel="noopener noreferrer"
+						class="hover:underline underline-offset-2">{name}</a
+					>{/each}</span
+			>
+		{:else if credit.source}
 			<a
 				href={credit.source}
 				target="_blank"

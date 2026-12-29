@@ -344,8 +344,10 @@ export class LineupHero {
 				const tex = textures?.get(b.id);
 				if (tex) {
 					const note = rowQualifier(undefined, tex.artistImpression);
-					const label = note ? `${tex.organisation} (${note})` : tex.organisation;
-					add({ key: label, label, url: tex.source });
+					for (const { organisation, source } of tex.works) {
+						const label = note ? `${organisation} (${note})` : organisation;
+						add({ key: label, label, url: source });
+					}
 				}
 				// Off the GLB the row loaded, so a mesh that never drew is not credited.
 				const drawsMesh = b.model && (b.craft || lineupDrawsShapeModel(b));

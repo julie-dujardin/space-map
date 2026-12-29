@@ -206,7 +206,7 @@ export class SiteStructures {
 		for (const [tile, { used }] of this.#tiles) {
 			if (now - used > IDLE_FREE_S * 1000) this.#free(tile, earth);
 		}
-		this.#publish(earth);
+		this.#publish(earth, site.patch);
 		if (this.#photo) updateGroundPhoto(this.#photo.ground, earth, place);
 		this.#castShadows(earth, camera, renderer, [...shown.values()]);
 	}
@@ -296,7 +296,7 @@ export class SiteStructures {
 	}
 
 	/** Tell the passes that shade and measure the ground what stands on it. */
-	#publish(earth: BodyObjects): void {
+	#publish(earth: BodyObjects, patch: SitePatch): void {
 		if (!this.#tiles.size) {
 			this.#group.removeFromParent();
 			earth.structures = undefined;
@@ -305,7 +305,7 @@ export class SiteStructures {
 		if (this.#group.parent !== earth.root) earth.root.add(this.#group);
 		const shared = [this.#photo, this.#plain].flatMap((lit) => lit?.material ?? []);
 		const own = [...this.#tiles.values()].flatMap((tile) => tile.materials);
-		earth.structures = { group: this.#group, materials: [...shared, ...own] };
+		earth.structures = { group: this.#group, materials: [...shared, ...own], patch };
 	}
 
 	async #fetchList(site: Site): Promise<void> {

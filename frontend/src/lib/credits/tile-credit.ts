@@ -2,6 +2,22 @@ import { tilesBase } from '#lib/fetch/data-base.ts';
 import { textureAllowed } from '#lib/host.ts';
 import type { CreditFields } from './imagery-layers';
 
+/** The patches of a pyramid that are on screen. */
+export interface SiteTiles {
+	pyramid: CreditFields;
+	patches: readonly (CreditFields & {
+		id: string;
+		structures?: { credits: CreditFields[] };
+	})[];
+}
+
+/** The works of those patches and of what stands on them, but for the work
+ *  that the pyramid itself shows. */
+export function siteCredits({ pyramid, patches }: SiteTiles): CreditFields[] {
+	const works = patches.flatMap((patch) => [patch, ...(patch.structures?.credits ?? [])]);
+	return oneBySource(works.filter((work) => work.source !== pyramid.source));
+}
+
 /** A surface map with the credit of its tile pyramid and of the pyramid's patches. */
 export type TiledMap = CreditFields & {
 	tiles?: CreditFields & {
@@ -46,5 +62,8 @@ export function structureCredits(map: TiledMap): CreditFields[] {
 }
 
 function oneBySource(works: CreditFields[]): CreditFields[] {
-	return [...new Map(works.map((work) => [work.source, work])).values()];
+	// The first stands: a site's photo states more than its line among the structures.
+	const found = new Map<string, CreditFields>();
+	for (const work of works) if (!found.has(work.source)) found.set(work.source, work);
+	return [...found.values()];
 }

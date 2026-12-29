@@ -8,6 +8,7 @@
 import { dataBase, versionedUrl } from '#lib/fetch/data-base.ts';
 import { fetchObjectDetail, type GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 import type { LayerFields } from '#lib/fetch/surface-maps.ts';
+import type { CreditWork } from '#lib/credits/credit-works.ts';
 import type { TextureDistribution } from '#lib/host.ts';
 import {
 	pickSurface,
@@ -42,6 +43,7 @@ export interface BundleMeta {
 	distribution?: TextureDistribution;
 	type: string;
 	attribution?: string;
+	credits?: CreditWork[];
 	description?: string;
 	/** The tile pyramid of the same picture, where it has one. */
 	tiles?: TilesBlock;

@@ -30,14 +30,21 @@
 		const creditUrl = safeHttpUrl(entry.credit_url);
 		const sourceUrl = safeHttpUrl(entry.source_url);
 		const panorama: CreditSection = { title: m.attribution_section_panorama(), rows: [] };
-		if (entry.credit && creditUrl) panorama.rows.push({ href: creditUrl, label: entry.credit });
+		if (entry.credit && creditUrl)
+			panorama.rows.push({ label: entry.credit, sources: [{ href: creditUrl }] });
 		if (sourceUrl)
-			panorama.rows.push({ href: sourceUrl, label: m.panorama_source(), sub: entry.id });
+			panorama.rows.push({
+				label: m.panorama_source(),
+				sources: [{ href: sourceUrl, name: entry.id }]
+			});
 		const out = [panorama];
 		if (mapCredits.length) {
 			out.push({
 				title: m.attribution_section_imagery(),
-				rows: mapCredits.map((c) => ({ href: c.source, label: c.organisation, sub: c.attribution }))
+				rows: mapCredits.map((c) => ({
+					label: c.organisation,
+					sources: [{ href: c.source, name: c.attribution }]
+				}))
 			});
 		}
 		return out;

@@ -11,7 +11,12 @@
  */
 
 import { tileUrl } from '#lib/fetch/data-base.ts';
-import { CHART_FOLDER, type Chart, tileVersion } from '#lib/scene/lod/tile-window.ts';
+import {
+	CHART_FOLDER,
+	type Chart,
+	patchesInTile,
+	tileVersion
+} from '#lib/scene/lod/tile-window.ts';
 import { tilePresence } from '#lib/scene/lod/tile-presence.ts';
 import type { TilePatch, TilesBlock } from '#lib/scene/types.ts';
 import type { DetailCanvas, DetailRaster } from './raster';
@@ -38,6 +43,8 @@ interface HeldWindow extends WindowSpec {
 	data?: Uint8ClampedArray;
 	/** Tiles that are not in yet. */
 	pending: number;
+	/** The patches in the tiles that are in. */
+	patches: Set<TilePatch>;
 	/** Part of the last plan. */
 	wanted: boolean;
 	dropped: boolean;
@@ -143,6 +150,11 @@ export class LayerTiles {
 		return this.ordered().flatMap((win) => (win.ctx ? [{ ...win, canvas: win.ctx.canvas }] : []));
 	}
 
+	/** The patches in the windows. */
+	patches(): TilePatch[] {
+		return [...new Set(this.windows.flatMap((win) => [...win.patches]))];
+	}
+
 	clear(): void {
 		for (const win of this.windows) this.drop(win);
 		this.windows = [];
@@ -170,6 +182,7 @@ export class LayerTiles {
 			tileSize: this.block.tile_size,
 			frame,
 			pending: 0,
+			patches: new Set(),
 			wanted: true,
 			dropped: false,
 			stop: new AbortController()
@@ -230,6 +243,9 @@ export class LayerTiles {
 					try {
 						if (win.ctx && !win.dropped) win.ctx.drawImage(held.bitmap, dx, dy);
 						else if (!win.dropped) copyTile(win, held.bitmap, dx, dy);
+						for (const patch of patchesInTile(this.block, chart, tile.level, tile.x, tile.y)) {
+							win.patches.add(patch);
+						}
 					} finally {
 						releaseBitmap(held.key, this.moves());
 					}

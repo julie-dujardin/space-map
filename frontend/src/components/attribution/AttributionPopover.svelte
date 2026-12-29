@@ -1,9 +1,10 @@
 <script module lang="ts">
-	/** One credited source: a link, what it is, and who it is from. */
+	import type { CreditSource } from '#lib/credits/credit-works.ts';
+
+	/** One credited thing: what it is, and the sources it is from. */
 	export interface CreditRow {
-		href: string;
 		label: string;
-		sub?: string;
+		sources: readonly CreditSource[];
 		license?: string;
 	}
 	export interface CreditSection {
@@ -16,8 +17,13 @@
 	import { getContext } from 'svelte';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
-	import type { ImageryCredit, ModelCredit } from '#lib/scene/state/credits.svelte.ts';
-	import { IMAGERY_LAYERS, rowQualifier, type ImageryLayer } from '#lib/credits/imagery-layers.ts';
+	import type {
+		CreditedLayer,
+		ImageryCredit,
+		ModelCredit
+	} from '#lib/scene/state/credits.svelte.ts';
+	import { creditSources } from '#lib/credits/credit-works.ts';
+	import { IMAGERY_LAYERS, rowQualifier } from '#lib/credits/imagery-layers.ts';
 	import { orientationCredits } from '#lib/credits/orientation-sources.ts';
 	import { archiveLabel, archiveUrl } from '#lib/credits/archive-labels.ts';
 	import {
@@ -30,6 +36,7 @@
 	import { applyFocus, serializeUrl, urlTypeFromId } from '#lib/state/url.ts';
 	import { GITHUB_REPO_URL } from '#lib/constants.ts';
 	import * as m from '#lib/paraglide/messages.js';
+	import CreditLine from './CreditLine.svelte';
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
 
 	interface Props {
@@ -58,22 +65,22 @@
 
 	const collator = new Intl.Collator();
 
+	/** Row order: the sites come after the map they are on. */
+	const ROW_LAYERS = IMAGERY_LAYERS.flatMap((layer): CreditedLayer[] =>
+		layer === 'surface' ? [layer, 'site'] : [layer]
+	);
+
 	// Merged imagery rows: skybox + every per-body imagery layer. A body
 	// contributing more than one layer gets a qualifier per row.
-	interface ImageryRow {
+	interface ImageryRow extends CreditRow {
 		key: string;
-		label: string;
-		qualifier?: string;
-		source: string;
-		organisation: string;
-		license?: string;
 	}
 
 	const imageryRows = $derived.by<ImageryRow[]>(() => {
 		void ctx.credits.imageryVersion;
 
 		const byBody = new Map<string, ImageryCredit[]>();
-		for (const layer of IMAGERY_LAYERS)
+		for (const layer of ROW_LAYERS)
 			for (const c of scopedCredits(ctx, ctx.credits.imageryOf(layer)))
 				byBody.set(c.bodyId, [...(byBody.get(c.bodyId) ?? []), c]);
 
@@ -82,32 +89,36 @@
 			rows.push({
 				key: 'skybox',
 				label: m.attribution_section_skybox(),
-				source: ctx.credits.skybox.source,
-				organisation: ctx.credits.skybox.organisation,
+				sources: creditSources([ctx.credits.skybox]),
 				license: ctx.credits.skybox.license
 			});
 		}
 		const bodies = [...byBody.keys()].sort((a, b) => collator.compare(bodyName(a), bodyName(b)));
 		for (const bodyId of bodies) {
 			const items = byBody.get(bodyId)!;
-			// One line per layer even when several works contributed; the popover
+			// One line per layer, and per site, even when several works contributed; the popover
 			// is a glance, /credits carries per-source detail.
-			const byLayer = new Map<ImageryLayer, ImageryCredit[]>();
-			for (const it of items) byLayer.set(it.layer, [...(byLayer.get(it.layer) ?? []), it]);
-			const multi = byLayer.size > 1;
-			for (const [layer, group] of byLayer) {
-				const orgs = [...new Set(group.map((g) => g.organisation))];
+			const byRow = new Map<string, ImageryCredit[]>();
+			for (const it of items) {
+				const row = `${it.layer}-${it.site ?? ''}`;
+				byRow.set(row, [...(byRow.get(row) ?? []), it]);
+			}
+			const multi = byRow.size > 1;
+			for (const [row, group] of byRow) {
+				const { layer, site, map } = group[0];
 				const licenses = new Set(group.map((g) => g.license));
+				const qualifier =
+					layer === 'site'
+						? site
+						: rowQualifier(
+								multi ? layer : undefined,
+								group.some((g) => g.artist_impression),
+								map
+							);
 				rows.push({
-					key: `${bodyId}-${layer}`,
-					label: bodyName(bodyId),
-					qualifier: rowQualifier(
-						multi ? layer : undefined,
-						group.some((g) => g.artist_impression),
-						group[0].map
-					),
-					source: group[0].source,
-					organisation: orgs.join(' & '),
+					key: `${bodyId}-${row}`,
+					label: qualifier ? `${bodyName(bodyId)} (${qualifier})` : bodyName(bodyId),
+					sources: creditSources(group),
 					// Only meaningful when every work shares it.
 					license: licenses.size === 1 ? group[0].license : undefined
 				});
@@ -200,11 +211,8 @@
 					<ul class="space-y-0.5">
 						<!-- One author page can stand behind several bodies, so the link
 					     alone is not a key. -->
-						{#each section.rows as row (`${row.href}\u0000${row.label}`)}
-							<li>
-								{@render link(row.href, row.label, row.sub)}
-								{#if row.license}<span class="text-muted-foreground"> · {row.license}</span>{/if}
-							</li>
+						{#each section.rows as row (`${row.sources[0].href}\u0000${row.label}`)}
+							<li><CreditLine {...row} icon /></li>
 						{/each}
 					</ul>
 				</section>
@@ -238,12 +246,7 @@
 					<ul class="space-y-0.5">
 						{#each imageryRows as r (r.key)}
 							<li>
-								{@render link(
-									r.source,
-									r.qualifier ? `${r.label} (${r.qualifier})` : r.label,
-									r.organisation
-								)}
-								{#if r.license}<span class="text-muted-foreground"> · {r.license}</span>{/if}
+								<CreditLine label={r.label} sources={r.sources} license={r.license} icon />
 							</li>
 						{/each}
 					</ul>

@@ -1,11 +1,12 @@
 import type { OrbitalSource, OrbitArchive } from '#lib/fetch/position/format.ts';
 import { orbitArchiveOf, orbitSourceInfo } from './orbit-sources';
 import type { OrientationReference, OrientationSource } from '#lib/credits/orientation-sources.ts';
+import { creditWorks, type CreditWork } from '#lib/credits/credit-works.ts';
 import type { CreditFields, ImageryLayer } from '#lib/credits/imagery-layers.ts';
 import {
-	patchCredits,
-	structureCredits,
+	siteCredits,
 	tileCredit,
+	type SiteTiles,
 	type TiledMap
 } from '#lib/credits/tile-credit.ts';
 import type { LayerFields } from '#lib/fetch/surface-maps.ts';
@@ -15,12 +16,18 @@ import type { ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
 /** The scope of an orbit archive that no one system holds. */
 export const WHOLE_SCENE = 'whole-scene';
 
+/** A layer of a body, or the close-up photos, heights and buildings of its sites. */
+export type CreditedLayer = ImageryLayer | 'site';
+
 /** One credited work behind a body's imagery, recorded as the layer attaches.
  *  `systemId` scopes the bar and the popover to the system in view. */
-export interface ImageryCredit extends CreditFields {
-	layer: ImageryLayer;
+export interface ImageryCredit extends CreditWork {
+	artist_impression?: boolean;
+	layer: CreditedLayer;
 	bodyId: string;
 	systemId: string;
+	/** Id of the site it shows, on the `site` layer. */
+	site?: string;
 	/** The map it is, where an instrument made it for the reader to choose. */
 	map?: MapName;
 }
@@ -74,6 +81,8 @@ export class CreditsStore {
 	imageryVersion = $state(0);
 	/** Body id to the bundle id of the map that its surface credits are for. */
 	private readonly surfaceMaps = new Map<string, string>();
+	/** Body id to the patches that its site credits are for. */
+	private readonly sites = new Map<string, SiteTiles['patches']>();
 	model = new Map<string, ModelCredit>();
 	modelVersion = $state(0);
 	orientation = new Map<string, OrientationCredit>();
@@ -124,8 +133,30 @@ export class CreditsStore {
 		else this.addImagery(layer, bodyId, systemId, meta, layer === 'rings');
 	}
 
-	/** Credit a map, the other work that its tile pyramid holds, and each mosaic
-	 *  of its patches and of what stands on them. */
+	/** Whether a body has sites on screen. */
+	hasSites(bodyId: string): boolean {
+		return this.sites.has(bodyId);
+	}
+
+	/** Credit the sites of a body that are on screen, in place of those before.
+	 *  The scene calls this every frame, so a repeat must not notify. */
+	setSites(bodyId: string, systemId: string, drawn: readonly SiteTiles[]): void {
+		const patches = drawn.flatMap((tiles) => tiles.patches);
+		const last = this.sites.get(bodyId) ?? [];
+		if (last.length === patches.length && patches.every((patch, i) => patch === last[i])) return;
+		if (patches.length) this.sites.set(bodyId, patches);
+		else this.sites.delete(bodyId);
+		this.dropImagery('site', bodyId);
+		for (const { pyramid, patches } of drawn) {
+			for (const patch of patches) {
+				for (const work of siteCredits({ pyramid, patches: [patch] })) {
+					this.addImagery('site', bodyId, systemId, work, true, patch.id);
+				}
+			}
+		}
+	}
+
+	/** Credit a map and the other work that its tile pyramid holds. */
 	private addTiledImagery(
 		layer: ImageryLayer,
 		bodyId: string,
@@ -134,17 +165,11 @@ export class CreditsStore {
 	): void {
 		this.addImagery(layer, bodyId, systemId, meta, false);
 		const tiles = tileCredit(meta);
-		for (const work of [
-			...(tiles ? [tiles] : []),
-			...patchCredits(meta),
-			...structureCredits(meta)
-		]) {
-			this.addImagery(layer, bodyId, systemId, work, true);
-		}
+		if (tiles) this.addImagery(layer, bodyId, systemId, tiles, true);
 	}
 
 	/** The layer of a body is no longer drawn. */
-	dropImagery(layer: ImageryLayer, bodyId: string): void {
+	dropImagery(layer: CreditedLayer, bodyId: string): void {
 		for (const [key, credit] of this.imagery) {
 			if (credit.layer !== layer || credit.bodyId !== bodyId) continue;
 			this.imagery.delete(key);
@@ -152,36 +177,41 @@ export class CreditsStore {
 		}
 	}
 
-	/** `bySource` keys the credit on its source too, for a layer of several
-	 *  works: one ring bundle cites more than one (Saturn). */
+	/** `bySource` adds to the works the layer already has: one ring bundle
+	 *  cites more than one (Saturn). Without it the first to register wins. */
 	private addImagery(
-		layer: ImageryLayer,
+		layer: CreditedLayer,
 		bodyId: string,
 		systemId: string,
 		meta: CreditFields & Partial<MapName>,
-		bySource: boolean
+		bySource: boolean,
+		site?: string
 	): void {
-		const key = [layer, bodyId, ...(bySource ? [meta.source] : [])].join('\u0000');
-		if (this.imagery.has(key)) return;
-		const { source, organisation, license, attribution, description, artist_impression } = meta;
-		const { kind, name } = meta;
-		this.imagery.set(key, {
-			layer,
-			bodyId,
-			systemId,
-			source,
-			organisation,
-			license,
-			attribution,
-			description,
-			artist_impression,
-			map: kind && name ? { kind, name } : undefined
-		});
-		this.imageryVersion++;
+		const own = [layer, bodyId, site ?? ''].join('\u0000');
+		if (!bySource && this.imagery.has(own)) return;
+		const { kind, name, artist_impression } = meta;
+		for (const [i, work] of creditWorks(meta).entries()) {
+			const { source, organisation, license, attribution } = work;
+			const key = bySource || i ? [own, source, organisation].join('\u0000') : own;
+			if (this.imagery.has(key)) continue;
+			this.imagery.set(key, {
+				layer,
+				bodyId,
+				systemId,
+				source,
+				organisation,
+				license,
+				attribution,
+				artist_impression,
+				site,
+				map: kind && name ? { kind, name } : undefined
+			});
+			this.imageryVersion++;
+		}
 	}
 
 	/** Credits of one layer, in insertion order. */
-	imageryOf(layer: ImageryLayer): ImageryCredit[] {
+	imageryOf(layer: CreditedLayer): ImageryCredit[] {
 		return [...this.imagery.values()].filter((c) => c.layer === layer);
 	}
 

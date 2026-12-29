@@ -12,6 +12,7 @@
 	import { panoramaPreviewUrl } from '#lib/fetch/panoramas.ts';
 	import { panoramaHref } from '#lib/state/panorama-link.ts';
 	import { traverseYears, type Traverse } from '#lib/panorama/traverses.ts';
+	import { workKey } from '#lib/credits/credit-works.ts';
 	import type { LayerCredit } from '#lib/flatmap/layers.ts';
 	import PanoramaMinimap from './PanoramaMinimap.svelte';
 
@@ -35,7 +36,7 @@
 	function credit(layers: LayerCredit[]): void {
 		const before = authors.size;
 		for (const layer of layers)
-			if (!authors.has(layer.organisation)) authors.set(layer.organisation, layer);
+			if (!authors.has(workKey(layer))) authors.set(workKey(layer), layer);
 		// Cards share a body's maps, so all but the first usually add nothing.
 		if (authors.size !== before) onCredits?.([...authors.values()]);
 	}

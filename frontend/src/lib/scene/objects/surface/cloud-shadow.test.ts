@@ -1,6 +1,6 @@
 import { Group, Mesh, MeshStandardMaterial, SphereGeometry, Texture } from 'three';
 import { describe, expect, it } from 'vitest';
-import type { BodyObjects } from '#lib/scene/types.ts';
+import type { BodyObjects, TilePatch } from '#lib/scene/types.ts';
 import { updateCloudShadow } from './cloud-shadow';
 import { CLOUD_TILES } from './cloud-tiles';
 import { CLOUD_RADIUS_OFFSET, mountCloudSphere } from './clouds';
@@ -69,7 +69,7 @@ describe('updateCloudShadow', () => {
 		const bo = body();
 		const structure = new MeshStandardMaterial();
 		bo.mesh!.position.set(5, 0, 0);
-		bo.structures = { group: new Group(), materials: [structure] };
+		bo.structures = { group: new Group(), materials: [structure], patch: {} as TilePatch };
 		updateCloudShadow(bo);
 		updateCloudShadow(bo);
 		const shader = {

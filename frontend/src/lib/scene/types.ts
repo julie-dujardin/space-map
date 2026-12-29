@@ -142,7 +142,7 @@ export interface BodyObjects {
 	/** Holds the label. */
 	group: Group;
 	/** Buildings that stand on the ground, near the camera only. */
-	structures?: { group: Group; materials: MeshStandardMaterial[] };
+	structures?: { group: Group; materials: MeshStandardMaterial[]; patch: TilePatch };
 	mesh: Mesh | null;
 	label: CSS2DObject | null;
 	labelHalo: HTMLElement | null;

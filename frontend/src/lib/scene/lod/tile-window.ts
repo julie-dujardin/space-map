@@ -331,9 +331,26 @@ export function patchOfTile<P extends PatchRange>(
 	);
 }
 
-/** The cache token of tile `(x, y)` of one of a pyramid's own levels. A patch
- *  is drawn over the tiles under it at the finest of these levels, so such a
- *  tile changes with the patch and not with the pyramid alone. */
+/** The patches that tile `(x, y)` of `level` of `chart` shows: the one it is
+ *  of, or those drawn over it at the finest of the pyramid's own levels. */
+export function patchesInTile<P extends PatchRange>(
+	{ max_level, patches }: { max_level: number; patches?: readonly P[] },
+	chart: Chart,
+	level: number,
+	x: number,
+	y: number
+): P[] {
+	if (level > max_level) {
+		const own = patchOfTile(patches, chart, level, x, y);
+		return own ? [own] : [];
+	}
+	return (patches ?? []).filter(
+		(patch) => level > max_level - (patch.map_levels ?? 0) && inRange(patch, chart, level, x, y)
+	);
+}
+
+/** The cache token of tile `(x, y)` of one of a pyramid's own levels: such a
+ *  tile changes with the patches it shows and not with the pyramid alone. */
 export function tileVersion(
 	pyramid: {
 		version: string;
@@ -345,11 +362,8 @@ export function tileVersion(
 	x: number,
 	y: number
 ): string {
-	const over = pyramid.patches?.filter(
-		(patch) =>
-			level > pyramid.max_level - (patch.map_levels ?? 0) && inRange(patch, chart, level, x, y)
-	);
-	return over?.length ? over.map((patch) => patch.version).join('.') : pyramid.version;
+	const over = patchesInTile(pyramid, chart, level, x, y);
+	return over.map((patch) => patch.version).join('.') || pyramid.version;
 }
 
 /** How far from its point a window is sure to have a tile, in tiles: half a

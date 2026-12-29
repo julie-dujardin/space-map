@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { configureHost } from '#lib/host.ts';
-import { patchCredits, structureCredits, tileCredit } from './tile-credit';
+import { patchCredits, siteCredits, structureCredits, tileCredit } from './tile-credit';
 
 const map = { source: 'https://example.org/map', organisation: 'USGS', attribution: 'Map' };
 const mosaic = { source: 'https://example.org/mosaic', organisation: 'NASA' };
@@ -61,6 +61,19 @@ describe('patchCredits', () => {
 	it('is nothing where the host draws no tiles', () => {
 		configureHost({});
 		expect(patchCredits({ ...map, tiles })).toEqual([]);
+	});
+});
+
+describe('siteCredits', () => {
+	it('keeps the line of the photo over its line among the structures', () => {
+		const photo = { source: 'https://example.org/naip', organisation: 'USDA' };
+		const patch = {
+			...photo,
+			id: 'cape',
+			attribution: 'Imagery. Buildings put upright.',
+			structures: { credits: [{ ...photo, attribution: 'Imagery.' }] }
+		};
+		expect(siteCredits({ pyramid: mosaic, patches: [patch] })).toEqual([patch]);
 	});
 });
 

@@ -9,6 +9,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { compareCatalogueCredits } from '#lib/credits/star-sources.ts';
 	import { loadLayerCredits, type TextureSource } from '#lib/credits/texture-credits.ts';
+	import { creditSources } from '#lib/credits/credit-works.ts';
 	import { rowQualifier, type ImageryLayer } from '#lib/credits/imagery-layers.ts';
 	import { lineupModelCredits } from '../detail/charts/lineup-model-credits.svelte';
 	import { lineupDrawsShapeModel } from '#lib/scene/objects/body/shape-model-policy.ts';
@@ -51,9 +52,8 @@
 			for (const { layer, credit } of layers) {
 				const note = rowQualifier(layers.length > 1 ? layer : undefined, credit.artistImpression);
 				rows.push({
-					href: credit.source,
 					label: note ? `${b.name} (${note})` : b.name,
-					sub: credit.organisation,
+					sources: creditSources(credit.works),
 					license: credit.license
 				});
 			}
@@ -68,7 +68,11 @@
 			const drawsMesh = b.model && (b.craft || lineupDrawsShapeModel(b));
 			const credit = drawsMesh ? lineupModelCredits.get(b.model!) : undefined;
 			if (credit)
-				rows.push({ href: credit.url, label: b.name, sub: credit.name, license: credit.license });
+				rows.push({
+					label: b.name,
+					sources: [{ href: credit.url, name: credit.name }],
+					license: credit.license
+				});
 		}
 		return rows;
 	});
@@ -78,21 +82,23 @@
 			meta,
 			bodies.map((b) => b.id)
 		).map((c) => ({
-			href: c.source,
 			label: c.name,
-			sub: c.organisation,
+			sources: [{ href: c.source, name: c.organisation }],
 			license: c.license
 		}))
 	);
 
+	const names = (rows: CreditRow[]): string[] =>
+		[...new Set(rows.flatMap((r) => r.sources.map((s) => s.name!)))].sort();
+
 	const chips = $derived<AttributionChip[]>([
 		{
 			label: m.attribution_imagery(),
-			names: [...new Set([...imageryRows, ...modelRows].map((r) => r.sub!))].sort()
+			names: names([...imageryRows, ...modelRows])
 		},
 		{
 			label: m.attribution_stars(),
-			names: [...new Set(starRows.filter((r) => r.license).map((r) => r.sub!))].sort()
+			names: names(starRows.filter((r) => r.license))
 		}
 	]);
 

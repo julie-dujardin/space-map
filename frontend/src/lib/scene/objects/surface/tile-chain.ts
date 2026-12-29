@@ -40,6 +40,7 @@ import {
 	deepestLevel,
 	onChart,
 	patchOfTile,
+	patchesInTile,
 	placeWindow,
 	slotTile,
 	tileVersion,
@@ -47,7 +48,7 @@ import {
 	windowHome
 } from '#lib/scene/lod/tile-window.ts';
 import { type PresenceLoad, tilePresence } from '#lib/scene/lod/tile-presence.ts';
-import type { TilesBlock } from '#lib/scene/types.ts';
+import type { TilePatch, TilesBlock } from '#lib/scene/types.ts';
 import { filterAnisotropic } from './anisotropy';
 
 /**
@@ -146,6 +147,8 @@ interface WindowStore {
 	windows: TileWindow[];
 	free: number[];
 	tileSize: number;
+	/** What `shownPatches` found, until a slot changes. */
+	patches?: readonly TilePatch[];
 	/** A tile of a sparse pyramid's ocean, made at its first use. */
 	ocean?: DataTexture;
 }
@@ -440,6 +443,7 @@ function setLoaded(store: WindowStore, layer: number, slot: number, loaded: bool
 	(store.mask.image.data as Uint8Array)[layer * SLOTS + slot] = loaded ? 255 : 0;
 	store.mask.needsUpdate = true;
 	store.stale?.delete(layer * SLOTS + slot);
+	store.patches = undefined;
 }
 
 /** Take `kind` in place, where it differs from the store's only in the height
@@ -709,6 +713,26 @@ export function chainSettled(chain: TileChain, tiles: TilesBlock): boolean {
 	const store = chain.store;
 	if (!store || chain.dead || chain.uniforms.window.value[0].w === 0) return true;
 	return store.windows.every((win) => settled(chain, store, tiles, win));
+}
+
+const NO_PATCHES: readonly TilePatch[] = [];
+
+/** The patches in the tiles that the chain draws. The same list as long as
+ *  no tile comes or goes. */
+export function shownPatches(chain: TileChain, tiles: TilesBlock): readonly TilePatch[] {
+	const store = chain.store;
+	if (!store || chain.uniforms.window.value[0].w === 0) return NO_PATCHES;
+	if (store.patches) return store.patches;
+	const found = new Set<TilePatch>();
+	for (const { placement, layer, chart, level } of store.windows) {
+		if (!placement) continue;
+		for (let slot = 0; slot < SLOTS; slot++) {
+			if (!isLoaded(store, layer, slot)) continue;
+			const { x, y } = slotTile(placement, slot % WINDOW_TILES, Math.floor(slot / WINDOW_TILES));
+			for (const patch of patchesInTile(tiles, chart, level, x, y)) found.add(patch);
+		}
+	}
+	return (store.patches = [...found]);
 }
 
 /** A frame that draws no window: free them once that has lasted. */

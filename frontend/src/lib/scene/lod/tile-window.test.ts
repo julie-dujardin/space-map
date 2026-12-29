@@ -19,6 +19,7 @@ import {
 	placeWindow,
 	onChart,
 	slotTile,
+	patchesInTile,
 	tileVersion,
 	windowChain,
 	windowHome
@@ -438,6 +439,13 @@ describe('patches', () => {
 		it('gives its token to the tiles of the map under it', () => {
 			expect(tileVersion(pyramid, MAP, 10, 1463, 405)).toBe('jezero');
 			expect(tileVersion(pyramid, MAP, 7, 182, 50)).toBe('jezero');
+		});
+
+		it('is in those tiles and in its own', () => {
+			expect(patchesInTile(pyramid, MAP, 7, 182, 50)).toEqual(pyramid.patches);
+			expect(patchesInTile(pyramid, MAP, 6, 91, 25)).toEqual([]);
+			expect(patchesInTile(pyramid, MAP, 16, 93700, 26000)).toEqual(pyramid.patches);
+			expect(patchesInTile(pyramid, MAP, 16, 90000, 26000)).toEqual([]);
 		});
 
 		it('leaves the pyramid its token beside it and above its levels', () => {

@@ -10,7 +10,9 @@
  * place is.
  */
 
-import { tileCredit, patchCredits } from '#lib/credits/tile-credit.ts';
+import { creditWorks, workKey } from '#lib/credits/credit-works.ts';
+import { tileCredit } from '#lib/credits/tile-credit.ts';
+import type { TilePatch } from '#lib/scene/types.ts';
 import { tilesBase } from '#lib/fetch/data-base.ts';
 import { host, textureAllowed, type CoreMessages } from '#lib/host.ts';
 import { textureFrameForJd } from '#lib/scene/objects/body/textures.ts';
@@ -137,6 +139,7 @@ export interface FlatMapEvents {
 	ready: () => void;
 	error: (error: Error) => void;
 	viewchange: (view: FlatViewState) => void;
+	/** A layer was switched, or `credits` changed as other sites came on screen. */
 	layerschange: (layers: LayerInfo[]) => void;
 	/** Where the reader clicked, or null for a click off the world. */
 	click: (at: LonLat | null, event: PointerEvent) => void;
@@ -286,6 +289,8 @@ export class FlatMap {
 	private readonly missing = new Map<string, Error>();
 	/** The tile windows of each picture layer that has a pyramid. */
 	private readonly tiles = new Map<Layer, LayerTiles>();
+	/** The patches on screen when the credit line was last told. */
+	private sites: readonly TilePatch[] = [];
 	/** `performance.now()` of the last tile plan. */
 	private plannedAt = 0;
 	/** Bumped whenever the map takes another body or another surface, so work
@@ -568,6 +573,7 @@ export class FlatMap {
 						void this.loadVisible();
 						this.emit('layerschange', this.layers);
 					}
+					this.noteSites();
 					this.render();
 				},
 				() => this.moves(),
@@ -611,9 +617,12 @@ export class FlatMap {
 		const seen = new Set<string>();
 		const out: LayerCredit[] = [];
 		const add = (credit: LayerCredit): void => {
-			if (seen.has(credit.organisation)) return;
-			seen.add(credit.organisation);
-			out.push(credit);
+			for (const work of creditWorks(credit)) {
+				const { organisation, source, attribution } = work;
+				if (seen.has(workKey(work))) continue;
+				seen.add(workKey(work));
+				out.push({ organisation, source, attribution });
+			}
 		};
 		for (const layer of this.layerList) {
 			if (!layer.visible || !layer.credit) continue;
@@ -623,7 +632,7 @@ export class FlatMap {
 			const map = { ...layer.credit, tiles: tiles.block };
 			const pyramid = tileCredit(map);
 			if (pyramid) add(pyramid);
-			for (const patch of patchCredits(map)) add(patch);
+			for (const patch of tiles.patches()) add(patch);
 		}
 		return out;
 	}
@@ -1145,6 +1154,16 @@ export class FlatMap {
 			const specs = drawn && frame ? planWindows(tiles.block, frame, first, this.moves()) : [];
 			tiles.plan(specs, kind, textureFrameForJd(this.jd, tiles.block.frames));
 		}
+		this.noteSites();
+	}
+
+	/** Tell the credit line when other sites come on screen. */
+	private noteSites(): void {
+		const sites = [...this.tiles.values()].flatMap((tiles) => tiles.patches());
+		const last = this.sites;
+		if (sites.length === last.length && sites.every((site) => last.includes(site))) return;
+		this.sites = sites;
+		this.emit('layerschange', this.layers);
 	}
 
 	/** Whether the reader can move the map. */

@@ -6,6 +6,7 @@
 
 import * as m from '#lib/paraglide/messages.js';
 import type { LayerFields } from '#lib/fetch/surface-maps.ts';
+import type { CreditWork } from './credit-works';
 import type { CreditFields } from './imagery-layers';
 
 /** One credited work behind a body's imagery. The layer it belongs to is the
@@ -18,6 +19,8 @@ export interface BodyCredit {
 	organisation: string;
 	license?: string;
 	attribution?: string;
+	/** The works of a layer made from several, which the other fields join. */
+	credits?: CreditWork[];
 	description?: string;
 	/** Surface and height maps only: the tile pyramid's own credit. */
 	tiles?: CreditFields;

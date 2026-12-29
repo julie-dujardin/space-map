@@ -15,6 +15,8 @@ export interface Credit {
 	source?: string;
 	organisation: string;
 	attribution?: string;
+	/** The works of a map made from several, which the other fields join. */
+	credits?: MapCredit[];
 }
 
 /** Where a map or a patch comes from. */
@@ -386,6 +388,7 @@ function datasetCount(data: AboutData): number {
 	}
 	for (const map of data.systems.flatMap((system) => system.worlds).flatMap((w) => w.maps)) {
 		sources.add(map.source);
+		for (const credit of map.credits ?? []) sources.add(credit.source);
 		for (const patch of map.tiles?.patches ?? []) {
 			sources.add(patch.source);
 			for (const credit of patch.structures?.credits ?? []) sources.add(credit.source);

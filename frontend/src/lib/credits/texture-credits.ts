@@ -7,13 +7,12 @@
  * Read off the aggregated `credits.json` that also feeds /credits, fetched
  * once per session and keyed by object id per layer.
  */
+import { creditWorks, type CreditWork } from './credit-works';
 import { dataBase } from '#lib/fetch/data-base.ts';
 
 export interface TextureSource {
-	/** Author/host shown as the credit label (e.g. "Steve Albers", "NASA"). */
-	organisation: string;
-	/** Landing page for that author's map set. */
-	source: string;
+	/** The authors or hosts, each with the landing page of its map set. */
+	works: readonly CreditWork[];
 	license?: string;
 	/** An artist's picture of a body no camera has resolved. */
 	artistImpression?: boolean;
@@ -37,8 +36,7 @@ function load(fetchFn: typeof globalThis.fetch): Promise<LayerCredits> {
 				for (const layer of Object.keys(out) as CreditedLayer[]) {
 					for (const t of sys[layer] ?? []) {
 						out[layer].set(t.body_id, {
-							organisation: t.organisation,
-							source: t.source,
+							works: creditWorks(t),
 							license: t.license,
 							artistImpression: t.artist_impression
 						});

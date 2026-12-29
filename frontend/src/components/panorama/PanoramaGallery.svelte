@@ -10,6 +10,7 @@
 	import { panoramaHref } from '#lib/state/panorama-link.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { GalleryData } from '../../routes/view/+page';
+	import { workKey } from '#lib/credits/credit-works.ts';
 	import type { LayerCredit } from '#lib/flatmap/layers.ts';
 
 	interface Props {
@@ -28,7 +29,7 @@
 		const out = new Map<string, LayerCredit>();
 		for (const body of bodies)
 			for (const credit of mapCredits[body.id] ?? [])
-				if (!out.has(credit.organisation)) out.set(credit.organisation, credit);
+				if (!out.has(workKey(credit))) out.set(workKey(credit), credit);
 		return [...out.values()];
 	});
 

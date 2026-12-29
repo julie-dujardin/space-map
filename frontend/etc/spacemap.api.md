@@ -554,7 +554,6 @@ export interface FlatMapEvents {
 	click: (at: LonLat | null, event: PointerEvent) => void;
 	// (undocumented)
 	error: (error: Error) => void;
-	// (undocumented)
 	layerschange: (layers: LayerInfo[]) => void;
 	// (undocumented)
 	pointermove: (at: LonLat | null, event: PointerEvent) => void;
@@ -808,6 +807,7 @@ export type Layer = RasterLayer | VectorLayer;
 export interface LayerCredit {
 	// (undocumented)
 	attribution?: string;
+	credits?: Omit<LayerCredit, 'credits'>[];
 	// (undocumented)
 	organisation: string;
 	// (undocumented)

@@ -17,7 +17,9 @@
 	import { censusCredits, referenceRows } from '#lib/credits/star-sources.ts';
 	import { objectCount } from '#lib/about/object-sources.ts';
 	import type { ObjectKind } from '#lib/about/data-payload.ts';
+	import { creditSources, creditWorks, type CreditSource } from '#lib/credits/credit-works.ts';
 	import { IMAGERY_LAYERS, rowQualifier, type ImageryLayer } from '#lib/credits/imagery-layers.ts';
+	import CreditLine from '../attribution/CreditLine.svelte';
 	import { patchCredits, structureCredits, tileCredit } from '#lib/credits/tile-credit.ts';
 	import PageContents, { type ContentsEntry } from '../nav/PageContents.svelte';
 	import {
@@ -52,8 +54,7 @@
 		key: string;
 		name: string;
 		qualifier?: string;
-		source: string;
-		organisation: string;
+		sources: CreditSource[];
 		license?: string;
 		attribution?: string;
 	}
@@ -123,8 +124,7 @@
 							credit.artist_impression,
 							credit.layer
 						),
-						source: credit.source,
-						organisation: credit.organisation,
+						sources: creditSources(creditWorks(credit)),
 						license: credit.license,
 						attribution: credit.attribution
 					});
@@ -460,12 +460,11 @@
 					<ul class="space-y-1">
 						{#each group.rows as r (r.key)}
 							<li>
-								{@render link(
-									r.source,
-									r.qualifier ? `${r.name} (${r.qualifier})` : r.name,
-									r.organisation
-								)}
-								{#if r.license}<span class="text-muted-foreground"> · {r.license}</span>{/if}
+								<CreditLine
+									label={r.qualifier ? `${r.name} (${r.qualifier})` : r.name}
+									sources={r.sources}
+									license={r.license}
+								/>
 								{#if r.attribution}
 									<div class="text-xs text-muted-foreground mt-0.5">{r.attribution}</div>
 								{/if}

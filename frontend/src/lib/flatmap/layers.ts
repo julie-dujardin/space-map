@@ -23,6 +23,9 @@ export interface LayerCredit {
 	organisation: string;
 	source: string;
 	attribution?: string;
+	/** The works of a layer made from several, each with its own credit. The
+	 *  other fields then join them. */
+	credits?: Omit<LayerCredit, 'credits'>[];
 }
 
 /** What the surface shows in place of the default map, for a legend. */
@@ -103,7 +106,8 @@ export function creditOf(bundle: BundleMeta): LayerCredit {
 	return {
 		organisation: bundle.organisation,
 		source: bundle.source,
-		attribution: bundle.attribution
+		attribution: bundle.attribution,
+		credits: bundle.credits
 	};
 }
 

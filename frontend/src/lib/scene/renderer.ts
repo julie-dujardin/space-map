@@ -205,6 +205,7 @@ import { pointUnderCamera } from './objects/surface/tile-chain';
 import { disposeTileOverlay } from './objects/surface/tile-overlay';
 import { updateSunShadowLight } from './shaders/sun-shadow-light';
 import { updateSphereLOD } from './lod/sphere-lod';
+import { updateSiteCredits } from './lod/site-credits';
 import { bodyLoading, updateTextureLOD } from './lod/texture-lod';
 import { calibrationUi } from './perf/calibration-state.svelte';
 import {
@@ -1716,6 +1717,7 @@ export class SceneRenderer {
 			this.viewportH * this.renderer.getPixelRatio(),
 			this.renderer
 		);
+		updateSiteCredits(this.bodyObjects, this.ctx);
 		// After updateSunShadowLight: may re-seat the shadow light around a
 		// focused mounted model with a model-tight frustum.
 		this.updateModelMounts();
