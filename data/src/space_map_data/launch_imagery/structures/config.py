@@ -200,6 +200,9 @@ class Stood:
     # Metres across, and from the ground to its top.
     across: float
     height: float
+    # How much darker its shadow is than the ground around, as a log of light. For one
+    # so wide that its edge does not say it of its middle.
+    dark: float = 0
 
 
 @dataclass(frozen=True)
@@ -285,7 +288,7 @@ class Structures:
     # photo.
     canopy_off: tuple[float, float] | None = None
     # The least NDVI of a living tree in the photo, where there was a fire after the
-    # lidar.
+    # lidar, or where the photo is of a wood without leaves.
     alive: float = 0
     # Whether the outlines go to where the lidar has their buildings.
     fitted: bool = False
@@ -2070,4 +2073,34 @@ MOUNT_STROMLO = Structures(
     fitted=True,
     hilly=True,
     domes=True,
+)
+
+EFFELSBERG = Structures(
+    lidar="3dm_nw",
+    area=(Box.of_tiles(14, 17009, 3592, 17011, 3594),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17005, 3589, 17015, 3596),
+    flights=(
+        Flight(
+            2025,
+            day="2025-04-03",
+            # The sun at 11:57 UTC there, from the shadow of the dish.
+            shadows=((6.8836, 50.5248, 0.13, 1),),
+        ),
+    ),
+    bare=(
+        "9c37ad5b-9f2d-4cb7-9b38-e378ab6ad364",  # the dish
+        "fb2804d7-4818-485b-8678-375ba3415406",  # antennas on the ground
+    ),
+    # It looks straight up, in the photo and in the lidar. Its axis is that of the
+    # wide leg of its feed.
+    models=(
+        Model(_DSN_34M, 6.883609, 50.524832, height=None, heading=293, scale=100 / 34),
+    ),
+    stood=(Stood(2025, 6.883609, 50.524832, across=103, height=84, dark=1.1),),
+    tree_m=42,
+    # Beeches without leaves: roofs are at -0.1.
+    alive=-0.06,
+    fitted=True,
+    hilly=True,
 )

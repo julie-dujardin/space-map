@@ -223,6 +223,11 @@ class TestStraighten:
         far = first.found.shadow[0] * 20 / (CELL_M, -CELLS.metres)
         fallen = middle[0] + round(far[1]), middle[1] + round(far[0])
         assert not survey.views[0].lit[fallen]
+        assert not survey.shade(survey.views[0]).any()
+        survey = seen(replace(spots[0], dark=1.1))
+        shade = survey.shade(survey.views[0])
+        assert shade[fallen] == pytest.approx(1.1, abs=1e-3)
+        assert not shade[0, 0]
 
     def test_leaves_the_rest_as_the_flight_took_it(self, standing):
         files = standing.sources
@@ -263,6 +268,31 @@ class TestStraighten:
         shadow = files.block(*BLOCK)[600:720, 200:320, :3].mean(-1)
         assert shadow[40:80, 40:80].mean() > 0.7 * np.mean(GRASS) + 8
         assert np.ptp(shadow[20:100, 20:100]) < 4
+
+    def test_the_middle_of_a_wide_shadow_is_as_dark_as_is_known(
+        self, standing, monkeypatch
+    ):
+        """What is beside it hides its edge, and small shadows are faint."""
+        around, inside = (
+            np.s_[300 + PAD - by : 480 + PAD + by, 40 + PAD - by : 220 + PAD + by]
+            for by in (40, 0)
+        )
+        small = np.s_[60 + PAD : 100 + PAD, 60 + PAD : 100 + PAD]
+        lit, seen = np.ones((2, *CELLS.shape), bool)
+        lit[inside] = lit[small] = seen[around] = False
+        seen[inside] = True
+        first = replace(standing.views[0], lit=lit, seen=seen)
+        colours = np.full((*CELLS.shape, 3), 0.5, np.float32)
+        colours[small], colours[inside] = 0.35, 0.12
+        shade = np.zeros(CELLS.shape, np.float32)
+        lifted = []
+        for dark in (0, 1.31):
+            shade[inside] = dark
+            monkeypatch.setitem(vars(standing), "shade", lambda _view: shade)
+            gain = upright._lift(colours, first, standing)[390 + PAD, 130 + PAD]
+            lifted.append(float(gain.mean() * 0.14 - 0.02))
+        assert lifted[0] < 0.25
+        assert lifted[1] == pytest.approx(0.5, abs=0.03)
 
     def test_leaves_the_photo_alone_where_the_building_is_gone(self, standing):
         """The later flight shows grass, where the lidar and the other flight have

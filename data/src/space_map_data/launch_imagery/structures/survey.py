@@ -21,7 +21,7 @@ from ..grid import Box, blur, enlarged, grey, shrunk
 from ..sites import BLOCK_LEVEL
 from ..store import Store, name_of
 from . import lidar
-from .config import Flight
+from .config import Flight, Stood
 from .files import MARGIN_M, Block, block_box
 from .findings import Finding
 from .forest import Forest, Tone
@@ -263,12 +263,28 @@ class Survey:
             return np.zeros(self.box.shape, bool)
         return self._cells([*map(self.site.round, spots)]) > 0
 
-    def _dishes(self, flight: Flight, found: Finding, *, shadow: bool) -> np.ndarray:
-        """The greatest height of a dish that lies on each cell of a flight, or whose
-        shadow does."""
+    def shade(self, view: Sight) -> np.ndarray:
+        """How dark the shadow of a dish is on each cell, or 0 where nothing says."""
+        out = np.zeros(self.box.shape, np.float32)
+        for spot in self.site.structures.stood:
+            if spot.dark:
+                falls = self._dishes(view.flight, view.found, shadow=True, only=spot)
+                out = np.where(falls > 0, np.float32(spot.dark), out)
+        return out
+
+    def _dishes(
+        self,
+        flight: Flight,
+        found: Finding,
+        *,
+        shadow: bool,
+        only: Stood | None = None,
+    ) -> np.ndarray:
+        """The greatest height of a dish, or of the ``only`` one, that lies on each
+        cell of a flight, or whose shadow does."""
         out = np.zeros(self.box.shape, np.float32)
         frames = self.site.frames(flight)
-        for spot in self.site.structures.stood:
+        for spot in [only] if only else self.site.structures.stood:
             if spot.year != flight.year:
                 continue
             place = np.array([spot.lon]), np.array([spot.lat])

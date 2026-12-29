@@ -229,7 +229,12 @@ def _lift(colours: np.ndarray, view: View, survey: Survey) -> np.ndarray:
     most = np.where(black, np.inf, _MOST).astype(np.float32)[..., None]
     usual = np.repeat(view.dark[..., None], 3, -1)
     if known.sum() > _CELLS:
-        usual = np.maximum(np.median(darker[known], 0), 0)
+        middle = np.maximum(np.median(darker[known], 0), 0)
+        usual = np.broadcast_to(middle, light.shape)
+    if (shade := survey.shade(view)).any():
+        # The colour of the others, and its own darkness.
+        own = usual * (shade / np.maximum(usual.mean(-1), 1e-2))[..., None]
+        usual = np.where(shade[..., None] > 0, own, usual)
     # The sun comes through a frame of steel: those cells say nothing.
     in_it = darker.mean(-1) > _DARK * usual.mean(-1)
     weight = (known & in_it).astype(np.float32)[..., None]

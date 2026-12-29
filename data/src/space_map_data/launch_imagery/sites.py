@@ -27,6 +27,7 @@ from .structures.config import (
     ARECIBO,
     CANBERRA_DSCC,
     CAPE_CANAVERAL,
+    EFFELSBERG,
     GREEN_BANK,
     HALEAKALA,
     HONEYSUCKLE_CREEK,
@@ -908,6 +909,13 @@ _WITHOUT_PAD = (
         host="canberra-deep-space",
         near_km=2.7,
         cliffs=True,
+    ),
+    ImagerySite(
+        "effelsberg",
+        "Effelsberg Radio Telescope",
+        ((6.88360, 50.52480),),
+        _nrw(2025, ("Q2",)),
+        EFFELSBERG,
     ),
 )
 
