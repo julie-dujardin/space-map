@@ -4163,8 +4163,9 @@ MADRID_DEEP_SPACE = Structures(
     domes=True,
 )
 
-# The axis of the dish.
+# The axes of the dishes.
 _CEBREROS_35M = -4.3675536, 40.4526879
+_ESAC_15M = -3.951587, 40.4425449
 
 CEBREROS = Structures(
     lidar="PNOA-2025-CYL",
@@ -4215,6 +4216,68 @@ CEBREROS = Structures(
         Stood(2025, *_behind(*_CEBREROS_35M, 200, -4.5), 40, 41),
     ),
     tree_m=29,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
+
+VILLAFRANCA = Structures(
+    lidar="PNOA-2024-MAD",
+    saved=("PNOA_2024_MAD_419-4478_H30_NPC02.LAZ",),
+    area=(Box.of_tiles(14, 16024, 4510, 16024, 4510),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16020, 4507, 16028, 4514),
+    flights=(
+        Flight(
+            2023,
+            # Within some days, by the shadow of the dish. The catalogue says July.
+            day="2023-07-20",
+            leans=(("1ec238b2-76c6-454e-9289-0cbdd5762bfb", 0.055, -0.315),),
+            # The sun at 14:14 UTC there.
+            shadows=((-3.9516, 40.4425, 0.511, 0.313),),
+        ),
+    ),
+    bare=(
+        "2d6c35b4-17c0-4129-b9e4-f1eaa3143b20",  # cars
+        "caa318a0-db58-47f8-85ab-c7a5b76465fc",  # a slab
+    ),
+    # Under the dish, whose model is lower.
+    cones=(
+        Cone(
+            "1ec238b2-76c6-454e-9289-0cbdd5762bfb",
+            _ESAC_15M,
+            sides=8,
+            foot=8.6,
+            top=8.6,
+            start=2.6,
+            height=2.7,
+        ),
+    ),
+    models=(
+        Model(
+            _DSN_34M,
+            *_ESAC_15M,
+            height=None,
+            heading=178,
+            scale=15 / 34,
+            tip=52,
+            raised=2.7,
+        ),
+    ),
+    stood=(
+        *_tipped(2023, _ESAC_15M, 15.1, 10.3, 4.3, 178, 52),
+        # Its mount.
+        Stood(2023, *_ESAC_15M, 12, 11),
+        Stood(2024, *_behind(*_ESAC_15M, 180, -2), 18, 19),
+    ),
+    # Trees mislead the search.
+    moved=(
+        ("c8ce12cc-076c-4753-a135-56737b376458", 0, 0),
+        ("d5d7019c-d24b-4035-9f75-560726850711", 0, 0),
+        ("dd266430-2f63-4183-8def-e1b69563e7f9", 0, 0),
+        ("e5dc4bc9-de54-446c-b115-25012f8a13cf", 0, 0),
+    ),
+    tree_m=34,
     fitted=True,
     hilly=True,
     domes=True,

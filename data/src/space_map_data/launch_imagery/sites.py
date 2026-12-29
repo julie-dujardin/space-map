@@ -72,6 +72,7 @@ from .structures.config import (
     TORUN,
     UCHINOURA,
     USNO_WASHINGTON,
+    VILLAFRANCA,
     VLA,
     WALLOPS,
     WHIPPLE,
@@ -1230,6 +1231,14 @@ _WITHOUT_PAD = (
         ((-4.36755, 40.45269),),
         _pnoa(2023, 0.25, ("Q3",)),
         CEBREROS,
+        host="madrid-deep-space",
+    ),
+    ImagerySite(
+        "villafranca",
+        "European Space Astronomy Centre",
+        ((-3.95159, 40.44254),),
+        _pnoa(2023, 0.25, ("Q3",)),
+        VILLAFRANCA,
         host="madrid-deep-space",
     ),
 )
