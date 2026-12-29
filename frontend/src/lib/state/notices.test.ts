@@ -10,7 +10,7 @@ const { toast } = vi.hoisted(() => ({
 }));
 vi.mock('svelte-sonner', () => ({ toast }));
 
-import { UNPLACED_TOAST, dismissNotice, showNotice } from './notices';
+import { UNPLACED_TOAST, dismissNotice, noticeDateJump, showNotice } from './notices';
 import type { UncoveredBodies } from '#lib/scene/notice.ts';
 
 const quiet = {
@@ -24,12 +24,12 @@ describe('unplaced arrival toast', () => {
 	beforeEach(() => vi.clearAllMocks());
 
 	it('stays while the focused object is out of range', () => {
-		showNotice({ ...quiet, focusedOutOfRange: true });
+		showNotice({ ...quiet, focusedOutOfRange: 'naif-399' });
 		expect(toast.dismiss).not.toHaveBeenCalledWith(UNPLACED_TOAST);
 	});
 
 	it('goes when only other groups are out of range', () => {
-		showNotice({ ...quiet, focusedOutOfRange: false, majorBodies: { side: 'after', jd: 2470000 } });
+		showNotice({ ...quiet, focusedOutOfRange: null, majorBodies: { side: 'after', jd: 2470000 } });
 		expect(toast.dismiss).toHaveBeenCalledWith(UNPLACED_TOAST);
 	});
 
@@ -44,6 +44,58 @@ describe('unplaced arrival toast', () => {
 	});
 });
 
+describe('closed out-of-range notice', () => {
+	const bodies = (name: string): UncoveredBodies[] => [
+		{ side: 'after', jd: 2470000, ids: [name], names: [name] }
+	];
+
+	it('returns for a new kind, not for another body', () => {
+		dismissNotice('out-of-range');
+		vi.clearAllMocks();
+		showNotice({ ...quiet, focusedOutOfRange: null, bodies: bodies('Pan') });
+		toast.warning.mock.lastCall![1].onDismiss();
+		showNotice({ ...quiet, focusedOutOfRange: null, bodies: bodies('Atlas') });
+		expect(toast.warning).toHaveBeenCalledTimes(1);
+		showNotice({ ...quiet, focusedOutOfRange: 'naif-399', bodies: bodies('Atlas') });
+		expect(toast.warning).toHaveBeenCalledTimes(2);
+		dismissNotice('out-of-range');
+	});
+
+	it('returns for another selected body', () => {
+		showNotice({ ...quiet, focusedOutOfRange: 'naif-715' });
+		toast.warning.mock.lastCall![1].onDismiss();
+		vi.clearAllMocks();
+		showNotice({ ...quiet, focusedOutOfRange: 'naif-715', bodies: [] });
+		expect(toast.warning).not.toHaveBeenCalled();
+		showNotice({ ...quiet, focusedOutOfRange: 'naif-618' });
+		expect(toast.warning).toHaveBeenCalledTimes(1);
+		dismissNotice('out-of-range');
+	});
+
+	it('returns with the first report after the reader moved the date', () => {
+		showNotice({ ...quiet, focusedOutOfRange: null, bodies: bodies('Pan') });
+		toast.warning.mock.lastCall![1].onDismiss();
+		vi.clearAllMocks();
+		noticeDateJump();
+		showNotice({ ...quiet, focusedOutOfRange: null, bodies: bodies('Atlas') });
+		expect(toast.warning).toHaveBeenCalledTimes(1);
+		dismissNotice('out-of-range');
+	});
+
+	it('returns on a jump past the other end of the data', () => {
+		showNotice({ ...quiet, focusedOutOfRange: null, majorBodies: { side: 'after', jd: 2470000 } });
+		toast.warning.mock.lastCall![1].onDismiss();
+		vi.clearAllMocks();
+		showNotice({
+			...quiet,
+			focusedOutOfRange: null,
+			majorBodies: { side: 'before', jd: 2400000 }
+		});
+		expect(toast.warning).toHaveBeenCalledTimes(1);
+		dismissNotice('out-of-range');
+	});
+});
+
 /** The lines name the bodies whose own kernels end, and stay short. */
 describe('out-of-range lines', () => {
 	beforeEach(() => vi.clearAllMocks());
@@ -54,7 +106,7 @@ describe('out-of-range lines', () => {
 	it('names the bodies past their kernels, by edge', () => {
 		showNotice({
 			...quiet,
-			focusedOutOfRange: false,
+			focusedOutOfRange: null,
 			bodies: [{ side: 'after', jd, ids: ['naif-715', 'naif-999'], names: ['Puck', 'Pluto'] }]
 		});
 		expect(shown()).toBe('Puck and Pluto: no data after Jan 1, 2050');
@@ -64,7 +116,7 @@ describe('out-of-range lines', () => {
 		const names = ['Pan', 'Daphnis', 'Atlas', 'Prometheus', 'Pandora'];
 		showNotice({
 			...quiet,
-			focusedOutOfRange: false,
+			focusedOutOfRange: null,
 			bodies: [{ side: 'outside', ids: names, names }]
 		});
 		expect(shown()).toBe('Pan, Daphnis, Atlas, and 2 more: no data at this time');
@@ -73,7 +125,7 @@ describe('out-of-range lines', () => {
 	it('says the whole ephemeris ends before the bodies with edges of their own', () => {
 		showNotice({
 			...quiet,
-			focusedOutOfRange: false,
+			focusedOutOfRange: null,
 			majorBodies: { side: 'before', jd },
 			bodies: [{ side: 'after', jd, ids: ['naif-999'], names: ['Pluto'] }]
 		});

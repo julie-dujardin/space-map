@@ -26,8 +26,9 @@ export interface UpdatePositionsParams {
 	trailView?: TrailView;
 	/** Frame counter for the hidden-body stagger; absent = move every body. */
 	frame?: number;
-	/** Reports the data-coverage notice for this map. */
-	outOfRange: OutOfRangeNotifier;
+	/** Reports the data-coverage notice for this map. Absent while the map is
+	 *  hidden: its camera is not on the opening view yet. */
+	outOfRange?: OutOfRangeNotifier;
 }
 
 export interface UpdatePositionsResult {
@@ -78,7 +79,7 @@ export function updatePositions(params: UpdatePositionsParams): UpdatePositionsR
 	const focusPos = focusedBody ? placer.place(focusedBody, jd) : null;
 
 	const why = focusedBody?.unplaced;
-	outOfRange.update({
+	outOfRange?.update({
 		jd,
 		// Earth's satellites draw once zoomed into its system.
 		satellites: (ctx.visibility.activeSystemId === EARTH_SYSTEM_ID &&
@@ -86,7 +87,8 @@ export function updatePositions(params: UpdatePositionsParams): UpdatePositionsR
 			kind: 'covered'
 		},
 		majorBodies: placer.noData,
-		focusedOutOfRange: why !== undefined && NOTICE_REASONS.has(why)
+		focusedOutOfRange:
+			focusedId !== undefined && why !== undefined && NOTICE_REASONS.has(why) ? focusedId : null
 	});
 
 	// Lock the camera frame onto the focused body unless an animation drives it.
