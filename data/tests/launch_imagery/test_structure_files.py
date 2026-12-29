@@ -247,6 +247,22 @@ class TestLidar:
         assert heights[14, 14] == pytest.approx(10, abs=0.05)
         assert np.abs(heights[25:]).max() < 0.05
 
+    @pytest.mark.parametrize("crs", [None, "EPSG:2056", "EPSG:3301"])
+    def test_a_box_has_its_points_up_to_the_edges(self, tmp_path, crs):
+        lon, lat = (26.46, 58.266) if crs == "EPSG:3301" else (7.465, 46.877)
+        box = Box.over(16, lon, lat, lon, lat).grown(200)
+        west, south, east, north = box.bounds
+        random = np.random.default_rng(0)
+        places = random.uniform(-0.02, 1.02, (20_000, 2)) * (east - west, north - south)
+        places += west, south
+        _cloud(tmp_path / "a.laz", [(*place, 1.0, 2) for place in places], crs)
+        ((x, y, _, _),) = lidar.points([tmp_path / "a.laz"], box)
+        inside = (places > (west, south)) & (places < (east, north))
+        # A point can round over an edge.
+        assert abs(len(x) - inside.all(1).sum()) <= 1
+        assert np.ptp(x) == pytest.approx(east - west, rel=1e-3)
+        assert np.ptp(y) == pytest.approx(north - south, rel=1e-3)
+
     def test_ground_without_points_has_no_height(self):
         box = Box(15, 0, 0, 40, 40)
         top, low = lidar.cells([], box)

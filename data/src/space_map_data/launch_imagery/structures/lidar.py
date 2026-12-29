@@ -18,6 +18,7 @@ import laspy
 import numpy as np
 import shapely
 from pyproj import CRS, Transformer
+from pyproj.enums import TransformDirection
 from scipy import ndimage
 from shapely import Polygon
 
@@ -43,6 +44,9 @@ _SHEETS = {
 # Classes of the points: the ground, and what is noise or what a survey took back.
 _GROUND, _NOISE = 2, (7, 18, 23)
 _CHUNK = 4_000_000
+# The share of the side of a box that is read around it: its edges are not straight in
+# the projection of a file.
+_ROOM = 0.05
 # The least side of the nodes that all ground has, in metres of web Mercator:
 # with them it has some four points for each square metre. And the degrees
 # around a building that have the smaller ones too.
@@ -235,7 +239,15 @@ def points(
         with laspy.open(path) as file:
             crs = file.header.parse_crs() or _MERCATOR
             to_degrees = Transformer.from_crs(crs, box.crs, always_xy=True)
+            # To bring all of a file to degrees takes ten times as long as to read it.
+            left, bottom, right, top = to_degrees.transform_bounds(
+                *box.bounds, direction=TransformDirection.INVERSE
+            )
+            room = _ROOM * max(right - left, top - bottom)
             for part in file.chunk_iterator(_CHUNK):
+                x, y = np.asarray(part.x), np.asarray(part.y)
+                near = (x > left - room) & (x < right + room)
+                part = part[near & (y > bottom - room) & (y < top + room)]
                 lon, lat = to_degrees.transform(np.asarray(part.x), part.y)
                 kind = np.asarray(part.classification)
                 keep = (lat > south) & (lat <= north) & ~np.isin(kind, _NOISE)
