@@ -192,6 +192,15 @@ _LIDARS = {
         "Open data",
         "GUGiK, geoportal.gov.pl, {date}. Edited by Space Map.",
     ),
+    "laserdata_skog": _lidar(
+        "Lantmäteriet",
+        "https://www.lantmateriet.se/sv/geodata/vara-produkter/produktlista/"
+        "laserdata-nedladdning-skog/",
+        "CC BY 4.0",
+        # The terms ask for the name of the product and a word on changes.
+        "Laserdata Nedladdning, skog, {date}, ©Lantmäteriet, CC BY 4.0. Edited by "
+        "Space Map.",
+    ),
     "dmpok_cz": _lidar(
         "ČÚZK",
         "https://geoportal.cuzk.gov.cz/",

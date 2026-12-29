@@ -135,6 +135,8 @@ MAARUUM, _ESTONIAN_INFRARED = "maaruum-ortofoto", 2024
 LGIA = "lgia-ortofoto-6"
 GUGIK = "ortofoto-pl"
 CUZK = "ortofoto-cz"
+# With the ground size of its pixels: the wide one is for where few people live.
+LANTMATERIET = {"ortofoto-se-16": 0.16, "ortofoto-se-40": 0.4}
 DGT, TUSCANY = "dgt-ortofotos", "toscana-ofc"
 # The projects of Ontario, with the years of the service that has each.
 ONTARIO = {
@@ -548,6 +550,25 @@ def _cuzk(year: int, seasons: tuple[str, ...]) -> Photo:
         license="CC BY 4.0",
         # The terms ask for the name and the year, and for a word on changes.
         attribution=f"Imagery: ČÚZK, {year}. Edited by Space Map.",
+    )
+
+
+def _lantmateriet(
+    year: int, seasons: tuple[str, ...], collection: str = "ortofoto-se-16"
+) -> Photo:
+    return Photo(
+        collection=collection,
+        year=year,
+        level=16,
+        metres=LANTMATERIET[collection],
+        seasons=seasons,
+        source="https://www.lantmateriet.se/sv/geodata/vara-produkter/produktlista/"
+        "ortofoto-nedladdning/",
+        organisation="Lantmäteriet",
+        license="CC BY 4.0",
+        # The terms ask for the name of the product and a word on changes.
+        attribution=f"Imagery: Ortofoto Nedladdning, {year}, ©Lantmäteriet, CC BY 4.0. "
+        "Edited by Space Map.",
     )
 
 

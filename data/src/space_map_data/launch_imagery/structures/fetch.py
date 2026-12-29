@@ -1,6 +1,7 @@
 """Polite requests for bytes: files, parts of them, and files in a zip archive."""
 
 import io
+import os
 import struct
 import time
 import zipfile
@@ -24,8 +25,29 @@ ZIP = b"PK"
 _INSIDE = ".zip!"
 # Bytes that the list of an archive is read by.
 _LIST = 1 << 18
+# The hosts whose files need a login, with the variables that have its two parts.
+_LOGINS = {
+    "dl1.lantmateriet.se": ("LANTMATERIET_IDENTITY", "LANTMATERIET_PASSWORD"),
+}
 # The header before the data of a file, without its name and what follows that.
 _HEADER = struct.Struct("<8xH16xHH")
+
+
+def needs_login(url: str) -> bool:
+    return httpx.URL(url).host in _LOGINS
+
+
+def _login(url: str) -> httpx.BasicAuth | None:
+    """What a request for ``url`` is sent with. httpx drops it where another host, or one
+    without encryption, takes over."""
+    if not needs_login(url):
+        return None
+    if not url.startswith("https:"):
+        raise DownloadError(f"{url} would send a login without encryption")
+    names = _LOGINS[httpx.URL(url).host]
+    if not all(parts := [os.environ.get(name, "") for name in names]):
+        raise DownloadError(f"{'/'.join(names)} not set")
+    return httpx.BasicAuth(*parts)
 
 
 def fetched(
@@ -39,13 +61,14 @@ def fetched(
     if _INSIDE in url:
         return _member(client, url)
     headers = {"Range": f"bytes={span[0]}-{span[1] - 1}"} if span else {}
+    login = _login(url)
     reason = ""
     pause = 0.0
     for _ in range(_ATTEMPTS):
         time.sleep(pause)
         pause = float(_RETRY)
         try:
-            response = client.get(url, headers=headers, timeout=wait)
+            response = client.get(url, headers=headers, timeout=wait, auth=login)
         except httpx.TransportError as error:
             reason = type(error).__name__
         else:
@@ -109,7 +132,9 @@ class _Remote(io.RawIOBase):
         self._client, self._url, self._part = client, url, part
         # Hesse refuses HEAD.
         first = {"Range": "bytes=0-0", "Accept-Encoding": "identity"}
-        with client.stream("GET", url, headers=first, timeout=60) as response:
+        with client.stream(
+            "GET", url, headers=first, timeout=60, auth=_login(url)
+        ) as response:
             response.raise_for_status()
             size = response.headers["Content-Range"].rpartition("/")[2]
         self._size, self._at = int(size), 0

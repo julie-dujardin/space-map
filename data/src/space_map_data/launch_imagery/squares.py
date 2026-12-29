@@ -1,9 +1,9 @@
 """Photos and point clouds in files of a square, most of a kilometre: those of
 swisstopo, of the states of Germany, of the Netherlands, of Estonia, of Latvia, of
-Czechia, of Canada and of the Australian Capital Territory, and squares of the height
-models of Canada, Austria, France, Czechia, Andalusia, Catalonia and some states of
-Germany. Each of those states has a host of its own: one more is an entry in ``PHOTOS``
-and one in ``CLOUDS``."""
+Sweden, of Czechia, of Canada and of the Australian Capital Territory, and squares of the
+height models of Canada, Austria, France, Czechia, Andalusia, Catalonia and some states
+of Germany. Each of those states has a host of its own: one more is an entry in
+``PHOTOS`` and one in ``CLOUDS``."""
 
 import json
 import re
@@ -23,6 +23,7 @@ from .sites import (
     CUZK,
     HAMBURG,
     HESSE,
+    LANTMATERIET,
     LGIA,
     LOWER_SAXONY,
     MAARUUM,
@@ -75,6 +76,7 @@ _ONTARIO_FOREST = (
 # It finds nothing without a language and a page.
 _MAARUUM = "https://geoportaal.maaruum.ee/index.php?lang_id=2&page_id=662"
 _LGIA = "https://s3.storage.pub.lvdc.gov.lv/lgia-opendata"
+_LANTMATERIET = "https://api.lantmateriet.se/stac-{}/v1/search"
 _CUZK = "https://openzu.cuzk.gov.cz/opendata"
 # What the ČÚZK says of its products, a layer for each.
 _CUZK_INDEX = "https://ags.cuzk.gov.cz/arcgis/rest/services/Metadata/MapServer"
@@ -116,9 +118,10 @@ class Product:
     apart: bool = False
     # Whether a photo is black where it has no data, past the border of its state.
     black: bool = False
-    # Whether a photo has no compression: GDAL keeps nothing of such a file, so a warp
-    # would fetch each part of it many times.
-    raw: bool = False
+    # Whether the part of a photo on a tile is read before it is warped. GDAL keeps
+    # nothing of a file without compression, and would fetch each part many times. It
+    # does not get a login either.
+    cut: bool = False
     # Whether the numbers of a name are of its corner to the north-west.
     top: bool = False
     # Classes of the points: the ground, and what is noise or what a survey took back.
@@ -135,6 +138,8 @@ class Product:
             if match := re.search(self.name, url):
                 square = self._square(match)
                 year = int(match.groupdict().get("year", 0))
+                # Sweden's clouds have two digits.
+                year += 2000 * (0 < year < 100)
                 if square in squares:
                     found[match[0]] = File(match[0], url, year, square)
         return [found[name] for name in sorted(found)]
@@ -384,6 +389,7 @@ _LAMBERT_93, _REUNION = "EPSG:2154", "EPSG:2975"
 _CANARIES = "EPSG:4083"
 _EST97, _SHEET = "EPSG:3301", 5000
 _LKS92 = "EPSG:3059"
+_SWEREF = "EPSG:3006"
 _SQUARE = r"(?P<east>\d+)[-_](?P<north>\d+)"
 _PLACE = re.compile(rf"(?<=_32_){_SQUARE}(?=.*\.tif$)").search
 _AHN_SQUARE = r"C_(?P<east>\d+)000_(?P<north>\d+)000"
@@ -418,7 +424,7 @@ PHOTOS = {
         partial(_stac, _LGLN.format("dop"), r"/dop20rgbi_[^/]+\.tif$"),
         side=2000,
         step=2,
-        raw=True,
+        cut=True,
     ),
     THURINGIA: Product(
         _UTM_32, rf"dop20rgbi_32_{_SQUARE}_1_th_(?P<year>\d+)\.tif", _by_hand
@@ -453,6 +459,21 @@ PHOTOS = {
         step=2,
         bare=True,
     ),
+    **{
+        name: Product(
+            _SWEREF,
+            # In hundreds of metres. The finer photos of some towns have a folder of
+            # their own.
+            rf"/(?P<year>\d{{4}})[_/][^/]+/o(?P<north>\d+)_(?P<east>\d+)_{step}_m",
+            partial(
+                _stac, _LANTMATERIET.format("bild"), rf"/orto/.*_{step}_m[qr]\d\d\.tif$"
+            ),
+            side=100 * step,
+            step=step,
+            cut=True,
+        )
+        for name, step in zip(LANTMATERIET, (25, 50), strict=True)
+    },
 }
 HRDEM, BEV_ALS = "hrdem_GrandMtl", "bev_als"
 REDIAM, ICGC = "rediam_2020", "icgc_2021_2023"
@@ -460,8 +481,8 @@ REDIAM, ICGC = "rediam_2020", "icgc_2021_2023"
 LIDAR_HD, LIDAR_HD_REUNION = "LHD_FXX", "LHD_REU"
 _EDITION = r"(?P<east>\d+)_(?P<north>\d+)_\d{4}-\d\d-\d\d$"
 # The heights are over the sea, as those of the USGS: LN02, DHHN2016, NAP, EH2000,
-# LAS-2000,5, AHD, Bpv, DHHN92 in Thuringia, EVRF2000 in Austria, CGVD2013 in Canada,
-# IGN69 in France, REUN89 on La Réunion and EGM2008 in Spain.
+# LAS-2000,5, AHD, Bpv, RH 2000, DHHN92 in Thuringia, EVRF2000 in Austria, CGVD2013 in
+# Canada, IGN69 in France, REUN89 on La Réunion and EGM2008 in Spain.
 CLOUDS = {
     "swisssurface3d": Product(
         _LV95,
@@ -536,6 +557,13 @@ CLOUDS = {
         rf"{_SQUARE}$",
         partial(_latvia, "las/LGIA_OpenData_las_saites.txt", 1000),
         bare=True,
+    ),
+    "laserdata_skog": Product(
+        _SWEREF,
+        r"(?P<year>\d\d)\w\d+-(?P<north>\d+)_(?P<east>\d+)_25",
+        partial(_stac, _LANTMATERIET.format("hojd"), r"/sls/.*\.copc\.laz$"),
+        side=2500,
+        step=25,
     ),
     act.DATASET: Product(
         act.CRS_1994,

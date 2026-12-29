@@ -30,6 +30,8 @@
 - Latvia has files of 2.5 km, and others with the near infrared.
 - Poland has a file for each sheet of a map, and others with the near infrared.
 - Czechia has files of 2 km in zip archives, without near infrared.
+- Sweden has files of 2.5 km, or of 5 km where few people live, with near infrared,
+  behind a login.
 """
 
 import io
@@ -90,7 +92,7 @@ from .sites import (
     Photo,
 )
 from .squares import PHOTOS
-from .structures.fetch import fetched, unzipped
+from .structures.fetch import fetched, needs_login, remote, unzipped
 
 # The photo hosts get two connections at most.
 WORKERS = 2
@@ -196,6 +198,8 @@ _ONTARIO = (
 _ONTARIO_WAIT = 180
 _TIFF = b"II*\0"
 
+# Bytes of a file that are read at once where GDAL does not ask the host itself.
+_PART = 1 << 20
 # Files that are kept for the next blocks: two rows of a site.
 _KEPT = 20
 
@@ -468,8 +472,8 @@ def _kilometres(photo: Photo, client: httpx.Client, ground: Box) -> Files:
     def files(tile: Box) -> Iterator[Source | tuple[Source, Source]]:
         for square in sorted(product.squares(tile) & newest.keys()):
             link = newest[square]
-            if product.raw:
-                yield _cut(link, photo, tile, client.headers["User-Agent"])
+            if product.cut:
+                yield _cut(client, link, photo, tile)
                 continue
             found: list[Source] = [link]
             if product.apart and photo.has_infrared:
@@ -636,14 +640,22 @@ def _tiff(bands: np.ndarray, kinds: tuple[ColorInterp, ...], **where) -> bytes:
         return tiff.read()
 
 
-def _cut(link: str, photo: Photo, tile: Box, agent: str) -> io.BytesIO:
+def _cut(client: httpx.Client, link: str, photo: Photo, tile: Box) -> io.BytesIO:
     """What a TIFF at a host has on a tile."""
+
+    def read(_path: str, **_how: str) -> IO[bytes]:
+        return remote(client, link, _PART)
+
+    # The login stays with httpx, which does not send it on after a redirect.
+    how = {"opener": read} if needs_login(link) else {}
     with (
         rasterio.Env(
-            GDAL_HTTP_USERAGENT=agent,
+            GDAL_HTTP_USERAGENT=client.headers["User-Agent"],
             **{**GDAL, "GDAL_HTTP_MAX_TOTAL_CONNECTIONS": 1},
         ),
-        rasterio.open(f"/vsicurl/{link}", **_half(photo, tile)) as source,
+        rasterio.open(
+            link if how else f"/vsicurl/{link}", **how, **_half(photo, tile)
+        ) as source,
     ):
         west, south, east, north = transform_bounds(tile.crs, source.crs, *tile.bounds)
         # What the resampling reads beside the tile.
