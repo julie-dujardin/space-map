@@ -45,6 +45,7 @@ from .structures.config import (
     LINCOLN_LABORATORY_TEST_SITE,
     LOWELL,
     LOWELL_DISCOVERY_TELESCOPE,
+    MADRID_DEEP_SPACE,
     MAGDALENA_RIDGE,
     MAHIA,
     MASSEYS,
@@ -1205,6 +1206,22 @@ _WITHOUT_PAD = (
         ),
         TAUTENBURG,
         near_km=1,
+    ),
+    ImagerySite(
+        "madrid-deep-space",
+        "Madrid Deep Space Communications Complex",
+        (
+            (-4.25206, 40.42596),  # DSS-56
+            (-4.24801, 40.43121),  # DSS-63
+            (-4.25341, 40.42708),  # DSS-53
+            (-4.2541, 40.42562),  # DSS-54
+            (-4.25263, 40.42429),  # DSS-55
+            (-4.2507, 40.4272),  # DSS-65
+            (-4.24902, 40.4287),  # DSS-61
+            (-4.25142, 40.42997),  # DSS-66
+        ),
+        _pnoa(2023, 0.25, ("Q3",)),
+        MADRID_DEEP_SPACE,
     ),
 )
 

@@ -4037,3 +4037,128 @@ TAUTENBURG = Structures(
     fitted=True,
     hilly=True,
 )
+
+
+def _tipped(
+    year: int,
+    place: tuple[float, float],
+    across: float,
+    hinge: float,
+    arm: float,
+    facing: float,
+    tip: float,
+) -> tuple[Stood, ...]:
+    """A dish that looks ``tip`` degrees down from straight up, in steps to its upper
+    edge. Its rim is ``arm`` metres from the hinge over ``place``."""
+    down = math.radians(tip)
+    return tuple(
+        Stood(
+            year,
+            *_behind(*place, facing, 0.7 * back - arm * math.sin(down)),
+            2 * math.sqrt((across / 2) ** 2 - back**2) + 2,
+            hinge + arm * math.cos(down) + back * math.sin(down) + 1,
+        )
+        for back in (0, 0.15 * across, 0.3 * across)
+    )
+
+
+# Its dishes that are tipped in the photo: the place of the axis, where they face and how
+# far they look down from straight up.
+_DSS_54 = (-4.2540981, 40.4256172), 166, 30
+_DSS_55 = (-4.2526344, 40.4242911), 194, 20
+_DSS_56 = (-4.2520592, 40.4259604), 192, 23
+_DSS_65 = (-4.2506955, 40.427204), 227, 33
+_DSS_63 = (-4.2480132, 40.4312093), 165, 32
+# Those that look up, with the metres across and to the top.
+_DSS_53 = (-4.2534057, 40.4270767), 34.3, 37
+_DSS_61 = (-4.2490241, 40.4286953), 34.3, 39
+_DSS_66 = (-4.251418, 40.4299709), 26.4, 35
+
+MADRID_DEEP_SPACE = Structures(
+    lidar="PNOA-2024-MAD",
+    saved=(
+        "PNOA_2024_MAD_393-4476_H30_NPC02.LAZ",
+        "PNOA_2024_MAD_393-4477_H30_NPC02.LAZ",
+        "PNOA_2024_MAD_394-4476_H30_NPC02.LAZ",
+        "PNOA_2024_MAD_394-4477_H30_NPC02.LAZ",
+    ),
+    area=(Box.of_tiles(14, 15996, 4511, 15997, 4512),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 15992, 4508, 16001, 4515),
+    flights=(
+        Flight(
+            2023,
+            # Within some days, by the shadows of the dishes. The catalogue says July.
+            day="2023-07-24",
+            # Of the rims.
+            leans=(
+                ("be9ba543-8262-4741-a5d1-0503803398ae", 0.065, 0.008),
+                ("4414a2d7-ed02-44d0-9161-f336466e9541", 0.09, -0.031),
+                ("e9220ea5-d277-4c1b-b320-09005bc7f270", 0.096, 0.01),
+                ("97c55894-50c1-4cc5-81e9-b29fe32dd5d9", 0.083, 0.044),
+                ("a4d12428-cbb1-49c5-83ac-df1545fa4220", 0.118, 0.029),
+                ("9454d06f-5007-4547-a248-fa9e558a113d", 0.137, 0.069),
+                ("9db3f01c-555c-49ae-90cf-fa1b99f7b0e4", 0.099, 0.098),
+                ("3c4b444b-ee41-4272-80b1-1859b72567d2", 0.163, 0.124),
+            ),
+            # That of the dishes. The sun at 14:08 UTC there.
+            shadows=((-4.251, 40.427, 0.479, 0.33),),
+        ),
+    ),
+    bare=(
+        "be9ba543-8262-4741-a5d1-0503803398ae",  # DSS-54
+        "4414a2d7-ed02-44d0-9161-f336466e9541",  # DSS-55
+        "e9220ea5-d277-4c1b-b320-09005bc7f270",  # DSS-56
+        "97c55894-50c1-4cc5-81e9-b29fe32dd5d9",  # DSS-53
+        "a4d12428-cbb1-49c5-83ac-df1545fa4220",  # DSS-65
+        "9454d06f-5007-4547-a248-fa9e558a113d",  # DSS-61
+        "9db3f01c-555c-49ae-90cf-fa1b99f7b0e4",  # DSS-66
+        "3c4b444b-ee41-4272-80b1-1859b72567d2",  # DSS-63
+        "531606b3-b579-4773-8953-78d570ac35ed",  # a floor without walls
+        "d3c7639c-8c24-4b10-8c8a-6ce13588e3eb",  # a slab
+        "ae3f4415-887c-478d-aa3f-cdf7dbc20c91",  # a tree
+        "bb5bd79e-1752-452c-ab5e-1cadda662247",  # a rock
+    ),
+    models=(
+        *(
+            Model(_DSN_34M, *place, height=None, heading=facing, scale=1, tip=tip)
+            for place, facing, tip in (_DSS_54, _DSS_55, _DSS_56, _DSS_65)
+        ),
+        Model(
+            _DSN_70M,
+            *_DSS_63[0],
+            height=None,
+            heading=_DSS_63[1] - 90,
+            scale=1,
+            tip=_DSS_63[2],
+        ),
+        Model(_DSN_34M, *_DSS_53[0], height=None, heading=0, scale=1),
+        # An older kind, 4 m higher.
+        Model(_DSN_34M, *_DSS_61[0], height=None, heading=45, scale=1),
+        # On another mount, 8 m higher.
+        Model(_DSN_34M, *_DSS_66[0], height=None, heading=0, scale=26 / 34),
+    ),
+    stood=(
+        *(
+            step
+            for place, facing, tip in (_DSS_54, _DSS_55, _DSS_56, _DSS_65)
+            for step in _tipped(2023, place, 34.3, 18.2, 9.9, facing, tip)
+        ),
+        *_tipped(2023, _DSS_63[0], 70.2, 33.1, 19.7, *_DSS_63[1:]),
+        *(
+            Stood(2023, *place, across + 2, height)
+            for place, across, height in (_DSS_53, _DSS_61, _DSS_66)
+        ),
+        # In the lidar, these are no trees.
+        *(
+            Stood(2024, *place, 40, 39)
+            for place, *_ in (_DSS_54, _DSS_55, _DSS_56, _DSS_65, _DSS_53, _DSS_61)
+        ),
+        Stood(2024, *_DSS_66[0], 30, 35),
+        Stood(2024, *_behind(*_DSS_63[0], 154, -7), 75, 73),
+    ),
+    tree_m=28,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
