@@ -50,6 +50,7 @@ from .structures.config import (
     MADRID_DEEP_SPACE,
     MAGDALENA_RIDGE,
     MAHIA,
+    MALLORCA_OBSERVATORY,
     MASSEYS,
     MAUNAKEA,
     MCDONALD,
@@ -1264,6 +1265,13 @@ _WITHOUT_PAD = (
         ),
         _pnoa(2024, 0.25, ("Q3",)),
         JAVALAMBRE,
+    ),
+    ImagerySite(
+        "mallorca-observatory",
+        "Astronomical Observatory of Mallorca",
+        ((2.95039, 39.64232),),  # the planetarium
+        _pnoa(2024, 0.25, ("Q2",)),
+        MALLORCA_OBSERVATORY,
     ),
 )
 

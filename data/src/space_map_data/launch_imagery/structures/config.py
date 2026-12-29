@@ -4403,3 +4403,80 @@ JAVALAMBRE = Structures(
     hilly=True,
     domes=True,
 )
+
+MALLORCA_OBSERVATORY = Structures(
+    lidar="PNOA-2024-BAL",
+    saved=(
+        "PNOA_2024_BAL_495-4388_H31_NPC03.laz",
+        "PNOA_2024_BAL_495-4389_H31_NPC03.laz",
+    ),
+    area=(Box.of_tiles(14, 16651, 4583, 16652, 4584),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16648, 4580, 16656, 4587),
+    flights=(
+        Flight(
+            2024,
+            # Within some days, by the shadows of the domes. The catalogue says May.
+            day="2024-05-16",
+            # Of the dome.
+            leans=(("Planetarium", 0.04, -0.05),),
+            # The sun at 10:59 UTC there.
+            shadows=((2.9505, 39.6425, -0.2, 0.37),),
+        ),
+    ),
+    moved=(
+        # Small domes, which the map has as squares.
+        ("c169f483-6945-4ed2-9aa8-98c9c2da1c36", -0.8, 0, 3.6),
+        ("6ee152d7-4cc0-4e58-81bd-dca385da00fa", -1, -0.5, 3.6),
+        ("136f362e-8002-4761-ac9b-ab023956d854", -0.6, -0.3, 3.6),
+        ("9abdecf0-b228-4b70-b3f3-3e00a58bd847", -0.4, 0.3, 3.6),
+        ("301e578b-8f58-4598-8a43-dbcca358967a", -0.5, 0, 3.6),
+        ("cf38eab5-d4cb-472c-8426-295d08665fe7", -0.1, 0, 3.6),
+        ("36aaf791-1fd0-4b6b-9f00-cb4563d844ad", -0.2, 0.2, 3.6),
+        # Trees mislead the search.
+        *(
+            (building, 0, 0)
+            for building in (
+                "03f09b3a-1fba-44d7-b299-ed9973d33997",
+                "2916283e-2fc3-41fe-bb09-68c25e1c6202",
+                "2cff6262-b2eb-4ab8-b829-c9b38c755e4d",
+                "36d217b3-5bcc-4cca-969c-dde7fb1a08de",
+                "3f82c135-c916-4d48-ae1f-60c52d8bafd2",
+                "50b6ac43-8e1f-43bc-8fdb-1b54ab3e8345",
+                "6edb92ae-ccfd-42bf-910a-e32d1e8eed07",
+                "739cb050-edba-4c7b-b6dd-08509e9a12f4",
+                "75dc6bc5-91ca-41a1-baac-24d64c7e3bee",
+                "85188d61-60f5-43a2-b64d-b8b510a39df0",
+                "89bfc806-e884-49b9-935d-b968310f1fb6",
+                "8f5a2d81-5a0c-4f32-ba35-870816ce81e6",
+                "91994211-feba-42f5-8b32-960f7d63a94d",
+                "99d8af0a-6ee1-4a48-8960-846a79b6a378",
+                "a17b46bd-c62f-43ad-9471-a930987ec0f1",
+                "a24f6c74-f379-4f1a-9050-f5ef9ea73dec",
+                "a5efe9ce-e175-4158-a387-460b20c47e33",
+                "be5071b2-991e-4eac-b89e-38b70f1cc8a7",
+                "c846cfdc-328c-4db5-86dd-1f620c95ef52",
+                "d414957d-5c87-4fbe-935b-4e7133a96837",
+                "da03f16f-a291-421b-a4a9-29a7636a654b",
+                "dba756cb-6973-45e5-aa25-6d558bb17c73",
+                "e4479084-0254-4bc0-983a-fa1167cd16de",
+                "e4a0599a-5761-4fad-8c09-c6d7a912ffc5",
+                "e8977a27-056a-4334-abe3-ebbb0c75de9b",
+                "f12b5201-e6fd-49e8-a43e-0971d13eea77",
+                "f3589d06-0211-41ca-ac5d-eca4224aabb7",
+                "f4ca11ff-d855-4b87-a432-ac7ba0ba967c",
+                "f8983cb6-abe7-4772-838c-a649520f584a",
+            )
+        ),
+    ),
+    # Those of the planetarium and of the two telescopes on their building.
+    unmapped_domes=(
+        ("Costitx planetarium dome", 2.9503864, 39.6423194, 14.1),
+        ("Costitx west dome", 2.9506888, 39.6428539, 4.9),
+        ("Costitx east dome", 2.9508876, 39.6428397, 4.1),
+        ("Costitx open dome", 2.9512017, 39.6428465, 3.6),
+    ),
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
