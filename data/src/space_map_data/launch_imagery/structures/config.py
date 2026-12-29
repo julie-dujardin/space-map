@@ -4358,3 +4358,48 @@ YEBES = Structures(
     hilly=True,
     domes=True,
 )
+
+JAVALAMBRE = Structures(
+    lidar="PNOA-2023-ARA",
+    saved=("PNOA_2023_ARA_669-4435_H30_NPC02.laz",),
+    area=(Box.of_tiles(14, 16291, 4546, 16291, 4547),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16287, 4543, 16295, 4550),
+    flights=(
+        Flight(
+            2024,
+            # Within some days, by the shadows of the domes. The catalogue says August.
+            day="2024-08-12",
+            # Of the domes.
+            leans=(
+                ("0099e683-4596-4b5e-a185-c0d3df506c9a", 0.06, 0.29),
+                ("56fab730-2d26-4ded-ad12-047ae9039e31", 0.11, 0.53),
+            ),
+            # The sun at 12:19 UTC there.
+            shadows=((-1.0164, 40.0423, 0.045, 0.465),),
+        ),
+    ),
+    bare=("d58f7161-9ff0-4c1c-bc43-b3429407b6de",),  # flat
+    # As the lidar has the domes of the JST and of the JAST80.
+    moved=(
+        ("0099e683-4596-4b5e-a185-c0d3df506c9a", -1.1, -1.9, 12.4),
+        ("56fab730-2d26-4ded-ad12-047ae9039e31", -0.4, -1.3, 7),
+    ),
+    unmapped_domes=(("Javalambre small dome", -1.0166581, 40.0424548, 3.4),),
+    traced=(
+        # The wing of the JST, which the map has too short.
+        (
+            "64f56d36-4b67-4365-99aa-c51b865e5f71",
+            (
+                (-1.0164679, 40.0420802),
+                (-1.0161586, 40.0421703),
+                (-1.0161315, 40.0421126),
+                (-1.0164407, 40.0420225),
+            ),
+        ),
+    ),
+    mistaken=("b760048d-0700-4c23-afb8-b84df6181bd6",),
+    fitted=True,
+    hilly=True,
+    domes=True,
+)

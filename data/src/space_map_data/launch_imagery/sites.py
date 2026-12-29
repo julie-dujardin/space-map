@@ -38,6 +38,7 @@ from .structures.config import (
     GREEN_BANK,
     HALEAKALA,
     HONEYSUCKLE_CREEK,
+    JAVALAMBRE,
     JHU_APL,
     JUNGFRAUJOCH,
     KITT_PEAK,
@@ -1253,6 +1254,16 @@ _WITHOUT_PAD = (
         ),
         _pnoa(2024, 0.25, ("Q3",)),
         YEBES,
+    ),
+    ImagerySite(
+        "javalambre",
+        "Astrophysical Observatory of Javalambre",
+        (
+            (-1.0163, 40.042),  # JST
+            (-1.01658, 40.0427),  # JAST80
+        ),
+        _pnoa(2024, 0.25, ("Q3",)),
+        JAVALAMBRE,
     ),
 )
 
