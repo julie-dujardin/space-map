@@ -3,17 +3,21 @@
 	 *  backdrop for the Surface tab, which opens on the same texture under its
 	 *  chart grid. */
 
-	import { versionedUrl } from '#lib/fetch/data-base.ts';
+	import { textureFrameForJd, textureUrlFor } from '#lib/scene/objects/body/textures.ts';
+	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
 
 	interface Props {
 		bodyId: string;
+		/** Number of seasonal frames of the map; absent for a still one. */
+		frames?: number;
+		clock: SimClock;
 	}
-	let { bodyId }: Props = $props();
+	let { bodyId, frames, clock }: Props = $props();
 
 	let failed = $state(false);
-	let mapUrl = $derived(versionedUrl(`/v1/textures/${bodyId}/low.webp`, 'textures'));
+	let mapUrl = $derived(textureUrlFor(bodyId, 'low', textureFrameForJd(clock.jd, frames)));
 	$effect(() => {
-		void bodyId;
+		void mapUrl;
 		failed = false;
 	});
 </script>

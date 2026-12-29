@@ -16,7 +16,8 @@
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import { quadHref } from '#lib/state/focus-link.ts';
 	import { isModifiedClick } from '#lib/modified-click.ts';
-	import { versionedUrl } from '#lib/fetch/data-base.ts';
+	import { textureFrameForJd, textureUrlFor } from '#lib/scene/objects/body/textures.ts';
+	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
 	import { formatCompactNumber } from '#lib/format/quantities.ts';
 	import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 	import { fetchBodyNomenclature } from '#lib/fetch/nomenclature/fetch.ts';
@@ -32,6 +33,9 @@
 
 	interface Props {
 		bodyId: string;
+		/** Number of seasonal frames of the map; absent for a still one. */
+		frames?: number;
+		clock: SimClock;
 		/** Empty for bodies with no IAU chart grid — then it's just the map. */
 		quads: Quadrangle[];
 		selected: string | null;
@@ -44,6 +48,8 @@
 	}
 	let {
 		bodyId,
+		frames,
+		clock,
 		quads,
 		selected,
 		onselect,
@@ -194,8 +200,9 @@
 		return { x: clamp(screen[0], tx, VIEW_W), y: clamp(screen[1], ty, viewH), r };
 	});
 
-	let mapFailed = $state(false);
-	let mapUrl = $derived(versionedUrl(`/v1/textures/${bodyId}/low.webp`, 'textures'));
+	let mapUrl = $derived(textureUrlFor(bodyId, 'low', textureFrameForJd(clock.jd, frames)));
+	let failedUrl = $state<string | null>(null);
+	let mapFailed = $derived(failedUrl === mapUrl);
 
 	// Every projection but the texture's own has to be resampled, which needs
 	// the picture as pixels rather than an <img> the browser places for us.
@@ -224,7 +231,7 @@
 				bitmap.close();
 			})
 			.catch(() => {
-				if (live) mapFailed = true;
+				if (live) failedUrl = url;
 			});
 		return () => {
 			live = false;
@@ -248,7 +255,7 @@
 						alt=""
 						loading="lazy"
 						decoding="async"
-						onerror={() => (mapFailed = true)}
+						onerror={() => (failedUrl = mapUrl)}
 						class="absolute inset-0 size-full object-fill"
 					/>
 				{:else}

@@ -68,7 +68,7 @@ export function nextTier(
  * URL for a body's texture at a given tier/frame: `{tier}.webp`, or
  * `{tier}_NN.webp` for monthly bodies (see docs/export-format/textures.md).
  */
-function textureUrlFor(id: string, tier: string, frame: number | undefined): string {
+export function textureUrlFor(id: string, tier: string, frame: number | undefined): string {
 	if (frame === undefined) return versionedUrl(`/v1/textures/${id}/${tier}.webp`, 'textures');
 	return versionedUrl(
 		`/v1/textures/${id}/${tier}_${String(frame).padStart(2, '0')}.webp`,

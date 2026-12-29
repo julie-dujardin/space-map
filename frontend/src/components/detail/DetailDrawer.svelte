@@ -519,6 +519,7 @@
 {#snippet activeHero()}
 	<ActiveHero
 		{body}
+		{clock}
 		{cat}
 		{fallbackName}
 		{activeTab}
@@ -550,7 +551,7 @@
 {/snippet}
 
 {#snippet surfaceMapTile()}
-	<SurfaceMapBar bodyId={surfaceMapId ?? ''} />
+	<SurfaceMapBar bodyId={surfaceMapId ?? ''} frames={data?.global?.texture?.frames} {clock} />
 {/snippet}
 
 {#snippet overviewPanel()}

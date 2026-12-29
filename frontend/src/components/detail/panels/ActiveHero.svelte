@@ -27,6 +27,7 @@
 	} from '#lib/fetch/objects/galleries.ts';
 	import { imageHref, tabHref } from '#lib/state/focus-link.ts';
 	import type { CategoryConfig } from '#lib/state/category-config.ts';
+	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
 	import type { PositionedBody } from '#lib/types/objects.ts';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import type { DrawerTab } from '#lib/state/view.ts';
@@ -40,6 +41,7 @@
 
 	interface Props {
 		body: PositionedBody | null;
+		clock: SimClock;
 		cat: CategoryConfig;
 		fallbackName: string;
 		activeTab: DrawerTab;
@@ -55,6 +57,7 @@
 
 	let {
 		body,
+		clock,
 		cat,
 		fallbackName,
 		activeTab,
@@ -207,6 +210,8 @@
 	{#if body}
 		<SurfaceHero
 			bodyId={body.data.id}
+			frames={data?.global?.texture?.frames}
+			{clock}
 			quads={surface.quadrangles ?? []}
 			selected={surface.selectedQuad}
 			onselect={(code) => appState.setQuad(code)}
