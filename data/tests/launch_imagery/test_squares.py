@@ -244,7 +244,8 @@ class TestPhotos:
     def test_a_file_of_nrw_is_fetched_once_and_has_near_infrared(self):
         product = PHOTOS[sites.NRW]
         ((east, north),) = product.squares(EFFELSBERG)
-        with MemoryFile() as memory:
+        # Without the ending, its place is not written.
+        with MemoryFile(ext="jp2") as memory:
             with memory.open(
                 driver="JP2OpenJPEG",
                 width=250,

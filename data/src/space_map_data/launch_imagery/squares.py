@@ -1,9 +1,9 @@
 """Photos and point clouds in files of a square, most of a kilometre: those of
 swisstopo, of the states of Germany, of the Netherlands, of Estonia, of Latvia, of
-Canada and of the Australian Capital Territory, and squares of the height models of
-Canada, Austria, France, Andalusia, Catalonia and some states of Germany. Each of
-those states has a host of its own: one more is an entry in ``PHOTOS`` and one in
-``CLOUDS``."""
+Czechia, of Canada and of the Australian Capital Territory, and squares of the height
+models of Canada, Austria, France, Czechia, Andalusia, Catalonia and some states of
+Germany. Each of those states has a host of its own: one more is an entry in ``PHOTOS``
+and one in ``CLOUDS``."""
 
 import json
 import re
@@ -14,10 +14,13 @@ from functools import partial
 import httpx
 from rasterio.warp import transform_bounds
 
+from space_map_data.download.downloader import DownloadError
+
 from .grid import Box
 from .sites import (
     BAVARIA,
     BRANDENBURG,
+    CUZK,
     HAMBURG,
     HESSE,
     LGIA,
@@ -71,6 +74,9 @@ _ONTARIO_FOREST = (
 # It finds nothing without a language and a page.
 _MAARUUM = "https://geoportaal.maaruum.ee/index.php?lang_id=2&page_id=662"
 _LGIA = "https://s3.storage.pub.lvdc.gov.lv/lgia-opendata"
+_CUZK = "https://openzu.cuzk.gov.cz/opendata"
+# What the ČÚZK says of its products, a layer for each.
+_CUZK_INDEX = "https://ags.cuzk.gov.cz/arcgis/rest/services/Metadata/MapServer"
 
 
 # West, south, east, north.
@@ -324,6 +330,29 @@ def _corner(sheet: str) -> tuple[int, int]:
     )
 
 
+def _czechia(
+    link: str, layer: int, field: str, client: httpx.Client, bounds: Bounds
+) -> Iterator[str]:
+    """The ``link`` of each square of the ČÚZK, with a place for its name and one for the
+    year, which only the ``field`` of a ``layer`` of the index says."""
+    query = {
+        "f": "json",
+        "geometry": ",".join(map(str, bounds)),
+        "geometryType": "esriGeometryEnvelope",
+        "inSR": "4326",
+        "outFields": field,
+        "returnDistinctValues": "true",
+        "returnGeometry": "false",
+    }
+    url = httpx.URL(f"{_CUZK_INDEX}/{layer}/query", params=query)
+    found = json.loads(fetched(client, str(url)))["features"]
+    years = {row["attributes"][field] for row in found}
+    if len(years) != 1:
+        raise DownloadError(f"{link} of the ČÚZK has the years {years} there")
+    for x, y in sorted(_squares(_UTM_33, 2000, bounds)):
+        yield f"{_CUZK}/{link.format(f'{2 * x}_{2 * y}', *years)}"
+
+
 def _unlisted(
     crs: str,
     link: Callable[[int, int], str],
@@ -400,6 +429,14 @@ PHOTOS = {
         apart=True,
         bare=True,
     ),
+    CUZK: Product(
+        _UTM_33,
+        rf"(?P<year>\d+)_{_SQUARE}\.jp2$",
+        partial(_czechia, "OI/{0}.zip#{1}_{0}.jp2", 12, "ROK_AKTUALIZACE"),
+        side=2000,
+        step=2,
+        bare=True,
+    ),
 }
 HRDEM, BEV_ALS = "hrdem_GrandMtl", "bev_als"
 REDIAM, ICGC = "rediam_2020", "icgc_2021_2023"
@@ -407,8 +444,8 @@ REDIAM, ICGC = "rediam_2020", "icgc_2021_2023"
 LIDAR_HD, LIDAR_HD_REUNION = "LHD_FXX", "LHD_REU"
 _EDITION = r"(?P<east>\d+)_(?P<north>\d+)_\d{4}-\d\d-\d\d$"
 # The heights are over the sea, as those of the USGS: LN02, DHHN2016, NAP, EH2000,
-# LAS-2000,5, AHD, EVRF2000 in Austria, CGVD2013 in Canada, IGN69 in France, REUN89 on
-# La Réunion and EGM2008 in Spain.
+# LAS-2000,5, AHD, Bpv, EVRF2000 in Austria, CGVD2013 in Canada, IGN69 in France,
+# REUN89 on La Réunion and EGM2008 in Spain.
 CLOUDS = {
     "swisssurface3d": Product(
         _LV95,
@@ -539,6 +576,16 @@ CLOUDS = {
         rf"{_SQUARE}$",
         partial(_unlisted, _UTM_31, lambda x, y: f"{_ICGC}#{x}_{y}"),
         models=("superficies", "elevacions-terreny"),
+    ),
+    # Made from the pictures of the photo: the lidar of Czechia has one point for some
+    # four square metres, too few for its buildings.
+    "dmpok_cz": Product(
+        _UTM_33,
+        rf"(?P<year>\d+)_{_SQUARE}$",
+        partial(_czechia, "{{}}/epsg-3045/{0}.zip#{1}_{0}", 19, "rok"),
+        side=2000,
+        step=2,
+        models=("DMPOK-TIFF", "DMR5G"),
     ),
     **{
         name: Product(crs, _EDITION, _lidar_hd, models=("MNS", "MNT"))

@@ -9,11 +9,8 @@ of Poland.
 import io
 import json
 import re
-import zipfile
-from collections.abc import Generator, Iterable, Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
-from typing import BinaryIO, cast
 
 import cv2
 import httpx
@@ -31,7 +28,7 @@ from ..aerial import nz_sheets
 from ..grid import Box, blur
 from ..squares import CLOUDS
 from . import act, rasters
-from .fetch import fetched
+from .fetch import ZIP, fetched, unzipped
 
 _BUCKET = "https://s3-us-west-2.amazonaws.com/usgs-lidar-public"
 _MERCATOR = "EPSG:3857"
@@ -43,7 +40,6 @@ _SHEETS = {
     "NZ24_Auckland2": (1000, "CL2_{0}_2024_{1}_{2}"),
     "NZ21_South": (1000, "CL2_{0}_2020_{1}_{2}"),
 }
-_ZIP = b"PK"
 # Classes of the points: the ground, and what is noise or what a survey took back.
 _GROUND, _NOISE = 2, (7, 18, 23)
 _CHUNK = 4_000_000
@@ -69,7 +65,7 @@ def fetch(client: httpx.Client, dataset: str, listed: dict, node: str) -> bytes:
         if product.models:
             return rasters.cloud(client, link, product)
         content = fetched(client, link)
-        if product.bare or content.startswith(_ZIP):
+        if product.bare or content.startswith(ZIP):
             return _placed(content, product.crs, bare=product.bare)
         return content
     if dataset in _SHEETS:
@@ -81,7 +77,10 @@ def _placed(content: bytes, crs: str, *, bare: bool) -> bytes:
     """A point cloud, maybe in a zip archive, as LAZ that says its projection. One that
     is ``bare`` does not say it, or not well."""
     out = io.BytesIO()
-    with _unzipped(content) as file, laspy.open(file, closefd=False) as source:
+    with (
+        unzipped(content, ".las", ".laz") as file,
+        laspy.open(file, closefd=False) as source,
+    ):
         header = source.header
         if header.are_points_compressed and not bare:
             file.seek(0)
@@ -93,18 +92,6 @@ def _placed(content: bytes, crs: str, *, bare: bool) -> bytes:
             for part in source.chunk_iterator(_CHUNK):
                 target.write_points(part)
     return out.getvalue()
-
-
-@contextmanager
-def _unzipped(content: bytes) -> Generator[BinaryIO]:
-    if not content.startswith(_ZIP):
-        yield io.BytesIO(content)
-        return
-    with zipfile.ZipFile(io.BytesIO(content)) as files:
-        # Some have files about the cloud too.
-        (name,) = (n for n in files.namelist() if n.endswith((".las", ".laz")))
-        with files.open(name) as file:
-            yield cast(BinaryIO, file)
 
 
 def listing(

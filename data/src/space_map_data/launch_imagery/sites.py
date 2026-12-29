@@ -102,6 +102,7 @@ MAARUUM, _ESTONIAN_INFRARED = "maaruum-ortofoto", 2024
 # The sixth cycle, the last that is open.
 LGIA = "lgia-ortofoto-6"
 GUGIK = "ortofoto-pl"
+CUZK = "ortofoto-cz"
 DGT, TUSCANY = "dgt-ortofotos", "toscana-ofc"
 # The projects of Ontario, with the years of the service that has each.
 ONTARIO = {
@@ -137,7 +138,7 @@ class Photo:
             return self.year >= _SWISS_INFRARED
         if self.collection == MAARUUM:
             return self.year <= _ESTONIAN_INFRARED
-        others = GSI, NGS, PNOA, PNOA_NEWEST, ESTRIE, ACT, BAVARIA, HESSE, *BEV
+        others = (GSI, NGS, PNOA, PNOA_NEWEST, ESTRIE, ACT, BAVARIA, HESSE, CUZK, *BEV)
         return self.collection not in others
 
     @property
@@ -482,6 +483,21 @@ def _gugik(year: int, seasons: tuple[str, ...]) -> Photo:
         license="Open data",
         # The rules of the portal ask for the source.
         attribution=f"Imagery: GUGiK, geoportal.gov.pl, {year}. Edited by Space Map.",
+    )
+
+
+def _cuzk(year: int, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=CUZK,
+        year=year,
+        level=16,
+        metres=0.125,
+        seasons=seasons,
+        source="https://geoportal.cuzk.gov.cz/",
+        organisation="ČÚZK",
+        license="CC BY 4.0",
+        # The terms ask for the name and the year, and for a word on changes.
+        attribution=f"Imagery: ČÚZK, {year}. Edited by Space Map.",
     )
 
 

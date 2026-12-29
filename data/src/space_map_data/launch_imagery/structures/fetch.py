@@ -5,9 +5,11 @@ import struct
 import time
 import zipfile
 import zlib
-from collections.abc import Buffer, Iterator
+from collections.abc import Buffer, Generator, Iterator
+from contextlib import contextmanager
 from datetime import date
 from itertools import pairwise
+from typing import BinaryIO, cast
 
 import httpx
 
@@ -16,6 +18,8 @@ from space_map_data.download.downloader import DownloadError, transient_wait
 _ATTEMPTS, _RETRY = 5, 5
 # Seconds that a host can ask to wait: some ask for hours.
 _LONGEST = 120
+# How an archive starts.
+ZIP = b"PK"
 # What is before the place of a file in an archive.
 _INSIDE = ".zip!"
 # Bytes that the list of an archive is read by.
@@ -53,6 +57,19 @@ def fetched(
                 return response.content
             reason, pause = f"HTTP {response.status_code}", min(rest, _LONGEST)
     raise DownloadError(f"{url} did not answer: {reason}")
+
+
+@contextmanager
+def unzipped(content: bytes, *endings: str) -> Generator[BinaryIO]:
+    """A file, or the one with some ``endings`` in a zip archive."""
+    if not content.startswith(ZIP):
+        yield io.BytesIO(content)
+        return
+    with zipfile.ZipFile(io.BytesIO(content)) as files:
+        # Some have files about it too.
+        (name,) = (name for name in files.namelist() if name.endswith(endings))
+        with files.open(name) as file:
+            yield cast(BinaryIO, file)
 
 
 def members(client: httpx.Client, archive: str) -> Iterator[str]:

@@ -178,6 +178,12 @@ _LIDARS = {
         "Open data",
         "GUGiK, geoportal.gov.pl, {date}. Edited by Space Map.",
     ),
+    "dmpok_cz": _lidar(
+        "ČÚZK",
+        "https://geoportal.cuzk.gov.cz/",
+        "CC BY 4.0",
+        "ČÚZK, {date}. Edited by Space Map.",
+    ),
     "GTA_2023": _CANELEVATION,
     "ON_Sudbury_UTM17_2023": _CANELEVATION,
     HRDEM: _CANELEVATION

@@ -28,6 +28,7 @@
 - Estonia has files of 5 km in zip archives, and others with the near infrared.
 - Latvia has files of 2.5 km, and others with the near infrared.
 - Poland has a file for each sheet of a map, and others with the near infrared.
+- Czechia has files of 2 km in zip archives, without near infrared.
 """
 
 import io
@@ -88,7 +89,7 @@ from .sites import (
     Photo,
 )
 from .squares import PHOTOS
-from .structures.fetch import fetched
+from .structures.fetch import fetched, unzipped
 
 # The photo hosts get two connections at most.
 WORKERS = 2
@@ -441,7 +442,12 @@ def _kilometres(photo: Photo, client: httpx.Client, ground: Box) -> Files:
         file.square: file.url for file in sorted(there, key=lambda file: file.year)
     }
 
-    whole, one = lru_cache(_KEPT)(partial(fetched, client)), threading.Lock()
+    @lru_cache(_KEPT)
+    def whole(link: str) -> bytes:
+        with unzipped(fetched(client, link), ".jp2") as file:
+            return file.read()
+
+    one = threading.Lock()
     kept = _Kept(client, product.crs if product.bare else None, black=product.black)
 
     def files(tile: Box) -> Iterator[Source | tuple[Source, Source]]:
