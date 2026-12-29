@@ -3,11 +3,9 @@
 	import { onDestroy, onMount, setContext, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { MD_UP } from '#lib/breakpoint.ts';
-	import { toast } from 'svelte-sonner';
 	import Scene from './Scene.svelte';
 	import { lockPageZoom } from '#lib/page-zoom.ts';
 	import { SpaceMap, lookOf, type Arrival } from '#lib/scene/space-map.svelte.ts';
-	import { formatJulianDate } from '#lib/format/date.ts';
 	import {
 		effectiveRadiusKm,
 		isDiscless,
@@ -19,7 +17,7 @@
 	import { minCameraDistance } from '#lib/scene/visibility/camera-limits.ts';
 	import { DEFAULT_VIEW, UrlType, isOverView, pageOf } from '#lib/state/view.ts';
 	import type { Impression } from '#lib/scene/notice.ts';
-	import { UNPLACED_TOAST } from '#lib/state/notices.ts';
+	import { UNPLACED_TOAST, showClockMoved } from '#lib/state/notices.ts';
 	import {
 		DEFAULT_FRAMING_LAT,
 		DEFAULT_FRAMING_LON,
@@ -147,7 +145,7 @@
 	import { calibrationUi } from '#lib/scene/perf/calibration-state.svelte.ts';
 	import LoadingBar from './LoadingBar.svelte';
 	import ReloadButton from './ReloadButton.svelte';
-	import { READ_MS, endLastingToast, showLastingToast } from '#lib/lasting-toast.ts';
+	import { endLastingToast, showLastingToast } from '#lib/lasting-toast.ts';
 	import { lazyImport } from '#lib/lazy-import.ts';
 	import { kmToScene, sceneToKm } from '#lib/math/units.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
@@ -239,15 +237,7 @@
 			// A later navigation moved the clock while the name loaded.
 			if (clock.jumps !== jumps)
 				return reportArrival({ ...arrival, clockMoved: undefined }, id, label);
-			toast.info(m.clock_moved_title(), {
-				id: 'clock-moved',
-				description: m.clock_moved_body({
-					name: label,
-					from: formatJulianDate(arrival.clockMoved.from),
-					to: formatJulianDate(arrival.clockMoved.to)
-				}),
-				duration: READ_MS
-			});
+			showClockMoved(label, arrival.clockMoved.from, arrival.clockMoved.to);
 		}
 		// What replaced it says the rest.
 		if (superseded) return;
@@ -530,9 +520,7 @@
 	// The Sun's name stands for a solar system end from outside. A star or a
 	// planet of another system has only its own.
 	$effect(() => {
-		const ends = [navFrom, navTo].filter((id) => id !== null);
-		map.setTripPins(ends.filter(isExtrasolarObjectId));
-		ctx.visibility.setTripEnds(ends);
+		map.setTripEnds([navFrom, navTo].filter((id) => id !== null));
 	});
 
 	// Group route wins over body focus: the camera may be parked on the anchor

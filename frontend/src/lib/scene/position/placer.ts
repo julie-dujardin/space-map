@@ -22,6 +22,7 @@ import { EARTH_ID, SSB_ID, SUN_ID } from '#lib/constants.ts';
 import { classifyLagrange } from '#lib/math/orbit/lagrange.ts';
 import { elementsOffset, existsAt } from '#lib/math/orbit/offset.ts';
 import { OrbitalSource } from '#lib/fetch/position/format.ts';
+import { isExtrasolarObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { isLandedAt, jdToEt, probeSubPositionKm } from '#lib/fetch/position/probes/propagate.ts';
 import { resolveProbePrimary } from '#lib/fetch/position/probes/primary.ts';
 import { planRideMarkers } from '#lib/fetch/position/probes/passenger.ts';
@@ -335,10 +336,12 @@ export class Placer {
 	}
 
 	/** The reader misses `body` when it has no data. The Sun counts in every
-	 *  view: it lights them all. */
+	 *  view of the Solar System: it lights them all. */
 	private concernsView(body: PositionedBody): boolean {
 		const { id, objectType } = body.data;
-		if (id === this.focusedId || objectType === ObjectType.STAR) return true;
+		if (id === this.focusedId) return true;
+		if (this.focusedId !== undefined && isExtrasolarObjectId(this.focusedId)) return false;
+		if (objectType === ObjectType.STAR) return true;
 		const { visibility } = this.ctx;
 		const sysId = visibility.activeSystemId;
 		return sysId === null ? objectType !== ObjectType.MOON : visibility.isBodyInSystem(body, sysId);

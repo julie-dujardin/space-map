@@ -27,7 +27,7 @@ export interface PassengerGraft {
 
 /**
  * The ride `targetId` is on, or undefined when it flies under its own power.
- * The bundle is the one ProbeCoverageWatch already reads for the focused
+ * The bundle is the one CoverageWatch already reads for the focused
  * probe, and bundles are LRU-cached by URL, so this costs nothing beyond the
  * first focus.
  */

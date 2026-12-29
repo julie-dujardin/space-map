@@ -32,12 +32,17 @@ export interface OutOfRangeNotice {
 	bodies: UncoveredBodies[];
 }
 
-/** The clock stopped at the focused probe's trajectory data wall. */
+/** The clock stands at the edge of the data: of the focused probe's trajectory,
+ *  or of the whole ephemeris. */
 export interface CoveragePauseNotice {
 	topic: 'coverage-pause';
 	name: string;
 	direction: 'forward' | 'backward';
+	/** The edge. */
 	jd: number;
+	/** The date past the edge that was asked for. Left out when playback ran
+	 *  into the edge. */
+	asked?: number;
 }
 
 /** A sphere in view wears an artist's impression. */

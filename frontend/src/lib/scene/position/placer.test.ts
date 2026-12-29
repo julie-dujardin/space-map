@@ -403,6 +403,18 @@ describe('a body the ephemeris tracks', () => {
 		expect(placer.noData.ephemerisEdges[0]).toBe(true);
 	});
 
+	it('reports nothing of the Solar System at another star', () => {
+		const bodies = [SUN, JUPITER].map((d) => mkBody({ ...d, orbitalSource: OrbitalSource.SPICE }));
+		const placer = placerOver(bodies, {
+			ids: bodies.map((b) => b.data.id),
+			offset: () => null,
+			zone
+		});
+		placer.begin(JD + 500, 'x-27424668', undefined);
+		for (const b of bodies) placer.placeInPass(b);
+		expect(placer.noData.count).toBe(0);
+	});
+
 	it('leaves a body that is not a planet or a moon out of the notice', () => {
 		const rock = mkBody({ id: 'spkid-2', parentId: 'naif-0', orbitalSource: OrbitalSource.SPICE });
 		const placer = placerOver([rock], { ids: ['spkid-2'], offset: () => null, zone });

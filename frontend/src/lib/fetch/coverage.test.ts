@@ -4,6 +4,7 @@ import { tdbToUtc } from '#lib/time/jd.ts';
 import { canBePlaced, coverageOf, nearestCoveredJd, type CoverageWindow } from './coverage';
 
 const detail = vi.hoisted(() => ({ global: null as unknown }));
+const major = vi.hoisted(() => ({ span: null as [number, number] | null }));
 vi.mock('#lib/fetch/objects/object-data.ts', () => ({
 	fetchObjectDetail: () => Promise.resolve(detail as ObjectDetailData)
 }));
@@ -11,6 +12,7 @@ vi.mock('#lib/fetch/metadata.ts', () => ({
 	fetchMetadata: () => Promise.resolve({ position: { zones: {} } }),
 	isDateSegmented: () => false,
 	lastCoveredMs: () => 0,
+	majorSpan: () => major.span,
 	zoneLayers: () => []
 }));
 
@@ -90,5 +92,19 @@ describe('coverageOf', () => {
 	it('leaves the windows of a satellite placed from its TLE in UTC', async () => {
 		detail.global = { coverage: { windows: [[GATE, FILE_END]] }, orbit: { scale: 'planet' } };
 		expect(await coverageOf('norad_satcat-25544')).toEqual([[GATE, FILE_END]]);
+	});
+
+	it('ends with the ephemeris', async () => {
+		major.span = [GATE - 100, GATE + 100];
+		detail.global = {
+			coverage: {
+				windows: [
+					[null, GATE - 200],
+					[GATE - 150, null]
+				]
+			}
+		};
+		expect(await coverageOf('spkid-1')).toEqual([[GATE - 100, GATE + 100]]);
+		major.span = null;
 	});
 });
