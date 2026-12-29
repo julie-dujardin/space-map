@@ -241,13 +241,15 @@ def raised(survey: Survey, seen: Shadows) -> np.ndarray:
     area = cells * survey.box.metres**2 * survey.box.shrink
     high = ndimage.maximum(survey.measured, owner, np.arange(len(out)))
     wooded = site.wooded & (area < _WIDE_M2) & (high > _CROWN_M)
+    by_eye = dict(site.structures.by_eye)
     for number in np.flatnonzero(cells):
         row = site.buildings[number]
         if row["id"] in site.structures.bare:
             out[number] = -1
             continue
         if has[number]:
-            out[number] = _STOREY_M * wooded[number]
+            # What the lidar has there made way for one that was read by eye.
+            out[number] = by_eye.get(row["id"], _STOREY_M * wooded[number])
             continue
         mapped, tower = row["height"] or 0, site.towers.get(number)
         # The lidar takes the earth on one for the ground.

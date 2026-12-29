@@ -50,6 +50,9 @@ class Flight:
     # pictures do not tell: the beams of a tower are too thin, and a seam can be
     # between neighbours.
     leans: tuple[tuple[str, float, float], ...] = ()
+    # The same: the corners in degrees, from south to north, of a seam past which the
+    # tops lean another way, where the pictures of one side outvote the other.
+    split: tuple[tuple[float, float], ...] = ()
     # Without seams: longitudes from west to east, with the metres east that crowns
     # of trees lie there from their feet for a metre of height, as the green of the
     # picture says. Between two of them it changes evenly. For a wood that leans less

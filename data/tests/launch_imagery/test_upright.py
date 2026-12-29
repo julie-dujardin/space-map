@@ -1014,6 +1014,13 @@ class TestRaised:
         monkeypatch.setattr(shadows, "_WIDE_M2", 0 if wide else 1e6)
         assert _raised(standing) == (0 if wide else shadows._STOREY_M)
 
+    def test_a_height_by_eye_is_before_that_of_the_lidar(self, standing, monkeypatch):
+        """The lidar has the trees that made way for it."""
+        given = ((standing.site.buildings[0]["id"], 7),)
+        structures = replace(standing.site.structures, by_eye=given)
+        monkeypatch.setattr(Site, "structures", structures)
+        assert _raised(standing) == 7
+
     @pytest.mark.parametrize(
         ("tower", "stays"),
         [

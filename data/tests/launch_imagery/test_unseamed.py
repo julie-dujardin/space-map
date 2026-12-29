@@ -152,6 +152,22 @@ class TestSettled:
         assert np.allclose(lean[:4], (-0.5, 0.5), atol=0.05)
         assert np.allclose(lean[4:], (0.4, 0.1), atol=0.05)
 
+    def test_few_buildings_past_a_known_seam_are_not_outvoted(self):
+        """Without one, those here lean as the many past it."""
+        east = np.concatenate([np.arange(4), 5 + np.arange(40) / 8]) * 0.01 * KM
+        places = np.stack([east, 0 * east], -1)
+        leans = np.stack([_hill((-0.5, 0.5))] * 4 + [_hill((0.4, 0.1))] * 40)
+        assert _settled(places, leans).lean(*places.T)[0, 0] > 0.3
+        shadow = _hill((-0.6, 1), SHADOWS)[None]
+        flight = replace(FLIGHT, split=((0.04 * KM, -1), (0.05 * KM, 1)))
+        seen = Unseamed.settled(
+            flight, places, leans, np.zeros((1, 2)), shadow, NOTHING_KNOWN
+        )
+        assert np.allclose(seen.lean(*places.T)[:4], (-0.5, 0.5), atol=0.05)
+        lon = np.array([[0.044, 0.046]]) * KM
+        lean = seen.lean(lon, 0 * lon)
+        assert np.allclose(lean, [[(-0.5, 0.5), (0.4, 0.1)]], atol=0.05)
+
     def test_a_known_lean_holds_against_the_pictures(self):
         places = np.random.default_rng(3).uniform(0, KM, (40, 2))
         known = np.hstack([places[:20], np.tile((-0.3, 0.5), (20, 1))])

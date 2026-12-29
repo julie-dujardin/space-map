@@ -186,11 +186,12 @@ class Unseamed:
         found, sure = np.zeros((0, 2)), np.zeros(0, bool)
         slope = np.zeros(2)
         if len(places):
-            pooled = [_pooled(leans, places, _NEAR_KM, slope) for slope in _SLOPES]
+            west = _west(flight, places)
+            pooled = [_pooled(leans, places, _NEAR_KM, one, west) for one in _SLOPES]
             best = int(np.argmax([one.max((1, 2)).sum() for one in pooled]))
             slope = np.array(_SLOPES[best])
             found, sure = _peaks(pooled[best], LEANS)
-            sure &= ~_odd(found, sure, places)
+            sure &= ~_odd(found, sure, places, west)
             if not sure.any():
                 slope = np.zeros(2)
         falls, dark = _peaks(_pooled(shadows, blocks, _BLOCKS_KM, (0, 0)), SHADOWS)
@@ -219,9 +220,13 @@ class Unseamed:
         return np.zeros(np.broadcast(lon, lat).shape, np.int64)
 
     def lean(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
-        near = self.leans[_nearest(self.leans, lon, lat)]
         places = np.stack([lon, lat], -1)
-        return near[:, 2:] + _apart(near[:, :2], places) * self.slope
+        near = np.empty((*places.shape[:-1], 4))
+        sides, west = _west(self.flight, self.leans), _west(self.flight, places)
+        for side in np.unique(west):
+            known, here = self.leans[sides == side], west == side
+            near[here] = known[_nearest(known, *places[here].T)]
+        return near[..., 2:] + _apart(near[..., :2], places) * self.slope
 
     def shadow(
         self, lon: np.ndarray, lat: np.ndarray, heading: np.ndarray
@@ -240,6 +245,14 @@ def _apart(first: np.ndarray, second: np.ndarray) -> np.ndarray:
     )
 
 
+def _west(flight: Flight, places: np.ndarray) -> np.ndarray:
+    """Which places in degrees are west of the seam that is known of ``flight``."""
+    if not flight.split:
+        return np.zeros(places.shape[:-1], bool)
+    lon, lat = np.array(flight.split).T
+    return places[..., 0] < np.interp(places[..., 1], lat, lon)
+
+
 def _nearest(known: np.ndarray, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
     """The index of the place in the first columns of ``known`` that is nearest
     to each."""
@@ -249,10 +262,14 @@ def _nearest(known: np.ndarray, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
 
 
 def _pooled(
-    scores: np.ndarray, places: np.ndarray, near_km: float, slope: tuple[float, float]
+    scores: np.ndarray,
+    places: np.ndarray,
+    near_km: float,
+    slope: tuple[float, float],
+    west: np.ndarray | None = None,
 ) -> np.ndarray:
-    """The scores of each place with those around it, each of them for the lean
-    that it has when the place has the one of the score."""
+    """The scores of each place with those around it on its side of the seam, each of
+    them for the lean that it has when the place has the one of the score."""
     side = scores.shape[1]
     flat = scores.reshape(len(scores), -1)
     out = np.empty_like(scores)
@@ -262,6 +279,8 @@ def _pooled(
         far = np.hypot(*apart.T)
         weight = np.exp(-((far / near_km) ** 2) / 2)
         weight += _WIDE * np.exp(-((far / _WIDE_KM) ** 2) / 2)
+        if west is not None:
+            weight[west != west[number]] = 0
         near = np.flatnonzero(weight > _LEAST)
         # Between two steps both have a share. Those as many steps off are summed
         # together: a town has millions of pairs.
@@ -285,11 +304,15 @@ def _pooled(
     return out
 
 
-def _odd(found: np.ndarray, sure: np.ndarray, places: np.ndarray) -> np.ndarray:
-    """The leans with too few alike among the ``sure`` ones around them."""
+def _odd(
+    found: np.ndarray, sure: np.ndarray, places: np.ndarray, side: np.ndarray
+) -> np.ndarray:
+    """The leans with too few alike among the ``sure`` ones around them on their
+    ``side``."""
     out = np.zeros(len(found), bool)
     for number, place in enumerate(places):
         near = sure & (np.hypot(*_apart(place, places).T) < _AROUND_KM)
+        near &= side == side[number]
         near[number] = False
         alike = np.hypot(*(found[near] - found[number]).T) < _ODD
         out[number] = alike.sum() < min(_ALIKE, len(alike))
