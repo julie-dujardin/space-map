@@ -36,6 +36,7 @@ from .structures.config import (
     GREEN_BANK,
     HALEAKALA,
     HONEYSUCKLE_CREEK,
+    JHU_APL,
     JUNGFRAUJOCH,
     KITT_PEAK,
     LICK,
@@ -1121,6 +1122,15 @@ _WITHOUT_PAD = (
         USNO_WASHINGTON,
         host="goddard-geophysical-observatory",
         near_km=0.7,
+    ),
+    ImagerySite(
+        "jhu-apl",
+        "Johns Hopkins Applied Physics Laboratory",
+        ((-76.89846, 39.1675),),
+        _naip(2023, 16, 0.3, ("Q3",)),
+        JHU_APL,
+        host="goddard-geophysical-observatory",
+        near_km=1,
     ),
 )
 

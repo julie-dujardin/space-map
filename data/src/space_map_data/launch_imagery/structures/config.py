@@ -3688,3 +3688,64 @@ USNO_WASHINGTON = Structures(
     fitted=True,
     hilly=True,
 )
+
+JHU_APL = Structures(
+    lidar="VA_UpperMiddleNeckQL2_B2_2018",
+    area=None,
+    mapped=Box.of_tiles(14, 9382, 4625, 9386, 4628),
+    flights=(
+        Flight(
+            2023, Seams("2023_Maryland_Image_Dates", "America/New_York"), height_km=4.5
+        ),
+        Flight(2021, Seams("Seamlines_MD24_2021", "America/New_York"), height_km=5),
+        Flight(
+            2018,
+            Seams("Maryland2018Seamlines", "America/New_York"),
+            height_km=5.5,
+            off_km=0.6,
+        ),
+        Flight(2017, Seams("MD2017_Seamlines", "America/New_York"), height_km=6.5),
+    ),
+    # The map has the 18.3 m dish as a square building. This is the round one below.
+    moved=(("57a58302-842c-4db3-977f-f07b2849c2be", 0.3, -0.3, 7.8),),
+    cones=(
+        Cone(
+            "57a58302-842c-4db3-977f-f07b2849c2be",
+            (-76.89846, 39.1675),
+            sides=24,
+            foot=7.8,
+            top=7.8,
+            start=0.5,
+            height=4,
+        ),
+        # What carries the dish.
+        Cone(
+            "57a58302-842c-4db3-977f-f07b2849c2be",
+            (-76.89846, 39.1675),
+            sides=24,
+            foot=4.5,
+            top=4.5,
+            start=4,
+            height=16.9,
+        ),
+    ),
+    # It looks straight up in the photo. Its rim is 21.6 m over the ground.
+    models=(
+        Model(
+            _DSN_34M,
+            -76.89846,
+            39.1675,
+            height=139.1,
+            heading=0,
+            scale=18.3 / 34,
+            alone=True,
+        ),
+    ),
+    stood=tuple(
+        Stood(year, -76.89846, 39.1675, across=20, height=22)
+        for year in (2023, 2021, 2018, 2017)
+    ),
+    tree_m=40,
+    fitted=True,
+    hilly=True,
+)
