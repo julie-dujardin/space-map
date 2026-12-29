@@ -200,6 +200,61 @@ class TestExtentShare:
         assert np.isnan(GalaxyMatcher(n_sigma=3.0, min_error=1.0).score(found)[0])
 
 
+class TestDistanceShare:
+    """A dwarf that a catalogue misplaces by more than its extent."""
+
+    matcher = GalaxyMatcher(
+        n_sigma=3.0, min_error=1.0, extent_share=0.25, distance_share=4.0
+    )
+
+    @staticmethod
+    def placed(separation, row_modulus=21.3, key_size=260.0, **kwargs) -> Pairs:
+        """Pairs of a row of extent 120″ at no redshift, both at 21.3 ± 0.1
+        mag unless given."""
+        found = pairs(separation, row_z=np.nan, **kwargs)
+        n = len(separation)
+        found.row_size = np.full(n, 120.0)
+        found.key_size = np.full(n, key_size, float)
+        found.row_modulus = np.full(n, row_modulus, float)
+        found.row_modulus_error = np.full(n, 0.1)
+        found.key_modulus = np.full(n, 21.3)
+        found.key_modulus_error = np.full(n, 0.1)
+        return found
+
+    def test_within_the_share_of_the_smaller_extent_at_one_distance(self):
+        # Four times 120″ is 480″.
+        score = self.matcher.score(self.placed([306.0, 490.0]))
+        assert np.isfinite(score[0]) and np.isnan(score[1])
+
+    def test_it_needs_two_distances_that_agree(self):
+        # 0.5 mag is 3.5σ of the combined 0.14.
+        assert np.isnan(self.matcher.score(self.placed([306.0], row_modulus=21.8))[0])
+        found = self.placed([306.0])
+        found.key_modulus = np.full(1, np.nan)
+        assert np.isnan(self.matcher.score(found)[0])
+
+    def test_it_needs_both_extents(self):
+        assert np.isnan(self.matcher.score(self.placed([306.0], key_size=np.nan))[0])
+
+    def test_two_redshifts_that_disagree_are_two_galaxies(self):
+        found = self.placed([306.0])
+        found.row_z = np.full(1, shifted(KEY_Z, 2 * self.matcher.z_tolerance))
+        assert np.isnan(self.matcher.score(found)[0])
+
+    def test_it_scores_after_a_pair_of_the_extent_share(self):
+        # 29″ is near the edge of the 30″ extent share, at a redshift near
+        # the tolerance; the distance pair has no redshift.
+        found = self.placed([29.0, 306.0])
+        found.row_z = np.array([shifted(KEY_Z, 0.9 * self.matcher.z_tolerance), np.nan])
+        inside, placed = self.matcher.score(found)
+        assert inside < placed
+
+    def test_the_radius_reaches_the_larger_share(self):
+        error, size = np.array([1.0]), np.array([120.0])
+        assert self.matcher.radius(error, size).tolist() == [480.0]
+        assert self.matcher.key_radius(error, size).tolist() == [480.0]
+
+
 class TestPairs:
     """A shape left out is unknown for every pair."""
 

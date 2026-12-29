@@ -82,6 +82,8 @@ BRIGHTEST_STARS = "brightest-stars"
 NUMERICAL_ACTION = "numerical-action"
 # The distance of the group or cluster where the catalogue puts the galaxy.
 MEMBERSHIP = "membership"
+# A guess from the texture of the image (the LVG's `txt`).
+TEXTURE = "texture"
 MEASURED = "measured"
 # The methods of the other candidates, as `adopted_method` names them.
 GROUP = "group"

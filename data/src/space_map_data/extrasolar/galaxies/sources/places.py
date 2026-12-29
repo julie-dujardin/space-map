@@ -19,15 +19,16 @@ SIMBAD object is beyond the reach of a link and a row of the other catalogue
 links that object: LVG puts Carina II and III 2° north of where LVDB and
 SIMBAD have them. It mints nothing and claims nothing. A row claims the row
 of the earlier catalogue that shares a name with it within that reach, else
-the one that its matcher pairs with it. A claim joins two IDs, which a
-position match or a SIMBAD link never does: SIMBAD knows no name of some
-dwarfs whose two centres are 1′ apart, and each catalogue has its own name
-for others (LVG's UMin is LVDB's Ursa Minor).
+the one that MATCHER pairs with it, also a few extents away at the same
+measured distance. A claim joins two IDs, which a position match or a SIMBAD
+link never does: SIMBAD knows no name of some dwarfs whose two centres are
+1′ apart, and each catalogue has its own name for others (LVG's UMin is
+LVDB's Ursa Minor, and its misspelt Columbia I, 5′ off, LVDB's Columba I).
 """
 
 import logging
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import NamedTuple
 
 import numpy as np
@@ -36,6 +37,7 @@ import pyarrow.compute as pc
 
 from space_map_data.extrasolar import sky
 from space_map_data.extrasolar.engine import Source
+from space_map_data.extrasolar.galaxies import distance
 from space_map_data.extrasolar.galaxies.idents import (
     LINK_RADIUS,
     PGC,
@@ -48,6 +50,24 @@ from space_map_data.extrasolar.tables import CROSS_ID
 from space_map_data.utils.arrays import floats, map_sorted
 
 logger = logging.getLogger(__name__)
+
+# The share of the smaller extent within which two rows that no name joins
+# are one galaxy at agreeing distances (`GalaxyMatcher.distance_share`). LVG
+# puts Columbia I 2.6 of it from LVDB's Columba I (5′ north), and dw1323-40
+# 3.8 from cena_dw1323-40a. Shares from 4 to 40 join the same four LVG rows,
+# these and Lac I and UMa I at 0.3, and no two galaxies: a neighbour in a
+# group has a name or a SIMBAD object of its own.
+DISTANCE_SHARE = 4.0
+MATCHER = replace(rows.MATCHER, distance_share=DISTANCE_SHARE)
+# The methods of a distance that is not a measurement of the galaxy itself:
+# its group's or host's, a numerical action model of the velocities, a guess
+# from the texture of its image. Two neighbours can agree in such a distance.
+SHARED_METHODS = (
+    distance.HOST,
+    distance.MEMBERSHIP,
+    distance.NUMERICAL_ACTION,
+    distance.TEXTURE,
+)
 
 
 class Positions(NamedTuple):
@@ -192,10 +212,10 @@ class Namesakes:
     def finish(self, source: Source, staged: pa.Table, idents: Idents) -> pa.Table:
         """The pass rows of `source` (`rows.finish`) without its misplaced
         rows. A row claims the row of an earlier catalogue that shares a name
-        with it within the reach of a link, else the one that the source's
-        matcher pairs with it: the two rows are one galaxy, also when a past
-        ingest gave them two IDs. It claims none when SIMBAD links the two
-        rows to two objects, or when its names are those of two rows."""
+        with it within the reach of a link, else the one that MATCHER pairs
+        with it: the two rows are one galaxy, also when a past ingest gave
+        them two IDs. It claims none when SIMBAD links the two rows to two
+        objects, or when its names are those of two rows."""
         wrong = self._misplaced(source, staged, idents)
         if wrong.any():
             logger.warning(
@@ -340,15 +360,14 @@ def _matched(
     theirs: pa.Table,
     free: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """The rows `mine` of `staged` that the source's matcher pairs with the
-    rows `free` of `theirs`, and the row of each."""
-    matcher = source.matcher
-    if matcher is None or not mine.size or not free.size:
+    """The rows `mine` of `staged` that MATCHER pairs with the rows `free`
+    of `theirs`, and the row of each."""
+    if not mine.size or not free.size:
         return np.zeros(0, np.int64), np.zeros(0, np.int64)
     row, key = (side.ravel() for side in np.meshgrid(mine, free, indexing="ij"))
     kind = pa.array([source.kind] * row.size, pa.string())
     unknown = np.full(row.size, np.nan)
-    score = matcher.score(
+    score = MATCHER.score(
         Pairs(
             separation=sky.separation(
                 floats(staged, "match_ra")[row],
@@ -366,7 +385,20 @@ def _matched(
             key_kind=kind,
             row_z=floats(staged, "match_z")[row],
             key_z=floats(theirs, "match_z")[key],
+            row_modulus=_own_modulus(staged)[row],
+            row_modulus_error=floats(staged, "distance_modulus_error")[row],
+            key_modulus=_own_modulus(theirs)[key],
+            key_modulus_error=floats(theirs, "distance_modulus_error")[key],
         )
     )
     kept = assign(row, key, score)
     return row[kept], key[kept]
+
+
+def _own_modulus(staged: pa.Table) -> np.ndarray:
+    """The distance modulus of each row, NaN where SHARED_METHODS gives it."""
+    shared = pc.is_in(
+        staged["measured_distance_method"], pa.array(SHARED_METHODS, pa.string())
+    )
+    shared = shared.fill_null(False).to_numpy(zero_copy_only=False)
+    return np.where(shared, np.nan, floats(staged, "distance_modulus"))

@@ -97,7 +97,7 @@ METHODS = {
     "RR": "rr-lyrae",
     "PNLF": "pnlf",
     "NAM": distance.NUMERICAL_ACTION,
-    "txt": "texture",
+    "txt": distance.TEXTURE,
     "spec": "spectroscopic",
     "spectroscopic": "spectroscopic",
 }

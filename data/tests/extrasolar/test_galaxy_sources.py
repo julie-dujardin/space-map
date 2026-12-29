@@ -11,6 +11,7 @@ import pyarrow as pa
 import pytest
 
 from space_map_data.constants.galaxies.cosmology import C
+from space_map_data.extrasolar.galaxies import distance
 from space_map_data.extrasolar.galaxies.idents import Idents, spelling
 from space_map_data.extrasolar.galaxies.sources import cosmicflows, lvdb, lvg, rows
 from space_map_data.extrasolar.galaxies.sources.cosmicflows import Cosmicflows4
@@ -779,7 +780,8 @@ class TestNamesakes:
     @staticmethod
     def staged(source, found: list[tuple]) -> pa.Table:
         """Rows of a name (or a tuple of names, the first its id), a place in
-        deg, an extent in arcsec and a velocity in km/s, if any."""
+        deg, an extent in arcsec, a velocity in km/s or None, and a distance
+        modulus with its error and method, if any."""
         names = [row[0] if isinstance(row[0], tuple) else (row[0],) for row in found]
         return rows.staged(
             source,
@@ -790,7 +792,17 @@ class TestNamesakes:
                 "match_dec": [row[2] for row in found],
                 "match_error": [rows.MATCH_ERROR] * len(found),
                 "match_size": [row[3] for row in found],
-                "match_z": [row[4] / C if len(row) > 4 else None for row in found],
+                "match_z": [
+                    row[4] / C if len(row) > 4 and row[4] is not None else None
+                    for row in found
+                ],
+                "distance_modulus": [row[5] if len(row) > 5 else None for row in found],
+                "distance_modulus_error": [
+                    row[6] if len(row) > 6 else None for row in found
+                ],
+                "measured_distance_method": [
+                    row[7] if len(row) > 7 else None for row in found
+                ],
             },
             [list(given) for given in names],
             [given[0] for given in names],
@@ -879,6 +891,47 @@ class TestNamesakes:
         assert claims_of(second, "UMin") == {"lvdb/key/Ursa Minor"}
         assert claims_of(second, "Scl-b") == set()
         assert claims_of(second, "KK 300") == {"lvdb/key/dw 1"}
+
+    def test_a_misplaced_row_at_the_same_distance_claims_the_earlier_row(self):
+        _, second = self.finish(
+            [
+                ("columba_1", 82.85696, -28.04253, 264.0, 149.0, 21.31, 0.11),
+                ("dw 1", 50.0, 10.0, 20.0, None, 24.0, 0.1),
+            ],
+            [
+                # LVG's misspelt Columbia I, 5′ north, and a row 1′ from dw 1
+                # at another distance.
+                ("Columbia I", 82.85696, -27.95750, 117.0, None, 21.31, 0.11),
+                ("dw 2", 50.0, 10.0167, 20.0, None, 25.0, 0.1),
+            ],
+        )
+        assert claims_of(second, "Columbia I") == {"lvdb/key/columba_1"}
+        assert claims_of(second, "dw 2") == set()
+
+    def test_a_shared_distance_joins_no_rows(self):
+        _, second = self.finish(
+            [
+                ("columba_1", 82.85696, -28.04253, 264.0, None, 21.31, 0.11),
+                ("dw 3", 60.0, 20.0, 20.0, None, 24.0, 0.1, distance.HOST),
+            ],
+            [
+                # Columbia I at the distance of its group, and dw 4 1′ from
+                # dw 3, which has its host's.
+                (
+                    "Columbia I",
+                    82.85696,
+                    -27.95750,
+                    117.0,
+                    None,
+                    21.31,
+                    0.11,
+                    distance.MEMBERSHIP,
+                ),
+                ("dw 4", 60.0, 20.0167, 20.0, None, 24.0, 0.1, distance.TRGB),
+            ],
+        )
+        assert claims_of(second, "Columbia I") == set()
+        assert claims_of(second, "dw 4") == set()
 
     def test_two_simbad_objects_or_two_namesakes_claim_nothing(self, caplog):
         _, second = self.finish(

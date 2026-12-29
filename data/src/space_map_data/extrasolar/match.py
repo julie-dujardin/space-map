@@ -66,8 +66,9 @@ def _unknown() -> np.ndarray:
 
 @dataclass
 class Pairs:
-    """Candidate pairs. Errors, sizes, magnitudes, redshifts and shapes are
-    NaN where unknown. A shape column left empty is unknown for every pair."""
+    """Candidate pairs. Errors, sizes, magnitudes, redshifts, distances and
+    shapes are NaN where unknown. A shape or distance column left empty is
+    unknown for every pair."""
 
     # Arcsec between the two positions at sky.GAIA_EPOCH.
     separation: np.ndarray
@@ -90,6 +91,12 @@ class Pairs:
     key_position_angle: np.ndarray = field(default_factory=_unknown)
     # The position angle in degrees of the row as seen from the key.
     bearing: np.ndarray = field(default_factory=_unknown)
+    # The measured distance moduli and their errors. Only the claims of
+    # `places.Namesakes` give them; the engine's pairs leave them empty.
+    row_modulus: np.ndarray = field(default_factory=_unknown)
+    row_modulus_error: np.ndarray = field(default_factory=_unknown)
+    key_modulus: np.ndarray = field(default_factory=_unknown)
+    key_modulus_error: np.ndarray = field(default_factory=_unknown)
 
     def __post_init__(self) -> None:
         n = self.separation.size
@@ -101,6 +108,10 @@ class Pairs:
             "key_axis_ratio",
             "key_position_angle",
             "bearing",
+            "row_modulus",
+            "row_modulus_error",
+            "key_modulus",
+            "key_modulus_error",
         ):
             if not getattr(self, name).size:
                 setattr(self, name, np.full(n, np.nan))
@@ -242,6 +253,12 @@ class GalaxyMatcher:
     redshifts that agree: catalogues put the centre of a galaxy that covers
     degrees of sky at places that differ by a part of its extent. Such a pair
     scores after every pair within the position error.
+
+    With `distance_share`, a pair also matches out to that share of the
+    smaller of its two extents, both known, with two measured distances that
+    agree within `n_sigma` of their combined error and no two redshifts that
+    disagree: a catalogue can misplace a dwarf by more than its extent. Such
+    a pair scores after every pair of `extent_share`, whatever the redshifts.
     """
 
     n_sigma: float = 3.0
@@ -259,6 +276,7 @@ class GalaxyMatcher:
     # km/s. A spectrum off the centre carries the galaxy's rotation.
     part_z_tolerance: float | None = None
     extent_share: float = 0.0
+    distance_share: float = 0.0
     limited: bool = False
 
     def _error(self, error: np.ndarray) -> np.ndarray:
@@ -266,16 +284,21 @@ class GalaxyMatcher:
 
     def radius(self, error: np.ndarray, size: np.ndarray) -> np.ndarray:
         found = self.n_sigma * np.hypot(self._error(error), self.reach)
-        return np.fmax(found, self.extent_share * size)
+        return np.fmax(found, self._share * size)
 
     def key_radius(self, error: np.ndarray, size: np.ndarray) -> np.ndarray:
         # The radius of a row finds every candidate with a smaller reach.
         least = self.n_sigma * np.hypot(self.min_error, self.reach)
-        extent = np.nan_to_num(self.extent_share * size)
+        extent = np.nan_to_num(self._share * size)
         extent[extent <= least] = 0
         if not self.find_parts:
             return extent
         return np.fmax(extent, np.nan_to_num(self.ellipse * size))
+
+    @property
+    def _share(self) -> float:
+        """The largest share of an extent that a pair can match within."""
+        return max(self.extent_share, self.distance_share)
 
     def _velocity(self, pairs: Pairs) -> np.ndarray:
         """km/s between the two redshifts, NaN where one is unknown."""
@@ -292,16 +315,29 @@ class GalaxyMatcher:
         extent = self.extent_share * np.fmin(pairs.row_size, pairs.key_size)
         inside = ~near & (pairs.separation <= extent)
         inside &= velocity <= self.z_tolerance
-        ok |= inside
+        # NaN where either extent is unknown.
+        far = self.distance_share * np.minimum(pairs.row_size, pairs.key_size)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            apart = np.abs(pairs.row_modulus - pairs.key_modulus) / np.hypot(
+                pairs.row_modulus_error, pairs.key_modulus_error
+            )
+        placed = ~near & ~inside & (pairs.separation <= far)
+        placed &= (apart <= self.n_sigma) & ~(velocity > self.z_tolerance)
+        ok |= inside | placed
         ok &= self.keeps(pairs.row_z, pairs.key_z_limit)
         ok &= self.keeps(pairs.key_z, pairs.row_z_limit)
         ok &= kinds_agree(pairs.row_kind, pairs.key_kind)
         z_term = np.nan_to_num(velocity / self.z_tolerance) ** 2
         with np.errstate(invalid="ignore", divide="ignore"):
-            # A pair within the position error scores at most n_sigma² + 1.
-            place = np.where(
-                inside,
-                self.n_sigma**2 + 1 + (pairs.separation / extent) ** 2,
+            # With its redshift term of at most 1, a pair within the position
+            # error scores at most n_sigma² + 1, one of `extent_share` at most
+            # n_sigma² + 3, and one of `distance_share` above that.
+            place = np.select(
+                [inside, placed],
+                [
+                    self.n_sigma**2 + 1 + (pairs.separation / extent) ** 2,
+                    self.n_sigma**2 + 3 + (pairs.separation / far) ** 2,
+                ],
                 sigma**2,
             )
         return np.where(ok, place + z_term, np.nan)
