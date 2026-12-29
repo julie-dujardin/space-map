@@ -666,6 +666,10 @@ class TestChanged:
         assert changed[60:90, 300:400].all()
         assert not changed[450:].any()
         assert not upright._is_changed(standing, first).any()
+        site = standing.site
+        steady = replace(site.structures, steady=True)
+        monkeypatch.setitem(vars(site.sources.structures), "structures", steady)
+        assert not upright._is_changed(standing, other).any()
 
 
 class TestSurvey:

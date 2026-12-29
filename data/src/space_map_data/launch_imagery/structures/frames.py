@@ -32,8 +32,8 @@ _TIME = "%m/%d/%Y %H:%M"
 # The middle of a strip is that of its part this many degrees to the north and
 # to the south, as its seams wind. Places this near share it.
 _REACH_DEG, _NEAR_DEG = 0.027, 0.002
-# Metres of shadow for each metre of height that no survey accepts. A clock that
-# is an hour or two off can pass.
+# Metres of shadow for each metre of height that no survey accepts for most of its
+# strips. A clock that is an hour or two off can pass.
 _LONGEST = 2.5
 
 
@@ -106,10 +106,11 @@ class Frames:
         found = cls(flight, parts, frame, days, np.array(ends))
         middles = shapely.get_coordinates(shapely.centroid(parts))
         shadows = found.shadow(*middles.T, np.zeros(len(days)))
-        longest = np.hypot(*shadows.T).max()
-        if not longest < _LONGEST:
+        # NaN if one is at night.
+        usual = np.median(np.hypot(*shadows.T))
+        if not usual < _LONGEST:
             raise ValueError(
-                f"{path.name} has pictures without a high sun: its clock is not "
+                f"{path.name} has its pictures without a high sun: its clock is not "
                 f"{flight.seams.clock}"
             )
         return found

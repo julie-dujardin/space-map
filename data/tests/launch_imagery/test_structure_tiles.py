@@ -736,10 +736,11 @@ class TestCheck:
         with pytest.raises(ValueError, match="no building Gantry"):
             self._check(site)
 
-    def test_names_a_moved_outline_that_is_gone(self):
-        self._check(_Site([self.GANTRY], moved=(("id", 3, -4),)))
+    @pytest.mark.parametrize("name", ["moved", "traced"])
+    def test_names_a_moved_outline_that_is_gone(self, name):
+        self._check(_Site([self.GANTRY], **{name: (("id", 3, -4),)}))
         with pytest.raises(ValueError, match="no outline gone"):
-            self._check(_Site([self.GANTRY], moved=(("gone", 3, -4),)))
+            self._check(_Site([self.GANTRY], **{name: (("gone", 3, -4),)}))
 
     def test_names_a_solar_telescope_that_is_gone(self):
         telescope = SolarTelescope("gone", (0, 0), 11, 31, 38, 180, 32, 11, 9, 33)

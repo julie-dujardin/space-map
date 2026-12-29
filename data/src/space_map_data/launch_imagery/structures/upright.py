@@ -164,7 +164,7 @@ def _is_changed(survey: Survey, view: View) -> np.ndarray:
     first = survey.views[0]
     both = (first.seen & first.lit & view.seen & view.lit).astype(np.float32)
     apart = np.zeros(survey.box.shape, np.float32)
-    if view is not first:
+    if view is not first and not survey.site.structures.steady:
         colours = survey.grade(view, "colour").of(
             survey.light(view, "colour"), survey.box
         )

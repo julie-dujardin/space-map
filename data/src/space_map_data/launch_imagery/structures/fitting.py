@@ -91,7 +91,8 @@ class _Search:
 def fitted(files: StructureFiles, rows: list[dict]) -> list[dict]:
     """``rows`` with the outlines where the lidar has their buildings."""
     rows = _holed(rows)
-    known = {name for name, *_ in files.structures.moved}
+    structures = files.structures
+    known = {name for name, *_ in (*structures.moved, *structures.traced)}
     searches = {
         number: search
         for number, row in enumerate(rows)

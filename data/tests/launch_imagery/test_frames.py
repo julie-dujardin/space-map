@@ -133,3 +133,8 @@ class TestShadow:
     def test_refuses_a_clock_that_has_no_high_sun(self, read, time):
         with pytest.raises(ValueError, match="clock is not UTC"):
             read(strip(LON[0], LAT[0], 0, time))
+
+    def test_one_strip_of_an_evening_is_no_wrong_clock(self, read):
+        evening = strip(LON[0] + 0.2, LAT[0], 0, "06/21/2025 23:40")
+        found = read(*(strip(LON[0] + east, LAT[0], 0) for east in (0, 0.1)), evening)
+        assert np.hypot(*found.shadow(LON + 0.2, LAT, np.zeros(2))[0]) > 2.5

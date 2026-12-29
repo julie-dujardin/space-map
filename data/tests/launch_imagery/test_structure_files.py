@@ -291,6 +291,19 @@ def test_an_outline_goes_to_where_the_building_is(tmp_path, monkeypatch):
     assert off["geometry"].centroid.y < other["geometry"].centroid.y
 
 
+def test_an_outline_can_have_other_corners(tmp_path, monkeypatch):
+    rows = [
+        {"id": name, "height": 7.0, "geometry": shapely.box(-75.48, 38, -75.47, 38.01)}
+        for name in ("box", "other")
+    ]
+    monkeypatch.setattr(outlines, "read", lambda _path: rows)
+    corners = ((-75.48, 38), (-75.47, 38), (-75.47, 38.02))
+    structures = replace(CAPE_CANAVERAL, towers=(), traced=(("box", corners),))
+    box, other = StructureFiles(structures, tmp_path).outlines("building")
+    assert other == rows[1]
+    assert box == rows[0] | {"geometry": shapely.Polygon(corners)}
+
+
 def test_the_roofs_beside_a_dome_stay_a_building(tmp_path, monkeypatch):
     # A hall of 40 by 20 m with a dome of 24 m on its west end.
     north, east = 1 / 111320, 1 / 111320 / math.cos(math.radians(38))

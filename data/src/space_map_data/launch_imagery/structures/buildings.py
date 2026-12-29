@@ -116,7 +116,7 @@ def check(site: Site) -> None:
             for outline in (
                 *structures.bare,
                 *structures.given,
-                *(name for name, *_ in structures.moved),
+                *(name for name, *_ in (*structures.moved, *structures.traced)),
                 *(telescope.building for telescope in structures.solar_telescopes),
                 *(cone.building for cone in structures.cones),
             )

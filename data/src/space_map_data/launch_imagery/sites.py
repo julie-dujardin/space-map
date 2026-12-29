@@ -34,6 +34,7 @@ from .structures.config import (
     MASSEYS,
     MAUNAKEA,
     MCDONALD,
+    MOUNT_GRAHAM,
     MOUNT_WILSON,
     PALOMAR,
     STARBASE,
@@ -833,6 +834,18 @@ _WITHOUT_PAD = (
         ((-88.55673, 42.57035),),
         _naip(2024, 16, 0.6, ("Q4",)),
         YERKES,
+    ),
+    ImagerySite(
+        "mount-graham",
+        "Mount Graham International Observatory",
+        (
+            # The Large Binocular Telescope, the Submillimeter Telescope and the VATT.
+            (-109.88921, 32.70143),
+            (-109.89124, 32.70161),
+            (-109.89204, 32.70124),
+        ),
+        _naip(2023, 16, 0.3, ("Q4",)),
+        MOUNT_GRAHAM,
     ),
 )
 

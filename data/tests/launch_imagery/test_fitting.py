@@ -45,7 +45,7 @@ def moved(monkeypatch):
         return np.stack([top, low]).astype(np.float32)
 
     monkeypatch.setattr(lidar, "cells", cells)
-    known = SimpleNamespace(moved=(("known", 1, 1),))
+    known = SimpleNamespace(moved=(("known", 1, 1),), traced=(("drawn", ()),))
     files: Any = SimpleNamespace(structures=known, lidar=lambda _box: [[]])
 
     def fit(*outlines: shapely.Polygon, **extra) -> list[tuple[float, float]]:
@@ -93,7 +93,9 @@ class TestFitted:
     def test_one_among_trees_stays(self, moved):
         assert moved(_box(10, 60, 14, 12)) == [(0, 0)]
 
-    @pytest.mark.parametrize("extra", [{"id": "known"}, {"sources": None}])
+    @pytest.mark.parametrize(
+        "extra", [{"id": "known"}, {"id": "drawn"}, {"sources": None}]
+    )
     def test_one_that_was_placed_by_hand_stays(self, moved, extra):
         assert moved(_box(48, 64, 20, 12), **extra) == [(0, 0)]
 

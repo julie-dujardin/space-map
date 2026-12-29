@@ -198,8 +198,15 @@ class StructureFiles:
         return [row | {"height": given.get(row["id"], row["height"])} for row in rows]
 
     def _placed(self, rows: list[dict]) -> list[dict]:
-        """``rows`` with those of ``moved`` in their place, then what is beside those of
-        ``annexed``."""
+        """``rows`` with the shapes of ``traced`` and those of ``moved`` in their place,
+        then what is beside those of ``annexed``."""
+        traced = dict(self.structures.traced)
+        rows = [
+            row | {"geometry": shapely.Polygon(traced[row["id"]])}
+            if row["id"] in traced
+            else row
+            for row in rows
+        ]
         moved = {name: metres for name, *metres in self.structures.moved}
         placed = [
             outlines.moved(row, *moved[row["id"]]) if row["id"] in moved else row

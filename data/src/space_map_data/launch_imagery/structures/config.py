@@ -256,12 +256,18 @@ class Structures:
     # Domes that the map lacks or has as a part of an outline: a name, the longitude,
     # the latitude and the metres across.
     unmapped_domes: tuple[tuple[str, float, float, float], ...] = ()
+    # The corners of buildings, by id, in degrees, where the map has another shape
+    # than the lidar.
+    traced: tuple[tuple[str, tuple[tuple[float, float], ...]], ...] = ()
     # Those of ``moved`` with a dome, by id, whose outline has other roofs too.
     annexed: tuple[str, ...] = ()
     # Settlements of low houses under tall trees, whose crowns the lidar has.
     wooded: tuple[Box, ...] = ()
     # Metres of the tallest tree in the lidar, where they are over the usual 25.
     tree_m: float = 0
+    # Whether nothing was built or cleared around its buildings between the flights: a
+    # forest looks changed in each of them.
+    steady: bool = False
     # Whether much was built in the place of what the lidar has.
     rebuilt: bool = False
     # Whether the map of the GSI has buildings that Overture lacks.
@@ -1681,4 +1687,49 @@ ARECIBO = Structures(
     tree_m=40,
     fitted=True,
     hilly=True,
+)
+
+MOUNT_GRAHAM = Structures(
+    lidar="USGS_LPC_AZ_VerdeKaibab_B1_2018_LAS_2019",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 6377, 5211, 6385, 5218),
+    flights=(
+        Flight(
+            2023,
+            Seams("2023_Arizona_Image_Dates", _ARIZONA),
+            height_km=12,
+            exposures=True,
+            east_west=True,
+            walls_m=0.3,
+        ),
+        Flight(2019, Seams("AZ_Seamlines2019", _ARIZONA), height_km=3.75, cost=0.4),
+        Flight(2017, Seams("AZ2017_Seamlines", _ARIZONA), height_km=2.6, cost=0.5),
+    ),
+    # The Large Binocular Telescope: the search takes the base of its box for ground.
+    moved=(("bab8497b-fc42-4ffe-9e24-01f48809ed6b", 0, 0),),
+    traced=(
+        # The Submillimeter Telescope, whose building turns.
+        (
+            "2a7f8ea9-ac3a-48dc-9fea-496785d32a6d",
+            (
+                (-109.891320, 32.701670),
+                (-109.891170, 32.701670),
+                (-109.891144, 32.701631),
+                (-109.891144, 32.701566),
+                (-109.891162, 32.701545),
+                (-109.891307, 32.701534),
+                (-109.891324, 32.701566),
+                (-109.891324, 32.701638),
+            ),
+        ),
+    ),
+    steady=True,
+    tree_m=30,
+    # Crowns have a median of 0.20 around the telescopes, and 0.08 where it burnt in
+    # June 2017.
+    alive=0.15,
+    fitted=True,
+    hilly=True,
+    domes=True,
 )
