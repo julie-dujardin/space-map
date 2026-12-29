@@ -93,6 +93,14 @@ class TestFitted:
     def test_one_among_trees_stays(self, moved):
         assert moved(_box(10, 60, 14, 12)) == [(0, 0)]
 
+    def test_the_points_are_read_once_for_all(self, moved, monkeypatch):
+        reads, cells = [], lidar.cells
+        monkeypatch.setattr(
+            lidar, "cells", lambda *of: reads.append(of[1]) or cells(*of)
+        )
+        moved(HOUSE, SHED, _box(10, 60, 14, 12))
+        assert len(reads) == 1
+
     @pytest.mark.parametrize(
         "extra", [{"id": "known"}, {"id": "drawn"}, {"sources": None}]
     )

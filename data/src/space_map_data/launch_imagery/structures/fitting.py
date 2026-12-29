@@ -8,7 +8,8 @@ of another outline, such as that of its offices, first makes a hole in it.
 """
 
 import logging
-from dataclasses import dataclass
+from collections import defaultdict
+from dataclasses import astuple, dataclass
 
 import cv2
 import numpy as np
@@ -36,6 +37,8 @@ _CLEAR, _BETTER = 0.25, 0.05
 _INSIDE = 0.7
 # Square metres of the smallest outline to move.
 _LEAST_M2 = 20
+# Cells on a side of the ground whose outlines share their points.
+_SHARED = 4096
 
 
 @dataclass(frozen=True)
@@ -93,12 +96,14 @@ def fitted(files: StructureFiles, rows: list[dict]) -> list[dict]:
     rows = _holed(rows)
     structures = files.structures
     known = {name for name, *_ in (*structures.moved, *structures.traced)}
-    searches = {
-        number: search
-        for number, row in enumerate(rows)
-        if row["sources"] and row["id"] not in known
-        if (search := _search(files, row["geometry"]))
-    }
+    searches = _searches(
+        files,
+        {
+            number: row["geometry"]
+            for number, row in enumerate(rows)
+            if row["sources"] and row["id"] not in known
+        },
+    )
     # That with the most roof has the first choice: a small one can fit on the
     # roof of a large one.
     first = {
@@ -139,14 +144,43 @@ def _holed(rows: list[dict]) -> list[dict]:
     return out
 
 
-def _search(files: StructureFiles, outline: Polygon) -> _Search | None:
-    """What says where the building of an outline is, if anything can."""
+def _searches(files: StructureFiles, shapes: dict[int, Polygon]) -> dict[int, _Search]:
+    """What says where the building of each outline is, for those where anything
+    can."""
+    boxes = {number: box for number, shape in shapes.items() if (box := _around(shape))}
+    # A file of points takes seconds to read.
+    near = defaultdict(list)
+    for number, box in boxes.items():
+        near[box.x0 // _SHARED, box.y0 // _SHARED].append(number)
+    out = {}
+    for numbers in near.values():
+        corners = np.array([astuple(boxes[number])[1:] for number in numbers])
+        low, high = corners.min(0).tolist(), corners.max(0).tolist()
+        whole = Box(_LEVEL, *low[:2], *high[2:])
+        cells = lidar.cells(files.lidar(whole)[0], whole)
+        for number in numbers:
+            box = boxes[number]
+            part = cells[
+                :,
+                box.y0 - whole.y0 : box.y1 - whole.y0,
+                box.x0 - whole.x0 : box.x1 - whole.x0,
+            ]
+            if search := _search(part, box, shapes[number]):
+                out[number] = search
+    return dict(sorted(out.items()))
+
+
+def _around(outline: Polygon) -> Box | None:
+    """The cells to look for its building on, or None for a small one."""
     box = Box.over(_LEVEL, *outline.bounds)
     if outline.area / box.degrees**2 * box.metres**2 * box.shrink < _LEAST_M2:
         return None
     # The places to move to go round, so there is as much room on each side.
-    box = box.grown(round((_REACH_M + 2 * _AROUND_M) / box.metres / box.shrink))
-    top, low = lidar.cells(files.lidar(box)[0], box)
+    return box.grown(round((_REACH_M + 2 * _AROUND_M) / box.metres / box.shrink))
+
+
+def _search(cells: np.ndarray, box: Box, outline: Polygon) -> _Search | None:
+    top, low = cells
     heights = lidar.heights(top, lidar.ground(low))
     if not heights.any():
         return None
