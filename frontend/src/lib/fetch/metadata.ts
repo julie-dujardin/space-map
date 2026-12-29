@@ -4,10 +4,10 @@
 import type { ChebyshevZoneParams } from './position/chebyshev/store';
 import type { ProbeZoneParams } from './position/probes/store';
 import { dataBase, setDataVersions } from './data-base';
-import { fetchWithTimeout } from './fetch-timeout';
+import { fetchPreloaded } from './fetch-timeout';
 import { sha256 } from './sha256';
 import type { TilesBlock } from '#lib/scene/types.ts';
-import { utcToTdb } from '#lib/time/jd.ts';
+import { tdbToUtc, utcToTdb } from '#lib/time/jd.ts';
 
 /**
  * Bucket counts for hash-bucketed object detail bundles. `global` counts
@@ -351,7 +351,7 @@ let pending: Promise<Metadata> | null = null;
 
 export function fetchMetadata(): Promise<Metadata> {
 	if (pending) return pending;
-	const p = fetchWithTimeout(`${dataBase()}/v1/metadata.json`)
+	const p = fetchPreloaded(`${dataBase()}/v1/metadata.json`)
 		.then((r) => {
 			if (!r.ok) throw new Error(`Failed to fetch metadata: ${r.status}`);
 			return r.json() as Promise<Metadata>;
@@ -393,6 +393,14 @@ export function chebyshevZoneParams(meta: Metadata): Map<string, ChebyshevZonePa
 		});
 	}
 	return out;
+}
+
+/** The span of the planets' ephemeris, the `major` zone, in app (UTC) JD. The
+ *  TDB start is read as UTC: that is minutes inside the true one, and prints
+ *  as the date the export was asked for. */
+export function majorSpan(meta: Metadata): [start: number, end: number] | null {
+	const major = chebyshevZoneParams(meta).get('major');
+	return major ? [major.start_jd, tdbToUtc(major.end_jd)] : null;
 }
 
 /**

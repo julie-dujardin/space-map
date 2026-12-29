@@ -23,6 +23,7 @@ import {
 	isFamilySlug
 } from '#lib/fetch/groups/registry.ts';
 import { DEFAULT_SKY_CULTURE, SUN_ID } from '#lib/constants.ts';
+import { READ_MS } from '#lib/lasting-toast.ts';
 import { tilesBase } from '#lib/fetch/data-base.ts';
 
 /** Pre-resolved thumbnail descriptor written by the search indexer.
@@ -171,9 +172,18 @@ const KEY_MARGIN_MS = 60_000;
  *  key at each letter. */
 const KEY_RETRY_MS = 30_000;
 
+/** A request with no answer by then has failed. */
+const TIMEOUT_MS = 15_000;
+
 let minted: { key: string; until: number } | null = null;
 let minting: Promise<string> | null = null;
 let mintFailedAt = -Infinity;
+
+/** Lets the next request ask for a key at once: the reader chose to try again. */
+export function endKeyHold(): void {
+	mintFailedAt = -Infinity;
+}
+
 /** The visitor is told once. A list that loads in the background fails as often as it retries. */
 let toldUnverified = false;
 
@@ -181,7 +191,8 @@ function askForKey(proof: string | null): Promise<Response> {
 	return fetch(KEY_ENDPOINT, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ proof })
+		body: JSON.stringify({ proof }),
+		signal: AbortSignal.timeout(TIMEOUT_MS)
 	});
 }
 
@@ -198,7 +209,7 @@ async function mint(): Promise<string> {
 		if (!res.ok) {
 			if (res.status === 403 && !toldUnverified) {
 				toldUnverified = true;
-				toast.error(m.search_unverified());
+				toast.error(m.search_unverified(), { duration: READ_MS });
 			}
 			throw new Error(`${KEY_ENDPOINT} answered ${res.status}`);
 		}
@@ -237,7 +248,10 @@ async function getClient(): Promise<Meilisearch | null> {
 	const apiKey = await searchKey();
 	if (client?.key !== apiKey) {
 		const { Meilisearch } = await import('meilisearch');
-		client = { key: apiKey, meili: new Meilisearch({ host: PUBLIC_MEILI_URL!, apiKey }) };
+		client = {
+			key: apiKey,
+			meili: new Meilisearch({ host: PUBLIC_MEILI_URL!, apiKey, timeout: TIMEOUT_MS })
+		};
 	}
 	if (!probed) {
 		probed = true;

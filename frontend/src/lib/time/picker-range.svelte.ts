@@ -1,6 +1,6 @@
 import { CalendarDate } from '@internationalized/date';
-import { chebyshevZoneParams, fetchMetadata, type Metadata } from '#lib/fetch/metadata.ts';
-import { jdToDate, tdbToUtc } from '#lib/time/jd.ts';
+import { fetchMetadata, majorSpan, type Metadata } from '#lib/fetch/metadata.ts';
+import { jdToDate } from '#lib/time/jd.ts';
 
 interface Range {
 	min: CalendarDate;
@@ -23,11 +23,10 @@ export function daysIn(start: number, end: number): Range {
 	};
 }
 
-/** The span of the planets' ephemeris, the `major` zone: the dates the map has
- *  a Solar System at. */
+/** The days of the planets' ephemeris: the dates the map has a Solar System at. */
 export function pickerRangeOf(meta: Metadata): Range | null {
-	const major = chebyshevZoneParams(meta).get('major');
-	return major ? daysIn(tdbToUtc(major.start_jd), tdbToUtc(major.end_jd)) : null;
+	const span = majorSpan(meta);
+	return span && daysIn(...span);
 }
 
 let range = $state<Range | null>(null);

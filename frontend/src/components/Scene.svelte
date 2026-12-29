@@ -17,7 +17,7 @@
 	import LoadingBar from './LoadingBar.svelte';
 	import ReloadButton from './ReloadButton.svelte';
 	import type { Impression } from '#lib/scene/notice.ts';
-	import { dismissNotice, showNotice } from '#lib/state/notices.ts';
+	import { dismissNotice, noticeDateJump, showNotice } from '#lib/state/notices.ts';
 	import { isLaunchSiteSlug } from '#lib/travel/launch-pad.ts';
 	import { setTiltTuning } from '#lib/scene/camera/two-finger.ts';
 
@@ -91,7 +91,8 @@
 	let container: HTMLDivElement;
 	const getRenderer = (): SceneRenderer | undefined => map.renderer ?? undefined;
 
-	let isNavigatingBack = false;
+	/** Ways back under way: a second one can start before the first ends. */
+	let waysBack = 0;
 
 	// Kit sets `page.state` of a popped entry after an await, with a new object on
 	// each pop. This effect applies the view when Kit sets it.
@@ -116,14 +117,12 @@
 		const betweenSites =
 			view.groupSlug !== oldSlug && [view.groupSlug, oldSlug].some(isLaunchSiteSlug);
 		if (view.id === oldId && !betweenSites) return;
-		// Back to the entry's own date, then to the object: `goTo` moves the
-		// clock again only when the object has no place at that date.
-		if (!view.isNow) clock.jumpTo(dateToJD(view.date));
-		else if (!clock.live) clock.now();
-		isNavigatingBack = true;
+		if (view.isNow && !clock.live) clock.now();
+		waysBack++;
 		void map
 			.goTo(view.id, {
 				camera: 'cut',
+				at: view.isNow ? undefined : dateToJD(view.date),
 				// A trip owns its dates: the clock stays on the entry's.
 				clock: view.type === UrlType.Nav ? 'keep' : 'snap',
 				view: () => ({
@@ -136,7 +135,7 @@
 			// Under a page over the view the entry's name is the page's.
 			.then((arrival) => onArrival?.(arrival, view.id, isOverView(view) ? undefined : view.name))
 			.finally(() => {
-				isNavigatingBack = false;
+				waysBack--;
 			});
 	}
 
@@ -153,7 +152,7 @@
 				const sceneBody = body && (ctx.getBody(body.id) ?? map.focusedBody);
 				onFocusChange?.(sceneBody);
 				// A pick ends the way back, and is the reader's own.
-				const returning = isNavigatingBack && !picked;
+				const returning = waysBack > 0 && !picked;
 				if (feature || initial || returning || !body || !sceneBody) return;
 				const inActiveGroup =
 					appState.view.type === UrlType.Group &&
@@ -231,7 +230,8 @@
 		// Keep the URL's date on the sim clock so reload/share preserves the
 		// moment; a clock still on wall-clock time keeps writing `now`.
 		const clockSyncId = setInterval(() => {
-			if (!map.focusedBody) return;
+			// On the way back the URL has the entry's date before the clock does.
+			if (!map.focusedBody || waysBack > 0) return;
 			appState.setDate(jdToDate(clock.jd), clock.live);
 		}, 500);
 
@@ -248,16 +248,20 @@
 			for (const stop of off) stop();
 			map.unmount();
 			onImpression?.(null);
+			dismissNotice('out-of-range');
+			dismissNotice('coverage-pause');
 		};
 	});
 
 	// A deliberate jump (now button, date picker) shouldn't wait out the poll or
-	// the throttle window — write it through the moment it happens.
+	// the throttle window: the URL gets it the moment it happens, and the notices
+	// start over.
 	let seenJumps = 0;
 	$effect(() => {
 		const jumps = clock.jumps;
 		if (jumps === seenJumps) return;
 		seenJumps = jumps;
+		noticeDateJump();
 		untrack(() => {
 			if (map.focusedBody) appState.setDate(jdToDate(clock.jd), clock.live, true);
 		});

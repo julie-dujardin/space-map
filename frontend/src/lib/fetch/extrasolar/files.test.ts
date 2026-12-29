@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { configureHost } from '#lib/host.ts';
+import { ContainerFormatError } from './container';
 import {
 	ExtrasolarStaleError,
 	ExtrasolarStatusError,
@@ -117,6 +118,7 @@ describe('extrasolar files', () => {
 		expect(missing).toBeInstanceOf(ExtrasolarStatusError);
 		expect(extrasolarPermanent(missing)).toBe(true);
 		expect(extrasolarPermanent(new ExtrasolarStaleError('a', 'b', 'c'))).toBe(true);
+		expect(extrasolarPermanent(new ContainerFormatError('payload too short'))).toBe(true);
 		for (const status of [408, 429, 500, 503])
 			expect(extrasolarPermanent(new ExtrasolarStatusError('a', status))).toBe(false);
 		expect(extrasolarPermanent(new TypeError('Failed to fetch'))).toBe(false);

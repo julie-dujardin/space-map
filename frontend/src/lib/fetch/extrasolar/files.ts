@@ -14,7 +14,7 @@ import { textureAllowed } from '#lib/host.ts';
 import { gunzip, gunzipJson } from '#lib/fetch/gz.ts';
 import { tilesBase } from '#lib/fetch/data-base.ts';
 import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
-import { Container, type ColumnType } from './container';
+import { Container, ContainerFormatError, type ColumnType } from './container';
 
 export const EXTRASOLAR_FORMAT = 1;
 
@@ -242,9 +242,9 @@ export class ExtrasolarStatusError extends Error {
 }
 
 /** A failure that the next read meets too: the host has no such file, or the
- *  file is from another export. A timeout or a request turned away can pass. */
+ *  file is from another export or does not decode. A timeout or a request turned away can pass. */
 export function extrasolarPermanent(e: unknown): boolean {
-	if (e instanceof ExtrasolarStaleError) return true;
+	if (e instanceof ExtrasolarStaleError || e instanceof ContainerFormatError) return true;
 	if (!(e instanceof ExtrasolarStatusError)) return false;
 	return e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
 }

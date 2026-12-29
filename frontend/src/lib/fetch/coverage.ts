@@ -5,7 +5,13 @@
  * files hold.
  */
 
-import { fetchMetadata, isDateSegmented, lastCoveredMs, zoneLayers } from '#lib/fetch/metadata.ts';
+import {
+	fetchMetadata,
+	isDateSegmented,
+	lastCoveredMs,
+	majorSpan,
+	zoneLayers
+} from '#lib/fetch/metadata.ts';
 import { fetchObjectDetail, type GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 import { tdbToUtc, unixMsToJD } from '#lib/time/jd.ts';
 import { EXTRASOLAR_PREFIX, isStarObjectId, planetOfObjectId } from './extrasolar/ids';
@@ -24,6 +30,11 @@ export function canBePlaced(global: GlobalObjectData | null | undefined): boolea
 	return (global?.coverage?.windows.length ?? 0) > 0;
 }
 
+/** The span of the planets' ephemeris. Past it the map has no Solar System. */
+export async function ephemerisSpan(): Promise<CoverageWindow> {
+	return majorSpan(await fetchMetadata()) ?? [-Infinity, Infinity];
+}
+
 /** Last date the Earth zone places a satellite at. The open end of a tracked
  *  satellite stops there: the zone grows each day, the bundle does not. */
 async function earthZoneEndJd(): Promise<number> {
@@ -39,6 +50,9 @@ async function earthZoneEndJd(): Promise<number> {
  * others, an end is a bound of the position files, in TDB. A start can be one
  * too, or the launch or discovery date, in UTC. A start stays as it is: read
  * as UTC, a TDB start is 69 s inside the true one.
+ *
+ * Outside {@link ephemerisSpan} nothing in the Solar System has a place, so its
+ * objects have no window there.
  */
 export async function coverageOf(id: string): Promise<CoverageWindow[]> {
 	// A planet of another star is on its orbit at every date, where its host has a place.
@@ -58,11 +72,12 @@ export async function coverageOf(id: string): Promise<CoverageWindow[]> {
 	const windows = detail.global?.coverage?.windows ?? [];
 	const tle = detail.global?.orbit?.scale === 'planet';
 	const openEnd = tle ? await earthZoneEndJd() : Infinity;
+	const [first, last] = await ephemerisSpan();
 	return windows
 		.map(
 			([start, end]): CoverageWindow => [
-				start ?? -Infinity,
-				end == null ? openEnd : tle ? end : tdbToUtc(end)
+				Math.max(start ?? -Infinity, first),
+				Math.min(end == null ? openEnd : tle ? end : tdbToUtc(end), last)
 			]
 		)
 		.filter(([start, end]) => end > start);

@@ -230,7 +230,6 @@ import {
 	type TripCamera,
 	type TripVantage
 } from './focus/trip-view';
-import { ProbeCoverageWatch } from './probe-coverage-watch';
 import { OutOfRangeNotifier } from './out-of-range-notice';
 import { ImpressionNotifier } from './impression-notice';
 import { ExtensionRegistry } from './extensions/registry';
@@ -382,8 +381,6 @@ export class SceneRenderer {
 	hideCappedMoonLabels = false;
 
 	private focusController!: FocusController;
-	/** Null until scene setup; fetches each focused probe's coverage lazily. */
-	private coverageWatch: ProbeCoverageWatch | null = null;
 	private readonly outOfRange: OutOfRangeNotifier;
 	private readonly impressionNotice: ImpressionNotifier;
 	/** Markers, lines and anything else the host added. */
@@ -563,7 +560,7 @@ export class SceneRenderer {
 	/** Something fullscreen hides the canvas; see shouldRender. */
 	private covered = false;
 	/** The map is hidden on its way to the opening view: no one sees a fade. */
-	private unseen = false;
+	private unseen = true;
 	private firstFrame = true;
 	private pendingUrlWrite = false;
 	private lastTickMs = 0;
@@ -873,8 +870,6 @@ export class SceneRenderer {
 			heldForView: (id) => promotion.heldForView(id),
 			syncViewBodies: (bodies) => promotion.syncViewBodies(bodies)
 		});
-
-		this.coverageWatch = new ProbeCoverageWatch(clock, callbacks.notices);
 
 		// Camera initial placement: focus-relative. lat/lon are body-fixed, but
 		// the mesh quaternion is still identity (orientation metadata hasn't
@@ -1449,14 +1444,9 @@ export class SceneRenderer {
 			this.controls.update();
 		}
 
-		// Arm coverage-end stops before the clock advances so a forward tick
-		// lands exactly on the focused probe's end_jd (and pauses) instead of
-		// flying past into the no-data region.
-		this.coverageWatch?.sync(
-			this.focusController.subject ?? this.focusController.current,
-			this.clock.jd
-		);
-
+		// Before the clock advances, so that a step lands on an edge of the data
+		// instead of past it.
+		this.callbacks.beforeClock?.(this.focusController.subject ?? this.focusController.current);
 		this.clock.tick(performance.now());
 		if (!this.shouldRender(nowMs)) {
 			// Damping keeps stepping: a camera still moving fires 'change' and
@@ -3335,7 +3325,7 @@ export class SceneRenderer {
 			placer: this.placer,
 			trailView: this.trailView(),
 			frame: this.frameIndex,
-			outOfRange: this.outOfRange
+			outOfRange: this.unseen ? undefined : this.outOfRange
 		});
 		this.pointClouds.updateForJd(this.clock.jd, this.cloudViewInfo());
 		// The travel focus is measured off a body this update just moved: re-derive
@@ -3545,6 +3535,8 @@ export class SceneRenderer {
 
 	setUnseen(unseen: boolean): void {
 		this.unseen = unseen;
+		// The pass that tells what the view lacks.
+		if (!unseen) this.placeAgain = true;
 	}
 
 	/** The view just placed is not on screen as it will stay: the focused

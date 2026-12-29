@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Container } from './container';
-import { ExtrasolarStaleError } from './files';
+import { Container, ContainerFormatError } from './container';
+import { ExtrasolarStaleError, ExtrasolarStatusError } from './files';
 import {
 	ExtrasolarLookup,
 	MANY_IN_FLIGHT,
@@ -279,6 +279,23 @@ describe('many lookups', () => {
 			ids.map((id) => (id === 13 ? null : id))
 		);
 		expect(most).toBe(MANY_IN_FLIGHT);
+		vi.restoreAllMocks();
+	});
+
+	it('tells an ID that no later lookup can read from one that failed for now', async () => {
+		const lookup = new ExtrasolarLookup(synthetic().source);
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const errors: Record<number, Error> = {
+			1: new ExtrasolarStatusError('a', 404),
+			2: new ContainerFormatError('payload too short'),
+			3: new ExtrasolarStatusError('a', 503),
+			4: new TypeError('Failed to fetch')
+		};
+		vi.spyOn(lookup, 'lookup').mockImplementation(async (id) => {
+			throw errors[Number(id)];
+		});
+		const unreadable = { kind: 'missing', reason: 'unreadable' };
+		expect(await lookup.many([1, 2, 3, 4])).toEqual([unreadable, unreadable, null, null]);
 		vi.restoreAllMocks();
 	});
 });

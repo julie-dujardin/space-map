@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { FIRST_DATE_JD, LAST_DATE_JD } from '#lib/time/jd.ts';
 import { SimClock } from './clock.svelte';
 
@@ -120,5 +120,92 @@ describe('SimClock.hold', () => {
 		expect(clock.settledJd).toBe(BASE);
 		clock.pause();
 		expect(clock.settledJd).toBe(BASE + 40);
+	});
+});
+
+describe('SimClock within bounds', () => {
+	const FIRST = BASE - 1000;
+	const LAST = BASE + 1000;
+
+	function bounded(at: number, wall: [number, number] = [FIRST, LAST]) {
+		const clock = new SimClock(at);
+		const onEdge = vi.fn();
+		clock.setBounds({ range: [FIRST, LAST], wall, onEdge });
+		return { clock, onEdge };
+	}
+
+	/** Run the clock `days` on, in one step. */
+	function run(clock: SimClock, days: number): void {
+		if (days < 0 !== clock.direction < 0) clock.toggleDirection();
+		clock.setTimeScale(86400);
+		clock.play();
+		clock.tick(performance.now() + Math.abs(days) * 1000);
+	}
+
+	it.each([
+		['last', LAST, 5],
+		['first', FIRST, -5]
+	])('stops a run on the %s date, holds there, and runs back', (_, edge, days) => {
+		const { clock, onEdge } = bounded(edge - days / 5);
+		run(clock, days);
+		expect(clock.jd).toBe(edge);
+		expect(clock.playing).toBe(false);
+		expect(onEdge).toHaveBeenLastCalledWith(edge);
+
+		run(clock, days);
+		expect(clock.jd).toBe(edge);
+		expect(clock.playing).toBe(false);
+
+		run(clock, -days);
+		expect(clock.jd).toBeCloseTo(edge - days, 1);
+		expect(clock.playing).toBe(true);
+	});
+
+	it('lands a seek on the edge, tells the date asked for, and pauses a run toward it', () => {
+		const { clock, onEdge } = bounded(BASE);
+		void clock.jumpTo(LAST + 5e5);
+		expect(clock.jd).toBe(LAST);
+		expect(clock.askedJd).toBe(LAST);
+		expect(clock.playing).toBe(false);
+		expect(onEdge).toHaveBeenCalledExactlyOnceWith(LAST, LAST + 5e5);
+	});
+
+	it('lets a run away from the edge play on after a seek past it', () => {
+		const { clock } = bounded(BASE);
+		void clock.jumpTo(FIRST - 10);
+		expect(clock.jd).toBe(FIRST);
+		expect(clock.playing).toBe(true);
+	});
+
+	it('stops a run at the wall, and lets a seek or a second run cross it', () => {
+		const { clock, onEdge } = bounded(BASE, [BASE - 10, BASE + 10]);
+		run(clock, 20);
+		expect(clock.jd).toBe(BASE + 10);
+		expect(onEdge).toHaveBeenCalledTimes(1);
+		run(clock, 20);
+		expect(clock.jd).toBeCloseTo(BASE + 30, 1);
+		clock.setJD(BASE - 50);
+		expect(clock.jd).toBe(BASE - 50);
+		expect(onEdge).toHaveBeenCalledTimes(1);
+	});
+
+	it('jumps to the edge when the bounds close in on it, and does not spring back', () => {
+		const clock = new SimClock(LAST + 5e5);
+		const onEdge = vi.fn();
+		const open: [number, number] = [-Infinity, Infinity];
+		clock.setBounds({ range: [FIRST, LAST], wall: [FIRST, LAST], onEdge });
+		expect(clock.jd).toBe(LAST);
+		expect(clock.jumps).toBe(1);
+		expect(onEdge).toHaveBeenCalledExactlyOnceWith(LAST, LAST + 5e5);
+		clock.setBounds({ range: open, wall: open, onEdge });
+		expect(clock.jd).toBe(LAST);
+	});
+
+	it('leaves a live clock inside the bounds live', () => {
+		const clock = new SimClock(BASE, true);
+		clock.setBounds({ range: [FIRST, LAST], wall: [FIRST, LAST], onEdge: vi.fn() });
+		clock.tick(performance.now() + 1000);
+		expect(clock.live).toBe(true);
+		expect(clock.playing).toBe(true);
 	});
 });

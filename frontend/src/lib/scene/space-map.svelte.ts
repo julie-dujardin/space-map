@@ -11,6 +11,7 @@ import { untrack } from 'svelte';
 import { MathUtils } from 'three';
 import { ContextManager } from './state/context-manager.svelte';
 import { SimClock } from './state/clock.svelte';
+import { CoverageWatch } from './coverage-watch';
 import { SceneRenderer } from './renderer';
 import { calibrationUi } from './perf/calibration-state.svelte';
 import { scheduleAtmosphereCalibration } from './perf/atmosphere-calibration';
@@ -23,7 +24,7 @@ import {
 } from './framing';
 import type { Callbacks, CameraView, InitialView } from './types';
 import { LEVEL_LOOK, type LookAngles } from './camera/look-controls';
-import type { Notice, NoticeTopic } from './notice';
+import type { Notice, NoticeSink, NoticeTopic } from './notice';
 import { MarkerExtension, type Marker, type MarkerOptions } from './extensions/marker';
 import { sceneToEcliptic, type CameraHold, type CameraPose } from './extensions/camera';
 import { PolylineExtension, type Polyline, type PolylineOptions } from './extensions/polyline';
@@ -57,7 +58,12 @@ import { minCameraDistance, type CameraBand } from './visibility/camera-limits';
 import { GestureHandler, gestureStart } from '#lib/interaction/gesture.ts';
 import { CooperativeGestures } from '#lib/interaction/cooperative.ts';
 import { dateToJD, jdToDate } from '#lib/time/jd.ts';
-import { coverageOf, nearestCoveredJd, type CoverageWindow } from '#lib/fetch/coverage.ts';
+import {
+	coverageOf,
+	ephemerisSpan,
+	nearestCoveredJd,
+	type CoverageWindow
+} from '#lib/fetch/coverage.ts';
 import { host } from '#lib/host.ts';
 import { pickSurface } from './objects/body/surface-choice';
 import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
@@ -75,7 +81,8 @@ export interface SpaceMapOptions {
 	/** Display settings for the page; defaults suit a bare embed. */
 	settings?: SceneSettings;
 	/** Simulation start, wall-clock time when omitted. `live` keeps the clock
-	 *  on wall-clock time; defaults to true only when no date is given. */
+	 *  on wall-clock time; defaults to true only when no date is given. In the
+	 *  Solar System a date outside the planets' ephemeris goes to its nearest end. */
 	date?: Date;
 	live?: boolean;
 	/** Where the map opens. */
@@ -261,6 +268,8 @@ export interface GoToOptions {
 	/** `snap` moves the clock to the nearest date the object has a place at.
 	 *  `keep` leaves the date to the caller. Default `snap`. */
 	clock?: 'snap' | 'keep';
+	/** The date to go to first, JD. Default: the date the clock is at. */
+	at?: number;
 	/** How the camera gets there: `fly` travels, `cut` is there at once, `pan`
 	 *  turns to it from where it is, `none` leaves it to the caller. Default `fly`. */
 	camera?: 'fly' | 'cut' | 'pan' | 'none';
@@ -480,6 +489,8 @@ export class SpaceMap {
 	 *  open for a star, so it is off unless the app turns it on. */
 	private starSelectEnabled = false;
 	private tripPins: readonly string[] = [];
+	/** Both ends of a trip are set. */
+	private tripOpen = false;
 	private limits: CameraLimits = {};
 	private initialFocusPending = true;
 	private pendingFocusId: string | null = null;
@@ -490,6 +501,14 @@ export class SpaceMap {
 	private openingShown = false;
 	/** Counts navigations: a later one supersedes an earlier one still on its way. */
 	private navigation = 0;
+	/** The navigation, while under way, that takes the clock to a date the
+	 *  present focus may not have. */
+	private datingNavigation: number | null = null;
+	private readonly notices: NoticeSink = {
+		notify: (notice) => this.emit('notice', notice),
+		dismiss: (topic) => this.emit('noticedismiss', topic)
+	};
+	private readonly coverageWatch: CoverageWatch;
 	/** Retires the host's hold on the camera. Kept so that a second hold, or
 	 *  unmounting, can take the camera off the hold before it. */
 	private retireCameraHold: (() => void) | null = null;
@@ -520,6 +539,7 @@ export class SpaceMap {
 			dateToJD(options.date ?? new Date()),
 			options.live ?? options.date === undefined
 		);
+		this.coverageWatch = new CoverageWatch(this.clock, this.notices);
 		const view = options.view ?? {};
 		this.initialView = {
 			id: view.body ?? DEFAULT_FOCUS_ID,
@@ -939,10 +959,8 @@ export class SpaceMap {
 
 	private callbacks(): Callbacks {
 		return {
-			notices: {
-				notify: (notice) => this.emit('notice', notice),
-				dismiss: (topic) => this.emit('noticedismiss', topic)
-			},
+			notices: this.notices,
+			beforeClock: (inView) => this.boundClock(inView),
 			onFocusChange: (body, orbited, picked) => {
 				const initial = this.initialFocusPending;
 				this.initialFocusPending = false;
@@ -979,6 +997,18 @@ export class SpaceMap {
 			onConstellationSelect: (slug, figure, name) =>
 				this.emit('constellationselect', { slug, figure, name })
 		};
+	}
+
+	/** Say how far the clock may go now. */
+	private boundClock(inView = this.focusedBody): void {
+		// Until the first navigation the focus can be a stand-in for the opening body.
+		const focus = this.navigation === 0 ? undefined : this.focusedBody?.data.id;
+		this.coverageWatch.sync(
+			inView,
+			this.tripOpen ||
+				this.datingNavigation === this.navigation ||
+				isExtrasolarObjectId(focus ?? this.initialView.id)
+		);
 	}
 
 	private readonly onKeyDown = (e: KeyboardEvent): void => {
@@ -1089,6 +1119,16 @@ export class SpaceMap {
 	 */
 	async goTo(id: string, options: GoToOptions = {}): Promise<Arrival> {
 		const token = ++this.navigation;
+		this.datingNavigation = token;
+		try {
+			return await this.travel(id, options, token);
+		} finally {
+			if (this.datingNavigation === token) this.datingNavigation = null;
+		}
+	}
+
+	/** The steps of {@link goTo}, as navigation `token`. */
+	private async travel(id: string, options: GoToOptions, token: number): Promise<Arrival> {
 		const superseded = (): boolean => token !== this.navigation || options.cancelled?.() === true;
 		const coverage = (): Promise<CoverageWindow[]> =>
 			coverageOf(id).catch((e) => {
@@ -1109,18 +1149,27 @@ export class SpaceMap {
 		let windows: CoverageWindow[] | null = null;
 		// The scene stays at the old date while the data of the new one loads.
 		let release = (): void => {};
+		let span: CoverageWindow | null = null;
 		if (options.clock !== 'keep') {
 			windows = await coverage();
+			if (!isExtrasolarObjectId(id)) span = await ephemerisSpan().catch(() => null);
 			if (superseded()) return gone();
-			const from = this.clock.jd;
-			const to = nearestCoveredJd(windows, from);
-			if (to !== null && to !== from) {
-				release = this.renderer?.holdDate() ?? release;
-				this.clock.jumpTo(to);
-				jump = this.clock.jumps;
-				clockMoved = { from, to };
-			}
 		}
+		const from = options.at ?? this.clock.jd;
+		const to = (windows && nearestCoveredJd(windows, from)) ?? from;
+		if (to !== this.clock.jd) {
+			release = this.renderer?.holdDate() ?? release;
+			this.boundClock();
+			void this.clock.jumpTo(to);
+		}
+		if (to !== from) {
+			jump = this.clock.jumps;
+			clockMoved = { from, to };
+			// Nothing to play on to past an end of the ephemeris.
+			const { timeScale } = this.clock;
+			if (span && (timeScale > 0 ? from >= span[1] : from <= span[0])) this.clock.pause();
+		}
+		if (options.at === undefined && !isExtrasolarObjectId(id)) this.datingNavigation = null;
 
 		let renderer: SceneRenderer | null;
 		// The first load that failed on the way.
@@ -1410,11 +1459,15 @@ export class SpaceMap {
 		this.navigation++;
 	}
 
-	/** @internal The bodies that the trip holds pinned. The page sets them
-	 *  before the renderer can be up. */
-	setTripPins(ids: readonly string[]): void {
-		this.tripPins = ids;
-		this.renderer?.setPinnedBodies(ids);
+	/** @internal The ends of the open trip that are chosen; none without a trip.
+	 *  A trip owns its dates: with both ends the clock is not bounded, since an
+	 *  arrival can be thousands of years on. The page sets them before the
+	 *  renderer can be up. */
+	setTripEnds(ids: readonly string[]): void {
+		this.tripPins = ids.filter(isExtrasolarObjectId);
+		this.tripOpen = ids.length === 2;
+		this.renderer?.setPinnedBodies(this.tripPins);
+		this.ctx.visibility.setTripEnds(ids);
 	}
 
 	/** A wheel the page is to keep never reaches the orbit controls, and is not

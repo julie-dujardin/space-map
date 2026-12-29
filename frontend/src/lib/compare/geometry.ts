@@ -197,7 +197,8 @@ async function drawnPlanetObject(
 /**
  * Everything known about one object's size and appearance. `seed` is what the
  * search hit already said, so a picked object can be drawn before its bundle
- * lands; `null` when nothing gives it a size, which is the row's filter.
+ * lands; `null` when nothing gives it a size, which is the row's filter. Throws
+ * when a size may stand in a file that did not load.
  */
 export async function resolveObject(
 	id: string,
@@ -209,7 +210,10 @@ export async function resolveObject(
 	const craft = await craftBundleFor(id);
 	if (craft) return { ...craft, name: seed.name || craft.name };
 
-	const detail = await fetchObjectDetail(id, false).catch(() => null);
+	const detail = await fetchObjectDetail(id, false).catch((err: unknown) => {
+		if (!seed.diameter_km) throw err;
+		return null;
+	});
 	const global = detail?.global;
 	const name = seed.name || global?.name || id;
 	const type = seed.type ?? global?.type;

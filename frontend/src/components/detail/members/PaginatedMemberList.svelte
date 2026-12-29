@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getContext, onDestroy, untrack } from 'svelte';
+	import LoadError from '../../LoadError.svelte';
 	import MemberRow, { memberFigures } from './MemberRow.svelte';
 	import { entryDiameterKm, memberDiameter, yearOf, type MemberFigures } from './member-link';
 	import { targetClick, targetHref } from '#lib/state/focus-link.ts';
@@ -14,6 +15,7 @@
 	import { memberEntryKey, type NotableMemberEntry } from '#lib/fetch/objects/object-data.ts';
 	import type { PickedThumbnail } from '#lib/fetch/objects/images.ts';
 	import {
+		endKeyHold,
 		isSearchEnabled,
 		localizedName,
 		searchBodyFeatures,
@@ -86,6 +88,8 @@
 		thumbnail?: PickedThumbnail;
 		diameter_km?: number;
 		year?: string;
+		/** Place among the IDs of the source, for a row of one. */
+		at?: number;
 	}
 
 	// Primitive identity of the source, so the load effect tracks only a change
@@ -104,6 +108,8 @@
 	interface Page {
 		rows: Row[];
 		total: number;
+		/** Places of the IDs whose lookup failed and may yet succeed. */
+		unread?: number[];
 	}
 
 	async function fetchPage(
@@ -112,7 +118,11 @@
 		limit: number,
 		locale: string
 	): Promise<Page> {
-		if (src.kind === 'ids') return idsPage(src.ids, offset, limit);
+		if (src.kind === 'ids') {
+			const end = Math.min(offset + limit, src.ids.length);
+			const places = Array.from({ length: Math.max(0, end - offset) }, (_, i) => offset + i);
+			return { ...(await readIds(src.ids, places)), total: src.ids.length };
+		}
 		let page: GroupMemberPage;
 		if (src.kind === 'group') page = await searchGroupMembers(src.slug, offset, limit, locale);
 		else if (src.kind === 'features')
@@ -121,23 +131,28 @@
 		return { rows: page.hits.map((h) => hitRow(h, locale)), total: page.estimatedTotalHits };
 	}
 
-	/** An ID that the host may not show, that the export lacks, or whose
-	 *  lookup fails, has no row. */
-	async function idsPage(ids: readonly number[], offset: number, limit: number): Promise<Page> {
-		const slice = ids.slice(offset, offset + limit);
-		const found = await extrasolarLookup.many(slice, { data: false });
-		const rows = found.flatMap((result, i): Row[] => {
-			if (result?.kind !== 'live') return [];
+	/** The rows of the IDs at `places`. An ID that the host may not show, or that
+	 *  the export lacks or cannot give, has no row. */
+	async function readIds(ids: readonly number[], places: readonly number[]) {
+		const found = await extrasolarLookup.many(
+			places.map((at) => ids[at]),
+			{ data: false }
+		);
+		const rows: Row[] = [];
+		const unread: number[] = [];
+		for (const [i, result] of found.entries()) {
+			const at = places[i];
+			if (result === null) unread.push(at);
+			if (result?.kind !== 'live') continue;
 			const { record } = result;
-			return [
-				{
-					id: extrasolarObjectId(slice[i]),
-					name: recordName(record),
-					urlName: record.metadata.name ?? ''
-				}
-			];
-		});
-		return { rows, total: ids.length };
+			rows.push({
+				id: extrasolarObjectId(ids[at]),
+				name: recordName(record),
+				urlName: record.metadata.name ?? '',
+				at
+			});
+		}
+		return { rows, unread };
 	}
 
 	function fallbackRows(): Row[] {
@@ -222,6 +237,10 @@
 	// Refined by estimatedTotalHits once a search page lands; the $effect seeds it.
 	let total = $state(0);
 	let loading = $state(false);
+	/** The last page asked for did not load. The list waits for a retry. */
+	let failed = $state(false);
+	/** Places of the IDs that the rows lack until a retry. */
+	let unread = $state.raw<number[]>([]);
 	let searchBacked = $state(false);
 	/** Where the next page of IDs starts. */
 	let next = $state(0);
@@ -239,24 +258,23 @@
 			generation++;
 			total = seedTotal;
 			searchBacked = false;
-			// The old source's request no longer owns the flag.
+			// The old source's request no longer owns the flags.
 			loading = false;
-			// Restore deep-linked depth; untracked so our setMemberPage writes
-			// don't re-trigger this reload.
-			const targetPages = Math.max(1, appState?.view[PAGED_LISTS[list]] ?? 1);
+			failed = false;
+			unread = [];
 			if (isList) {
-				rows = seed.slice(0, targetPages * PAGE_SIZE);
+				rows = seed.slice(0, deepLinkedPages() * PAGE_SIZE);
 				return;
 			}
 			next = 0;
 			if (isIds) {
 				rows = [];
-				void loadInitial(targetPages);
+				void loadInitial();
 				return;
 			}
 			rows = seed;
 			// A fully-baked list (small group exported whole) needs no search backend.
-			if (seed.length < seedTotal && isSearchEnabled()) void loadInitial(targetPages);
+			if (seed.length < seedTotal && isSearchEnabled()) void loadInitial();
 		});
 	});
 
@@ -266,19 +284,24 @@
 		destroyed = true;
 	});
 
-	async function loadInitial(targetPages: number) {
+	/** The depth the URL asks for. */
+	function deepLinkedPages(): number {
+		return Math.max(1, appState?.view[PAGED_LISTS[list]] ?? 1);
+	}
+
+	async function loadInitial() {
 		const src = untrack(() => source);
 		if (src.kind === 'list') return;
 		const gen = generation;
 		loading = true;
 		const locale = getLocale();
 		// One request, not N round-trips.
-		const limit = Math.min(targetPages * PAGE_SIZE, HARD_CAP);
+		const limit = Math.min(deepLinkedPages() * PAGE_SIZE, HARD_CAP);
 		let page: Page;
 		try {
 			page = await fetchPage(src, 0, limit, locale);
-		} catch {
-			if (gen === generation) loading = false;
+		} catch (e) {
+			pageFailed(gen, e);
 			return;
 		}
 		// A reseed may have superseded this request: its flag and rows are the
@@ -289,13 +312,46 @@
 			rows = page.rows;
 			total = page.total;
 			next = limit;
+			unread = page.unread ?? [];
 			searchBacked = true;
 		}
 		loading = false;
 	}
 
+	function pageFailed(gen: number, error: unknown) {
+		if (gen !== generation || destroyed) return;
+		console.warn(`[members] a page of ${sourceKey} did not load:`, error);
+		loading = false;
+		failed = true;
+	}
+
+	/** Asks for what did not load again; the rows that did stay. */
+	function retry() {
+		endKeyHold();
+		if (unread.length > 0) {
+			void loadUnread();
+			return;
+		}
+		failed = false;
+		void (searchBacked ? loadMore() : loadInitial());
+	}
+
+	/** The lookup holds the last few results only, so a page of a deep link is
+	 *  not read again whole. */
+	async function loadUnread() {
+		const src = source;
+		if (src.kind !== 'ids') return;
+		const gen = generation;
+		loading = true;
+		const page = await readIds(src.ids, unread);
+		if (gen !== generation) return;
+		rows = [...rows, ...page.rows].sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+		unread = page.unread;
+		loading = false;
+	}
+
 	async function loadMore() {
-		if (loading) return;
+		if (loading || failed) return;
 		const gen = generation;
 		const src = source;
 		if (src.kind === 'list') {
@@ -310,8 +366,8 @@
 		let page: Page;
 		try {
 			page = await fetchPage(src, offset, PAGE_SIZE, locale);
-		} catch {
-			if (gen === generation) loading = false;
+		} catch (e) {
+			pageFailed(gen, e);
 			return;
 		}
 		if (gen !== generation) return;
@@ -319,6 +375,7 @@
 			rows = [...rows, ...page.rows];
 			total = page.total;
 			next = offset + PAGE_SIZE;
+			unread = [...unread, ...(page.unread ?? [])];
 			// Mirror depth into the URL so a share/reload lands here.
 			appState?.setMemberPage(
 				Math.ceil((src.kind === 'ids' ? next : rows.length) / PAGE_SIZE),
@@ -381,13 +438,21 @@
 			</MemberRow>
 		{/each}
 	</ul>
+	{#if failed || (unread.length > 0 && !loading)}
+		<LoadError
+			title={m.members_load_error()}
+			body={m.search_error_hint()}
+			onretry={retry}
+			class="px-1 py-6"
+		/>
+	{/if}
 	{#if hasMore && isIds && !loading}
 		<!-- An overview lists IDs: a button, so its footer stays in reach. -->
 		<Button variant="ghost" size="sm" class="self-start" onclick={loadMore}>
 			{m.members_load_more()}
 		</Button>
 	{/if}
-	{#if hasMore}
+	{#if hasMore || loading}
 		<!-- bottom sentinel: scrolling near it pulls the next page -->
 		<div bind:this={sentinel}>
 			{#if loading}

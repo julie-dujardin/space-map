@@ -17,7 +17,6 @@
 	}
 
 	let { data }: Props = $props();
-	const credits = streamed<Credits>(() => data.credits);
 	// The star catalogues, the sky cultures, the dust and the glow credit themselves in their exports' metadata.
 	const starCredits = Promise.all([
 		fetchStarCatalogueCredits(),
@@ -34,11 +33,9 @@
 </svelte:head>
 
 <SitePage current="credits" title={m.credits_page_title()}>
-	{#if credits.value}
-		<CreditList credits={credits.value} stars={stars.value ?? []} objects={objects.value ?? []} />
-	{:else if credits.error}
-		<p class="text-sm text-muted-foreground">{m.detail_error_body()}</p>
-	{:else}
+	{#await data.credits}
 		<SitePending lead={false} rows={12} />
-	{/if}
+	{:then credits}
+		<CreditList {credits} stars={stars.value ?? []} objects={objects.value ?? []} />
+	{/await}
 </SitePage>

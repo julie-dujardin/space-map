@@ -13,7 +13,6 @@
 	}
 
 	let { data }: Props = $props();
-	const report = streamed<AboutData>(() => data.report);
 	// The star metadata is cached for the whole app, so it is not fetched in the load.
 	const counted = $derived(
 		Promise.all([data.credits, fetchStarCatalogueCredits()]).then(([credits, stars]) =>
@@ -28,11 +27,9 @@
 </svelte:head>
 
 <SitePage current="data" title={m.about_data_page_title()}>
-	{#if report.value}
-		<DataReport data={report.value} references={references.value} />
-	{:else if report.error}
-		<p class="text-sm text-muted-foreground">{m.detail_error_body()}</p>
-	{:else}
+	{#await data.report}
 		<SitePending rows={12} />
-	{/if}
+	{:then report}
+		<DataReport data={report} references={references.value} />
+	{/await}
 </SitePage>

@@ -4,7 +4,9 @@
   traverse.
 -->
 <script lang="ts">
+	import { refreshAll } from '$app/navigation';
 	import * as m from '#lib/paraglide/messages.js';
+	import LoadError from '../../components/LoadError.svelte';
 	import SitePage from '../../components/nav/SitePage.svelte';
 	import GalleryPending from '../../components/panorama/GalleryPending.svelte';
 	import PanoramaGallery from '../../components/panorama/PanoramaGallery.svelte';
@@ -27,7 +29,7 @@
 	{#if gallery.value}
 		<PanoramaGallery gallery={gallery.value} />
 	{:else if gallery.error}
-		<p class="text-sm text-muted-foreground">{m.panorama_error()}</p>
+		<LoadError title={m.panorama_error()} body={m.search_error_hint()} onretry={refreshAll} />
 	{:else}
 		<GalleryPending />
 	{/if}

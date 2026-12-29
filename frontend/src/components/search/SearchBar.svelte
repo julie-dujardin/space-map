@@ -1028,7 +1028,7 @@
 {#if enabled}
 	<div
 		class="w-full {expanded
-			? 'fixed inset-0 z-50 flex flex-col rounded-none border-0 bg-popover pt-[var(--safe-top)] pb-[var(--safe-bottom)] ps-[var(--safe-start)] pe-[var(--safe-end)] md:absolute md:inset-auto md:start-0 md:top-0 md:w-[min(400px,calc(100vw-7rem))] md:rounded-2xl md:border md:border-border md:shadow-xl md:p-0 ' +
+			? 'fixed inset-0 z-50 flex flex-col rounded-none border-0 bg-popover pt-[var(--safe-top)] pb-[var(--safe-bottom)] ps-[var(--safe-start)] pe-[var(--safe-end)] md:absolute md:inset-auto md:start-0 md:top-0 md:w-[var(--search-panel)] md:rounded-2xl md:border md:border-border md:shadow-xl md:p-0 ' +
 				(panelTall ? 'md:h-[calc(100dvh-2rem)]' : 'md:max-h-[80vh]')
 			: 'relative md:w-[240px]'}"
 		role="search"
@@ -1106,6 +1106,8 @@
 								<Skeleton class="h-3 w-10 rounded" />
 								<Skeleton class="h-3 w-16 rounded opacity-70" />
 							</span>
+						{:else if model.error}
+							<!-- The results panel says it; a "0" here would read as no match. -->
 						{:else if model.hasResults}
 							<span class="font-medium text-foreground"
 								>{formatCappedCount(model.total, MAX_TOTAL_HITS)}</span

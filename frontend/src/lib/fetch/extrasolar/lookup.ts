@@ -16,6 +16,7 @@ import type { Container, CrossId } from './container';
 import {
 	extrasolarAllowed,
 	extrasolarPath,
+	extrasolarPermanent,
 	fetchExtrasolarFile,
 	fetchExtrasolarMetadata,
 	type ExtrasolarCredit,
@@ -274,7 +275,9 @@ export type MissingReason =
 	/** The host may not show the Metadata table. */
 	| 'barred'
 	/** Never minted, or retired. */
-	| 'no-row';
+	| 'no-row'
+	/** A file of it is absent or does not decode. Only `many` answers this. */
+	| 'unreadable';
 
 export type ExtrasolarLookupResult =
 	| { kind: 'live'; record: ExtrasolarRecord }
@@ -681,8 +684,9 @@ export class ExtrasolarLookup {
 		return this.results.getOrCompute(`${id}:${data}`, () => this.resolve(String(id), data));
 	}
 
-	/** The records of many IDs, in their order, `MANY_IN_FLIGHT` at a time. A
-	 *  lookup that rejects gives null, so one failure loses one ID only. */
+	/** The records of many IDs, in their order, `MANY_IN_FLIGHT` at a time. One
+	 *  failure loses one ID only: it gives null where the next lookup may
+	 *  succeed, and a `missing` result where it meets the same failure. */
 	async many(
 		ids: readonly number[],
 		options: LookupOptions = {}
@@ -692,10 +696,12 @@ export class ExtrasolarLookup {
 		const worker = async () => {
 			while (next < ids.length) {
 				const k = next++;
-				out[k] = await this.lookup(ids[k], options).catch((e: unknown) => {
-					console.warn(`[extrasolar] lookup of ${ids[k]} failed:`, e);
-					return null;
-				});
+				out[k] = await this.lookup(ids[k], options).catch(
+					(e: unknown): ExtrasolarLookupResult | null => {
+						console.warn(`[extrasolar] lookup of ${ids[k]} failed:`, e);
+						return extrasolarPermanent(e) ? { kind: 'missing', reason: 'unreadable' } : null;
+					}
+				);
 			}
 		};
 		await Promise.all(Array.from({ length: Math.min(MANY_IN_FLIGHT, ids.length) }, worker));

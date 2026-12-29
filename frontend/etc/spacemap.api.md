@@ -313,9 +313,9 @@ export interface CoverageEdge {
 
 // @public
 export interface CoveragePauseNotice {
+	asked?: number;
 	// (undocumented)
 	direction: 'forward' | 'backward';
-	// (undocumented)
 	jd: number;
 	// (undocumented)
 	name: string;
@@ -1019,8 +1019,7 @@ export type OrbitClass = 'inner' | 'main-belt' | 'trojan' | 'centaur' | 'tno';
 // @public
 export interface OutOfRangeNotice {
 	bodies: UncoveredBodies[];
-	// (undocumented)
-	focusedOutOfRange: boolean;
+	focusedOutOfRange: string | null;
 	majorBodies: CoverageEdge | null;
 	satellites:
 		| {
@@ -1415,7 +1414,7 @@ export class SimClock {
 	// @internal
 	seeked: boolean;
 	// @internal
-	setBoundaryStops(stops: BoundaryStops | null): void;
+	setBounds(bounds: ClockBounds): void;
 	setDate(date: Date): Promise<void>;
 	// @internal
 	setJD(jd: number): void;
@@ -1570,7 +1569,7 @@ export class SpaceMap {
 		steps?: readonly PathStep[]
 	): void;
 	// @internal
-	setTripPins(ids: readonly string[]): void;
+	setTripEnds(ids: readonly string[]): void;
 	// (undocumented)
 	setUserLocation(latitude: number, longitude: number): void;
 	// @internal

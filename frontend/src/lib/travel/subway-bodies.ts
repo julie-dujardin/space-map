@@ -129,6 +129,8 @@ export interface SubwayCatalogue {
 	names: ReadonlyMap<string, string>;
 	/** The tint the map draws each body in. */
 	colors: ReadonlyMap<string, string>;
+	/** Some body did not load, so one that is absent may yet have an orbit. */
+	partial: boolean;
 }
 
 /**
@@ -178,7 +180,8 @@ const MAX_CATALOGUES = 8;
  * way, which the chain walk does not visit but the tree hangs a moon from.
  *
  * Memoized per id set, so returning to the map redraws it rather than rebuilding
- * it. The export is fixed for the life of the page, so nothing goes stale.
+ * it. The export is fixed for the life of the page, so nothing goes stale. A
+ * failed or a partial one is not kept, so the next call reads what it lacks.
  */
 export function fetchSubwayCatalogue(ids: readonly string[]): Promise<SubwayCatalogue> {
 	const key = [...new Set(ids)].sort().join(',');
@@ -191,10 +194,10 @@ export function fetchSubwayCatalogue(ids: readonly string[]): Promise<SubwayCata
 	}
 	const pending = buildSubwayCatalogue(ids);
 	catalogues.set(key, pending);
-	// Evict on rejection so one failed pass does not answer for the session.
-	pending.catch(() => {
+	const forget = () => {
 		if (catalogues.get(key) === pending) catalogues.delete(key);
-	});
+	};
+	pending.then((catalogue) => catalogue.partial && forget(), forget);
 	for (const oldest of catalogues.keys()) {
 		if (catalogues.size <= MAX_CATALOGUES) break;
 		catalogues.delete(oldest);
@@ -206,11 +209,13 @@ async function buildSubwayCatalogue(ids: readonly string[]): Promise<SubwayCatal
 	const labels = fetchLabels().catch((): LabelMap => new Map());
 	await Promise.all([loadSystemsGlobal(), loadAtmospheres()]);
 	const rows = new Map<string, BodyData>();
+	let partial = false;
 	let pending = [...new Set(ids)];
 	// Each pass can surface a primary the last one did not have; a chain is a
 	// few links long, so this settles in two or three.
 	while (pending.length > 0) {
-		const { bodies: found } = await resolveTripBodies(pending, (id) => rows.get(id));
+		const { bodies: found, failed } = await resolveTripBodies(pending, (id) => rows.get(id));
+		if (failed.size > 0) partial = true;
 		for (const [id, row] of found) rows.set(id, row);
 		const missing = new Set<string>();
 		for (const row of found.values()) {
@@ -219,11 +224,14 @@ async function buildSubwayCatalogue(ids: readonly string[]): Promise<SubwayCatal
 		}
 		pending = [...missing];
 	}
-	// The Sun has no row — the chain walk stops under it — but it has a name.
+	// The Sun has no row — the chain walk stops under it — but it has a name, as
+	// has an end with no orbit.
 	const details = new Map<string, ObjectDetailData | null>();
 	await Promise.all(
-		[...rows.keys(), SUN_ID].map(async (id) => {
-			details.set(id, await fetchObjectDetail(id).catch(() => null));
+		[...new Set([...ids, ...rows.keys(), SUN_ID])].map(async (id) => {
+			const detail = await fetchObjectDetail(id).catch(() => null);
+			if (!detail) partial = true;
+			details.set(id, detail);
 		})
 	);
 	const names = new Map<string, string>();
@@ -245,7 +253,7 @@ async function buildSubwayCatalogue(ids: readonly string[]): Promise<SubwayCatal
 	const radii = new Map(
 		(await fetchSolarSystemMap()).objects.map((object) => [object.id, object.diameter_km / 2])
 	);
-	return { bodies: subwayBodies(rows, details, radii), names, colors };
+	return { bodies: subwayBodies(rows, details, radii), names, colors, partial };
 }
 
 /**

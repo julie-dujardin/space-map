@@ -43,8 +43,9 @@ export interface SubwayPageData {
 	/** Catalogue id of the craft the map is read against; null for none. The
 	 *  catalogue itself is fetched by the page, which the map does not wait on. */
 	craft: string | null;
-	/** Nothing to draw: the catalogue did not answer, or has no orbit for the origin. */
-	failed: boolean;
+	/** Why there is nothing to draw: the catalogue did not load, or it has no
+	 *  orbit for the origin. Null for a map. */
+	blank: 'failed' | 'no-orbit' | null;
 }
 
 /** Ids out of the query, dropping anything that is not one. */
@@ -83,11 +84,14 @@ async function subway(url: URL, from: string): Promise<SubwayPageData> {
 			hidden,
 			extra,
 			craft,
-			failed: true
+			blank: 'failed'
 		};
 	}
 	const ordered = sortByDistance(catalogue.bodies, visible);
 	const map = buildSubwayMap(catalogue.bodies, from, ordered);
+	// An origin the catalogue has no orbit for routes nowhere, and so does one
+	// whose primary it could not place: the map then has no trunk to draw.
+	const drawn = catalogue.bodies.has(from) && map.trunk.length > 0;
 	return {
 		map,
 		names: Object.fromEntries(catalogue.names),
@@ -97,8 +101,6 @@ async function subway(url: URL, from: string): Promise<SubwayPageData> {
 		hidden,
 		extra,
 		craft,
-		// An origin the catalogue has no orbit for routes nowhere, and so does one
-		// whose primary it could not place: the map then has no trunk to draw.
-		failed: !catalogue.bodies.has(from) || map.trunk.length === 0
+		blank: drawn ? null : catalogue.partial ? 'failed' : 'no-orbit'
 	};
 }
