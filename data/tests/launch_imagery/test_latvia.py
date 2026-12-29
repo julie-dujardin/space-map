@@ -61,6 +61,10 @@ def test_a_photo_gets_its_place(tmp_path, monkeypatch):
         link: _photo(50, 60, 70),
         link.replace("rgb", "cir"): _photo(200, 50, 60),
     }
+    contents |= {
+        photo.replace(".tif", ".tfw"): b"10\r\n0\r\n0\r\n-10\r\n370005\r\n382495"
+        for photo in (link, link.replace("rgb", "cir"))
+    }
     with _bucket(contents) as client:
         read = aerial.reader(sites._lgia(2016, ("Q2",)), client, IRBENE)
         colour, infrared = read(IRBENE)

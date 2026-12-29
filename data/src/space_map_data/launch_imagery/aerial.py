@@ -20,6 +20,7 @@
 - The Australian Capital Territory has tiles on the grid of its zone, without near
   infrared.
 - Portugal has a WMS for each year, with the near infrared in a layer of its own.
+- Tuscany has files of 3 km in zip archives, with near infrared.
 - Estonia has files of 5 km in zip archives, and others with the near infrared.
 - Latvia has files of 2.5 km, and others with the near infrared.
 """
@@ -36,8 +37,9 @@ import zipfile
 from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
-from functools import cached_property, lru_cache, partial
+from functools import cache, cached_property, lru_cache, partial
 from pathlib import Path
+from typing import IO
 
 import cv2
 import httpx
@@ -73,9 +75,10 @@ from .sites import (
     ORTHO_HR,
     PNOA,
     PRINTEMPS,
+    TUSCANY,
     Photo,
 )
-from .squares import PHOTOS, Product
+from .squares import PHOTOS
 from .structures.fetch import fetched
 
 # The photo hosts get two connections at most.
@@ -165,6 +168,7 @@ _WMS = {
 # Those that are read as JPEG, as that of the Netherlands has no PNG. They are white
 # where they have no photo.
 _OPAQUE = ORTHO_HR, PRINTEMPS, OMZ
+_TUSCANY = "https://www502.regione.toscana.it/wmsraster/com.rt.wms.RTmap/wms"
 _GEOPF = "https://data.geopf.fr"
 _ORTHO = "ORTHOIMAGERY.ORTHOPHOTOS"
 # Pixels of white that are no roof, but ground without a photo, and the least value of
@@ -219,6 +223,7 @@ def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], B
         return _exports(photo, client, ground)
     known = {
         NGS: _squares,
+        TUSCANY: _elements,
         NAIP_HAWAII: _quarters,
         **dict.fromkeys(LINZ, _sheets),
         **dict.fromkeys(PHOTOS, _kilometres),
@@ -423,7 +428,7 @@ def _kilometres(photo: Photo, client: httpx.Client, ground: Box) -> Files:
     }
 
     whole, one = lru_cache(_KEPT)(partial(fetched, client)), threading.Lock()
-    kept = _Kept(client, product)
+    kept = _Kept(client, product.crs if product.bare else None)
 
     def files(tile: Box) -> Iterator[Source | tuple[Source, Source]]:
         for square in sorted(product.squares(tile) & newest.keys()):
@@ -435,7 +440,7 @@ def _kilometres(photo: Photo, client: httpx.Client, ground: Box) -> Files:
             # a file takes much memory.
             with one:
                 if product.apart or ".zip" in link:
-                    found = [kept.file(str(part), square) for part in found]
+                    found = [kept.file(str(part)) for part in found]
                 elif link.endswith(".jp2"):
                     found = [_decoded(whole(link), photo, tile)]
             yield (found[0], found[1]) if len(found) == 2 else found[0]
@@ -443,11 +448,54 @@ def _kilometres(photo: Photo, client: httpx.Client, ground: Box) -> Files:
     return files
 
 
-class _Kept:
-    """Files of a ``product`` on disk, some from a zip archive: one can be 300 MB."""
+def _elements(photo: Photo, client: httpx.Client, ground: Box) -> Files:
+    """The files of Tuscany on a tile, which is smaller than they are: those at its
+    corners. Only a map with the sheets of a winter knows their links."""
+    kept, one = _Kept(client, "EPSG:7791"), threading.Lock()
+    layer = f"rt_cartoteca.ofc5k_{photo.year}_{photo.year + 1}"
 
-    def __init__(self, client: httpx.Client, product: Product) -> None:
-        self._client, self._product = client, product
+    @cache
+    def link(lon: float, lat: float) -> str | None:
+        asked = {
+            "map": "wmscartoteca",
+            "SERVICE": "WMS",
+            "VERSION": "1.1.1",
+            "REQUEST": "GetFeatureInfo",
+            "LAYERS": layer,
+            "QUERY_LAYERS": layer,
+            "STYLES": "",
+            "SRS": "EPSG:4326",
+            "BBOX": f"{lon - 1e-4},{lat - 1e-4},{lon + 1e-4},{lat + 1e-4}",
+            "WIDTH": 100,
+            "HEIGHT": 100,
+            "X": 50,
+            "Y": 50,
+            "INFO_FORMAT": "text/html",
+        }
+        page = fetched(client, str(httpx.URL(_TUSCANY, params=asked))).decode()
+        found = re.search(r'href="(https:[^"]+\.zip)"', page)
+        return found and found[1]
+
+    west, south, east, north = ground.bounds
+    if not link((west + east) / 2, (south + north) / 2):
+        raise DownloadError(f"no {photo.collection} of {photo.year} on {ground}")
+
+    def files(tile: Box) -> Iterator[Path]:
+        west, south, east, north = tile.bounds
+        with one:
+            links = {link(lon, lat) for lon in (west, east) for lat in (south, north)}
+            found = [kept.file(file) for file in sorted(filter(None, links))]
+        yield from found
+
+    return files
+
+
+class _Kept:
+    """Files on disk, some from a zip archive: one can be 1 GB. Those that do not say
+    their place have it in a world file beside them, and are in ``crs``."""
+
+    def __init__(self, client: httpx.Client, crs: str | None = None) -> None:
+        self._client, self._crs = client, crs
         self._there: dict[str, Path] = {}
 
     @cached_property
@@ -456,30 +504,33 @@ class _Kept:
         CACHE_DIR.mkdir(exist_ok=True)
         return tempfile.TemporaryDirectory(prefix="photos-", dir=CACHE_DIR)
 
-    def file(self, link: str, square: tuple[int, int]) -> Path:
+    def file(self, link: str) -> Path:
         if link not in self._there:
             path = Path(self._folder.name, f"{len(self._there)}.tif")
-            content = io.BytesIO(fetched(self._client, link))
-            with path.open("wb") as out:
-                if ".zip" not in link:
-                    shutil.copyfileobj(content, out)
-                else:
-                    with zipfile.ZipFile(content) as files:
-                        (name,) = (n for n in files.namelist() if n.endswith(".tif"))
-                        with files.open(name) as file:
-                            shutil.copyfileobj(file, out)
-            if self._product.bare:
-                self._place(path, square)
+            with self._opened(link) as beside, path.open("wb") as out:
+                with beside(".tif") as file:
+                    shutil.copyfileobj(file, out)
+                if self._crs:
+                    with beside(".tfw") as file:
+                        # It has the middle of the first pixel.
+                        step, _, _, _, west, north = map(float, file.read().split())
+                    place = from_origin(west - step / 2, north + step / 2, step, step)
+            if self._crs:
+                with rasterio.open(path, "r+") as photo:
+                    photo.crs, photo.transform = self._crs, place
             self._there[link] = path
         return self._there[link]
 
-    def _place(self, path: Path, square: tuple[int, int]) -> None:
-        side, (east, north) = self._product.side, square
-        with rasterio.open(path, "r+") as file:
-            file.crs = self._product.crs
-            file.transform = from_origin(
-                east * side, (north + 1) * side, side / file.width, side / file.height
-            )
+    @contextmanager
+    def _opened(self, link: str) -> Generator[Callable[[str], IO[bytes]]]:
+        """What opens the file at ``link`` with some ending."""
+        if ".zip" not in link:
+            stem = link.partition("#")[0].removesuffix(".tif")
+            yield lambda ending: io.BytesIO(fetched(self._client, stem + ending))
+            return
+        with zipfile.ZipFile(io.BytesIO(fetched(self._client, link))) as files:
+            names = {Path(name).suffix: name for name in files.namelist()}
+            yield lambda ending: files.open(names[ending])
 
 
 def _flight(photo: Photo, _client: httpx.Client, _ground: Box) -> Files:

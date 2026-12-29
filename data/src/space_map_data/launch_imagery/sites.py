@@ -88,7 +88,7 @@ ESTRIE = "geomont-estrie"
 MAARUUM, _ESTONIAN_INFRARED = "maaruum-ortofoto", 2024
 # The sixth cycle, the last that is open.
 LGIA = "lgia-ortofoto-6"
-DGT = "dgt-ortofotos"
+DGT, TUSCANY = "dgt-ortofotos", "toscana-ofc"
 # The projects of Ontario, with the years of the service that has each.
 ONTARIO = {
     "ALGONQUIN2015": "2013to2017",
@@ -419,6 +419,24 @@ def _dgt(year: int, seasons: tuple[str, ...]) -> Photo:
         # The words that the DGT asks for.
         attribution="Fonte: Direção-Geral do Território (DGT), Ortofotos 25 cm, "
         f"{year}, CC BY 4.0. Edited by Space Map.",
+    )
+
+
+def _tuscany(year: int, seasons: tuple[str, ...]) -> Photo:
+    """That of the winter after the summer of ``year``."""
+    return Photo(
+        collection=TUSCANY,
+        year=year,
+        level=16,
+        metres=0.2,
+        seasons=seasons,
+        source="https://www502.regione.toscana.it/geoscopio/cartoteca.html",
+        organisation="Regione Toscana",
+        license="CC BY 4.0",
+        # The words that the region asks for.
+        attribution=f"Fonte dei dati: ortofoto {year}/{year + 1} - Regione Toscana - "
+        "Base Informativa Territoriale regionale, art. 55 della L.R. 65/2014. "
+        "CC BY 4.0. Edited by Space Map.",
     )
 
 
