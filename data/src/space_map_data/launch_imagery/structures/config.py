@@ -3622,3 +3622,69 @@ GODDARD_GEOPHYSICAL_OBSERVATORY = Structures(
     fitted=True,
     hilly=True,
 )
+
+
+USNO_WASHINGTON = Structures(
+    lidar="USGS_LPC_MD_VA_Sandy_NCR_2014_LAS_2015",
+    area=None,
+    mapped=Box.of_tiles(14, 9367, 4647, 9370, 4650),
+    flights=(
+        # Its seams are published, but past one within the photo its strips go east
+        # and west. The sun at 11:37 there.
+        Flight(2023, day="2023-09-01", shadows=((-77.06694, 38.92139, -0.48, 0.58),)),
+        Flight(2025, day="2025-08-26"),
+        Flight(2021, Seams("Seamlines_MD24_2021", "America/New_York"), height_km=5),
+        Flight(
+            2018,
+            Seams("Maryland2018Seamlines", "America/New_York"),
+            height_km=5.5,
+            off_km=0.2,
+        ),
+    ),
+    # From where the lidar has their edges: the 26-inch refractor and two small ones.
+    moved=(
+        ("b2816ac9-d72b-4aa4-8447-a6f17d91c7ba", -0.2, -3, 14.4),
+        ("400ba8ca-564b-46d6-acdf-bf1ec0130f05", -0.2, 0.8, 9.4),
+        ("c31956de-2b20-4ba7-9a8b-defe80d077d0", -0.3, 0.9, 4.8),
+    ),
+    annexed=(
+        "b2816ac9-d72b-4aa4-8447-a6f17d91c7ba",
+        "400ba8ca-564b-46d6-acdf-bf1ec0130f05",
+    ),
+    unmapped_domes=(
+        ("Dome of the main building", -77.066065, 38.920956, 8.4),
+        ("Radome south of it", -77.066291, 38.920469, 5.8),
+    ),
+    # The round library at the east end of the main building.
+    cones=(
+        Cone(
+            "9e3c4a0f-b068-4d8c-8f92-d5f0dc23c713",
+            (-77.065309, 38.920957),
+            sides=24,
+            foot=16.4,
+            top=1,
+            start=13.6,
+            height=18,
+        ),
+    ),
+    # Newer than the lidar. The map has it 5 m too wide.
+    traced=(
+        (
+            "228b9ce2-35fb-4179-95a3-a25f7294491d",
+            (
+                (-77.067056, 38.922266),
+                (-77.066882, 38.922336),
+                (-77.066697, 38.922028),
+                (-77.066668, 38.922005),
+                (-77.066315, 38.921828),
+                (-77.066427, 38.921706),
+                (-77.066739, 38.921872),
+                (-77.066789, 38.921852),
+            ),
+        ),
+    ),
+    by_eye=(("228b9ce2-35fb-4179-95a3-a25f7294491d", 8.5),),
+    tree_m=38,
+    fitted=True,
+    hilly=True,
+)

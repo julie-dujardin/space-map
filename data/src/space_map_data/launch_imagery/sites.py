@@ -63,6 +63,7 @@ from .structures.config import (
     TEIDE,
     TIRA,
     UCHINOURA,
+    USNO_WASHINGTON,
     VLA,
     WALLOPS,
     WHIPPLE,
@@ -1111,6 +1112,15 @@ _WITHOUT_PAD = (
         ((-76.827, 39.0217),),
         _naip(2023, 16, 0.3, ("Q3",)),
         GODDARD_GEOPHYSICAL_OBSERVATORY,
+    ),
+    ImagerySite(
+        "usno-washington",
+        "United States Naval Observatory",
+        ((-77.06694, 38.92139),),
+        _naip(2023, 16, 0.3, ("Q3",)),
+        USNO_WASHINGTON,
+        host="goddard-geophysical-observatory",
+        near_km=0.7,
     ),
 )
 
