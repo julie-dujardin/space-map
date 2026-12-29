@@ -1,8 +1,8 @@
 """Photos and point clouds in files of a square, most of a kilometre: those of
 swisstopo, of the states of Germany, of the Netherlands, of Estonia, of Latvia, of
 Canada and of the Australian Capital Territory, and squares of the height models of
-Canada, Austria, France and some states of Germany. Each of those states has a host of
-its own: one more is an entry in ``PHOTOS`` and one in ``CLOUDS``."""
+Canada, Austria, France, Andalusia and some states of Germany. Each of those states
+has a host of its own: one more is an entry in ``PHOTOS`` and one in ``CLOUDS``."""
 
 import json
 import re
@@ -49,6 +49,14 @@ _TOWNS = (
 _AHN = "https://basisdata.nl/hwh-ahn"
 # The height models of Austria, as they were on a day.
 _BEV = "https://data.bev.gv.at/download/ALS/{0}/20250915/ALS_{0}_CRS3035RES50000m"
+# The height models of Andalusia, created on a day.
+_REDIAM = (
+    "https://portalrediam.cica.es/repositorio/01_CARACTERIZACION_TERRITORIO/"
+    "07_BASES_REF_ELEV/01_ELEVACIONES/01_PROYECTOS_REGIONALES/"
+    "2020_AND_PNOA_LIDAR_V226_el/InfGeografica/InfRaster/{}/ETRS89_h30_Horto/COG/"
+    "Mos_1m/Mos_{}_1m_COG.tif"
+)
+_REDIAM_DAY = "2025-07-10"
 _NRCAN = "https://canelevation-{}.s3.ca-central-1.amazonaws.com"
 _HRDEM = f"{_NRCAN.format('dem')}/hrdem-lidar"
 _ONTARIO_FOREST = (
@@ -324,7 +332,7 @@ def _unlisted(
 
 _ATLAS, _CSRS_17, _LAEA = "EPSG:3979", "EPSG:2958", "EPSG:3035"
 _LV95, _RD = "EPSG:2056", "EPSG:28992"
-_UTM_32, _UTM_33 = "EPSG:25832", "EPSG:25833"
+_UTM_30, _UTM_32, _UTM_33 = "EPSG:25830", "EPSG:25832", "EPSG:25833"
 _LAMBERT_93, _REUNION = "EPSG:2154", "EPSG:2975"
 _EST97, _SHEET = "EPSG:3301", 5000
 _LKS92 = "EPSG:3059"
@@ -387,13 +395,13 @@ PHOTOS = {
         bare=True,
     ),
 }
-HRDEM, BEV_ALS = "hrdem_GrandMtl", "bev_als"
+HRDEM, BEV_ALS, REDIAM = "hrdem_GrandMtl", "bev_als", "rediam_2020"
 # The LiDAR HD of the mainland of France, and of La Réunion.
 LIDAR_HD, LIDAR_HD_REUNION = "LHD_FXX", "LHD_REU"
 _EDITION = r"(?P<east>\d+)_(?P<north>\d+)_\d{4}-\d\d-\d\d$"
 # The heights are over the sea, as those of the USGS: LN02, DHHN2016, NAP, EH2000,
-# LAS-2000,5, AHD, EVRF2000 in Austria, CGVD2013 in Canada, IGN69 in France and REUN89
-# on La Réunion.
+# LAS-2000,5, AHD, EVRF2000 in Austria, CGVD2013 in Canada, IGN69 in France, REUN89 on
+# La Réunion and EGM2008 in Spain.
 CLOUDS = {
     "swisssurface3d": Product(
         _LV95,
@@ -511,6 +519,13 @@ CLOUDS = {
             lambda x, y: f"{_BEV}N{y // 50 * 50}000E{x // 50 * 50}000.tif#{x}_{y}",
         ),
         models=("DSM", "DTM"),
+    ),
+    # It has slopes in place of large white domes, whose points the lidar lost.
+    REDIAM: Product(
+        _UTM_30,
+        _EDITION,
+        partial(_unlisted, _UTM_30, lambda x, y: f"{_REDIAM}#{x}_{y}_{_REDIAM_DAY}"),
+        models=("MDS", "MDT"),
     ),
     **{
         name: Product(crs, _EDITION, _lidar_hd, models=("MNS", "MNT"))

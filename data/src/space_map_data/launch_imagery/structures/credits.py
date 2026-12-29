@@ -4,7 +4,7 @@ from collections import defaultdict
 
 from .. import sheets
 from ..sites import ImagerySite, Photo
-from ..squares import BEV_ALS, HRDEM, LIDAR_HD, LIDAR_HD_REUNION
+from ..squares import BEV_ALS, HRDEM, LIDAR_HD, LIDAR_HD_REUNION, REDIAM
 from . import act, bdtopo, gsi, prints
 from .config import Structures
 from .files import StructureFiles
@@ -135,6 +135,15 @@ _LIDARS = {
         "https://data.bev.gv.at/",
         "CC BY 4.0",
         "© Bundesamt für Eich- und Vermessungswesen (BEV) and the states of Austria. "
+        "Edited by Space Map.",
+    ),
+    REDIAM: _lidar(
+        "Junta de Andalucía",
+        "https://portalrediam.cica.es/geonetwork/srv/api/records/"
+        "fb916b4f-76c4-4d8f-a3d2-4fd3641e509d",
+        "CC BY 4.0",
+        # The terms of the portal ask for the source and its date.
+        "REDIAM, Junta de Andalucía, MDE del PNOA-LiDAR de Andalucía 2020-21, {date}. "
         "Edited by Space Map.",
     ),
     **{

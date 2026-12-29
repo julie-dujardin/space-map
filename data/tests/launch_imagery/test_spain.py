@@ -1,0 +1,111 @@
+import io
+import json
+
+import httpx
+import laspy
+import numpy as np
+import pytest
+import rasterio
+from pyproj import CRS
+from rasterio.transform import from_origin
+
+from space_map_data.launch_imagery import sites
+from space_map_data.launch_imagery.grid import Box
+from space_map_data.launch_imagery.sites import ImagerySite
+from space_map_data.launch_imagery.squares import CLOUDS, REDIAM
+from space_map_data.launch_imagery.structures import lidar, outlines
+from space_map_data.launch_imagery.structures.config import Flight, Structures
+from space_map_data.launch_imagery.structures.credits import (
+    photo_attribution,
+    structure_credits,
+)
+from space_map_data.launch_imagery.structures.files import StructureFiles
+
+CALAR_ALTO = Box.over(14, -2.5469, 37.2208, -2.5467, 37.2209)
+FLIGHT = Flight(2022, day="2022-07")
+
+
+class TestHeightModels:
+    @pytest.mark.parametrize(
+        ("dataset", "ground", "models", "off"),
+        [
+            # Its two models are not on the same pixels.
+            (REDIAM, CALAR_ALTO, ("Mos_MDS_1m_COG", "Mos_MDT_1m_COG"), 0.01),
+        ],
+    )
+    def test_they_become_a_cloud(
+        self, dataset, ground, models, off, tmp_path, monkeypatch
+    ):
+        product = CLOUDS[dataset]
+        east, north = min(product.squares(ground))
+        # The model starts a kilometre to the west and to the north.
+        for model, height, past in zip(models, (2190, 2150), (0, off), strict=True):
+            heights = np.full((2000, 2000), height, np.float32)
+            heights[1000, 1000] += 5
+            heights[1000, 1001] = -9999
+            west, top = (east - 1) * 1000 + past, (north + 2) * 1000 + past
+            with rasterio.open(
+                tmp_path / f"{model}.tif",
+                "w",
+                driver="GTiff",
+                width=2000,
+                height=2000,
+                count=1,
+                dtype="float32",
+                nodata=-9999,
+                crs=product.crs,
+                transform=from_origin(west, top, 1, 1),
+            ) as file:
+                file.write(heights, 1)
+        opened = rasterio.open
+        monkeypatch.setattr(
+            rasterio, "open", lambda url: opened(tmp_path / url.rpartition("/")[2])
+        )
+        with httpx.Client() as client:
+            listed = lidar.listing(client, dataset, [ground], np.array([], object))
+            (node,) = (
+                name for name in listed["nodes"] if name.startswith(f"{east}_{north}")
+            )
+            assert node in lidar.nodes_over(listed, ground)
+            content = lidar.fetch(client, dataset, listed, node)
+        with laspy.open(io.BytesIO(content)) as file:
+            assert file.header.parse_crs() == CRS(product.crs)
+            cloud = file.read()
+        heights, kinds = np.asarray(cloud.z), np.asarray(cloud.classification)
+        assert np.bincount(kinds).tolist() == [0, 999_999, 999_999]
+        assert np.unique(heights[kinds == 2]).tolist() == [2150, 2155]
+        (top,) = np.flatnonzero(heights == 2195)
+        assert np.asarray(cloud.x)[top] == east * 1000 + 0.5
+        assert np.asarray(cloud.y)[top] == north * 1000 + 999.5
+
+
+class TestCredits:
+    @pytest.mark.parametrize(
+        ("dataset", "node", "line", "lidar_of"),
+        [
+            (
+                REDIAM,
+                "540_4119_2025-07-10",
+                (
+                    "REDIAM, Junta de Andalucía, MDE del PNOA-LiDAR de Andalucía 2020-21, "
+                    "2025-07-10. Edited by Space Map."
+                ),
+                "Junta de Andalucía (CC BY 4.0, 2025-07-10), edited",
+            ),
+        ],
+    )
+    def test_they_name_the_owner_of_the_heights(
+        self, dataset, node, line, lidar_of, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(outlines, "read", lambda _: [])
+        structures = Structures(
+            lidar=dataset, area=None, mapped=CALAR_ALTO, flights=(FLIGHT,)
+        )
+        files = StructureFiles(structures, tmp_path)
+        files._list(dataset).parent.mkdir()
+        files._list(dataset).write_text(json.dumps({"nodes": [node]}))
+        photo = sites._pnoa(2022, 0.22, ("Q3",))
+        site = ImagerySite("c", "C", ((-2.5468, 37.2209),), photo)
+        lines = [work["attribution"] for work in structure_credits(files, site)]
+        assert f"Heights and trees: {line}" in lines
+        assert f"with lidar of {lidar_of}." in photo_attribution(files, site)
