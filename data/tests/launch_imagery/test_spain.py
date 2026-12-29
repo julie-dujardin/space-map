@@ -12,7 +12,7 @@ from rasterio.transform import from_origin
 from space_map_data.launch_imagery import sites
 from space_map_data.launch_imagery.grid import Box
 from space_map_data.launch_imagery.sites import ImagerySite
-from space_map_data.launch_imagery.squares import CLOUDS, REDIAM
+from space_map_data.launch_imagery.squares import CLOUDS, ICGC, REDIAM
 from space_map_data.launch_imagery.structures import lidar, outlines
 from space_map_data.launch_imagery.structures.config import Flight, Structures
 from space_map_data.launch_imagery.structures.credits import (
@@ -22,6 +22,7 @@ from space_map_data.launch_imagery.structures.credits import (
 from space_map_data.launch_imagery.structures.files import StructureFiles
 
 CALAR_ALTO = Box.over(14, -2.5469, 37.2208, -2.5467, 37.2209)
+MONTSEC = Box.over(14, 0.7296, 42.0516, 0.7297, 42.0517)
 FLIGHT = Flight(2022, day="2022-07")
 
 
@@ -31,6 +32,15 @@ class TestHeightModels:
         [
             # Its two models are not on the same pixels.
             (REDIAM, CALAR_ALTO, ("Mos_MDS_1m_COG", "Mos_MDT_1m_COG"), 0.01),
+            (
+                ICGC,
+                MONTSEC,
+                (
+                    "model-superficies-lidar-catalunya-1m-2021-2023",
+                    "model-elevacions-terreny-lidar-catalunya-1m-2021-2023",
+                ),
+                0,
+            ),
         ],
     )
     def test_they_become_a_cloud(
@@ -91,6 +101,16 @@ class TestCredits:
                     "2025-07-10. Edited by Space Map."
                 ),
                 "Junta de Andalucía (CC BY 4.0, 2025-07-10), edited",
+            ),
+            (
+                ICGC,
+                "312_4657",
+                (
+                    "derived from the surface and elevation models of Catalonia 1 m "
+                    "(lidar 2021-2023) of the Institut Cartogràfic i Geològic de "
+                    "Catalunya (ICGC), used under a CC BY 4.0 license."
+                ),
+                "ICGC (CC BY 4.0), edited",
             ),
         ],
     )

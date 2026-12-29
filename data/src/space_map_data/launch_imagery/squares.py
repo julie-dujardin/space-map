@@ -1,8 +1,9 @@
 """Photos and point clouds in files of a square, most of a kilometre: those of
 swisstopo, of the states of Germany, of the Netherlands, of Estonia, of Latvia, of
 Canada and of the Australian Capital Territory, and squares of the height models of
-Canada, Austria, France, Andalusia and some states of Germany. Each of those states
-has a host of its own: one more is an entry in ``PHOTOS`` and one in ``CLOUDS``."""
+Canada, Austria, France, Andalusia, Catalonia and some states of Germany. Each of
+those states has a host of its own: one more is an entry in ``PHOTOS`` and one in
+``CLOUDS``."""
 
 import json
 import re
@@ -57,6 +58,10 @@ _REDIAM = (
     "Mos_1m/Mos_{}_1m_COG.tif"
 )
 _REDIAM_DAY = "2025-07-10"
+_ICGC = (
+    "https://datacloud.icgc.cat/datacloud/model-{}/tif_unzip/"
+    "model-{}-lidar-catalunya-1m-2021-2023.tif"
+)
 _NRCAN = "https://canelevation-{}.s3.ca-central-1.amazonaws.com"
 _HRDEM = f"{_NRCAN.format('dem')}/hrdem-lidar"
 _ONTARIO_FOREST = (
@@ -332,7 +337,8 @@ def _unlisted(
 
 _ATLAS, _CSRS_17, _LAEA = "EPSG:3979", "EPSG:2958", "EPSG:3035"
 _LV95, _RD = "EPSG:2056", "EPSG:28992"
-_UTM_30, _UTM_32, _UTM_33 = "EPSG:25830", "EPSG:25832", "EPSG:25833"
+_UTM_30, _UTM_31 = "EPSG:25830", "EPSG:25831"
+_UTM_32, _UTM_33 = "EPSG:25832", "EPSG:25833"
 _LAMBERT_93, _REUNION = "EPSG:2154", "EPSG:2975"
 _EST97, _SHEET = "EPSG:3301", 5000
 _LKS92 = "EPSG:3059"
@@ -395,7 +401,8 @@ PHOTOS = {
         bare=True,
     ),
 }
-HRDEM, BEV_ALS, REDIAM = "hrdem_GrandMtl", "bev_als", "rediam_2020"
+HRDEM, BEV_ALS = "hrdem_GrandMtl", "bev_als"
+REDIAM, ICGC = "rediam_2020", "icgc_2021_2023"
 # The LiDAR HD of the mainland of France, and of La Réunion.
 LIDAR_HD, LIDAR_HD_REUNION = "LHD_FXX", "LHD_REU"
 _EDITION = r"(?P<east>\d+)_(?P<north>\d+)_\d{4}-\d\d-\d\d$"
@@ -526,6 +533,12 @@ CLOUDS = {
         _EDITION,
         partial(_unlisted, _UTM_30, lambda x, y: f"{_REDIAM}#{x}_{y}_{_REDIAM_DAY}"),
         models=("MDS", "MDT"),
+    ),
+    ICGC: Product(
+        _UTM_31,
+        rf"{_SQUARE}$",
+        partial(_unlisted, _UTM_31, lambda x, y: f"{_ICGC}#{x}_{y}"),
+        models=("superficies", "elevacions-terreny"),
     ),
     **{
         name: Product(crs, _EDITION, _lidar_hd, models=("MNS", "MNT"))

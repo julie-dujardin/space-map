@@ -4,7 +4,7 @@ from collections import defaultdict
 
 from .. import sheets
 from ..sites import ImagerySite, Photo
-from ..squares import BEV_ALS, HRDEM, LIDAR_HD, LIDAR_HD_REUNION, REDIAM
+from ..squares import BEV_ALS, HRDEM, ICGC, LIDAR_HD, LIDAR_HD_REUNION, REDIAM
 from . import act, bdtopo, gsi, prints
 from .config import Structures
 from .files import StructureFiles
@@ -145,6 +145,16 @@ _LIDARS = {
         # The terms of the portal ask for the source and its date.
         "REDIAM, Junta de Andalucía, MDE del PNOA-LiDAR de Andalucía 2020-21, {date}. "
         "Edited by Space Map.",
+    ),
+    ICGC: _lidar(
+        "ICGC",
+        "https://www.icgc.cat/en/Geoinformation-and-Maps/Data-and-products/Elevations/"
+        "Territorial-elevations/Elevation-models",
+        "CC BY 4.0",
+        # The words of the ICGC for derived works.
+        "derived from the surface and elevation models of Catalonia 1 m (lidar "
+        "2021-2023) of the Institut Cartogràfic i Geològic de Catalunya (ICGC), used "
+        "under a CC BY 4.0 license.",
     ),
     **{
         ahn: _lidar(
