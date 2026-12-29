@@ -8,6 +8,7 @@ import {
 	planStructures,
 	structureRoots
 } from './structure-tiles';
+import { CAP_EDGE, MAP, chartDirection } from './tile-window';
 
 /** One root, its four children 300 m wide, and four under the first of them. */
 function site(): SiteFile {
@@ -122,28 +123,34 @@ describe('nearestSite', () => {
 		...(structures && { structures: { version: 'b', credits: [] } })
 	});
 
-	it('is the nearest patch with structures, in turns of the globe', () => {
-		const near = nearestSite([patch('far', 500), patch('bare', 199, false), patch('near', 210)], {
-			x: 200 / 1024,
-			y: 0.5
-		});
+	it('is the nearest patch with structures, in radians', () => {
+		const near = nearestSite(
+			[patch('far', 500), patch('bare', 199, false), patch('near', 210)],
+			chartDirection(MAP, 200 / 1024, 0.5)
+		);
 		expect(near?.patch.id).toBe('near');
-		expect(near?.turns).toBeCloseTo(11 / 1024, 9);
+		expect(near?.rad).toBeCloseTo((2 * Math.PI * 11) / 1024, 9);
 	});
 
 	it('measures across the edge of the map', () => {
-		const near = nearestSite([patch('east', 1021), patch('west', 20)], { x: 1 / 1024, y: 0.5 });
+		const near = nearestSite(
+			[patch('east', 1021), patch('west', 20)],
+			chartDirection(MAP, 1 / 1024, 0.5)
+		);
 		expect(near?.patch.id).toBe('east');
-		expect(near?.turns).toBeCloseTo(3 / 1024, 9);
+		expect(near?.rad).toBeCloseTo((2 * Math.PI * 3) / 1024, 9);
 	});
 
-	it('passes over the patches of the caps', () => {
-		const cap = { ...patch('cap', 200), cap: 'north' as const };
-		expect(nearestSite([cap, patch('map', 300)], { x: 200 / 1024, y: 0.5 })?.patch.id).toBe('map');
+	it('measures to a patch on a cap', () => {
+		// Two columns to the right of the pole: on the prime meridian.
+		const cap = { ...patch('cap', 129), y: [127, 128] as [number, number], cap: 'north' as const };
+		const near = nearestSite([cap, patch('map', 300)], { x: 0, y: 1, z: 0 });
+		expect(near?.patch.id).toBe('cap');
+		expect(near?.rad).toBeCloseTo(2 * Math.atan((2 / 128) * CAP_EDGE), 9);
 	});
 
 	it('is nothing without structures', () => {
-		expect(nearestSite([patch('bare', 1, false)], { x: 0, y: 0.5 })).toBeUndefined();
-		expect(nearestSite(undefined, { x: 0, y: 0.5 })).toBeUndefined();
+		expect(nearestSite([patch('bare', 1, false)], chartDirection(MAP, 0, 0.5))).toBeUndefined();
+		expect(nearestSite(undefined, chartDirection(MAP, 0, 0.5))).toBeUndefined();
 	});
 });

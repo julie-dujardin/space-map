@@ -14,8 +14,11 @@ import { tilesBase } from '#lib/fetch/data-base.ts';
 import { opaqueWebpBlob } from '#lib/fetch/webp-opaque.ts';
 import { textureAllowed } from '#lib/host.ts';
 import {
+	CAP_EDGE,
+	type Chart,
 	FIRST_TILE_LEVEL,
 	MAP,
+	SOUTH,
 	WINDOW_TILES,
 	chartPoint,
 	neededLevel
@@ -253,7 +256,9 @@ export interface GroundPhoto {
 	/** What `tiles` holds where the ground draws no windows. */
 	idle: TileChain['uniforms'];
 	map: { value: Texture };
-	/** The windows' anchor on the map, as fractions of it. */
+	/** 0 where the places are on the map, else 1 on the north cap and -1 on the south. */
+	side: { value: number };
+	/** The windows' anchor on that chart, as fractions of it. */
 	anchor: { value: Vector2 };
 	/** From there to the point that the `photo` attribute counts from. */
 	from: { value: Vector2 };
@@ -263,14 +268,28 @@ const PHOTO_PARS = /* glsl */ `
 varying vec2 vPhoto;
 uniform sampler2D uPhotoMap;
 uniform vec2 uPhotoAnchor;
+uniform float uPhotoSide;
 ${layerGlsl('Tile', 'tileLayer')}
 vec3 groundPhoto() {
 	vec2 at = uPhotoAnchor + vPhoto;
-	vec3 below = texture2D( uPhotoMap, vec2( at.x, 1.0 - at.y ) ).rgb;
+	mat3x2 here = mat3x2( vPhoto, dFdx( vPhoto ), dFdy( vPhoto ) );
+	// Outside every window of the chart that the place is not on: off the edge
+	// of a cap, and with too wide a footprint for the map.
+	mat3x2 map = mat3x2( 0.0, 0.0, 1.0, 0.0, 0.0, 1.0 );
+	mat3x2 cap = mat3x2( vec2( - 10.0 ), vec2( 0.0 ), vec2( 0.0 ) );
+	if ( uPhotoSide == 0.0 ) {
+		map = here;
+	} else {
+		cap = here;
+		vec2 plane = ( at - 0.5 ) * ${(2 * CAP_EDGE).toFixed(8)};
+		float drop = 2.0 * atan( length( plane ) ) / PI;
+		at = vec2( atan( uPhotoSide * plane.y, - plane.x ) / ( 2.0 * PI ), uPhotoSide > 0.0 ? drop : 1.0 - drop );
+	}
+	// The place in the map wraps to the east of 180 degrees.
+	vec3 below = texture2D( uPhotoMap, vec2( fract( at.x ), 1.0 - at.y ) ).rgb;
 	float covered;
 	float carried;
-	// Off every cap: the place is on the map.
-	return tileLayerAt( mat3x2( vPhoto, dFdx( vPhoto ), dFdy( vPhoto ) ), mat3x2( vec2( - 10.0 ), vec2( 0.0 ), vec2( 0.0 ) ), 1.0, below, covered, carried );
+	return tileLayerAt( map, cap, uPhotoSide, below, covered, carried );
 }
 `;
 
@@ -279,17 +298,23 @@ const WHITE = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 WHITE.needsUpdate = true;
 
 /** Colour `material` by the ground's picture, at the place its geometry's
- *  `photo` attribute gives: fractions of the map, from a point of the caller's. */
+ *  `photo` attribute gives: fractions of a chart, from a point of the caller's. */
 export function attachGroundPhoto(material: MeshStandardMaterial): GroundPhoto {
 	const photo: GroundPhoto = {
 		material,
 		tiles: createChain(COLOUR_TILES).uniforms,
 		idle: createChain(COLOUR_TILES).uniforms,
 		map: { value: WHITE },
+		side: { value: 0 },
 		anchor: { value: new Vector2() },
 		from: { value: new Vector2() }
 	};
-	const uniforms = { uPhotoMap: photo.map, uPhotoAnchor: photo.anchor, uPhotoFrom: photo.from };
+	const uniforms = {
+		uPhotoMap: photo.map,
+		uPhotoSide: photo.side,
+		uPhotoAnchor: photo.anchor,
+		uPhotoFrom: photo.from
+	};
 	hookChain(material, 'groundPhoto', 'Tile', { uniforms: photo.tiles }, uniforms, (fragment) =>
 		fragment
 			.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${PHOTO_PARS}`)
@@ -307,10 +332,11 @@ export function attachGroundPhoto(material: MeshStandardMaterial): GroundPhoto {
 }
 
 /** Per-frame, after {@link updateTileOverlay}: read the picture `bo`'s ground
- *  has now. `from` is the point that the `photo` attribute counts from. */
+ *  has now. `from` is the point of `chart` that the `photo` attribute counts from. */
 export function updateGroundPhoto(
 	photo: GroundPhoto,
 	bo: BodyObjects,
+	chart: Chart,
 	from: { x: number; y: number }
 ): void {
 	const ground = bo.mesh!.material as MeshStandardMaterial;
@@ -319,7 +345,8 @@ export function updateGroundPhoto(
 	bindChain(photo.tiles, bo.tileOverlay?.chain.uniforms ?? photo.idle);
 	const { x, y, z } = photo.tiles.anchor.value;
 	const range = Math.hypot(x, y, z);
-	const at = chartPoint(MAP, x / range, y / range, z / range);
+	photo.side.value = chart === MAP ? 0 : chart === SOUTH ? -1 : 1;
+	const at = chartPoint(chart, x / range, y / range, z / range);
 	photo.anchor.value.set(at.x, at.y);
 	photo.from.value.set(from.x - at.x, from.y - at.y);
 }

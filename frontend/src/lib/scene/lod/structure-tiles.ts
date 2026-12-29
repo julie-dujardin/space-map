@@ -1,11 +1,11 @@
 /**
  * Which mesh tiles of a site draw: pure geometry, kept apart from the meshes so
- * it can be tested. The tiles are on the grid of the map's photo tiles, and a
+ * it can be tested. The tiles are on the grid of the site's photo tiles, and a
  * tile holds all that its children hold, with less detail.
  */
 
 import type { TilePatch } from '#lib/scene/types.ts';
-import { MAP, chartColumns, chartRows } from './tile-window.ts';
+import { chartColumns, chartDirection, chartRows, patchChart } from './tile-window.ts';
 
 export type SitePatch = TilePatch & Required<Pick<TilePatch, 'structures'>>;
 
@@ -14,6 +14,8 @@ export interface SiteFile {
 	/** Origin of the tiles: metres, x east, y up, z south. */
 	lat: number;
 	lon: number;
+	/** The cap whose grid the tiles are on. None for the map's. */
+	cap?: 'north' | 'south';
 	/** Coarsest level. */
 	top: number;
 	/** Per level: metres by which its shapes are off. */
@@ -43,21 +45,24 @@ const UNSEEN = 0.25;
 
 const hasStructures = (patch: TilePatch): patch is SitePatch => patch.structures !== undefined;
 
-/** The patch, of those with structures, whose middle is nearest to the place
- *  `(x, y)` of the map, and how far that is in turns of the globe. */
+/** The patch, of those with structures, whose middle is nearest to the unit
+ *  direction `over`, and how many radians of ground away that is. */
 export function nearestSite(
 	patches: readonly TilePatch[] | undefined,
-	{ x, y }: { x: number; y: number }
-): { patch: SitePatch; turns: number } | undefined {
-	let nearest: { patch: SitePatch; turns: number } | undefined;
+	over: { x: number; y: number; z: number }
+): { patch: SitePatch; rad: number } | undefined {
+	let nearest: { patch: SitePatch; rad: number } | undefined;
 	for (const patch of patches ?? []) {
-		// The tiles are on the grid of the map, which the caps do not share.
-		if (!hasStructures(patch) || patch.cap) continue;
-		const { max_level } = patch;
-		const east = (patch.x[0] + patch.x[1] + 1) / 2 / chartColumns(MAP, max_level) - x;
-		const south = (patch.y[0] + patch.y[1] + 1) / 2 / chartRows(MAP, max_level) - y;
-		const turns = Math.hypot((east - Math.round(east)) * Math.sin(y * Math.PI), south / 2);
-		if (!nearest || turns < nearest.turns) nearest = { patch, turns };
+		if (!hasStructures(patch)) continue;
+		const chart = patchChart(patch);
+		const middle = chartDirection(
+			chart,
+			(patch.x[0] + patch.x[1] + 1) / 2 / chartColumns(chart, patch.max_level),
+			(patch.y[0] + patch.y[1] + 1) / 2 / chartRows(chart, patch.max_level)
+		);
+		const chord = Math.hypot(middle.x - over.x, middle.y - over.y, middle.z - over.z);
+		const rad = 2 * Math.asin(Math.min(chord / 2, 1));
+		if (!nearest || rad < nearest.rad) nearest = { patch, rad };
 	}
 	return nearest;
 }

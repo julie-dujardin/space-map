@@ -27,7 +27,13 @@ import {
 	planStructures,
 	structureRoots
 } from '#lib/scene/lod/structure-tiles.ts';
-import { MAP, chartColumns, chartPoint, chartRows } from '#lib/scene/lod/tile-window.ts';
+import {
+	type Chart,
+	chartColumns,
+	chartPoint,
+	chartRows,
+	patchChart
+} from '#lib/scene/lod/tile-window.ts';
 import { structureShadowSize, structureTriangles } from '#lib/scene/render-tier.ts';
 import { setDefine } from '#lib/scene/shaders/program-cache-key.ts';
 import type { BodyObjects } from '#lib/scene/types.ts';
@@ -45,7 +51,7 @@ import { type GroundPhoto, attachGroundPhoto, updateGroundPhoto } from './tile-o
 
 /** Distance from the camera under which a site's list of tiles loads. */
 const LIST_KM = 200;
-const EARTH_TURN_KM = 40_000;
+const EARTH_RADIUS_KM = 6371;
 const MAX_INFLIGHT = 4;
 /** Failed fetches in a row after which a site is given up, until the option is
  *  turned off or the camera goes to another site. */
@@ -80,10 +86,11 @@ interface Lit {
 	tint?: SunTransmittanceUniforms;
 }
 
-/** The list of a site's tiles, and its origin as fractions of the map. */
+/** The list of a site's tiles, and its origin as fractions of their chart. */
 interface Listed {
 	file: SiteFile;
 	roots: StructureTile[];
+	chart: Chart;
 	place: { x: number; y: number };
 }
 
@@ -162,7 +169,7 @@ export class SiteStructures {
 		const site = this.#site;
 		this.loading = !!site && !site.list && site.failures < MAX_FAILURES;
 		if (!site?.list || site.failures >= MAX_FAILURES) return;
-		const { file, roots, place } = site.list;
+		const { file, roots, chart, place } = site.list;
 		this.#seat(file, earth.semiAxesScene);
 		this.#group.position.copy(this.#origin).applyQuaternion(earth.mesh.quaternion);
 		this.#group.quaternion.copy(earth.mesh.quaternion).multiply(this.#axes);
@@ -207,7 +214,7 @@ export class SiteStructures {
 			if (now - used > IDLE_FREE_S * 1000) this.#free(tile, earth);
 		}
 		this.#publish(earth, site.patch);
-		if (this.#photo) updateGroundPhoto(this.#photo.ground, earth, place);
+		if (this.#photo) updateGroundPhoto(this.#photo.ground, earth, chart, place);
 		this.#castShadows(earth, camera, renderer, [...shown.values()]);
 	}
 
@@ -256,8 +263,8 @@ export class SiteStructures {
 		const height = this.#eye.copy(camera.position).sub(earth.root.position).length();
 		if (height - earth.radiusScene > kmToScene(LIST_KM)) return;
 		const over = pointUnderCamera(earth.mesh!, camera);
-		const nearest = nearestSite(patches, chartPoint(MAP, over.x, over.y, over.z));
-		if (!nearest || nearest.turns * EARTH_TURN_KM > LIST_KM) return;
+		const nearest = nearestSite(patches, over);
+		if (!nearest || nearest.rad * EARTH_RADIUS_KM > LIST_KM) return;
 		if (nearest.patch === this.#site?.patch) return;
 		this.#leave(earth);
 		this.#site = {
@@ -314,15 +321,16 @@ export class SiteStructures {
 			const file = (await response.json()) as SiteFile;
 			const lat = MathUtils.degToRad(file.lat);
 			const lon = MathUtils.degToRad(file.lon);
+			const chart = patchChart(file);
 			const place = chartPoint(
-				MAP,
+				chart,
 				Math.cos(lat) * Math.cos(lon),
 				Math.sin(lat),
 				-Math.cos(lat) * Math.sin(lon)
 			);
 			if (site.abort.signal.aborted) return;
 			site.failures = 0;
-			site.list = { file, roots: structureRoots(file), place };
+			site.list = { file, roots: structureRoots(file), chart, place };
 		} catch (error) {
 			if (site.abort.signal.aborted) return;
 			console.warn(`The buildings of ${site.patch.id} did not load:`, error);
@@ -418,11 +426,11 @@ export class SiteStructures {
 	/** Count the photo's places from the origin of the site, for one shared
 	 *  material. The file has them in tiles, from -1 to 2 packed in 0 to 1. */
 	#placePhoto(mesh: Mesh, tile: StructureTile): void {
-		const { place } = this.#site!.list!;
+		const { chart, place } = this.#site!.list!;
 		const uv = mesh.geometry.getAttribute('uv');
 		const photo = new Float32Array(uv.count * 2);
-		const columns = chartColumns(MAP, tile.level);
-		const rows = chartRows(MAP, tile.level);
+		const columns = chartColumns(chart, tile.level);
+		const rows = chartRows(chart, tile.level);
 		for (let i = 0; i < uv.count; i++) {
 			photo[i * 2] = (tile.x + uv.getX(i) * 3 - 1) / columns - place.x;
 			photo[i * 2 + 1] = (tile.y + uv.getY(i) * 3 - 1) / rows - place.y;

@@ -132,12 +132,45 @@ export function chartSinLatitude(chart: Chart, x: number, y: number): number {
 	return ((chart === NORTH ? 1 : -1) * (1 - t2)) / (1 + t2);
 }
 
-/** The chart the camera's own windows are on, for a camera over the unit
- *  direction with north component `y`. `previous` is kept near the line. */
-export function cameraChart(y: number, previous?: Chart): Chart {
-	const cap = y >= 0 ? NORTH : SOUTH;
-	const latitude = (Math.asin(Math.min(Math.abs(y), 1)) * 180) / Math.PI;
-	return latitude > (previous === cap ? CAP_LEAVE_DEG : CAP_ENTER_DEG) ? cap : MAP;
+/** Where `(x, y)` of `chart` is, in the fractions of `chartPoint`: its inverse. */
+export function chartDirection(
+	chart: Chart,
+	x: number,
+	y: number
+): { x: number; y: number; z: number } {
+	const up = chartSinLatitude(chart, x, y);
+	if (chart === MAP) {
+		const flat = Math.sin(Math.PI * y);
+		const turn = 2 * Math.PI * x;
+		return { x: -Math.cos(turn) * flat, y: up, z: Math.sin(turn) * flat };
+	}
+	const side = chart === NORTH ? 1 : -1;
+	const scale = 2 * CAP_EDGE * (1 + side * up);
+	return { x: (x - 0.5) * scale, y: up, z: side * (y - 0.5) * scale };
+}
+
+/**
+ * The chart the camera's own windows are on, for a camera over the unit
+ * direction `over`. Between the two latitudes a patch in reach decides, as its
+ * tiles are on one chart only, and `previous` is kept where none does.
+ */
+export function cameraChart(
+	over: { x: number; y: number; z: number },
+	{ max_level, patches }: { max_level: number; patches?: readonly PatchRange[] },
+	previous?: Chart
+): Chart {
+	const cap = over.y >= 0 ? NORTH : SOUTH;
+	const latitude = (Math.asin(Math.min(Math.abs(over.y), 1)) * 180) / Math.PI;
+	if (latitude > CAP_ENTER_DEG) return cap;
+	if (latitude <= CAP_LEAVE_DEG) return MAP;
+	const deepest = (chart: Chart) => {
+		const point = chartPoint(chart, over.x, over.y, over.z);
+		return deepestLevel(max_level, patches, chart, point.x, point.y);
+	};
+	const onMap = deepest(MAP);
+	const onCap = deepest(cap);
+	if (onMap !== onCap) return onMap > onCap ? MAP : cap;
+	return previous === cap ? cap : MAP;
 }
 
 /**
@@ -281,9 +314,9 @@ export interface PatchRange {
 	map_levels?: number;
 }
 
-/** The chart a patch is on. */
-export function patchChart(patch: PatchRange): Chart {
-	return patch.cap === 'north' ? NORTH : patch.cap === 'south' ? SOUTH : MAP;
+/** The chart that a patch, or a site's mesh tiles, are on. */
+export function patchChart({ cap }: Pick<PatchRange, 'cap'>): Chart {
+	return cap === 'north' ? NORTH : cap === 'south' ? SOUTH : MAP;
 }
 
 /** First and last column of a patch in row `y` of `level`, if it has any. */

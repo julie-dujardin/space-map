@@ -10,6 +10,7 @@ import {
 	type WindowPlacement,
 	cameraChart,
 	chartColumns,
+	chartDirection,
 	chartPoint,
 	chartRows,
 	deepestLevel,
@@ -108,21 +109,81 @@ describe('chartPoint', () => {
 	});
 });
 
+describe('chartDirection', () => {
+	it.each<Chart>([MAP, NORTH, SOUTH])('undoes chartPoint on chart %i', (chart) => {
+		for (const [lat, lon] of [
+			[58.27, 26.47],
+			[67.84, 20.41],
+			[-75.1, -123.35],
+			[-60.5, 170]
+		]) {
+			const [x, y, z] = direction(lat, lon);
+			const at = chartPoint(chart, x, y, z);
+			const back = chartDirection(chart, at.x, at.y);
+			expect(Math.hypot(back.x - x, back.y - y, back.z - z)).toBeLessThan(1e-12);
+		}
+	});
+});
+
 describe('cameraChart', () => {
+	const bare = { max_level: 9 };
+	const over = (lat: number, lon = 26) => {
+		const [x, y, z] = direction(lat, lon);
+		return { x, y, z };
+	};
+	/** A pyramid with one sharp patch, of a few tiles, around a place. */
+	const withPatch = (chart: Chart, lat: number, lon = 26) => {
+		const at = chartPoint(chart, ...direction(lat, lon));
+		const x = Math.floor(at.x * chartColumns(chart, 16));
+		const y = Math.floor(at.y * chartRows(chart, 16));
+		const patch: PatchRange = {
+			...(chart !== MAP && { cap: chart === NORTH ? 'north' : 'south' }),
+			max_level: 16,
+			x: [x - 2, x + 2],
+			y: [y - 2, y + 2]
+		};
+		return { max_level: 9, patches: [patch] };
+	};
+
 	it('is the map at low latitudes and the cap of the hemisphere near a pole', () => {
-		expect(cameraChart(sinDeg(30))).toBe(MAP);
-		expect(cameraChart(sinDeg(80))).toBe(NORTH);
-		expect(cameraChart(sinDeg(-80))).toBe(SOUTH);
+		expect(cameraChart(over(30), bare)).toBe(MAP);
+		expect(cameraChart(over(80), bare)).toBe(NORTH);
+		expect(cameraChart(over(-80), bare)).toBe(SOUTH);
 	});
 
 	it('keeps the chart it had near the line between two', () => {
-		expect(cameraChart(sinDeg(60), MAP)).toBe(MAP);
-		expect(cameraChart(sinDeg(60), NORTH)).toBe(NORTH);
-		expect(cameraChart(sinDeg(-60), SOUTH)).toBe(SOUTH);
+		expect(cameraChart(over(60), bare, MAP)).toBe(MAP);
+		expect(cameraChart(over(60), bare, NORTH)).toBe(NORTH);
+		expect(cameraChart(over(-60), bare, SOUTH)).toBe(SOUTH);
 	});
 
 	it('does not keep the cap of the other pole', () => {
-		expect(cameraChart(sinDeg(60), SOUTH)).toBe(MAP);
+		expect(cameraChart(over(60), bare, SOUTH)).toBe(MAP);
+	});
+
+	it('is that of a patch near the camera, whichever way it came', () => {
+		for (const previous of [undefined, MAP, NORTH] as (Chart | undefined)[]) {
+			expect(cameraChart(over(59.7), withPatch(MAP, 59.7), previous)).toBe(MAP);
+			expect(cameraChart(over(60.3), withPatch(NORTH, 60.3), previous)).toBe(NORTH);
+		}
+		expect(cameraChart(over(-60.3), withPatch(SOUTH, -60.3), MAP)).toBe(SOUTH);
+	});
+
+	it('takes the chart of a patch before its first tiles are in reach', () => {
+		const tiles = withPatch(NORTH, 60.3);
+		let chart: Chart = MAP;
+		for (let lat = 58; lat < 60.3; lat += 0.01) {
+			chart = cameraChart(over(lat), tiles, chart);
+			const { x, y } = chartPoint(NORTH, ...direction(lat, 26));
+			if (deepestLevel(9, tiles.patches, NORTH, x, y) > 9) expect(chart).toBe(NORTH);
+		}
+		expect(chart).toBe(NORTH);
+	});
+
+	it('leaves the chart to the latitude away from a patch', () => {
+		const tiles = withPatch(NORTH, 60.3);
+		expect(cameraChart(over(60.3, 40), tiles, MAP)).toBe(MAP);
+		expect(cameraChart(over(59.7, 40), withPatch(MAP, 59.7), NORTH)).toBe(NORTH);
 	});
 });
 

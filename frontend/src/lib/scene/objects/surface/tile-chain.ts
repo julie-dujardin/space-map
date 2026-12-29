@@ -767,7 +767,7 @@ export function finestLevelAt(
 	tiles: TilesBlock,
 	over: Vector3
 ): number {
-	const chart = cameraChart(over.y, chain?.chart);
+	const chart = cameraChart(over, tiles, chain?.chart);
 	const point = chartPoint(chart, over.x, over.y, over.z);
 	return deepestLevel(tiles.max_level, tiles.patches, chart, point.x, point.y);
 }
@@ -805,7 +805,7 @@ export function updateChain(
 	invalidate: () => void
 ): void {
 	const cap = over.y >= 0 ? NORTH : SOUTH;
-	chain.chart = cameraChart(over.y, chain.chart);
+	chain.chart = cameraChart(over, tiles, chain.chart);
 	const under = chartPoint(chain.chart, over.x, over.y, over.z);
 	const wide = tiles.patches?.filter((patch) => patch.min_level === undefined);
 	const around =
