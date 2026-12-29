@@ -51,7 +51,12 @@
 	import OrbitZoneButton from './travel/OrbitZoneButton.svelte';
 	import { isLaunchSiteSlug } from '#lib/travel/launch-pad.ts';
 	import { orbitZoneTarget } from '#lib/travel/orbit-zone-target.ts';
-	import { parentCrumb, type Crumb, type GalaxyPage } from '#lib/state/breadcrumb.ts';
+	import {
+		parentCrumb,
+		type Crumb,
+		type GalaxyPage,
+		type SitePage
+	} from '#lib/state/breadcrumb.ts';
 	import { fetchHomeGalaxy } from '#lib/state/home-galaxy.ts';
 	import { figureKey, type GroupType } from '#lib/fetch/groups/registry.ts';
 	import ImageViewer from '../image-viewer/ImageViewer.svelte';
@@ -76,6 +81,7 @@
 	import { isNebula } from '#lib/fetch/extrasolar/nebulae.ts';
 	import { MembersState } from './state/members-state.svelte';
 	import { buildLineup, geometryFromMember } from './charts/lineup';
+	import { TELESCOPE_TYPE } from '#lib/format/feature-type.ts';
 	import { starClassLabel } from '#lib/format/star.ts';
 	import { planetBadges } from './sections/planet/planet-rows';
 
@@ -219,6 +225,15 @@
 		);
 	});
 
+	let site = $derived.by((): SitePage | 'loading' | null => {
+		if (feature?.typeCode !== TELESCOPE_TYPE) return null;
+		if (loading) return 'loading';
+		const places = load.observatories?.places;
+		const id = places?.[feature.featureId]?.parent;
+		const name = id && places?.[id]?.name;
+		return name ? { featureId: id, name } : null;
+	});
+
 	let crumb = $derived(
 		parentCrumb(
 			focusable,
@@ -228,7 +243,8 @@
 			starSystem.root,
 			groupDetail?.localized?.parent_group_name,
 			homeGalaxy,
-			starSystem.place
+			starSystem.place,
+			site
 		)
 	);
 

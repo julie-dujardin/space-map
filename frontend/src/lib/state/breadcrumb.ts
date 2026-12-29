@@ -7,6 +7,7 @@
 
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import { localizeLink, type ObjectDetailData } from '#lib/fetch/objects/object-data.ts';
+import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import { localName } from '#lib/format/name.ts';
 import type { GlobalGroupData } from '#lib/fetch/groups/details.ts';
 import { ObjectType } from '#lib/types/objects.ts';
@@ -103,6 +104,7 @@ export type CrumbTarget =
 			tab?: Exclude<DrawerTab, 'overview'>;
 	  }
 	| { kind: 'group'; slug: string; name: string }
+	| { kind: 'feature'; bodyId: string; featureId: FeatureId; name: string }
 	// Stays on this object and only changes tab — what a tab promoted out of the
 	// bar puts in the crumb slot to get back to the object it belongs to.
 	| { kind: 'tab'; tab: DrawerTab }
@@ -132,6 +134,12 @@ function categoryCrumb(slug: string): Crumb {
 	return { label, target: { kind: 'group', slug, name: label } };
 }
 
+/** The observatory that a telescope stands at. */
+export interface SitePage {
+	featureId: FeatureId;
+	name: string;
+}
+
 /** The page of a galaxy, by its name in the reader's language. */
 export interface GalaxyPage {
 	id: number;
@@ -157,7 +165,8 @@ function galaxyCrumb(galaxy: GalaxyPage | null): Crumb | null {
 
 /** `homeGalaxy` is the galaxy that holds the Sun; null where the export names
  *  none. `place` is the record's Metadata `parent` with its name, null while
- *  the name loads. */
+ *  the name loads. `site` is the observatory of a telescope, null for a feature
+ *  at none. */
 export function parentCrumb(
 	focusable: Focusable,
 	ctx: ContextManager | undefined,
@@ -166,12 +175,15 @@ export function parentCrumb(
 	starSystem: { id: number; name: string } | null = null,
 	parentGroupName?: string,
 	homeGalaxy: GalaxyPage | null = null,
-	place: PlacePage | null = null
+	place: PlacePage | null = null,
+	site: SitePage | 'loading' | null = null
 ): Crumb | null {
-	// A surface feature climbs to its host, on the Features tab: its neighbours,
-	// not the body's overview.
+	// A telescope climbs to its observatory, another surface feature to its host, on
+	// the Features tab: its neighbours, not the body's overview.
 	if (focusable.kind === 'feature') {
 		const { id, name } = focusable.body.data;
+		if (site === 'loading') return null;
+		if (site) return { label: site.name, target: { kind: 'feature', bodyId: id, ...site } };
 		return name ? { label: name, target: { kind: 'focus', id, name, tab: 'features' } } : null;
 	}
 	if (focusable.kind === 'group') {

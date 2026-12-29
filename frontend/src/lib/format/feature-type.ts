@@ -35,8 +35,10 @@ export const PAGELESS_FEATURE_TYPES: Record<string, { label: () => string; after
 	L2: { label: m.travel_launch_pad, after: 'ft-launch-site' }
 };
 
+export const TELESCOPE_TYPE = 'O3';
+
 /** The codes of observatories, ground stations and telescopes. */
-export const OBSERVATORY_TYPES: ReadonlySet<string> = new Set(['O1', 'O2', 'O3']);
+export const OBSERVATORY_TYPES: ReadonlySet<string> = new Set(['O1', 'O2', TELESCOPE_TYPE]);
 
 /** Their pages, with the type of place that each lists. */
 export const OBSERVATORY_TYPE_SLUGS: Record<string, ObservatoryPlace['type']> = {

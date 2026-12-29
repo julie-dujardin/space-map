@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { configureHost } from '#lib/host.ts';
 import { PROPERTY_COLLECTION_SLUGS } from './category-config';
-import { parentCrumb, type GalaxyPage, type PlacePage } from './breadcrumb';
+import { parentCrumb, type GalaxyPage, type PlacePage, type SitePage } from './breadcrumb';
 import {
 	CAT_ASTEROIDS,
 	CAT_ASTRONOMICAL_OBJECTS,
@@ -55,6 +55,9 @@ function featureFocusable(): Focusable {
 	return { kind: 'feature', body: MOON, feature: { featureId: 1 } as never };
 }
 
+const telescopeCrumb = (site: SitePage | 'loading') =>
+	parentCrumb(featureFocusable(), undefined, null, null, null, undefined, null, null, site);
+
 describe('parentCrumb: surface features', () => {
 	it('climbs from a feature to the Features tab of its host', () => {
 		const crumb = parentCrumb(featureFocusable(), undefined, null, null);
@@ -62,6 +65,23 @@ describe('parentCrumb: surface features', () => {
 			label: 'Moon',
 			target: { kind: 'focus', id: 'naif-301', name: 'Moon', tab: 'features' }
 		});
+	});
+
+	it('climbs from a telescope to its observatory', () => {
+		const site: SitePage = { featureId: 'palomar', name: 'Palomar Observatory' };
+		expect(telescopeCrumb(site)).toEqual({
+			label: 'Palomar Observatory',
+			target: {
+				kind: 'feature',
+				bodyId: 'naif-301',
+				featureId: 'palomar',
+				name: 'Palomar Observatory'
+			}
+		});
+	});
+
+	it('has no crumb for a telescope while its observatory loads', () => {
+		expect(telescopeCrumb('loading')).toBeNull();
 	});
 
 	it('climbs from a type page to the Surface Features category', () => {

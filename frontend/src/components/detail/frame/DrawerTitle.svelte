@@ -2,8 +2,8 @@
 	import { getContext } from 'svelte';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
-	import type { FocusObject } from '#lib/state/focusable.ts';
-	import { groupHref } from '#lib/state/focus-link.ts';
+	import type { FocusFeature, FocusObject } from '#lib/state/focusable.ts';
+	import { groupHref, targetHref } from '#lib/state/focus-link.ts';
 	import type { Crumb } from '#lib/state/breadcrumb.ts';
 	import { applyFocus, applyTab, serializeUrl, urlTypeFromId } from '#lib/state/url.ts';
 
@@ -20,12 +20,15 @@
 
 	const appState = getContext<AppState | undefined>('appState');
 	const focusObject = getContext<FocusObject | undefined>('focusObject');
+	const focusFeature = getContext<FocusFeature | undefined>('focusFeature');
 
 	function crumbHref(c: Crumb): string | undefined {
 		const t = c.target;
 		if (t.kind === 'page') return t.href;
 		if (!appState) return undefined;
 		if (t.kind === 'group') return groupHref(appState, t.slug, t.name);
+		if (t.kind === 'feature')
+			return targetHref(appState, { id: t.bodyId, feature_id: t.featureId }, t.name);
 		const next =
 			t.kind === 'focus'
 				? applyFocus(appState.view, {
@@ -52,6 +55,10 @@
 			if (!focusObject) return; // no in-session nav available — let the href win
 			e.preventDefault();
 			focusObject(t.id, t.name, { moveCamera: t.moveCamera, keepView: t.keepView, tab: t.tab });
+		} else if (t.kind === 'feature') {
+			if (!focusFeature) return;
+			e.preventDefault();
+			focusFeature(t.bodyId, t.featureId, t.name);
 		} else if (t.kind === 'group') {
 			e.preventDefault();
 			appState.setGroup(t.slug, t.name);
