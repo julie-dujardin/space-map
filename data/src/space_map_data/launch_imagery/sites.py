@@ -29,6 +29,7 @@ from .structures.config import (
     CAPE_CANAVERAL,
     GREEN_BANK,
     HALEAKALA,
+    HONEYSUCKLE_CREEK,
     KITT_PEAK,
     LICK,
     MAHIA,
@@ -877,6 +878,15 @@ _WITHOUT_PAD = (
         _ACT_2025,
         CANBERRA_DSCC,
         lava=True,
+    ),
+    ImagerySite(
+        "honeysuckle-creek",
+        "Honeysuckle Creek Tracking Station",
+        # The slab of the dish, then that of the building.
+        ((148.9778, -35.5832), (148.977, -35.5836)),
+        _ACT_2025,
+        HONEYSUCKLE_CREEK,
+        host="canberra-deep-space",
     ),
 )
 
