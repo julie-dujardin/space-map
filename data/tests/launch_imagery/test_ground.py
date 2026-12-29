@@ -159,3 +159,16 @@ class TestFindSea:
         water = np.zeros(self.BOX.shape, bool)
         water[:200, :200] = True
         assert not ground.find_sea(water, self.BOX).any()
+
+
+def test_the_ground_fades_at_a_patch_beside_it():
+    box = Box.of_tiles(9, 540, 118, 541, 118)
+    beside = Box.of_tiles(10, 1076, 236, 1080, 237)
+    alone, edge = ground.rim(box), ground.rim(box, beside)
+    column = beside.at(9).x1 - box.x0
+    middle = len(edge) // 2
+    assert (edge[:, :column] == 1).all()
+    assert edge[middle, column] == 1
+    assert alone[middle, column] == 0
+    past = column + round(ground.RIM_M / box.metres) + 1
+    assert np.allclose(edge[:, past:], alone[:, past:])

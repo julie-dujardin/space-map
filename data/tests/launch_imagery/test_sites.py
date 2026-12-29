@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -112,6 +114,71 @@ class TestSitesWithoutPad:
         others = [found["masseys"], found["starbase"]]
         assert sites._shares(near, others) == "it shares tiles with starbase"
         assert not sites._shares(found["kitt-peak"], others)
+
+
+class TestHosts:
+    """Made-up observatories around one in the middle, whose 10 m patch ends 0.2
+    degrees or more from it."""
+
+    HOST = sites.ImagerySite("middle", "Middle", ((10.0, 45.0),))
+    EAST = sites.Plan(HOST).wide.bounds[2]
+
+    def _found(self, monkeypatch, *places: sites.ImagerySite) -> list:
+        monkeypatch.setattr(sites, "_pads", list)
+        monkeypatch.setattr(sites, "_WITHOUT_PAD", (self.HOST, *places))
+        return sites.imagery_sites()[1:]
+
+    def _guest(self, lon: float, lat: float = 45.0, slug="guest", host="middle"):
+        return sites.ImagerySite(slug, "Guest", ((lon, lat),), host=host)
+
+    def test_a_photo_on_the_patch_of_its_host_needs_no_other(self, monkeypatch):
+        (guest,) = self._found(monkeypatch, self._guest(10.1))
+        assert guest.ids == ["guest"]
+        assert guest.first_level == sites.HOSTED_LEVEL
+        assert sites.Plan(guest).wide == sites.Plan(self.HOST).wide
+
+    def test_a_photo_past_it_has_a_patch_without_the_tiles_of_the_host(
+        self, monkeypatch
+    ):
+        (guest,) = self._found(monkeypatch, self._guest(self.EAST + 0.12, 45.15))
+        assert guest.ids == ["guest-10m", "guest"]
+        assert guest.first_level == sites.PHOTO_LEVEL
+        plan = sites.Plan(guest)
+        assert plan.wide == sites.Plan(replace(guest, beside=())).wide
+        x0, y0, x1, y1 = plan.wide.at(10).tiles()
+        _, top, right, bottom = sites.Plan(self.HOST).wide.at(10).tiles()
+        assert y0 < top <= y1 <= bottom
+        assert x0 <= right < x1
+        assert plan.rows == {
+            row: (x0 if row < top else right + 1, x1) for row in range(y0, y1 + 1)
+        }
+
+    @pytest.mark.parametrize(
+        ("place", "why"),
+        [
+            ((EAST, 45.0), "its photo is over the edge of the patch of middle"),
+            ((20.0, 45.0), "it shares no tile with middle"),
+        ],
+    )
+    def test_no_other_photo_can_have_that_host(self, monkeypatch, caplog, place, why):
+        assert not self._found(monkeypatch, self._guest(*place))
+        assert f"guest is left out: {why}" in caplog.text
+
+    def test_one_beside_its_host_can_have_guests_too(self, monkeypatch):
+        beside = self._guest(self.EAST + 0.12, slug="beside")
+        found = self._found(
+            monkeypatch,
+            beside,
+            self._guest(self.EAST + 0.2, slug="on", host="beside"),
+            self._guest(10.1, slug="other"),
+            self._guest(10.05, slug="last", host="other"),
+        )
+        assert [site.slug for site in found] == ["beside", "on", "other"]
+        assert found[1].ground == beside.places
+
+    def test_two_beside_one_host_share_no_tile(self, monkeypatch):
+        near = [self._guest(self.EAST + 0.12, slug=slug) for slug in ("one", "two")]
+        assert [site.slug for site in self._found(monkeypatch, *near)] == ["one"]
 
 
 class TestPlan:

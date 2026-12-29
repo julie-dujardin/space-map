@@ -88,13 +88,18 @@ def find_sea(water: np.ndarray, box: Box) -> np.ndarray:
     )
 
 
-def rim(box: Box) -> np.ndarray:
-    """1 at the edge of ``box``, 0 from ``RIM_M`` in."""
+def rim(box: Box, beside: Box | None = None) -> np.ndarray:
+    """1 at the edge of ``box`` and on the ground of a patch ``beside`` it, 0 from
+    ``RIM_M`` in."""
     height, width = box.shape
     rows, columns = np.mgrid[0:height, 0:width]
     inside = np.minimum(
         np.minimum(rows, height - 1 - rows), np.minimum(columns, width - 1 - columns)
     )
+    if beside:
+        there = np.ones(box.shape, bool)
+        there[beside.at(box.level).overlap(box).within(box)] = False
+        inside = np.minimum(inside, ndimage.distance_transform_edt(there) - 1)
     return smooth(ramp(inside * box.metres, RIM_M, 0))
 
 
@@ -223,9 +228,11 @@ def ground(
     box: Box,
     *,
     cliffs: bool = False,
+    beside: Box | None = None,
 ) -> np.ndarray:
     """The colours of ``quarter`` on ``box``, as sRGB 0..255. ``served`` is
-    the map on the box at its finest level, with its water in alpha."""
+    the map on the box at its finest level, with its water in alpha. They fade into
+    it at the edge of the box and at a patch ``beside`` it."""
     height, width = box.shape
     out = np.zeros((height, width, 3), np.float16)
     coarse = box.at(9)
@@ -251,11 +258,15 @@ def ground(
                 colours[unseen] = enlarged(served[..., :3], coarse, part)[unseen]
             inner = np.s_[top - y0 : top - y0 + _BLOCK, left - x0 : left - x0 + _BLOCK]
             out[top : top + _BLOCK, left : left + _BLOCK] = colours[inner]
-    return _in_tone(out, sea, served, box)
+    return _in_tone(out, sea, served, box, rim(box.at(9), beside))
 
 
 def _in_tone(
-    colours: np.ndarray, sea: np.ndarray, served: np.ndarray, box: Box
+    colours: np.ndarray,
+    sea: np.ndarray,
+    served: np.ndarray,
+    box: Box,
+    edge: np.ndarray,
 ) -> np.ndarray:
     """``colours`` with the sea in the map's tone and the map at the rim.
     Lagoons and ponds keep their own: the map paints those too wide."""
@@ -266,7 +277,7 @@ def _in_tone(
     share = np.maximum(blur(water, 3), 1e-3)[..., None]
     tone = blur(apart * water[..., None], 3) / share
     away = ndimage.distance_transform_edt(sea) * coarse.metres
-    flat = np.maximum(ramp(away, _SHORE_M, _SHORE_M + _DEEP_M), rim(coarse))
+    flat = np.maximum(ramp(away, _SHORE_M, _SHORE_M + _DEEP_M), edge)
 
     def up(field: np.ndarray) -> np.ndarray:
         return cv2.resize(field, box.shape[::-1], interpolation=cv2.INTER_CUBIC)

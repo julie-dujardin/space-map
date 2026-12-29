@@ -8,6 +8,8 @@ from space_map_data.launch_imagery import build, cut, sites, sources
 from space_map_data.launch_imagery.build import SiteBuilder
 from space_map_data.launch_imagery.cut import Cutter
 from space_map_data.launch_imagery.grid import Box
+from space_map_data.launch_imagery.served import _names as _names_of
+from space_map_data.launch_imagery.served import frame
 from space_map_data.launch_imagery.sites import ImagerySite, PhotoBlocks
 from space_map_data.launch_imagery.sources import Sources, write_block
 
@@ -324,3 +326,27 @@ class TestGaps:
             (shore, np.s_[:, half + 4 :]),
         ):
             assert (picture.colours[part] == files.read_photo(moved)[0][part]).all()
+
+
+def test_a_patch_beside_another_lacks_its_tiles(builder, monkeypatch):
+    wide = Box.of_tiles(10, 565, 349, 566, 350).at(11)
+    # The south-west tile is on the other.
+    other = Box.of_tiles(10, 564, 350, 565, 351).at(11)
+    for owner in (Sources, sites.Plan):
+        monkeypatch.setattr(owner, "wide", property(lambda _: wide))
+    monkeypatch.setattr(sites.Plan, "beside", property(lambda _: other))
+    monkeypatch.setattr(
+        builder, "_ground", lambda _: np.full((*wide.shape, 3), 90, np.float32)
+    )
+    builder.store.keep(f"water-{QUARTER}", np.zeros(wide.shape, np.uint8))
+    builder.site = replace(SITE, photo=None, beside=SITE.places)
+    builder.wide = wide
+    builder.sources = Sources(builder.site)
+    builder.served.info = {"version": "v1", "source": "", "organisation": ""}
+    counts = builder._cut_wide(QUARTER)
+    (patch,) = builder._patches(counts, counts, {})
+    assert patch["rows"] == {"level": 10, "x": [[565, 566], [566, 566]]}
+    assert (patch["x"], patch["y"]) == ([1130, 1133], [698, 701])
+    names = {path.with_suffix("") for path in _tiles(frame(builder.out, QUARTER))}
+    assert names == {path.with_suffix("") for path in _names_of([patch])}
+    assert len(names) == 3 + 12

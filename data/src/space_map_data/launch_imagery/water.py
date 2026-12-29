@@ -122,11 +122,13 @@ def season_masks(
     box: Box,
     *,
     lava: bool = False,
+    beside: Box | None = None,
 ) -> dict[str, np.ndarray]:
     """The mask of each quarter on ``box``, 0..255. ``light`` is the year's
     brightness, ``sea`` and ``served`` the sea and the masks of the map at its
     finest level. ``lava`` says that the ground can be as dark as water, by itself
-    or in the shade of a cliff."""
+    or in the shade of a cliff, and ``beside`` is the ground of a patch at whose edge
+    this one ends."""
     looks, gaps = {}, {}
     iced = np.zeros(box.shape, np.uint8)
     bare = np.zeros(box.shape, np.uint8)
@@ -172,7 +174,7 @@ def season_masks(
     coarse = box.at(9)
     deep = cv2.erode(sea.astype(np.uint8), np.ones((3, 3)))
     deep = cv2.resize(deep, box.shape[::-1], interpolation=cv2.INTER_NEAREST) > 0
-    edge = stretched(rim(coarse), box.shape)
+    edge = stretched(rim(coarse, beside), box.shape)
     unseen = np.logical_and.reduce([gaps[quarter] for quarter in sunny])
     masks = {}
     for quarter in list(looks):

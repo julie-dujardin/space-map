@@ -1,5 +1,6 @@
 """Build the two patches of a site, for each quarter of the pyramid."""
 
+import itertools
 import json
 import logging
 import multiprocessing
@@ -72,6 +73,7 @@ _LATER = {
     "others",
     "host",
     "ground",
+    "beside",
     "near_km",
     "lava",
     "cliffs",
@@ -226,6 +228,7 @@ class SiteBuilder:
                 served,
                 self.wide,
                 cliffs=self.site.cliffs,
+                beside=self.sources.plan.beside,
             )
 
         return self.store.made(f"ground-{quarter}", make)
@@ -365,6 +368,7 @@ class SiteBuilder:
                 {q: self.served.read(q, self.wide.at(9))[..., 3] for q in QUARTERS},
                 self.wide,
                 lava=self.site.lava,
+                beside=self.sources.plan.beside,
             )
             for quarter, mask in masks.items():
                 self.store.keep(f"water-{quarter}", mask)
@@ -470,10 +474,12 @@ class SiteBuilder:
         root = frame(self.out, quarter, self.wide.chart)
         first, last = WIDE_LEVELS
         for level in range(last, first - 1, -1):
-            own = self.wide.at(level)
-            x0, y0, x1, y1 = own.tiles()
-            for y in range(y0, y1 + 1):
-                for x in range(x0, x1 + 1):
+            own, up = self.wide.at(level), level - first
+            for row, (left, right) in self.sources.plan.rows.items():
+                for y, x in itertools.product(
+                    range(row << up, (row + 1) << up),
+                    range(left << up, (right + 1) << up),
+                ):
                     tile = picture[Box.of_tiles(level, x, y, x, y).within(own)]
                     counts += _saved(root, level, x, y, tile)
             picture = shrunk(picture, own.at(level - 1).shape)
@@ -486,6 +492,13 @@ class SiteBuilder:
         extra: dict,
     ) -> list[dict]:
         """``extra`` is what the patch of the photo says of its structures."""
+
+        def around(level: int, spans: dict[int, tuple[int, int]]) -> tuple[Box, dict]:
+            """The rectangle of a patch that does not fill it, and its rows."""
+            left, right = zip(*spans.values(), strict=True)
+            box = Box.of_tiles(level, min(left), min(spans), max(right), max(spans))
+            rows = {"level": level, "x": [list(span) for span in spans.values()]}
+            return box, {"rows": rows}
 
         def patch(box: Box, level: int, counts: Counter, metres: float) -> dict:
             x0, y0, x1, y1 = box.at(level).tiles()
@@ -512,6 +525,9 @@ class SiteBuilder:
         years = sorted({quarter[:4] for quarter in QUARTERS})
         patches = []
         if not self.site.host:
+            box, rows = self.wide, {}
+            if self.site.beside:
+                box, rows = around(WIDE_LEVELS[0], self.sources.plan.rows)
             patches.append(
                 {
                     "id": self.site.wide_id,
@@ -522,16 +538,13 @@ class SiteBuilder:
                     f"{'–'.join(years)}.",
                     "map_levels": MAP_LEVELS,
                     **({"cap": self.wide.chart} if self.wide.chart else {}),
-                    **patch(self.wide, WIDE_LEVELS[1], wide, _SENTINEL_M),
+                    **patch(box, WIDE_LEVELS[1], wide, _SENTINEL_M),
+                    **rows,
                 }
             )
         picture = self.site.photo
         if picture:
-            spans = self.sources.blocks.spans
-            columns = [column for span in spans.values() for column in span]
-            box = Box.of_tiles(
-                BLOCK_LEVEL, min(columns), min(spans), max(columns), max(spans)
-            )
+            box, rows = around(BLOCK_LEVEL, self.sources.blocks.spans)
             patches.append(
                 {
                     "id": self.site.slug,
@@ -542,10 +555,7 @@ class SiteBuilder:
                     "attribution": picture.attribution,
                     "min_level": self.site.first_level,
                     **patch(box, picture.level, fine, picture.metres),
-                    "rows": {
-                        "level": BLOCK_LEVEL,
-                        "x": [list(span) for span in spans.values()],
-                    },
+                    **rows,
                     **extra,
                 }
             )

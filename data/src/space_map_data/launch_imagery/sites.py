@@ -146,6 +146,8 @@ class ImagerySite:
     # none itself.
     host: str | None = None
     ground: tuple[tuple[float, float], ...] = ()
+    # The places of a site whose 10 m patch has some tiles that its own then lacks.
+    beside: tuple[tuple[float, float], ...] = ()
     # How far the photo goes from a place, where that is less than usual.
     near_km: float | None = None
     # Whether its ground is as dark as water: black lava, and the shade of cliffs.
@@ -553,8 +555,8 @@ _PICTURED = {
     # Not Space Port Kii: the last photo of it is from before it was built.
 }
 
-# Sites without a pad of GCAT. One with a ``host`` is on the 10 m patch of that
-# site; the others have their own.
+# Sites without a pad of GCAT. One whose ground is on the 10 m tiles of another site
+# names that one, which comes first, as its ``host``: `_placed` says what they share.
 _WITHOUT_PAD = (
     ImagerySite(
         "masseys",
@@ -816,15 +818,39 @@ def imagery_sites() -> list[ImagerySite]:
                 own.others if own else None,
             )
         )
-    launch = {site.slug: site for site in sites}
     for site in _WITHOUT_PAD:
-        if site.host in launch:
-            sites.append(replace(site, ground=launch[site.host].places))
-        elif why := f"no site {site.host}" if site.host else _shares(site, sites):
-            log.warning("%s is left out: %s", site.slug, why)
+        placed = _placed(site, sites)
+        if isinstance(placed, str):
+            log.warning("%s is left out: %s", site.slug, placed)
         else:
-            sites.append(site)
+            sites.append(placed)
     return sites
+
+
+def _placed(site: ImagerySite, others: list[ImagerySite]) -> ImagerySite | str:
+    """``site`` with the 10 m patch that it stands on, or why it has none: that of its
+    host if all of its photo is there, or else its own, beside that one."""
+    if not site.host:
+        return _shares(site, others) or site
+    host = next((o for o in others if o.slug == site.host and not o.host), None)
+    if not host:
+        return f"no site {site.host} with a 10 m patch"
+    if _apart(_ground(site.places), _ground(host.places)):
+        return f"it shares no tile with {site.host}"
+    own = replace(site, host=None, ground=(), beside=host.places)
+    plan = Plan(own)
+    may, _ = plan.footprint(np.zeros(plan.wide.at(9).shape, bool))
+    up = BLOCK_LEVEL - WIDE_LEVELS[0]
+    pictured = {(x >> up, y >> up) for x, y in plan.blocks(may).all}
+
+    def has(rows: dict[int, tuple[int, int]]) -> bool:
+        return all(y in rows and rows[y][0] <= x <= rows[y][1] for x, y in pictured)
+
+    if has(Plan(host).rows):
+        return replace(site, ground=host.places)
+    if has(plan.rows):
+        return _shares(own, others) or own
+    return f"its photo is over the edge of the patch of {site.host}"
 
 
 def _shares(site: ImagerySite, others: list[ImagerySite]) -> str | None:
@@ -833,7 +859,9 @@ def _shares(site: ImagerySite, others: list[ImagerySite]) -> str | None:
     near = [
         other.slug
         for other in others
-        if not other.host and not _apart(box, _ground(other.places))
+        if not other.host
+        and other.places != site.beside
+        and not _apart(box, _ground(other.places))
     ]
     return _refused(box) or (f"it shares tiles with {near[0]}" if near else None)
 
@@ -892,6 +920,28 @@ class Plan:
         """The ground of the Sentinel-2 patch, at its finest level: whole
         tiles of its first."""
         return _ground(self.site.ground or self.site.places).at(WIDE_LEVELS[1])
+
+    @cached_property
+    def beside(self) -> Box | None:
+        """The ground of the patch whose tiles this one lacks."""
+        if not self.site.beside:
+            return None
+        return _ground(self.site.beside).at(self.wide.level)
+
+    @cached_property
+    def rows(self) -> dict[int, tuple[int, int]]:
+        """The first and last column of each row of tiles of the Sentinel-2 patch, at
+        its first level."""
+        coarse = WIDE_LEVELS[0]
+        x0, y0, x1, y1 = self.wide.at(coarse).tiles()
+        spans = dict.fromkeys(range(y0, y1 + 1), (x0, x1))
+        if self.beside:
+            left, top, right, bottom = self.beside.at(coarse).tiles()
+            for row in range(max(y0, top), min(y1, bottom) + 1):
+                # A row has no gaps: it goes on where it is longer.
+                parts = (x0, min(x1, left - 1)), (max(x0, right + 1), x1)
+                spans[row] = max(parts, key=lambda part: part[1] - part[0])
+        return {row: span for row, span in spans.items() if span[0] <= span[1]}
 
     def near(self, box: Box) -> np.ndarray:
         """How far each pixel of ``box`` is from the nearest place, in km."""

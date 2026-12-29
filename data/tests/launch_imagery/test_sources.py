@@ -82,6 +82,19 @@ class TestDownload:
         guest.download(None, force=True)  # ty: ignore[invalid-argument-type]
         assert bool(asked) == fetched
 
+    def test_a_guest_has_its_own_photo_and_survey(self, site):
+        guest = replace(
+            site, slug="guest", host="cape", ground=(PLACE,), structures=CAPE_CANAVERAL
+        )
+        files = Sources(guest)
+        assert not files._missing_sentinel()
+        assert files._missing_blocks(files.blocks.all) == files.blocks.all
+        assert files.structures.folder.name == "guest"
+
+    def test_one_beside_another_has_its_own_satellite(self, site):
+        beside = replace(site, beside=((-80.0, 28.6),))
+        assert Sources(beside).complete
+
 
 class TestStructures:
     @pytest.fixture
