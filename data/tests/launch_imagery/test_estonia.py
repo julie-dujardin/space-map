@@ -103,6 +103,17 @@ class TestPhotos:
             (colour,) = read(TORAVERE)
         assert (colour == np.array([5, 6, 7, 1])[:, None, None]).all()
 
+    def test_a_square_without_a_new_photo_has_the_colours_of_the_one_before(
+        self, portal
+    ):
+        del portal.contents["54641_OF_RGB_GeoTIFF_2025_06_15-07_02.zip"]
+        portal.contents["54642_OF_RGB_GeoTIFF_2025_06_15.zip"] = _archive("a", 5, 6, 7)
+        both = Box.over(14, 26.4621, 58.2672, 26.55, 58.2673)
+        with portal.client() as client:
+            read = aerial.reader(sites._maaruum(2025, ("Q2",)), client, both)
+            (colour,) = read(TORAVERE)
+        assert (colour == np.array([50, 60, 70, 1])[:, None, None]).all()
+
     @pytest.mark.parametrize(
         ("lon", "lat", "sheet"),
         [(26.38, 58.245, "54534"), (26.5, 58.245, "54544"), (24.7536, 59.437, "63843")],

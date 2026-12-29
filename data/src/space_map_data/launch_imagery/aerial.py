@@ -434,7 +434,7 @@ def _kilometres(photo: Photo, client: httpx.Client, ground: Box) -> Files:
         file
         for file in product.files(client, ground)
         if file.year <= photo.year
-        and replace(photo, year=file.year).has_infrared == photo.has_infrared
+        and (not photo.has_infrared or replace(photo, year=file.year).has_infrared)
     ]
     if photo.year not in {file.year or photo.year for file in there}:
         raise DownloadError(f"no {photo.collection} of {photo.year} on {ground}")
@@ -496,6 +496,9 @@ def _elements(photo: Photo, client: httpx.Client, ground: Box) -> Files:
             "INFO_FORMAT": "text/html",
         }
         page = fetched(client, str(httpx.URL(_TUSCANY, params=asked))).decode()
+        # It comes with a 200, and would be a hole in the photo.
+        if "ServiceException" in page:
+            raise DownloadError(f"{layer} is not there at {lon}, {lat}")
         found = re.search(r'href="(https:[^"]+\.zip)"', page)
         return found and found[1]
 
@@ -1007,21 +1010,18 @@ def _ortho_years(client: httpx.Client, ground: Box) -> set[int]:
     west, south, east, north = ground.bounds
     corners = (south, west), (south, east), (north, east), (north, west), (south, west)
     ring = ",".join(f"{lat} {lon}" for lat, lon in corners)
-    response = client.get(
-        f"{_GEOPF}/wfs/ows",
-        params={
-            "SERVICE": "WFS",
-            "VERSION": "2.0.0",
-            "REQUEST": "GetFeature",
-            "TYPENAMES": f"{_ORTHO}.GRAPHE-MOSAIQUAGE:graphe_bdortho",
-            "PROPERTYNAME": "pva",
-            "CQL_FILTER": f"INTERSECTS(geom,POLYGON(({ring})))",
-            "OUTPUTFORMAT": "application/json",
-        },
-        timeout=120,
-    )
-    response.raise_for_status()
-    return {part["properties"]["pva"] for part in response.json()["features"]}
+    query = {
+        "SERVICE": "WFS",
+        "VERSION": "2.0.0",
+        "REQUEST": "GetFeature",
+        "TYPENAMES": f"{_ORTHO}.GRAPHE-MOSAIQUAGE:graphe_bdortho",
+        "PROPERTYNAME": "pva",
+        "CQL_FILTER": f"INTERSECTS(geom,POLYGON(({ring})))",
+        "OUTPUTFORMAT": "application/json",
+    }
+    url = str(httpx.URL(f"{_GEOPF}/wfs/ows", params=query))
+    found = json.loads(fetched(client, url, wait=120))
+    return {part["properties"]["pva"] for part in found["features"]}
 
 
 def _exports(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], Block]:

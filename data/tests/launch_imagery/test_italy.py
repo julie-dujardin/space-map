@@ -76,3 +76,18 @@ def test_a_tile_can_be_on_two_files(client):
 def test_a_year_without_sheets_is_an_error(client):
     with pytest.raises(DownloadError):
         aerial.reader(sites._tuscany(2020, ("Q4",)), client, WHOLE)
+
+
+def test_an_error_beside_the_middle_is_no_hole(client):
+    good = client._transport.handler
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        box = request.url.params.get("BBOX")
+        if box and float(box.split(",")[0]) < SHARED.bounds[0] + 1e-3:
+            return httpx.Response(200, text="<ServiceException/>")
+        return good(request)
+
+    broken = httpx.Client(transport=httpx.MockTransport(answer))
+    read = aerial.reader(sites._tuscany(2024, ("Q4",)), broken, WHOLE)
+    with pytest.raises(DownloadError):
+        read(SHARED)

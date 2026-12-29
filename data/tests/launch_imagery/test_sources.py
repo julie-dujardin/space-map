@@ -82,6 +82,21 @@ class TestDownload:
         guest.download(None, force=True)  # ty: ignore[invalid-argument-type]
         assert bool(asked) == fetched
 
+    def test_the_photo_is_looked_up_on_all_its_blocks_again(self, site, monkeypatch):
+        files, looked = Sources(site), []
+
+        def reader(_photo, _client, ground):
+            looked.append(ground)
+            return lambda _tile: ([], [])
+
+        monkeypatch.setattr(sources.aerial, "reader", reader)
+        monkeypatch.setattr(sources, "write_block", lambda *_: None)
+        files._block_path("infrared", *files.blocks.all[0]).unlink()
+        monkeypatch.setattr(Sources, "_download_sentinel", lambda *_: None)
+        for force in (False, True):
+            files.download(None, force=force)  # ty: ignore[invalid-argument-type]
+        assert looked[0] == looked[1]
+
     def test_a_guest_has_its_own_photo_and_survey(self, site):
         guest = replace(
             site, slug="guest", host="cape", ground=(PLACE,), structures=CAPE_CANAVERAL

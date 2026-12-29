@@ -420,7 +420,8 @@ class Sources:
         )
         if not todo:
             return
-        columns, rows = zip(*todo, strict=True)
+        # Of all blocks: the missing ones alone can lack a sheet of the year.
+        columns, rows = zip(*blocks, strict=True)
         ground = Box.of_tiles(
             BLOCK_LEVEL, min(columns), min(rows), max(columns), max(rows)
         )
