@@ -322,9 +322,9 @@ class TestCredits:
     def test_names_the_gsi_and_the_model_of_the_trees_but_no_lidar(self, files):
         credits = structure_credits(files, self.SITE)
         assert [(work["organisation"], work["license"]) for work in credits] == [
-            ("OpenStreetMap contributors", "ODbL 1.0"),
+            ("OpenStreetMap", "ODbL 1.0"),
             ("GSI", "PDL 1.0"),
-            ("Meta and World Resources Institute", "CC BY 4.0"),
+            ("Meta / WRI", "CC BY 4.0"),
             ("GSI", "PDL 1.0"),
         ]
         assert "aerial photos of 2018 and 2025" in credits[-1]["attribution"]

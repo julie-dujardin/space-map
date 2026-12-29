@@ -1211,7 +1211,7 @@ class TestCredits:
             for work in credits
         )
         assert [work["organisation"] for work in credits] == [
-            "OpenStreetMap contributors",
+            "OpenStreetMap",
             "Overture Maps Foundation",
             "USGS",
             "USDA",

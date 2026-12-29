@@ -16,7 +16,7 @@ import orjson
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from space_map_data.constants.manifests import check_observers
+from space_map_data.constants.manifests import check_observers, joined_credit
 from space_map_data.constants.manifests.textures import ALT_INFIX, LAYER_INFIX
 from space_map_data.constants.measured_shapes import (
     measured_orientations,
@@ -161,26 +161,25 @@ def load_nut_prec_phase_degrees(download_dir: Path) -> dict[int, int]:
     return {int(owner): degree for owner, degree in raw.items()}
 
 
+def credit_fields(meta: dict) -> dict:
+    """Who a layer is credited to, from its metadata. A layer made from several
+    works lists them in ``credits``, and its other fields are their ``joined_credit``."""
+    fields = {"source": meta["source"], "organisation": meta["organisation"]}
+    for key in ("license", "attribution", "credits", "description"):
+        if meta.get(key) is not None:
+            fields[key] = meta[key]
+    if meta.get("artist_impression"):
+        fields["artist_impression"] = True
+    return fields
+
+
 def texture_attribution(meta: dict) -> dict:
     """Extract the user-facing attribution subset from a texture metadata dict."""
-    result = {
-        "source": meta["source"],
-        "organisation": meta["organisation"],
-        "type": meta["type"],
-    }
-    if meta.get("license") is not None:
-        result["license"] = meta["license"]
+    result = {**credit_fields(meta), "type": meta["type"]}
     # Who may serve this map. Absent means anyone; the renderer reads it to
     # decide whether an embed may ask for the picture at all.
     if meta.get("distribution") is not None:
         result["distribution"] = meta["distribution"]
-    # An artist made the map. The site says so beside it.
-    if meta.get("artist_impression"):
-        result["artist_impression"] = True
-    if meta.get("attribution") is not None:
-        result["attribution"] = meta["attribution"]
-    if meta.get("description") is not None:
-        result["description"] = meta["description"]
     if meta.get("frames") is not None:
         result["frames"] = meta["frames"]
     if meta.get("tiles") is not None:
@@ -215,6 +214,7 @@ _PATCH_KEYS = (
     "organisation",
     "license",
     "attribution",
+    "credits",
     "structures",
 )
 
@@ -257,6 +257,7 @@ def tiles_block(meta: dict) -> dict:
         "license",
         "distribution",
         "attribution",
+        "credits",
     ):
         if meta.get(key) is not None:
             block[key] = meta[key]
@@ -442,16 +443,8 @@ def _with_model_credit(meta: dict) -> dict:
         return meta
     recorded = meta["stack"]["model_digests"]
     names = {name for frame in model["frames"] for name in recorded[frame]["models"]}
-    credits = [meta.get("attribution"), earth_cloud_model.credit(names)]
-    meta["attribution"] = ". ".join(filter(None, credits)) or None
-    organisations = meta["organisation"].split(", ")
-    organisations += [
-        m.organisation
-        for m in earth_cloud_model.MODELS.values()
-        if m.name in names and m.organisation not in organisations
-    ]
-    meta["organisation"] = ", ".join(organisations)
-    return meta
+    meta["credits"] = [*meta["credits"], *earth_cloud_model.credits(names)]
+    return {**meta, **joined_credit(meta["credits"])}
 
 
 def clouds_block(meta: dict) -> dict:
@@ -480,21 +473,12 @@ def clouds_block(meta: dict) -> dict:
         "id": meta["id"],
         "tiers": _tiers_from_meta(meta),
         "frames": list(meta.get("frames") or []),
-        "source": meta["source"],
-        "organisation": meta["organisation"],
+        **credit_fields(meta),
         "type": meta["type"],
     }
     coverage = [list(span) for span in meta.get("coverage") or []]
     if coverage:
         block["coverage"] = coverage
-    if meta.get("license") is not None:
-        block["license"] = meta["license"]
-    if meta.get("attribution") is not None:
-        block["attribution"] = meta["attribution"]
-    if meta.get("artist_impression"):
-        block["artist_impression"] = True
-    if meta.get("description") is not None:
-        block["description"] = meta["description"]
     if meta.get("tiles") is not None:
         block["tiles"] = tiles_block(meta["tiles"])
     if (stack := meta.get("stack")) is not None:
@@ -519,18 +503,9 @@ def specular_block(meta: dict) -> dict:
     block: dict = {
         "id": meta["id"],
         "tiers": _tiers_from_meta(meta),
-        "source": meta["source"],
-        "organisation": meta["organisation"],
+        **credit_fields(meta),
         "type": meta["type"],
     }
-    if meta.get("license") is not None:
-        block["license"] = meta["license"]
-    if meta.get("attribution") is not None:
-        block["attribution"] = meta["attribution"]
-    if meta.get("artist_impression"):
-        block["artist_impression"] = True
-    if meta.get("description") is not None:
-        block["description"] = meta["description"]
     if meta.get("tiles") is not None:
         block["tiles"] = tiles_block(meta["tiles"])
     return block
@@ -545,18 +520,9 @@ def night_block(meta: dict) -> dict:
     block: dict = {
         "id": meta["id"],
         "tiers": _tiers_from_meta(meta),
-        "source": meta["source"],
-        "organisation": meta["organisation"],
+        **credit_fields(meta),
         "type": meta["type"],
     }
-    if meta.get("license") is not None:
-        block["license"] = meta["license"]
-    if meta.get("attribution") is not None:
-        block["attribution"] = meta["attribution"]
-    if meta.get("artist_impression"):
-        block["artist_impression"] = True
-    if meta.get("description") is not None:
-        block["description"] = meta["description"]
     if meta.get("tiles") is not None:
         block["tiles"] = tiles_block(meta["tiles"])
     return block
@@ -575,18 +541,9 @@ def displacement_block(meta: dict) -> dict:
         "bias_km": meta["displacement_bias_km"],
         "absolute_radius": meta.get("absolute_radius", False),
         **({"null_km": meta["null_km"]} if "null_km" in meta else {}),
-        "source": meta["source"],
-        "organisation": meta["organisation"],
+        **credit_fields(meta),
         "type": meta["type"],
     }
-    if meta.get("license") is not None:
-        block["license"] = meta["license"]
-    if meta.get("attribution") is not None:
-        block["attribution"] = meta["attribution"]
-    if meta.get("artist_impression"):
-        block["artist_impression"] = True
-    if meta.get("description") is not None:
-        block["description"] = meta["description"]
     if meta.get("tiles") is not None:
         block["tiles"] = tiles_block(meta["tiles"])
     return block
@@ -796,15 +753,8 @@ def skybox_block(meta: dict) -> dict:
         "tiers": list(meta["tiers"]),
         "tier_face_size": dict(meta["tier_face_size"]),
         "exposure": meta["exposure"],
-        "source": meta["source"],
-        "organisation": meta["organisation"],
+        **credit_fields(meta),
     }
-    if meta.get("license") is not None:
-        block["license"] = meta["license"]
-    if meta.get("attribution") is not None:
-        block["attribution"] = meta["attribution"]
-    if meta.get("description") is not None:
-        block["description"] = meta["description"]
     if meta.get("starless") is not None:
         starless = meta["starless"]
         block["starless"] = {

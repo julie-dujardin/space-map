@@ -47,6 +47,7 @@ from space_map_data.export.system_groups import (
 )
 from space_map_data.export.systems import (
     TextureLayers,
+    credit_fields,
     layer_identity,
     load_model_metadata,
     load_ring_metadata,
@@ -71,36 +72,7 @@ def _sibling_credit_entry(body_id: str, name: str, meta: dict) -> dict:
     Mirrors a texture entry minus the ``type`` field; the array name does the
     disambiguation, so no synthetic body id like ``naif-699-rings`` is needed.
     """
-    entry: dict = {
-        "body_id": body_id,
-        "name": name,
-        "source": meta["source"],
-        "organisation": meta["organisation"],
-    }
-    if meta.get("license") is not None:
-        entry["license"] = meta["license"]
-    if meta.get("attribution") is not None:
-        entry["attribution"] = meta["attribution"]
-    if meta.get("artist_impression"):
-        entry["artist_impression"] = True
-    if meta.get("description") is not None:
-        entry["description"] = meta["description"]
-    return entry
-
-
-def _skybox_credit_entry(meta: dict) -> dict:
-    """Shape the top-level skybox credit entry from the bundle metadata."""
-    entry: dict = {
-        "source": meta["source"],
-        "organisation": meta["organisation"],
-    }
-    if meta.get("license") is not None:
-        entry["license"] = meta["license"]
-    if meta.get("attribution") is not None:
-        entry["attribution"] = meta["attribution"]
-    if meta.get("description") is not None:
-        entry["description"] = meta["description"]
-    return entry
+    return {"body_id": body_id, "name": name, **credit_fields(meta)}
 
 
 def _bibliography_row(ref: Reference) -> dict:
@@ -653,7 +625,7 @@ def write_credits(
     if model_contributors_out:
         payload["model_contributors"] = model_contributors_out
     if skybox_metadata is not None:
-        payload["skybox"] = _skybox_credit_entry(skybox_metadata)
+        payload["skybox"] = credit_fields(skybox_metadata)
     (out_dir / "credits.json").write_bytes(
         orjson.dumps(payload, option=orjson.OPT_INDENT_2)
     )

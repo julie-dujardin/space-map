@@ -90,6 +90,7 @@ def refresh_metadata_from_yaml(out_dir: Path, entry: dict, src_file_name: str) -
         "layer": entry.get("layer"),
         "observers": entry.get("observers"),
         "attribution": attribution,
+        "credits": entry.get("credits"),
         "description": entry.get("description"),
         "type": entry["type"],
     }

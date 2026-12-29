@@ -16,6 +16,7 @@ import numpy as np
 import py360convert
 from PIL import Image
 
+from space_map_data.constants.manifests import joined_credit
 from space_map_data.constants.manifests.textures import (
     ALT_INFIX,
     LAYER_INFIX,
@@ -33,6 +34,9 @@ from space_map_data.download.providers.images.earth_cloud_height import (
     HEIGHT_KM,
     PARTS,
     height_path,
+)
+from space_map_data.download.providers.images.earth_clouds import (
+    CREDITS as CLOUD_CREDITS,
 )
 from space_map_data.export.sidecar_io import mirror_path, write_atomic
 from space_map_data.models.object import Object
@@ -383,27 +387,22 @@ def _cloud_stack_block(stack: _CloudSet, models: _CloudSet) -> dict:
     return block
 
 
-def _refresh_cloud_credits(meta_path: Path, download_meta: dict) -> None:
-    """Patch the fields from the download sidecar (license, attribution,
-    artist_impression) onto an existing cloud metadata.json on skip, so a
+_EARTH_CLOUD_CREDIT = {**joined_credit(CLOUD_CREDITS), "credits": CLOUD_CREDITS}
+
+
+def _refresh_cloud_credits(meta_path: Path, credit: dict) -> None:
+    """Patch ``credit`` onto an existing cloud metadata.json on skip, so a
     credit edit ships with no re-encode. Clouds have their own metadata
     shape, so ``refresh_metadata_from_yaml`` does not cover them."""
     try:
         current = json.loads(meta_path.read_text())
     except OSError, json.JSONDecodeError:
         return
-    desired = {
-        "license": download_meta.get("license"),
-        "attribution": download_meta.get("attribution"),
-        "artist_impression": download_meta.get("artist_impression"),
-    }
-    if all(current.get(k) == v for k, v in desired.items()):
+    if all(current.get(k) == v for k, v in credit.items()):
         return
-    current.update(desired)
+    current.update(credit)
     meta_path.write_text(json.dumps(current, indent=2))
-    log.info(
-        "refreshed cloud credits from download metadata: %s", meta_path.parent.name
-    )
+    log.info("refreshed cloud credits: %s", meta_path.parent.name)
 
 
 class TextureProcessor:
@@ -580,6 +579,7 @@ class TextureProcessor:
             "layer": entry.get("layer"),
             "observers": entry.get("observers"),
             "attribution": attribution,
+            "credits": entry.get("credits"),
             "description": entry.get("description"),
             "type": entry["type"],
             **(extra_fields or {}),
@@ -798,7 +798,7 @@ class TextureProcessor:
         stack = bundle.get("stack")
         described = {
             key: bundle.get(key)
-            for key in ("source", "organisation", "license", "attribution")
+            for key in ("source", "organisation", "license", "attribution", "credits")
         }
         self._cloud_pyramids(bundle, described, stacked=False, force=force)
         if stack:
@@ -1073,6 +1073,7 @@ class TextureProcessor:
             "observers": entry.get("observers"),
             "attribution": entry.get("attribution")
             or scraped_attribution(layer_files(base_specs[0])[0][0]),
+            "credits": entry.get("credits"),
             "description": entry.get("description"),
             "type": entry["type"],
             "height_accuracy_m": entry.get("height_accuracy_m"),
@@ -2090,16 +2091,6 @@ class TextureProcessor:
         meta_path = mirror_path(out_dir / "metadata.json")
         stacked = object_id == config.EARTH_CLOUDS_OBJECT_ID
 
-        download_meta_path = src_dir / "metadata.json"
-        download_meta: dict = {}
-        if download_meta_path.exists():
-            try:
-                download_meta = json.loads(download_meta_path.read_text())
-            except OSError, json.JSONDecodeError:
-                log.warning(
-                    "failed to read clouds download metadata at %s", download_meta_path
-                )
-
         if not force and meta_path.exists():
             try:
                 existing = json.loads(meta_path.read_text())
@@ -2139,7 +2130,7 @@ class TextureProcessor:
                 "skipping clouds (already processed %d slots, use force=True to reprocess)",
                 len(slots),
             )
-            _refresh_cloud_credits(meta_path, download_meta)
+            _refresh_cloud_credits(meta_path, _EARTH_CLOUD_CREDIT)
             self._mark_texture_available(object_id)
             return out_dir
 
@@ -2196,10 +2187,7 @@ class TextureProcessor:
         def save() -> None:
             metadata: dict = {
                 "id": object_id,
-                "source": download_meta.get("source_url", ""),
-                "organisation": "EUMETSAT, NOAA",
-                "license": download_meta.get("license"),
-                "attribution": download_meta.get("attribution"),
+                **_EARTH_CLOUD_CREDIT,
                 "description": "Near-real-time cloud-cover overlay (3-hour cadence), from geostationary infrared and, over the poles, VIIRS passes.",
                 "type": "clouds_overlay",
                 "tiers": flat.tiers,
@@ -2282,7 +2270,13 @@ class TextureProcessor:
                 "skipping static clouds %s (already processed, use force=True to reprocess)",
                 object_id,
             )
-            _refresh_cloud_credits(meta_path, download_meta)
+            _refresh_cloud_credits(
+                meta_path,
+                {
+                    key: download_meta.get(key)
+                    for key in ("license", "attribution", "artist_impression")
+                },
+            )
             self._mark_texture_available(object_id)
             return out_dir
 

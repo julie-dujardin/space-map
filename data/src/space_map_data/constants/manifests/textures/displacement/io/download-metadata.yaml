@@ -11,8 +11,12 @@
 bodies:
 - body: naif-501
   body_name: io
-  source: https://agupubs.onlinelibrary.wiley.com/doi/10.1002/2013JE004591
-  organisation: AGU / USGS
+  credits:
+  - organisation: AGU
+    source: https://agupubs.onlinelibrary.wiley.com/doi/10.1002/2013JE004591
+    attribution: "White, Schenk, Nimmo & Hoogenboom (2014), global stereo topographic map of Io (Voyager/Galileo). NASA/JPL."
+  - organisation: USGS
+    source: https://fdp.astrogeology.usgs.gov/fdp/jupiter/
   observers:
   - id: probe-49065984  # Voyager 1
   - id: probe-49000448  # Voyager 2
@@ -20,7 +24,6 @@ bodies:
   # LICENSE REVIEW: no license set — the published DEM is © AGU (all rights
   # reserved); the underlying Voyager/Galileo imagery is NASA public domain but
   # this derived product isn't confirmed PD-released. Needs owner confirmation.
-  attribution: "White, Schenk, Nimmo & Hoogenboom (2014), global stereo topographic map of Io (Voyager/Galileo). NASA/JPL."
   file: IoDEM.cub
   type: cylindrical_displacement
   height_unit: km

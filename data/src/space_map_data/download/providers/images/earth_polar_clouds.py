@@ -99,10 +99,20 @@ _MORE_BYTES = 1 << 13
 _GAP_BYTES = 1 << 19
 _START = re.compile(r"_s(\d{14})\d_")
 ICE_MAX_AGE_DAYS = 10
-CREDIT = (
-    "Polar clouds: NOAA JPSS VIIRS Enterprise cloud products. "
-    "Sea ice: Spreen, Kaleschke and Heygster 2008, University of Bremen, CC BY 4.0"
-)
+CREDITS = [
+    {
+        "organisation": "NOAA",
+        "source": "https://www.star.nesdis.noaa.gov/jpss/clouds.php",
+        "license": "Public domain",
+        "attribution": "Polar clouds: NOAA JPSS VIIRS Enterprise cloud products",
+    },
+    {
+        "organisation": "University of Bremen",
+        "source": "https://data.seaice.uni-bremen.de/",
+        "license": "CC BY 4.0",
+        "attribution": "Sea ice: Spreen, Kaleschke and Heygster 2008, University of Bremen, CC BY 4.0",
+    },
+]
 
 
 def _get(client: httpx.Client, url: str, **kwargs: object) -> httpx.Response:
@@ -356,7 +366,7 @@ class EarthPolarCloudsDownloader(Downloader):
             record_count=stored,
             complete=False,
             until=until.isoformat(),
-            credit=CREDIT,
+            credits=CREDITS,
         )
         if failures:
             raise DownloadError(

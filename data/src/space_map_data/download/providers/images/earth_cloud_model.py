@@ -266,8 +266,7 @@ class Model(ABC):
     name: str
     recipe: int
     source: str
-    credit: str
-    organisation: str
+    credit: ClassVar[dict]
     # Whether the files of a composed slot are kept (see the module docstring).
     keeps_files: bool
     # Of the files under ``FETCH`` and ``RAW``: one per file source, so that
@@ -293,8 +292,12 @@ class Model(ABC):
 class Icon(Model):
     name = "icon"
     recipe = 2
-    credit = "Deutscher Wetterdienst ICON, CC BY 4.0"
-    organisation = "DWD"
+    credit: ClassVar[dict] = {
+        "organisation": "DWD",
+        "source": "https://opendata.dwd.de/weather/nwp/v1/m/icon/p/",
+        "license": "CC BY 4.0",
+        "attribution": "Cloud layers: modified from Deutscher Wetterdienst ICON, CC BY 4.0",
+    }
     keeps_files = False
     # Model levels from about 29 km down to the ground. ``HHL`` level k is the
     # top of layer k, k + 1 its bottom. The last level is the ground.
@@ -360,8 +363,12 @@ class Gfs(Model):
     name = "gfs"
     recipe = 3
     source = "https://noaa-gfs-bdp-pds.s3.amazonaws.com/"
-    credit = "NOAA GFS"
-    organisation = "NOAA"
+    credit: ClassVar[dict] = {
+        "organisation": "NOAA",
+        "source": "https://www.ncei.noaa.gov/products/weather-climate-models/global-forecast",
+        "license": "Public domain",
+        "attribution": "Cloud layers: modified from NOAA GFS",
+    }
     keeps_files = True
     folder = "gfs"
     # Pressure levels in hPa, from the ground up: those of the main file, and
@@ -569,10 +576,9 @@ MODELS = {model.name: model for model in (ICON, GFS)}
 RANKS = ((ICON.name,), (ICON.name, GFS.name), (GFS.name,))
 
 
-def credit(names: Collection[str]) -> str | None:
-    """The credit of pictures of the models ``names``; None for none."""
-    credits = [model.credit for model in MODELS.values() if model.name in names]
-    return f"Cloud layers: modified from {'; '.join(credits)}" if credits else None
+def credits(names: Collection[str]) -> list[dict]:
+    """The credits of pictures of the models ``names``."""
+    return [model.credit for model in MODELS.values() if model.name in names]
 
 
 @dataclass
@@ -1026,7 +1032,7 @@ class EarthCloudModelDownloader(Downloader):
             self.model.source,
             done,
             complete=False,
-            attribution=credit(names),
+            credits=credits(names),
         )
 
     def _compose(self, slot: datetime) -> bool:

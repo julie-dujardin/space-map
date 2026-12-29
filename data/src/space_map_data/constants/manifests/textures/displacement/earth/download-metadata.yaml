@@ -7,7 +7,7 @@ bodies:
 - body: naif-399
   body_name: earth
   source: https://registry.opendata.aws/copernicus-dem/
-  organisation: ESA
+  organisation: Copernicus
   observers:
   - id: norad_satcat-36605  # TanDEM-X
     instrument: X-band SAR
@@ -38,7 +38,7 @@ bodies:
 - body: naif-399
   body_name: earth
   source: https://registry.opendata.aws/copernicus-dem/
-  organisation: ESA
+  organisation: Copernicus
   observers:
   - id: norad_satcat-36605  # TanDEM-X
     instrument: X-band SAR

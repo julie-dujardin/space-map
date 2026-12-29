@@ -44,6 +44,12 @@ interface Credits {
       organisation: string;
       license?: string;          // Wikimedia-style short license when known
       attribution?: string;
+      credits?: Array<{          // on any layer made from several works: each of them. The fields above then join them
+        source: string;
+        organisation: string;
+        license?: string;
+        attribution?: string;
+      }>;
       description?: string;
     }>;
     night?: Array<SiblingCredit>;        // night-lights overlay ("_night" bundle)

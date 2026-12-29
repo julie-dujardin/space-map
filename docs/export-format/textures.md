@@ -187,7 +187,7 @@ Monthly (`type: cylindrical_monthly`):
 {
   "id": "naif-399",
   "source": "https://dataspace.copernicus.eu/",
-  "organisation": "Copernicus Sentinel-2",
+  "organisation": "Copernicus",
   "license": "Copernicus Sentinel data legal notice, free and open",
   "attribution": "Contains modified Copernicus Sentinel data 2025–2026 (Sentinel-2 quarterly mosaics); …",
   "type": "cylindrical_monthly",
@@ -283,9 +283,14 @@ Specular (`type: cylindrical_specular`): single-frame mask sibling to the surfac
 {
   "id": "naif-399_specular",
   "source": "https://osmdata.openstreetmap.de/data/water-polygons.html",
-  "organisation": "OpenStreetMap contributors, Copernicus Land Monitoring Service, GSHHG",
-  "license": "ODbL 1.0 (coastlines), Copernicus data policy, free and open (inland water), LGPL 3 (GSHHG shorelines)",
+  "organisation": "OpenStreetMap, Copernicus, GSHHG",
+  "license": "ODbL 1.0, Copernicus data policy (free and open), LGPL 3",
   "attribution": "Coastline water polygons © OpenStreetMap contributors, available under the Open Database License. Inland water: contains modified Copernicus Land Monitoring Service information 2025–2026 (Water Bodies, global, monthly, 100 m, version 1; doi:10.2909/86c14646-c0b6-4b82-a82f-cbb23b331743). Estuaries and lagoons: GSHHG 2.3.7 shorelines, Wessel and Smith (1996), LGPL, where NOAA NCEI ETOPO 2022 shows low ground.",
+  "credits": [
+    { "organisation": "OpenStreetMap", "source": "https://osmdata.openstreetmap.de/data/water-polygons.html", "…": "…" },
+    { "organisation": "Copernicus", "…": "…" },
+    { "organisation": "GSHHG", "…": "…" }
+  ],
   "description": "Water mask built from OpenStreetMap coastlines, the GSHHG shorelines that the Copernicus Water Bodies take their sea from, and the Water Bodies (the share of each quarter's months in which Sentinel-2 saw water, or all of it where it saw water in half the months from October 2025 to September 2026), averaged over the four quarters — bright over water, matte over land, with partial values where water covers part of a texel or part of the year.",
   "type": "cylindrical_specular",
   "source_file": "water-mask.png",

@@ -308,6 +308,7 @@ interface GlobalObjectData {
     organisation: string;
     type: string;                     // always "clouds_overlay" today
     attribution?: string;
+    credits?: object[];               // the works of a layer made from several; see credits.md
     description?: string;
     stack?: object;                   // the same snapshots with the height of the cloud tops, in their own bundle: see textures.md
   };

@@ -21,7 +21,7 @@ from pathlib import Path
 
 import yaml
 
-from space_map_data.constants.manifests import check_observers
+from space_map_data.constants.manifests import check_observers, join_credits
 
 logger = logging.getLogger(__name__)
 
@@ -675,6 +675,7 @@ def load_entries(textures_dir: Path) -> list[dict]:
             )
         for entry in valid:
             where = f"{manifest.name}: {entry.get('body')!r}"
+            join_credits(entry, where)
             check_observers(entry, where)
             check_layer(entry, where)
             check_heights(entry, where)

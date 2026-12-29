@@ -321,7 +321,7 @@ A patch with meshes on its ground has `structures`: the `version` that the files
   "version": "9d2f6b01c4",
   "credits": [
     {
-      "organisation": "OpenStreetMap contributors",
+      "organisation": "OpenStreetMap",
       "source": "https://www.openstreetmap.org/copyright",
       "license": "ODbL 1.0",
       "attribution": "…"

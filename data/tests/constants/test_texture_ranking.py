@@ -10,6 +10,7 @@ from typing import Any, ClassVar
 
 import pytest
 
+from space_map_data.constants.manifests import join_credits
 from space_map_data.constants.manifests.textures import (
     ALT_INFIX,
     LAYER_INFIX,
@@ -474,6 +475,29 @@ def test_a_body_has_one_layer_of_a_type(tmp_path):
     ]
     assert [key for key, count in Counter(types).items() if count > 1] == []
     assert ("naif-499", "elevation") in types
+
+
+class TestJoinCredits:
+    """The works that a manifest entry of several lists."""
+
+    AGU: ClassVar[dict] = {"organisation": "AGU", "source": "https://example.org/a"}
+    USGS: ClassVar[dict] = {"organisation": "USGS", "source": "https://example.org/b"}
+
+    def test_the_joined_credit_names_every_work(self):
+        entry = {"body": "naif-501", "credits": [self.AGU, self.USGS]}
+        join_credits(entry, "test")
+        assert entry["organisation"] == "AGU, USGS"
+        assert entry["source"] == self.AGU["source"]
+        assert entry["credits"] == [self.AGU, self.USGS]
+
+    def test_refuses_a_second_statement_of_the_credit(self):
+        entry = {"organisation": "AGU", "credits": [self.AGU, self.USGS]}
+        with pytest.raises(ValueError, match="is in its `credits`"):
+            join_credits(entry, "test")
+
+    def test_refuses_a_list_of_one(self):
+        with pytest.raises(ValueError, match="two or more"):
+            join_credits({"credits": [self.AGU]}, "test")
 
 
 class TestLayerFiles:

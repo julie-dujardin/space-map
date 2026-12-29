@@ -693,8 +693,12 @@ class TestProcessClouds:
         meta = json.loads((out_dir / "metadata.json").read_text())
         assert meta["id"] == EARTH_CLOUDS_OBJECT_ID
         assert meta["type"] == "clouds_overlay"
-        assert meta["attribution"] == "Contains modified EUMETSAT data"
-        assert meta["source"] == "https://example.com/clouds.png"
+        assert meta["organisation"] == "EUMETSAT, NOAA, University of Bremen"
+        assert [work["organisation"] for work in meta["credits"]] == [
+            "EUMETSAT",
+            "NOAA",
+            "University of Bremen",
+        ]
         assert meta["frames"] == ["2026050500", "2026050518"]
         assert meta["tiers"] == sorted(meta["tiers"])
         assert meta["tiers"]
@@ -924,8 +928,7 @@ class TestProcessClouds:
         assert meta["stack"]["model"]["coverage"] == [["2026050503", "2026050503"]]
         assert meta["stack"]["model"]["fields"] == list(earth_cloud_model.FIELDS)
         # The export credits the model (see ``systems``).
-        assert meta["attribution"] == "Contains modified EUMETSAT data"
-        assert meta["organisation"] == "EUMETSAT, NOAA"
+        assert "DWD" not in meta["organisation"]
         assert not (out_dir / "model_2026050500.webp").exists()
         with Image.open(out_dir / "model_2026050503.webp") as exported:
             picture = np.asarray(exported.convert("L"))
@@ -973,7 +976,7 @@ class TestProcessClouds:
         assert not (out_dir / "model_2026050500.webp").exists()
         meta = self._meta()
         assert "model" not in meta["stack"]
-        assert meta["attribution"] == "Contains modified EUMETSAT data"
+        assert "Cloud layers" not in meta["attribution"]
 
     def test_leaves_out_a_model_picture_of_another_recipe(self, tmp_path, monkeypatch):
         proc, src_dir = self._make_processor(monkeypatch, tmp_path)

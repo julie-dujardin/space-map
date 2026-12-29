@@ -278,7 +278,7 @@ bodies:
 - body: naif-399
   body_name: earth
   source: https://dataspace.copernicus.eu/
-  organisation: Copernicus Sentinel-2
+  organisation: Copernicus
   observers:
   - id: norad_satcat-40697  # SENTINEL 2A
   - id: norad_satcat-42063  # SENTINEL 2B

@@ -128,10 +128,12 @@ def ground_scale(width: int, radius_km: float | None) -> dict:
 
 def credit(meta: dict) -> dict:
     """Where a map or a patch comes from: the page of its source, who gives
-    it, and the credit line."""
+    it, and the credit line. ``credits`` lists the works of a map of several."""
     fields = {"source": meta["source"], "organisation": meta["organisation"]}
     if meta.get("attribution") is not None:
         fields["attribution"] = meta["attribution"]
+    if meta.get("credits"):
+        fields["credits"] = [credit(work) for work in meta["credits"]]
     return fields
 
 

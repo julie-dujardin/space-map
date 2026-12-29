@@ -8,6 +8,7 @@ import orjson
 import pytest
 from sqlalchemy.orm import Session
 
+from space_map_data.constants.manifests import joined_credit
 from space_map_data.export.objects.body_radius import BodyRadii, literature_shapes
 from space_map_data.export.systems import (
     TextureLayers,
@@ -292,6 +293,14 @@ class TestLoadCloudsMetadata:
         assert layers.textures == {}
 
     SATELLITE = "Contains modified EUMETSAT data"
+    CREDITS = (
+        {
+            "organisation": "EUMETSAT",
+            "source": "https://example.com",
+            "attribution": SATELLITE,
+        },
+        {"organisation": "NOAA", "source": "https://example.com/polar"},
+    )
 
     def _credited(self, tmp_path, models: dict[str, list[str]], **extra) -> dict:
         """The loaded metadata of a bundle whose model pictures of ``frame``
@@ -313,9 +322,8 @@ class TestLoadCloudsMetadata:
             {
                 "id": "naif-399_clouds",
                 "type": "clouds_overlay",
-                "source": "https://example.com",
-                "organisation": "EUMETSAT, NOAA",
-                "attribution": self.SATELLITE,
+                **joined_credit(list(self.CREDITS)),
+                "credits": list(self.CREDITS),
                 "tiers": [],
                 "frames": [],
                 "stack": stack,
@@ -331,10 +339,17 @@ class TestLoadCloudsMetadata:
         )
         assert meta["attribution"] == (
             f"{self.SATELLITE}. Cloud layers: modified from Deutscher Wetterdienst "
-            "ICON, CC BY 4.0; NOAA GFS"
+            "ICON, CC BY 4.0. Cloud layers: modified from NOAA GFS"
         )
         assert meta["organisation"] == "EUMETSAT, NOAA, DWD"
-        assert clouds_block(meta)["attribution"] == meta["attribution"]
+        block = clouds_block(meta)
+        assert block["attribution"] == meta["attribution"]
+        assert [work["organisation"] for work in block["credits"]] == [
+            "EUMETSAT",
+            "NOAA",
+            "DWD",
+            "NOAA",
+        ]
 
     def test_credits_the_model_of_the_winds(self, tmp_path):
         meta = self._credited(
@@ -342,7 +357,9 @@ class TestLoadCloudsMetadata:
             {"2026050100": ["icon", "gfs"]},
             model={"frames": ["2026050100"]},
         )
-        assert meta["attribution"].endswith("ICON, CC BY 4.0; NOAA GFS")
+        assert meta["attribution"].endswith(
+            "ICON, CC BY 4.0. Cloud layers: modified from NOAA GFS"
+        )
 
     def test_a_model_not_exported_is_not_credited(self, tmp_path):
         meta = self._credited(

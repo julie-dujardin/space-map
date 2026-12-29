@@ -407,7 +407,7 @@ def _finish(
     info = {
         "id": "naif-399",
         "source": "https://dataspace.copernicus.eu/",
-        "organisation": "Copernicus Sentinel-2",
+        "organisation": "Copernicus",
         "attribution": (
             "Contains modified Copernicus Sentinel data 2025–2026 (Sentinel-2 "
             "quarterly mosaics); NASA MODIS MCD43A4 (Schaaf and Wang 2021) north "

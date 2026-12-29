@@ -50,7 +50,7 @@ Generated during export (not ingest). One file per planetary system, keyed by ba
     "tiers": ["high", "low", "medium"],
     "texture": {
       "source": "https://dataspace.copernicus.eu/",
-      "organisation": "Copernicus Sentinel-2",
+      "organisation": "Copernicus",
       "type": "cylindrical_monthly",
       "frames": 4
     },
@@ -59,9 +59,10 @@ Generated during export (not ingest). One file per planetary system, keyed by ba
       "tiers": ["low", "medium"],
       "frames": ["2026050100", "2026050103", "..."],
       "source": "https://view.eumetsat.int/",
-      "organisation": "EUMETSAT, NOAA, DWD",
+      "organisation": "EUMETSAT, NOAA, University of Bremen, DWD",
+      "credits": [{ "organisation": "EUMETSAT", "source": "https://view.eumetsat.int/", "license": "CC BY 4.0", "attribution": "…" }, …],
       "type": "clouds_overlay",
-      "attribution": "Contains modified EUMETSAT data. Polar clouds: NOAA JPSS VIIRS Enterprise cloud products. Sea ice: Spreen, Kaleschke and Heygster 2008, University of Bremen, CC BY 4.0. Cloud layers: modified from Deutscher Wetterdienst ICON, CC BY 4.0; NOAA GFS",
+      "attribution": "Contains modified EUMETSAT data. Polar clouds: NOAA JPSS VIIRS Enterprise cloud products. Sea ice: Spreen, Kaleschke and Heygster 2008, University of Bremen, CC BY 4.0. Cloud layers: modified from Deutscher Wetterdienst ICON, CC BY 4.0. Cloud layers: modified from NOAA GFS",
       "tiles": {
         "id": "naif-399_clouds",
         "tile_size": 1024,
@@ -84,10 +85,15 @@ Generated during export (not ingest). One file per planetary system, keyed by ba
       "id": "naif-399_specular",
       "tiers": ["low", "medium", "high"],
       "source": "https://osmdata.openstreetmap.de/data/water-polygons.html",
-      "organisation": "OpenStreetMap contributors, Copernicus Land Monitoring Service, GSHHG",
+      "organisation": "OpenStreetMap, Copernicus, GSHHG",
       "type": "cylindrical_specular",
-      "license": "ODbL 1.0 (coastlines), Copernicus data policy, free and open (inland water)",
-      "attribution": "Coastline water polygons © OpenStreetMap contributors, available under the Open Database License. Inland water: contains modified Copernicus Land Monitoring Service information 2025–2026 (Water Bodies, global, monthly, 100 m, version 1; doi:10.2909/86c14646-c0b6-4b82-a82f-cbb23b331743). Estuaries and lagoons: GSHHG 2.3.7 shorelines, Wessel and Smith (1996), LGPL, where NOAA NCEI ETOPO 2022 shows low ground."
+      "license": "ODbL 1.0, Copernicus data policy (free and open), LGPL 3",
+      "attribution": "Coastline water polygons © OpenStreetMap contributors, available under the Open Database License. Inland water: contains modified Copernicus Land Monitoring Service information 2025–2026 (Water Bodies, global, monthly, 100 m, version 1; doi:10.2909/86c14646-c0b6-4b82-a82f-cbb23b331743). Estuaries and lagoons: GSHHG 2.3.7 shorelines, Wessel and Smith (1996), LGPL, where NOAA NCEI ETOPO 2022 shows low ground.",
+      "credits": [
+        { "organisation": "OpenStreetMap", "source": "https://osmdata.openstreetmap.de/data/water-polygons.html", "…": "…" },
+        { "organisation": "Copernicus", "…": "…" },
+        { "organisation": "GSHHG", "…": "…" }
+      ]
     },
     "orientation": {
       "pole_ra_0": 0.0, "pole_ra_1": -0.641,

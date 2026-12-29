@@ -59,7 +59,7 @@ from space_map_data.download.providers.images.earth_cloud_mask import (
     infrared_opacity,
 )
 from space_map_data.download.providers.images.earth_polar_clouds import (
-    CREDIT as POLAR_CREDIT,
+    CREDITS as POLAR_CREDITS,
 )
 from space_map_data.download.providers.images.earth_polar_clouds import (
     LATENCY,
@@ -76,7 +76,15 @@ logger = logging.getLogger(__name__)
 WMS_URL = "https://view.eumetsat.int/geoserver/ows"
 LAYER = "mumi:worldcloudmap_ir108"
 SOURCE_URL = "https://view.eumetsat.int/"
-ATTRIBUTION = f"Contains modified EUMETSAT data. {POLAR_CREDIT}"
+CREDITS = [
+    {
+        "organisation": "EUMETSAT",
+        "source": SOURCE_URL,
+        "license": "CC BY 4.0",
+        "attribution": "Contains modified EUMETSAT data",
+    },
+    *POLAR_CREDITS,
+]
 SLOT = timedelta(hours=3)
 WINDOW = timedelta(days=7)
 FULL_SIZE = (16384, 8192)
@@ -210,7 +218,7 @@ class EarthCloudsDownloader(Downloader):
             len(missing),
             missing[:5],
         )
-        self._save_metadata(SOURCE_URL, done, complete=False, attribution=ATTRIBUTION)
+        self._save_metadata(SOURCE_URL, done, complete=False, credits=CREDITS)
         if failed:
             raise DownloadError(
                 f"{len(failed)} of {len(wanted)} slots failed: {failed[:5]}"

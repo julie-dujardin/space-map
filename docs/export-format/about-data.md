@@ -61,6 +61,7 @@ interface Credit {
   source?: string;                 // page of the source; a model can have none
   organisation: string;
   attribution?: string;            // credit line
+  credits?: Credit[];              // a map made from several works: each of them. The fields above then join them
 }
 
 interface Ring {

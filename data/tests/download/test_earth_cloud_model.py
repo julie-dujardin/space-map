@@ -41,7 +41,7 @@ from space_map_data.download.providers.images.earth_cloud_model import (
     _with_cloud,
     ceiling,
     compose,
-    credit,
+    credits,
     every_run,
     fill,
     is_current,
@@ -277,12 +277,9 @@ class TestStoredPicture:
         assert is_current(path) is current
 
     def test_credit_names_each_model_once(self):
-        assert credit({"gfs", "icon"}) == (
-            "Cloud layers: modified from Deutscher Wetterdienst ICON, CC BY 4.0; "
-            "NOAA GFS"
-        )
-        assert credit(["gfs"]) == "Cloud layers: modified from NOAA GFS"
-        assert credit([]) is None
+        assert credits({"gfs", "icon"}) == [ICON.credit, GFS.credit]
+        assert credits(["gfs"]) == [GFS.credit]
+        assert credits([]) == []
         assert list(MODELS) == ["icon", "gfs"]
 
 
@@ -1128,7 +1125,8 @@ class TestIconArchive:
         assert len(list((tmp_path / RAW / "gfs" / "2026122012").iterdir())) == 4
         assert [p.name for p in waiting.iterdir()] == ["2026122006"]
         metadata = (tmp_path / "metadata-icon-archive.json").read_text()
-        assert ICON.credit in metadata and GFS.credit in metadata
+        assert ICON.credit["attribution"] in metadata
+        assert GFS.credit["attribution"] in metadata
 
     def test_a_run_without_winds_nor_gfs_is_not_due(
         self, tmp_path, monkeypatch, caplog

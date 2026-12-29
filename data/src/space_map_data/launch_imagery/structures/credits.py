@@ -225,7 +225,7 @@ def structure_credits(files: StructureFiles, site: ImagerySite) -> list[dict]:
     others = _other_sources(files)
     credits = [
         {
-            "organisation": "OpenStreetMap contributors",
+            "organisation": "OpenStreetMap",
             "source": "https://www.openstreetmap.org/copyright",
             "license": _ODBL,
             "attribution": "Buildings: © OpenStreetMap contributors (ODbL), "
@@ -262,7 +262,7 @@ def structure_credits(files: StructureFiles, site: ImagerySite) -> list[dict]:
         (_own_lidar(files) or _USGS)
         if files.structures.lidar
         else {
-            "organisation": "Meta and World Resources Institute",
+            "organisation": "Meta / WRI",
             "source": _CANOPY,
             "license": "CC BY 4.0",
             "attribution": "Trees: Meta and World Resources Institute (WRI), 2026, "
