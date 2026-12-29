@@ -97,6 +97,23 @@ class TestDownload:
             files.download(None, force=force)  # ty: ignore[invalid-argument-type]
         assert looked[0] == looked[1]
 
+    def test_the_files_of_a_person_have_a_folder_of_their_own(self, site, monkeypatch):
+        photo = sites._thuringia(2024, ("Q2",), ("a.tif",))
+        files, looked = Sources(replace(site, photo=photo)), []
+
+        def saved(photo, folder):
+            looked.append(folder)
+            return lambda _tile: ([], [])
+
+        monkeypatch.setattr(sources.aerial, "saved", saved)
+        monkeypatch.setattr(sources, "write_block", lambda *_: None)
+        files.download(None, force=False)  # ty: ignore[invalid-argument-type]
+        assert looked == [files._folder / "TH-DOP20-2024"]
+        assert (
+            files._folder / "TH-DOP20-2024-16"
+            in files._block_path("colour", 0, 0).parents
+        )
+
     def test_a_guest_has_its_own_photo_and_survey(self, site):
         guest = replace(
             site, slug="guest", host="cape", ground=(PLACE,), structures=CAPE_CANAVERAL

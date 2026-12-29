@@ -130,6 +130,13 @@ _LIDARS = {
         # The year of the download, which the terms ask for.
         "© GeoBasis-DE/LGLN 2026. Edited by Space Map.",
     ),
+    "TH": _lidar(
+        "GDI-Th",
+        "https://geoportal.thueringen.de/gdi-th/download-offene-geodaten",
+        "CC BY 4.0",
+        # The words that the terms ask for.
+        "airborne laser scanning {date}, © GDI-Th / CC BY 4.0. Edited by Space Map.",
+    ),
     BEV_ALS: _lidar(
         "BEV",
         "https://data.bev.gv.at/",

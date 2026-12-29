@@ -116,6 +116,7 @@ BD_ORTHO = "bd-ortho"
 SWISSIMAGE, _SWISS_INFRARED = "swissimage-dop10", 2026
 NRW, BAVARIA, BRANDENBURG = "dop10-nw", "dop20-by", "dop20-bb"
 HAMBURG, HESSE, LOWER_SAXONY = "dop20-hh", "dop20-he", "dop20-ni"
+THURINGIA = "TH-DOP20"
 # The flights of Austria: the day that the BEV published each, and its number.
 BEV = {"bev-2023250": "20240625/2023250", "bev-2024460": "20250415/2024460"}
 # The Netherlands' finer one, Wallonia's of a spring, and Flanders' of a summer.
@@ -155,6 +156,8 @@ class Photo:
     organisation: str
     license: str
     attribution: str
+    # The names of its files where its host has a captcha: a person saves them.
+    saved: tuple[str, ...] = ()
 
     @property
     def has_infrared(self) -> bool:
@@ -399,6 +402,22 @@ def _lower_saxony(year: int, seasons: tuple[str, ...]) -> Photo:
         license="CC BY 4.0",
         # The second is the year of the download, which the terms ask for.
         attribution=f"Imagery of {year}: © GeoBasis-DE/LGLN 2026. Edited by Space Map.",
+    )
+
+
+def _thuringia(year: int, seasons: tuple[str, ...], saved: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=THURINGIA,
+        year=year,
+        level=16,
+        metres=0.2,
+        seasons=seasons,
+        source="https://geoportal.thueringen.de/gdi-th/download-offene-geodaten",
+        organisation="GDI-Th",
+        license="CC BY 4.0",
+        # The words that the terms ask for.
+        attribution=f"Imagery of {year}: © GDI-Th / CC BY 4.0. Edited by Space Map.",
+        saved=saved,
     )
 
 

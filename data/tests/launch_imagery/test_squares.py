@@ -27,6 +27,7 @@ FIGL = Box.over(14, 15.9207, 48.0825, 15.9209, 48.0826)
 BERGEDORF = Box.over(14, 10.241, 53.4804, 10.2411, 53.4805)
 ESOC = Box.over(14, 8.6227, 49.8711, 8.6228, 49.8712)
 GEO600 = Box.over(14, 9.8083, 52.2458, 9.8084, 52.2459)
+TAUTENBURG = Box.over(14, 11.7111, 50.98, 11.7112, 50.9801)
 NOTHING = np.array([], object)
 
 
@@ -392,6 +393,26 @@ class TestPhotos:
         assert len(np.unique(colour[3])) == len(squares) > 1
         assert (infrared[1] == 25).all()
 
+    def test_a_photo_that_a_person_saved_is_only_read(self, tmp_path):
+        product = PHOTOS[sites.THURINGIA]
+        ((east, north),) = product.squares(TAUTENBURG)
+        names = [
+            f"dop20rgbi_32_{east + step}_{north}_1_th_2024.tif" for step in (0, 50)
+        ]
+        photo = sites._thuringia(2024, ("Q2",), tuple(names))
+        content = _tiff(product.crs, (east, north), (50, 60, 70, 200))
+        paths = [tmp_path / name for name in names]
+        paths[0].write_bytes(content)
+        with pytest.raises(DownloadError, match=f"only a person can save {paths[1]}$"):
+            aerial.saved(photo, tmp_path)
+        # It is of other ground, so nobody opens it.
+        paths[1].touch()
+        colour, infrared = aerial.saved(photo, tmp_path)(TAUTENBURG)
+        assert (colour == np.array([50, 60, 70, 1])[:, None, None]).all()
+        assert (infrared == np.array([60, 200])[:, None, None]).all()
+        assert paths[0].read_bytes() == content
+        assert {*tmp_path.iterdir()} == {*paths}
+
     def test_a_flight_of_austria_is_one_file(self):
         photo = sites._bev("bev-2023250", 2023, ("Q3",))
         assert not photo.has_infrared
@@ -473,6 +494,25 @@ class TestClouds:
             assert file.header.are_points_compressed
             assert file.header.parse_crs() == CRS("EPSG:25832")
             assert file.read().z == 80.5
+
+    def test_a_cloud_of_thuringia_has_no_tops_that_its_survey_made_up(self, tmp_path):
+        dataset = "TH-2010-2013"
+        ((east, north),) = CLOUDS[dataset].squares(TAUTENBURG)
+        header = laspy.LasHeader(version="1.1", point_format=1)
+        header.scales = np.full(3, 0.01)
+        cloud = laspy.LasData(header)
+        to_metres = Transformer.from_crs("EPSG:4326", "EPSG:25832", always_xy=True)
+        x, y = to_metres.transform(11.71115, 50.98005)
+        kinds = np.array([2, 13, 17, 18, 19, 20, 30])
+        cloud.x, cloud.y = (np.full(kinds.size, side) for side in (x, y))
+        cloud.z, cloud.classification = kinds.astype(float), kinds
+        path = tmp_path / f"lidar-{dataset}" / f"las_{east}_{north}_1_th_2010-2013.laz"
+        path.parent.mkdir()
+        cloud.write(path)
+        assert CLOUDS[dataset].over([path.name], TAUTENBURG) == [path.name]
+        ((_, _, height, ground),) = lidar.points([path], TAUTENBURG)
+        assert height.tolist() == [2, 13, 18, 20]
+        assert height[ground].tolist() == [2, 18, 20]
 
     def test_a_cloud_of_brandenburg_is_in_an_archive(self):
         ((east, north),) = CLOUDS["als_bb"].squares(POTSDAM)

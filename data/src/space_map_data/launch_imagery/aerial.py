@@ -17,6 +17,7 @@
 - The LGV of Hamburg has them in archives of a district, with near infrared, and the
   HVBG of Hesse in archives of a town, without it.
 - The LGLN of Lower Saxony has files of 2 km, with near infrared.
+- Thuringia has files of a square kilometre, with near infrared, that a person saves.
 - The BEV of Austria has a file for a whole flight, with its near infrared in
   another, which is not read.
 - Ontario has an image service with the photos of many projects, with near infrared.
@@ -248,6 +249,20 @@ def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], B
     return partial(
         _from_files, photo, client.headers["User-Agent"], files(photo, client, ground)
     )
+
+
+def saved(photo: Photo, folder: Path) -> Callable[[Box], Block]:
+    """What reads a block of ``photo`` from the files that a person saved in
+    ``folder``."""
+    paths = {name: folder / name for name in photo.saved}
+    if missing := [str(path) for path in paths.values() if not path.exists()]:
+        raise DownloadError(f"only a person can save {', '.join(missing)}")
+    product = PHOTOS[photo.collection]
+
+    def files(tile: Box) -> Iterator[Path]:
+        return (paths[name] for name in product.over([*paths], tile))
+
+    return partial(_from_files, photo, "", files)
 
 
 def _from_files(photo: Photo, agent: str, files: Files, tile: Box) -> Block:

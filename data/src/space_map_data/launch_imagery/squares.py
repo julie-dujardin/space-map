@@ -28,6 +28,7 @@ from .sites import (
     MAARUUM,
     NRW,
     SWISSIMAGE,
+    THURINGIA,
 )
 from .structures import act, bdtopo
 from .structures.fetch import fetched, members
@@ -419,6 +420,9 @@ PHOTOS = {
         step=2,
         raw=True,
     ),
+    THURINGIA: Product(
+        _UTM_32, rf"dop20rgbi_32_{_SQUARE}_1_th_(?P<year>\d+)\.tif", _by_hand
+    ),
     MAARUUM: Product(
         _EST97,
         rf"{_SQUARE}_(?P<year>\d{{4}})[\d_-]*$",
@@ -456,8 +460,8 @@ REDIAM, ICGC = "rediam_2020", "icgc_2021_2023"
 LIDAR_HD, LIDAR_HD_REUNION = "LHD_FXX", "LHD_REU"
 _EDITION = r"(?P<east>\d+)_(?P<north>\d+)_\d{4}-\d\d-\d\d$"
 # The heights are over the sea, as those of the USGS: LN02, DHHN2016, NAP, EH2000,
-# LAS-2000,5, AHD, Bpv, EVRF2000 in Austria, CGVD2013 in Canada, IGN69 in France,
-# REUN89 on La Réunion and EGM2008 in Spain.
+# LAS-2000,5, AHD, Bpv, DHHN92 in Thuringia, EVRF2000 in Austria, CGVD2013 in Canada,
+# IGN69 in France, REUN89 on La Réunion and EGM2008 in Spain.
 CLOUDS = {
     "swisssurface3d": Product(
         _LV95,
@@ -595,6 +599,16 @@ CLOUDS = {
         rf"PNOA_2023_CANAR_{_SQUARE}_H28_NPC02\.laz",
         _by_hand,
         top=True,
+    ),
+    # The points that a survey made up (16, 17 and 19) are for models of the ground: as
+    # tops they would be holes in the roofs over them. Those of 18 are on water, and 30
+    # is noise.
+    "TH-2010-2013": Product(
+        _UTM_32,
+        rf"las_{_SQUARE}_1_th_2010-2013\.laz",
+        _by_hand,
+        ground=(2, 18, 20),
+        noise=(16, 17, 19, 30),
     ),
     # Made from the pictures of the photo: the lidar of Czechia has one point for some
     # four square metres, too few for its buildings.

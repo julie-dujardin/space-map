@@ -5,6 +5,8 @@ On disk, under ``sources/textures/launch-sites/<site>/``::
     sentinel2-<tiles>/<quarter>-<bands>.npy
         int16 reflectance * 10 000 on those tiles of level 11, with the name
         of the cap before them where they are on one
+    <collection>-<year>/
+        the files of a photo that a person saves, as its host has a captcha
     <collection>-<year>-<level>/colour/<column>_<row>.tif
         one tile of level 14 of the photo at its finest level: red, green,
         blue, and 0 where the photo has no data
@@ -425,7 +427,13 @@ class Sources:
         ground = Box.of_tiles(
             BLOCK_LEVEL, min(columns), min(rows), max(columns), max(rows)
         )
-        read = aerial.reader(self.photo, client, ground)
+        photo = self.photo
+        if photo.saved:
+            read = aerial.saved(
+                photo, self._folder / f"{photo.collection}-{photo.year}"
+            )
+        else:
+            read = aerial.reader(photo, client, ground)
 
         def fetch(block: tuple[int, int]) -> None:
             tile = Box.of_tiles(BLOCK_LEVEL, *block, *block)
