@@ -80,6 +80,7 @@ _LATER = {
     "older_lidar",
     "day",
     "leans",
+    "crowns",
     "shadows",
     "heights",
     "moved",

@@ -67,6 +67,12 @@ class Trees:
         site = self.survey.site
         return site.frames(site.structures.flights[0])
 
+    def _leans(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+        if known := self.survey.site.structures.flights[0].crowns:
+            east = np.interp(lon, *np.transpose(known))
+            return np.stack([east, np.zeros_like(east)], -1)
+        return self._frames.lean(lon, lat)
+
     def tiles(self, level: int) -> Iterator[tuple[tuple[int, int], Draped]]:
         """The surface of each tile of ``level`` on the block with trees."""
         box = self.survey.box
@@ -134,8 +140,7 @@ class Trees:
         # The photo shows a crown to the side of its foot, but `canopy` has it
         # where a picture does.
         if self.survey.site.structures.lidar:
-            lean = self._frames.lean(lon.ravel(), lat.ravel())
-            shown = points + lean * tall[:, None]
+            shown = points + self._leans(lon.ravel(), lat.ravel()) * tall[:, None]
         triangles = _triangles(squares, heights)
         edges = _edges(squares)
         under = edges + len(points)

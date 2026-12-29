@@ -920,6 +920,19 @@ class TestTrees:
         assert leans.max() == pytest.approx(5, abs=0.6)
         assert leans.min() == pytest.approx(0, abs=0.6)
 
+    def test_lean_as_their_own_crowns_say(self, survey, land):
+        def shown() -> np.ndarray:
+            return np.concatenate([p.lon for _, p in Trees(survey, land).tiles(16)])
+
+        before = shown()
+        west, _, east, _ = CELLS.bounds
+        structures = survey.site.structures
+        first = replace(structures.flights[0], crowns=((west, -0.2), (east, -0.2)))
+        survey.site.structures = replace(structures, flights=(first,))
+        # From half a metre east to a fifth of one west, for each of the 10 metres.
+        moved = (shown() - before) / CELLS.degrees * CELLS.metres * CELLS.shrink
+        assert moved.min() == pytest.approx(-7, abs=0.6)
+
     def test_without_lidar_they_lie_where_the_model_has_them(self, survey, land):
         leaning = np.concatenate([p.lon for _, p in Trees(survey, land).tiles(16)])
         survey.site.structures = replace(survey.site.structures, lidar=None)

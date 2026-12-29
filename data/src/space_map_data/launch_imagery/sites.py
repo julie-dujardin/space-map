@@ -33,6 +33,7 @@ from .structures.config import (
     HONEYSUCKLE_CREEK,
     KITT_PEAK,
     LICK,
+    LOWELL_DISCOVERY_TELESCOPE,
     MAHIA,
     MASSEYS,
     MAUNAKEA,
@@ -950,6 +951,13 @@ _WITHOUT_PAD = (
         _nrw(2025, ("Q2",)),
         TIRA,
         host="effelsberg",
+    ),
+    ImagerySite(
+        "lowell-discovery-telescope",
+        "Lowell Discovery Telescope",
+        ((-111.42233, 34.74439),),
+        _naip(2025, 16, 0.6, ("Q2",)),
+        LOWELL_DISCOVERY_TELESCOPE,
     ),
 )
 

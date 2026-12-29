@@ -50,6 +50,11 @@ class Flight:
     # pictures do not tell: the beams of a tower are too thin, and a seam can be
     # between neighbours.
     leans: tuple[tuple[str, float, float], ...] = ()
+    # Without seams: longitudes from west to east, with the metres east that crowns
+    # of trees lie there from their feet for a metre of height, as the green of the
+    # picture says. Between two of them it changes evenly. For a wood that leans less
+    # than its buildings, as the picture was laid on it, or that has few of them.
+    crowns: tuple[tuple[float, float], ...] = ()
     # The same: places in degrees, with the metres east and north that a shadow
     # falls there for a metre of height, where too few heights are known for the
     # pictures to say it. The nearest one counts.
@@ -2219,6 +2224,61 @@ TIRA = Structures(
         ),
     ),
     tree_m=28,
+    fitted=True,
+    hilly=True,
+)
+
+LOWELL_DISCOVERY_TELESCOPE = Structures(
+    lidar="AZ_Coconino_B1_2019",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 6238, 5026, 6246, 5032),
+    flights=(
+        Flight(
+            2025,
+            day="2025-06-14",
+            leans=(("9805338b-1557-4512-acac-479adf2cc28f", -0.33, 0),),
+            crowns=(
+                (-111.452, 0.37),
+                (-111.4371, 0.51),
+                (-111.4369, -0.5),
+                (-111.38, 0.19),
+            ),
+            # The sun at 14:00 there, from the shadow of the telescope.
+            shadows=((-111.4223, 34.7444, 0.4, 0.17),),
+        ),
+        Flight(
+            2023,
+            Seams("2023_Arizona_Image_Dates", _ARIZONA),
+            height_km=7.5,
+            exposures=True,
+            east_west=True,
+            cost=0.3,
+        ),
+        Flight(2021, Seams("Seamlines_AZ4_2021", _ARIZONA), height_km=5.25, cost=0.5),
+        Flight(
+            2019,
+            Seams("AZ_Seamlines2019", _ARIZONA),
+            height_km=6.5,
+            off_km=-0.4,
+            cost=0.7,
+        ),
+    ),
+    # Its enclosure has eight sides.
+    cones=(
+        Cone(
+            "9805338b-1557-4512-acac-479adf2cc28f",
+            (-111.422328, 34.744392),
+            sides=8,
+            foot=21,
+            top=8,
+            start=17.3,
+            height=23.3,
+            turn=19.8,
+        ),
+    ),
+    tree_m=35,
+    steady=True,
     fitted=True,
     hilly=True,
 )
