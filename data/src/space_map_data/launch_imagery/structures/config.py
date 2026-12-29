@@ -3933,3 +3933,24 @@ TORUN = Structures(
     fitted=True,
     hilly=True,
 )
+
+BOROWIEC = Structures(
+    lidar="laser_pl-2024",
+    area=(Box.of_tiles(14, 17937, 3432, 17939, 3434),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17933, 3430, 17943, 3437),
+    flights=(Flight(2025, day="2025-04-26"),),
+    # On the map, not in the lidar.
+    bare=(
+        "8e2aafa1-c2ff-482f-8041-6ddfffbc8ce6",
+        "c67ba642-238e-4418-beb2-435d84d1b2b9",
+    ),
+    moved=(
+        ("a47ee941-247c-4ebf-a24d-af8040803134", 1.3, 0.3, 5.4),
+        ("8429bd4e-8de6-4075-aef9-128bb8594143", -1.2, 0),
+        ("7636db4e-3f41-4234-a148-8e3f1d2028b0", 4.6, 4),
+    ),
+    tree_m=36,
+    fitted=True,
+    hilly=True,
+)

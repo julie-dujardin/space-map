@@ -27,6 +27,7 @@ from .structures.config import (
     APACHE_POINT,
     ARECIBO,
     BIG_BEAR,
+    BOROWIEC,
     CANBERRA_DSCC,
     CAPE_CANAVERAL,
     DAVID_DUNLAP,
@@ -1161,6 +1162,13 @@ _WITHOUT_PAD = (
         ),
         _gugik(2025, ("Q3",)),
         TORUN,
+    ),
+    ImagerySite(
+        "borowiec",
+        "Borowiec Astrogeodynamic Observatory",
+        ((17.0746, 52.277),),
+        _gugik(2025, ("Q2",)),
+        BOROWIEC,
     ),
 )
 
