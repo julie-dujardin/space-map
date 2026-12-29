@@ -78,6 +78,9 @@ filterwarnings = ["default::ResourceWarning"]
 # and which CI does not have. `pytest -m data` runs them.
 markers = ["data: checks the real data, not the code"]
 addopts = "-m 'not data'"
+# /tmp is in RAM, and one run of the imagery tests writes over 1 GB.
+tmp_path_retention_policy = "failed"
+tmp_path_retention_count = 1
 
 [tool.ruff.lint]
 # A batch logs the item that failed and goes on, so those handlers catch
