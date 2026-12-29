@@ -47,6 +47,7 @@ from .structures.config import (
     MOUNT_STROMLO,
     MOUNT_WILSON,
     PALOMAR,
+    SAUVERNY,
     SNOLAB,
     STARBASE,
     STOCKERT,
@@ -1021,6 +1022,17 @@ _WITHOUT_PAD = (
         _swissimage(2024, 0.1, ("Q2",)),
         ZIMMERWALD,
         host="jungfraujoch",
+    ),
+    ImagerySite(
+        "sauverny",
+        "Geneva Observatory",
+        (
+            # The buildings, then the dome in the clearing.
+            (6.13396, 46.30834),
+            (6.13497, 46.30918),
+        ),
+        _swissimage(2026, 0.1, ("Q2",)),
+        SAUVERNY,
     ),
 )
 

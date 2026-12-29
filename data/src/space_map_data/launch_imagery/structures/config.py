@@ -2645,3 +2645,26 @@ ZIMMERWALD = Structures(
     joined=True,
     steep=True,
 )
+
+SAUVERNY = Structures(
+    lidar="swisssurface3d-2025",
+    area=(Box.of_tiles(14, 16941, 3975, 16943, 3977),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16937, 3973, 16947, 3980),
+    # Nobody says the day: the sun was as high and as far east as on it at 11:08.
+    flights=(Flight(2026, day="2026-04-12"),),
+    # A frame of beams in the shape of a dome, over red panels.
+    towers=(Tower("ea868961-fcc4-4401-b300-f512a9aacc18", height=15, taper=0.75),),
+    moved=(("ea868961-fcc4-4401-b300-f512a9aacc18", -0.8, 0.5),),
+    # A place to park.
+    bare=("89139d1b-c707-4c5e-8791-ea5088b766e9",),
+    unmapped_domes=(
+        ("Dome in the clearing", 6.1349691, 46.3091677, 7),
+        ("Dome of Astrotech", 6.1334618, 46.3087527, 7),
+    ),
+    tree_m=34,
+    fitted=True,
+    hilly=True,
+    joined=True,
+    steep=True,
+)
