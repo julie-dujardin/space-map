@@ -172,7 +172,7 @@ class Site:
 
     @cached_property
     def terrain(self) -> Terrain:
-        return Terrain(self.structures.mapped, self.on_map)
+        return Terrain(self.structures.mapped, self.on_map, self.structures.steep)
 
     def round(self, spot: Stood) -> shapely.Polygon:
         """The ground under a dish, on the plane."""

@@ -17,6 +17,8 @@ import numpy as np
 import shapely
 from rasterio.features import rasterize, shapes, sieve
 from scipy import ndimage
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from shapely import Point, Polygon
 
 from ..grid import TILE, Box, to_linear
@@ -50,6 +52,8 @@ log = logging.getLogger(__name__)
 _SIMPLE_M = 0.15
 # A water tower is drawn in place of what is mapped this near to it.
 _WATER_TOWER_M = 14
+# Metres between two buildings that touch, as outlines are drawn.
+_TOUCH_M = 0.5
 # Roofs of one building: the step of their heights, and the least height and
 # area of one.
 _STEP_M, _LEAST_M, _LEAST_M2 = 0.25, 1.8, 8
@@ -213,6 +217,36 @@ class Buildings:
                 return float(pad.heights(points)[0])
         return float(self.terrain.ground(points)[0])
 
+    @cached_property
+    def _largest(self) -> np.ndarray:
+        """The index of the largest building of those that touch, for each."""
+        rows = self.survey.site.buildings
+        shapes = [self.terrain.flat(row["geometry"]) for row in rows]
+        pairs = shapely.STRtree(shapes).query(
+            shapes, predicate="dwithin", distance=_TOUCH_M
+        )
+        links = coo_matrix((np.ones(len(pairs[0])), pairs), (len(rows), len(rows)))
+        count, group = connected_components(links)
+        largest = np.zeros(count, int)
+        up = np.argsort(shapely.area(shapes), kind="stable")
+        largest[group[up]] = up
+        return largest[group]
+
+    def _foot_of(self, number: int, place: Point) -> float:
+        """`_foot` at a ``place`` of a building, which can be ``joined`` to others."""
+        survey = self.survey
+        if not survey.site.structures.joined:
+            return self._foot(place)
+        first = self._largest[number]
+        own, others = (survey.owner == at for at in (number, first))
+        if first == number or not own.any() or not others.any():
+            return self._foot(place)
+        if not survey.known[own | others].all():
+            return self._foot(place)
+        shape = self.terrain.flat(survey.site.buildings[first]["geometry"])
+        up = survey.ground[own].mean() - survey.ground[others].mean()
+        return self._foot(shape.representative_point()) + float(up)
+
     def _thing(self, shape: shapely.Geometry, area: float, height: float) -> Thing:
         lon, lat = self.terrain.shown(shapely.get_coordinates(shape)[0])
         return Thing((float(lon), float(lat)), area, height)
@@ -306,7 +340,7 @@ class Buildings:
             return
         for outline in polygons(row["geometry"]):
             flat = self.terrain.flat(outline)
-            foot = self._foot(flat.representative_point())
+            foot = self._foot_of(number, flat.representative_point())
             # What the lidar has on such a one was there before.
             before = empty or site.raised[number] or site.renewed[number]
             if dome := None if before else self._dome(number, flat):

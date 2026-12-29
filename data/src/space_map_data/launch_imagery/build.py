@@ -115,6 +115,8 @@ _LATER = {
     "radomes",
     "dark",
     "narrow",
+    "joined",
+    "steep",
 }
 
 

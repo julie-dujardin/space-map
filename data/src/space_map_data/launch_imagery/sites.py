@@ -29,6 +29,7 @@ from .structures.config import (
     CANBERRA_DSCC,
     CAPE_CANAVERAL,
     EFFELSBERG,
+    GORNERGRAT,
     GREEN_BANK,
     HALEAKALA,
     HONEYSUCKLE_CREEK,
@@ -988,6 +989,13 @@ _WITHOUT_PAD = (
         ((-78.07275, 45.9555),),
         _ontario("ALGONQUIN2015", 2015, 0.2, ("Q2",)),
         ALGONQUIN,
+    ),
+    ImagerySite(
+        "gornergrat",
+        "Gornergrat Observatory",
+        ((7.78358, 45.9834),),
+        _swissimage(2023, 0.25, ("Q3",)),
+        GORNERGRAT,
     ),
 )
 

@@ -290,7 +290,7 @@ class Structures:
     annexed: tuple[str, ...] = ()
     # Settlements of low houses under tall trees, whose crowns the lidar has.
     wooded: tuple[Box, ...] = ()
-    # Metres of the tallest tree in the lidar, where they are over the usual 25.
+    # Metres of the tallest tree in the lidar, where they are not the usual 25.
     tree_m: float = 0
     # Whether nothing was built or cleared around its buildings between the flights: a
     # forest looks changed in each of them.
@@ -323,6 +323,12 @@ class Structures:
     domes: bool = False
     # Whether wide buildings have narrow towers, such as the headframe of a mine.
     narrow: bool = False
+    # Whether buildings that touch keep the heights of the lidar over each other. On a
+    # ridge the ground of the renderer has metres more under one than under the next.
+    joined: bool = False
+    # Whether the buildings and trees stand on the triangles that the renderer draws.
+    # Those cut 10 m and more off a ridge.
+    steep: bool = False
 
     @property
     def given(self) -> dict[str, float]:
@@ -2508,4 +2514,32 @@ ALGONQUIN = Structures(
     fitted=True,
     hilly=True,
     domes=True,
+)
+
+GORNERGRAT = Structures(
+    lidar="swisssurface3d-2021",
+    older_lidar="swisssurface3d-2022",
+    area=(Box.of_tiles(14, 17091, 4005, 17093, 4007),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17087, 4003, 17096, 4009),
+    flights=(
+        Flight(
+            2023,
+            day="2023-09-07",
+            leans=(("b1dad9da-b31e-4793-b956-fd2f04121047", 0, 0.16),),
+            # The sun at 12:38 there, from the shadow of the south dome.
+            shadows=((7.7836, 45.9834, -0.28, 0.832),),
+        ),
+    ),
+    # The north dome and the south one.
+    moved=(
+        ("60adddfa-dba5-4177-b250-c9a3f2fa7b88", 0, 0.4, 8.4),
+        ("539df604-6f7b-444e-af16-85bc9ceb9f61", 0, 0, 9.2),
+    ),
+    # Too high up for trees: what passes for them is rock and ice.
+    tree_m=1,
+    fitted=True,
+    hilly=True,
+    joined=True,
+    steep=True,
 )
