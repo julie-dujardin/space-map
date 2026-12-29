@@ -14,9 +14,10 @@ import logging
 import math
 import os
 import time
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
+from queue import SimpleQueue
 
 import orjson
 from PIL import Image
@@ -95,16 +96,20 @@ def _dir_bytes(path: str) -> tuple[int, list[str]]:
 
 def tree_bytes(root: Path) -> int:
     """Bytes of the files below ``root``. A link is not a file of the tree.
-    Directories are read in threads: on the NAS mount each is a round trip."""
+    Directories are read in threads: on the NAS mount each is a round trip.
+    A source can have hundreds of thousands of them, so the cost of a step must
+    not grow with the number that waits."""
     total = 0
+    pending = 0
+    dirs = [str(root.resolve(strict=True))]
+    done: SimpleQueue[Future[tuple[int, list[str]]]] = SimpleQueue()
     with ThreadPoolExecutor(_WALK_THREADS) as pool:
-        running = {pool.submit(_dir_bytes, str(root.resolve(strict=True)))}
-        while running:
-            done, running = wait(running, return_when=FIRST_COMPLETED)
-            for future in done:
-                size, dirs = future.result()
-                total += size
-                running |= {pool.submit(_dir_bytes, d) for d in dirs}
+        while dirs or pending:
+            for path in dirs:
+                pool.submit(_dir_bytes, path).add_done_callback(done.put)
+            pending += len(dirs) - 1
+            size, dirs = done.get().result()
+            total += size
     return total
 
 
