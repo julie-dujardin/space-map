@@ -2484,6 +2484,8 @@ MOUNT_LEMMON = Structures(
     tree_m=40,
     fitted=True,
     hilly=True,
+    # A tree that was felled after the lidar.
+    stood=(Stood(2021, -110.788784, 32.442513, across=8, height=8),),
 )
 
 DAVID_DUNLAP = Structures(
