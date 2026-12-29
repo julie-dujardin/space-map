@@ -3516,3 +3516,109 @@ TABLE_MOUNTAIN = Structures(
     hilly=True,
     joined=True,
 )
+
+GODDARD_GEOPHYSICAL_OBSERVATORY = Structures(
+    lidar="USGS_LPC_MD_VA_Sandy_NCR_2014_LAS_2015",
+    area=None,
+    mapped=Box.of_tiles(14, 9386, 4636, 9395, 4643),
+    flights=(
+        Flight(
+            2023, Seams("2023_Maryland_Image_Dates", "America/New_York"), height_km=5
+        ),
+        Flight(2021, Seams("Seamlines_MD24_2021", "America/New_York"), height_km=6.5),
+        Flight(
+            2018,
+            Seams("Maryland2018Seamlines", "America/New_York"),
+            height_km=5.5,
+            off_km=0.1,
+        ),
+        Flight(2017, Seams("MD2017_Seamlines", "America/New_York"), height_km=8),
+    ),
+    # From where the lidar has their edges.
+    moved=(
+        ("accd9b15-91cd-4668-a786-454a169cd04e", 0.3, -0.9, 7.6),
+        ("cd2a1c1b-f40b-4470-bc68-95432637b5db", 0.2, -0.8, 5.8),
+        ("64f46d6c-f442-411a-b3a4-29a1c8f77f00", 0.1, -0.9, 5.6),
+        ("d7210244-30c8-4d5d-bac9-5a5de2db89da", -0.2, -0.7, 3.8),
+        # The 48-inch telescope.
+        ("6198c73e-31f7-424d-aab1-87ac07d79b11", 6.5, 1.5, 9.4),
+        ("39f4d2ff-ea13-4c45-aaac-e9722994a4bd", 0.2, -3.3, 6.6),
+        ("fa99b62d-3437-4738-a6bf-fa1afa47d0ed", -1.6, 0),
+        ("c47e1f10-471a-4ba6-a34a-1027785963cd", 0, -0.2, 6.2),
+        ("5dfe8321-70d7-40a2-a382-91dc937ff442", 0.2, -0.3, 5.2),
+    ),
+    annexed=(
+        "6198c73e-31f7-424d-aab1-87ac07d79b11",
+        "39f4d2ff-ea13-4c45-aaac-e9722994a4bd",
+    ),
+    unmapped_domes=(("Radome by the road", -76.827017, 39.021421, 4.7),),
+    # Newer than the lidar: their size and height are from the photos.
+    radomes=(
+        Radome(
+            "fa99b62d-3437-4738-a6bf-fa1afa47d0ed",
+            (-76.827922, 39.02071),
+            across=4.9,
+            top=6.3,
+            roof=3.2,
+        ),
+        Radome(
+            "c47e1f10-471a-4ba6-a34a-1027785963cd",
+            (-76.826703, 39.02075),
+            across=6.2,
+            top=3.6,
+            roof=0.5,
+        ),
+        Radome(
+            "5dfe8321-70d7-40a2-a382-91dc937ff442",
+            (-76.826907, 39.020614),
+            across=5.2,
+            top=3.1,
+            roof=0.5,
+        ),
+        Radome(
+            "Radome by the road",
+            (-76.827017, 39.021421),
+            across=4.7,
+            top=4,
+            roof=0.4,
+        ),
+    ),
+    by_eye=(
+        ("fa99b62d-3437-4738-a6bf-fa1afa47d0ed", 3.2),
+        ("c47e1f10-471a-4ba6-a34a-1027785963cd", 3.6),
+        ("5dfe8321-70d7-40a2-a382-91dc937ff442", 3.1),
+        ("Radome by the road", 4),
+    ),
+    # DSN's 34 m antenna stands in for the 12 m one, tipped as in the photo, and for
+    # the 5 m one.
+    models=(
+        Model(
+            _DSN_34M,
+            -76.8273,
+            39.02201,
+            height=None,
+            heading=90,
+            scale=12 / 34,
+            tip=30,
+        ),
+        Model(_DSN_34M, -76.82654, 39.02192, height=None, heading=0, scale=5.5 / 34),
+    ),
+    stood=(
+        *(
+            Stood(year, lon, 39.02201 if across > 10 else 39.02192, across, height)
+            for year in (2023, 2021, 2018, 2017)
+            for lon, across, height in ((-76.82728, 14, 13), (-76.82654, 6.5, 6))
+        ),
+        # In the lidar, these are no trees: two trailers and a mast, gone since.
+        Stood(2017, -76.828027, 39.020692, across=17, height=5),
+        Stood(2017, -76.82775, 39.021265, across=6, height=11),
+    ),
+    # Two huts whose outlines have crowns alone.
+    wooded=(
+        Box.over(16, -76.82779, 39.02137, -76.82769, 39.02144),
+        Box.over(16, -76.82808, 39.02118, -76.82798, 39.02125),
+    ),
+    tree_m=32,
+    fitted=True,
+    hilly=True,
+)

@@ -31,6 +31,7 @@ from .structures.config import (
     CAPE_CANAVERAL,
     DAVID_DUNLAP,
     EFFELSBERG,
+    GODDARD_GEOPHYSICAL_OBSERVATORY,
     GORNERGRAT,
     GREEN_BANK,
     HALEAKALA,
@@ -1103,6 +1104,13 @@ _WITHOUT_PAD = (
         _naip(2024, 16, 0.6, ("Q2", "Q3")),
         TABLE_MOUNTAIN,
         host="mount-wilson",
+    ),
+    ImagerySite(
+        "goddard-geophysical-observatory",
+        "Goddard Geophysical and Astronomical Observatory",
+        ((-76.827, 39.0217),),
+        _naip(2023, 16, 0.3, ("Q3",)),
+        GODDARD_GEOPHYSICAL_OBSERVATORY,
     ),
 )
 
