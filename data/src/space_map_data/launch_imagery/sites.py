@@ -38,6 +38,7 @@ from .structures.config import (
     KITT_PEAK,
     LICK,
     LOWELL_DISCOVERY_TELESCOPE,
+    MAGDALENA_RIDGE,
     MAHIA,
     MASSEYS,
     MAUNAKEA,
@@ -1045,6 +1046,18 @@ _WITHOUT_PAD = (
         ((-116.92129, 34.25835),),
         _naip(2024, 16, 0.6, ("Q3",)),
         BIG_BEAR,
+    ),
+    ImagerySite(
+        "magdalena-ridge",
+        "Magdalena Ridge Observatory",
+        (
+            (-107.18560, 33.97828),
+            (-107.18935, 33.98487),
+            (-107.18129, 33.97528),
+        ),
+        _naip(2024, 16, 0.3, ("Q2",)),
+        MAGDALENA_RIDGE,
+        host="vla",
     ),
 )
 
