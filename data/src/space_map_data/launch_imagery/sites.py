@@ -23,6 +23,7 @@ from space_map_data.utils.paths import SOURCES_POSITION_DIR
 from .cap import CapBox
 from .grid import CAP_LAT, DEGREE_M, TILE, Box, shrunk
 from .structures.config import (
+    ALGONQUIN,
     APACHE_POINT,
     ARECIBO,
     CANBERRA_DSCC,
@@ -980,6 +981,13 @@ _WITHOUT_PAD = (
         ((-81.1869, 46.4719),),
         _ontario("COOP2021", 2021, 0.2, ("Q2",)),
         SNOLAB,
+    ),
+    ImagerySite(
+        "algonquin",
+        "Algonquin Radio Observatory",
+        ((-78.07275, 45.9555),),
+        _ontario("ALGONQUIN2015", 2015, 0.2, ("Q2",)),
+        ALGONQUIN,
     ),
 )
 

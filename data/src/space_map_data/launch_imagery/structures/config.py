@@ -358,6 +358,9 @@ _CANBERRA_DISHES = _DSS_43, _DSS_34, _DSS_35, _DSS_36, _DSS_45, _DSS_46, _GRTS
 # Metres in a degree of longitude there.
 _CANBERRA_DEGREE_M = 90_800
 
+# The foot of the dish of 46 m, and where it faces in the photo.
+_ARO, _ARO_FACING = (-78.072723, 45.955498), 101
+
 CAPE_CANAVERAL = Structures(
     lidar="FL_Peninsular_FDEM_Brevard_2018",
     area=None,
@@ -2434,4 +2437,75 @@ SNOLAB = Structures(
     hilly=True,
     domes=True,
     narrow=True,
+)
+
+ALGONQUIN = Structures(
+    lidar="fri_spl-2019",
+    area=(Box.of_tiles(14, 9276, 4008, 9278, 4010),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 9273, 4005, 9282, 4012),
+    flights=(
+        Flight(
+            2015,
+            # That of its strips in the index of Ontario.
+            day="2015-05-06",
+            # Of the rim of the dish, then as far as the offices are from there to
+            # the middle of the strip, which goes east and west.
+            leans=(
+                ("2cd75bda-4dc4-495c-a4d3-71d60358c95e", 0, -0.25),
+                ("36404646-af13-4b00-bbbb-d1e580a42032", 0, -0.25),
+                ("4f2e6cf0-7c1b-4c07-9a08-312bc9e2a0ec", 0, -0.25),
+                ("62ac09f8-4126-4f0a-b222-c0db1a7299dc", 0, -0.25),
+                ("12bb6fd9-c835-4cdb-a72f-6e3e32b2bc52", 0, -0.17),
+                ("29bd57ec-ea14-423e-a7f2-a9c6c3a02e30", 0, -0.17),
+                ("5120acef-181c-4440-9e21-7ed903536891", 0, -0.17),
+                ("c2f03655-ff96-48f1-a08b-6ffab3d6cf9f", 0, -0.17),
+                ("f8125aa3-f1e6-4506-a2ce-cd045ab8f805", 0, -0.17),
+            ),
+            # That of the dish. The sun at 11:11 there.
+            shadows=((*_ARO, -0.6, 0.515),),
+        ),
+    ),
+    # DSN's 70 m antenna stands in for it, with the axes at the same height.
+    models=(
+        Model(
+            _DSN_70M,
+            *_ARO,
+            height=None,
+            heading=_ARO_FACING - 90,
+            scale=46 / 70,
+            tip=64,
+        ),
+    ),
+    stood=(
+        # Its mount, its receivers, and the dish in rows from its upper edge down.
+        Stood(2015, *_ARO, across=17, height=28),
+        Stood(2015, *_behind(*_ARO, _ARO_FACING, -22), across=6, height=35),
+        *(
+            Stood(
+                2015,
+                *_behind(*_behind(*_ARO, _ARO_FACING, -ahead), _ARO_FACING - 90, side),
+                across=8,
+                height=height,
+            )
+            for ahead, half, height in (
+                (4, 12, 46),
+                (8, 18, 38),
+                (12, 18, 30),
+                (16, 18, 22),
+                (20, 12, 14),
+            )
+            for side in range(-half, half + 1, 6)
+        ),
+        # In the lidar, these are no trees: it faces 82 degrees there. Then two
+        # smaller dishes, one of which stays in the photo, and a third.
+        Stood(2019, *_behind(*_ARO, 82, -8), across=52, height=48),
+        Stood(2019, -78.070276, 45.955575, across=14, height=8),
+        Stood(2019, -78.070133, 45.955568, across=13, height=16),
+        Stood(2019, -78.070456, 45.955563, across=9, height=7),
+    ),
+    tree_m=42,
+    fitted=True,
+    hilly=True,
+    domes=True,
 )
