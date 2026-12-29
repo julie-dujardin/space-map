@@ -26,6 +26,7 @@ POTSDAM = Box.over(14, 13.0635, 52.3788, 13.0637, 52.379)
 FIGL = Box.over(14, 15.9207, 48.0825, 15.9209, 48.0826)
 BERGEDORF = Box.over(14, 10.241, 53.4804, 10.2411, 53.4805)
 ESOC = Box.over(14, 8.6227, 49.8711, 8.6228, 49.8712)
+GEO600 = Box.over(14, 9.8083, 52.2458, 9.8084, 52.2459)
 NOTHING = np.array([], object)
 
 
@@ -346,6 +347,50 @@ class TestPhotos:
         assert colour[:3].min() > 170
         assert all(day.isdigit() for day in days)
 
+    def test_a_photo_of_lower_saxony_is_cut_from_its_file(self, tmp_path, monkeypatch):
+        """Files of two by two kilometres, on both sides of a border between them."""
+        product = PHOTOS[sites.LOWER_SAXONY]
+        ground = Box.over(14, 9.79, 52.2458, 9.8084, 52.2459)
+        squares = [(2 * x, 2 * y) for x, y in sorted(product.squares(ground))]
+        names = []
+        for number, (east, north) in enumerate(squares):
+            for year in (2022, 2025):
+                names.append(f"dop20rgbi_32_{east}_{north}_2_ni_{year}-03-07.tif")
+                colours = np.array([50 + number, 60, 70, year % 100], np.uint8)
+                with rasterio.open(
+                    tmp_path / names[-1],
+                    "w",
+                    driver="GTiff",
+                    width=500,
+                    height=500,
+                    count=4,
+                    dtype="uint8",
+                    crs=product.crs,
+                    transform=from_origin(east * 1000, (north + 2) * 1000, 4, 4),
+                ) as file:
+                    file.write(
+                        np.ones((4, 500, 500), np.uint8) * colours[:, None, None]
+                    )
+        opened, read = rasterio.open, []
+
+        def local(path, *mode, **how):
+            if isinstance(path, str) and path.startswith("/vsicurl/"):
+                path = tmp_path / path.rpartition("/")[2]
+                read.append(path.name)
+            return opened(path, *mode, **how)
+
+        monkeypatch.setattr(rasterio, "open", local)
+        client = _client(_swisstopo(*names))
+        client.headers["User-Agent"] = "agent"
+        photo = sites._lower_saxony(2025, ("Q1",))
+        colour, infrared = aerial.reader(photo, client, ground)(ground)
+        assert read == [name for name in names if "2025" in name]
+        assert colour[3].all()
+        # Each pixel has the colour of the file that it is said to be from.
+        assert (colour[0] == colour[3] + 49).all()
+        assert len(np.unique(colour[3])) == len(squares) > 1
+        assert (infrared[1] == 25).all()
+
     def test_a_flight_of_austria_is_one_file(self):
         photo = sites._bev("bev-2023250", 2023, ("Q3",))
         assert not photo.has_infrared
@@ -528,6 +573,36 @@ class TestClouds:
         assert ".tfw" not in link
         with laspy.open(io.BytesIO(content)) as file:
             assert file.header.point_count == 2_000_000
+
+    def test_the_models_of_lower_saxony_are_from_two_services(self):
+        ((east, north),) = CLOUDS["dom1_ni"].squares(GEO600)
+        place = f"32_{east}_{north}_1_ni_2016"
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            kind = request.url.host.partition(".")[0]
+            return _swisstopo(f"{kind}1_{place}.tif")(request)
+
+        with _client(answer) as client:
+            listed = lidar.listing(client, "dom1_ni", [GEO600], NOTHING)
+        assert listed["links"] == {
+            f"dom1_32_{east}_{north}_1_ni": f"https://host/dom1_{place}.tif"
+            f"|https://host/dgm1_{place}.tif#{east}_{north}"
+        }
+
+    def test_a_height_model_can_end_in_its_square(self, tmp_path, monkeypatch):
+        ((east, north),) = CLOUDS["dom1_ni"].squares(GEO600)
+        path = tmp_path / "south.tif"
+        path.write_bytes(_heights((east, north), np.full((400, 1000), 90.0)))
+        opened = rasterio.open
+        monkeypatch.setattr(rasterio, "open", lambda _: opened(path))
+        name = f"32_{east}_{north}_1_ni_2016.tif"
+        link = f"https://host/dom1_{name}|https://host/dgm1_{name}#{east}_{north}"
+        listed = {"dataset": "dom1_ni", "links": {"node": link}}
+        with _client(_swisstopo()) as client:
+            content = lidar.fetch(client, "dom1_ni", listed, "node")
+        with laspy.open(io.BytesIO(content)) as file:
+            assert file.header.point_count == 2 * 400 * 1000
+            assert file.header.maxs[1] == north * 1000 + 399.5
 
     @pytest.mark.parametrize(
         ("dataset", "file"),

@@ -15,6 +15,7 @@
   states of Germany. That of Bavaria has no near infrared.
 - The LGV of Hamburg has them in archives of a district, with near infrared, and the
   HVBG of Hesse in archives of a town, without it.
+- The LGLN of Lower Saxony has files of 2 km, with near infrared.
 - The BEV of Austria has a file for a whole flight, with its near infrared in
   another, which is not read.
 - Ontario has an image service with the photos of many projects, with near infrared.
@@ -57,6 +58,7 @@ from rasterio.shutil import copy  # ty: ignore[unresolved-import]
 from rasterio.transform import from_origin
 from rasterio.vrt import WarpedVRT
 from rasterio.warp import reproject, transform_bounds
+from rasterio.windows import from_bounds
 
 from space_map_data.download.downloader import DownloadError, transient_wait
 from space_map_data.utils.paths import CACHE_DIR
@@ -435,6 +437,9 @@ def _kilometres(photo: Photo, client: httpx.Client, ground: Box) -> Files:
     def files(tile: Box) -> Iterator[Source | tuple[Source, Source]]:
         for square in sorted(product.squares(tile) & newest.keys()):
             link = newest[square]
+            if product.raw:
+                yield _cut(link, photo, tile, client.headers["User-Agent"])
+                continue
             found: list[Source] = [link]
             if product.apart and photo.has_infrared:
                 found.append(link.replace("rgb", "cir").replace("RGB", "CIR"))
@@ -546,21 +551,54 @@ def _bordered(path: Path) -> None:
         bands, kinds = source.read(), source.colorinterp
         crs, transform = source.crs, source.transform
     seen = ~_empty((bands == 0).all(0))
+    bands = np.concatenate([bands, 255 * seen[None].astype(np.uint8)])
+    kinds = *kinds, ColorInterp.alpha
+    path.write_bytes(_tiff(bands, kinds, crs=crs, transform=transform))
+
+
+def _tiff(bands: np.ndarray, kinds: tuple[ColorInterp, ...], **where) -> bytes:
+    """A file of some bands, with what says ``where`` they are."""
     count, height, width = bands.shape
-    with rasterio.open(
-        path,
-        "w",
-        driver="GTiff",
-        width=width,
-        height=height,
-        count=count + 1,
-        dtype="uint8",
-        crs=crs,
-        transform=transform,
-        tiled=True,
-    ) as file:
-        file.colorinterp = (*kinds, ColorInterp.alpha)
-        file.write(np.concatenate([bands, 255 * seen[None].astype(np.uint8)]))
+    with MemoryFile(ext="tif") as tiff:
+        with tiff.open(
+            driver="GTiff",
+            width=width,
+            height=height,
+            count=count,
+            dtype="uint8",
+            tiled=True,
+            **where,
+        ) as file:
+            file.colorinterp = kinds
+            file.write(bands)
+        return tiff.read()
+
+
+def _cut(link: str, photo: Photo, tile: Box, agent: str) -> io.BytesIO:
+    """What a TIFF at a host has on a tile."""
+    with (
+        rasterio.Env(
+            GDAL_HTTP_USERAGENT=agent,
+            **{**GDAL, "GDAL_HTTP_MAX_TOTAL_CONNECTIONS": 1},
+        ),
+        rasterio.open(f"/vsicurl/{link}", **_half(photo, tile)) as source,
+    ):
+        west, south, east, north = transform_bounds(tile.crs, source.crs, *tile.bounds)
+        # What the resampling reads beside the tile.
+        pad = 8 * source.res[0]
+        window = from_bounds(
+            west - pad, south - pad, east + pad, north + pad, source.transform
+        )
+        window = window.round_offsets().round_lengths()
+        window = window.crop(source.height, source.width)
+        content = _tiff(
+            source.read(window=window),
+            source.colorinterp,
+            crs=source.crs,
+            transform=source.window_transform(window),
+            nodata=source.nodata,
+        )
+    return io.BytesIO(content)
 
 
 def _empty(flat: np.ndarray) -> np.ndarray:
@@ -577,15 +615,19 @@ def _flight(photo: Photo, _client: httpx.Client, _ground: Box) -> Files:
     return lambda _tile: iter([link])
 
 
+def _half(photo: Photo, tile: Box) -> dict[str, int]:
+    """What opens a photo at half its size, if that is still finer than the tile."""
+    enough = 2 * photo.metres <= tile.at(photo.level).metres
+    return {"overview_level": 0} if enough else {}
+
+
 def _decoded(content: bytes, photo: Photo, tile: Box, link: str) -> io.BytesIO:
-    """A JPEG or JPEG 2000 as TIFF: a warp would decode each part of it many times. At
-    half its size if that is still finer than the tile, which is five times faster. One
-    that does not say its place has that of the square in its ``link``."""
+    """A JPEG or JPEG 2000 as TIFF: a warp would decode each part of it many times. Half
+    its size is five times faster. One that does not say its place has that of the
+    square in its ``link``."""
     product = PHOTOS[photo.collection]
-    half = 2 * photo.metres <= tile.at(photo.level).metres
     with rasterio.Env(**GDAL), MemoryFile(ext="tif") as tiff:
-        level = {"overview_level": 0} if half else {}
-        with rasterio.open(io.BytesIO(content), **level) as source:
+        with rasterio.open(io.BytesIO(content), **_half(photo, tile)) as source:
             copy(source, tiff.name, driver="GTiff", TILED="YES")
             metres = product.side / source.width
         if product.bare:

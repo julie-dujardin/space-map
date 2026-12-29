@@ -69,8 +69,11 @@ def _heights(
 
 
 def _window(source: rasterio.DatasetReader, west: int, south: int) -> Window:
-    """The pixels with their middle in a square, which can be on its edge."""
+    """The pixels with their middle in a square, which can be on its edge. A file at a
+    border can have only some of them."""
     left, top = ~source.transform @ (west, south + _SIDE)
     side = round(_SIDE / source.res[0])
     column, row = math.ceil(left - 0.5), math.floor(top + 0.5)
-    return Window.from_slices((row, row + side), (column, column + side))
+    rows, columns = (row, row + side), (column, column + side)
+    window = Window.from_slices(rows, columns, boundless=True)
+    return window.crop(source.height, source.width)

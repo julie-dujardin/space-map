@@ -1,8 +1,8 @@
 """Photos and point clouds in files of a square, most of a kilometre: those of
 swisstopo, of the states of Germany, of the Netherlands, of Estonia, of Latvia, of
 Canada and of the Australian Capital Territory, and squares of the height models of
-Canada, Austria, France, Hamburg and Hesse. Each state of Germany has a host of its own:
-one more is an entry in ``PHOTOS`` and one in ``CLOUDS``."""
+Canada, Austria, France and some states of Germany. Each of those states has a host of
+its own: one more is an entry in ``PHOTOS`` and one in ``CLOUDS``."""
 
 import json
 import re
@@ -20,6 +20,7 @@ from .sites import (
     HAMBURG,
     HESSE,
     LGIA,
+    LOWER_SAXONY,
     MAARUUM,
     NRW,
     SWISSIMAGE,
@@ -31,6 +32,7 @@ _SWISSTOPO = "https://data.geo.admin.ch/api/stac/v0.9/collections/ch.swisstopo"
 _GEOBASIS_NRW = "https://www.opengeodata.nrw.de/produkte/geobasis"
 _GEOBASIS_BB = "https://data.geobasis-bb.de/geobasis/daten"
 _LDBV = "https://geoservices.bayern.de/services/poly2metalink/metalink"
+_LGLN = "https://{}.stac.lgln.niedersachsen.de/search"
 # The archives of Hamburg: the photos have one for each year and district.
 _HAMBURG = "https://daten-hamburg.de/opendata/fernerkundung_luftbilder/dop_belaubt"
 _HAMBURG_PHOTOS = (f"{_HAMBURG}/DOP2024_belaubt_Hamburg_Bergedorf.zip",)
@@ -94,6 +96,9 @@ class Product:
     apart: bool = False
     # Whether a photo is black where it has no data, past the border of its state.
     black: bool = False
+    # Whether a photo has no compression: GDAL keeps nothing of such a file, so a warp
+    # would fetch each part of it many times.
+    raw: bool = False
 
     def files(self, client: httpx.Client, *ground: Box) -> list[File]:
         """Those on ``ground``, of every year."""
@@ -143,11 +148,11 @@ def _squares(
 
 
 def _stac(
-    collection: str, ending: str, client: httpx.Client, bounds: Bounds
+    search: str, ending: str, client: httpx.Client, bounds: Bounds
 ) -> Iterator[str]:
-    """The files of swisstopo with an ``ending``."""
+    """The files with an ``ending`` that a STAC service finds."""
     query = {"bbox": ",".join(map(str, bounds)), "limit": 100}
-    url = str(httpx.URL(f"{_SWISSTOPO}.{collection}/items", params=query))
+    url = str(httpx.URL(search, params=query))
     while url:
         page = json.loads(fetched(client, url))
         for item in page["features"]:
@@ -330,7 +335,7 @@ PHOTOS = {
     SWISSIMAGE: Product(
         _LV95,
         rf"swissimage-dop10_(?P<year>\d+)_{_SQUARE}",
-        partial(_stac, "swissimage-dop10", r"_0\.1_2056\.tif$"),
+        partial(_stac, f"{_SWISSTOPO}.swissimage-dop10/items", r"_0\.1_2056\.tif$"),
     ),
     NRW: Product(
         _UTM_32,
@@ -350,6 +355,14 @@ PHOTOS = {
         rf"DOP20_32_{_SQUARE}_1_he\.jpg",
         _hessian("Luftbildinformationen/Digitale Orthophotos DOP20", "-DOP20"),
         bare=True,
+    ),
+    LOWER_SAXONY: Product(
+        _UTM_32,
+        rf"dop20rgbi_32_{_SQUARE}_2_ni_(?P<year>\d+)",
+        partial(_stac, _LGLN.format("dop"), r"/dop20rgbi_[^/]+\.tif$"),
+        side=2000,
+        step=2,
+        raw=True,
     ),
     MAARUUM: Product(
         _EST97,
@@ -385,7 +398,7 @@ CLOUDS = {
     "swisssurface3d": Product(
         _LV95,
         rf"swisssurface3d_(?P<year>\d+)_{_SQUARE}",
-        partial(_stac, "swisssurface3d", r"\.(las\.zip|laz)$"),
+        partial(_stac, f"{_SWISSTOPO}.swisssurface3d/items", r"\.(las\.zip|laz)$"),
     ),
     "3dm_nw": Product(
         _UTM_32,
@@ -411,6 +424,16 @@ CLOUDS = {
             _paired,
             _hessian("3D-Daten/Digitales Oberflächenmodell (DOM1)", " - DOM1"),
             _hessian("3D-Daten/Digitales Geländemodell (DGM1)", " - DGM1"),
+        ),
+        models=("dom1", "dgm1"),
+    ),
+    "dom1_ni": Product(
+        _UTM_32,
+        rf"dom1_32_{_SQUARE}_1_ni",
+        partial(
+            _paired,
+            partial(_stac, _LGLN.format("dom"), r"\.tif$"),
+            partial(_stac, _LGLN.format("dgm"), r"\.tif$"),
         ),
         models=("dom1", "dgm1"),
     ),

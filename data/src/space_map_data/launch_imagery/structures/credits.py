@@ -122,6 +122,13 @@ _LIDARS = {
         "Hessische Verwaltung für Bodenmanagement und Geoinformation (HVBG). Edited by "
         "Space Map.",
     ),
+    "dom1_ni": _lidar(
+        "LGLN",
+        "https://ni-lgln-opengeodata.hub.arcgis.com/",
+        "CC BY 4.0",
+        # The year of the download, which the terms ask for.
+        "© GeoBasis-DE/LGLN 2026. Edited by Space Map.",
+    ),
     BEV_ALS: _lidar(
         "BEV",
         "https://data.bev.gv.at/",

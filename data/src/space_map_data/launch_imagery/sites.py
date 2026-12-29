@@ -79,7 +79,7 @@ PNOA, BD_ORTHO = "PNOA", "bd-ortho"
 # With the first year of its near infrared.
 SWISSIMAGE, _SWISS_INFRARED = "swissimage-dop10", 2026
 NRW, BAVARIA, BRANDENBURG = "dop10-nw", "dop20-by", "dop20-bb"
-HAMBURG, HESSE = "dop20-hh", "dop20-he"
+HAMBURG, HESSE, LOWER_SAXONY = "dop20-hh", "dop20-he", "dop20-ni"
 # The flights of Austria: the day that the BEV published each, and its number.
 BEV = {"bev-2023250": "20240625/2023250", "bev-2024460": "20250415/2024460"}
 # The Netherlands' finer one, Wallonia's of a spring, and Flanders' of a summer.
@@ -344,6 +344,21 @@ def _hesse(year: int, seasons: tuple[str, ...]) -> Photo:
         license="dl-de/zero-2-0",
         attribution="Imagery: Hessische Verwaltung für Bodenmanagement und "
         f"Geoinformation (HVBG), {year}. Edited by Space Map.",
+    )
+
+
+def _lower_saxony(year: int, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=LOWER_SAXONY,
+        year=year,
+        level=16,
+        metres=0.2,
+        seasons=seasons,
+        source="https://ni-lgln-opengeodata.hub.arcgis.com/",
+        organisation="LGLN",
+        license="CC BY 4.0",
+        # The second is the year of the download, which the terms ask for.
+        attribution=f"Imagery of {year}: © GeoBasis-DE/LGLN 2026. Edited by Space Map.",
     )
 
 
