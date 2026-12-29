@@ -30,6 +30,7 @@ from .structures.config import (
     BOROWIEC,
     CANBERRA_DSCC,
     CAPE_CANAVERAL,
+    CEBREROS,
     DAVID_DUNLAP,
     EFFELSBERG,
     GODDARD_GEOPHYSICAL_OBSERVATORY,
@@ -1222,6 +1223,14 @@ _WITHOUT_PAD = (
         ),
         _pnoa(2023, 0.25, ("Q3",)),
         MADRID_DEEP_SPACE,
+    ),
+    ImagerySite(
+        "cebreros",
+        "Cebreros Station",
+        ((-4.36755, 40.45269),),
+        _pnoa(2023, 0.25, ("Q3",)),
+        CEBREROS,
+        host="madrid-deep-space",
     ),
 )
 

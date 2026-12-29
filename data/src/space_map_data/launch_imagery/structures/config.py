@@ -4162,3 +4162,60 @@ MADRID_DEEP_SPACE = Structures(
     hilly=True,
     domes=True,
 )
+
+# The axis of the dish.
+_CEBREROS_35M = -4.3675536, 40.4526879
+
+CEBREROS = Structures(
+    lidar="PNOA-2025-CYL",
+    saved=(
+        "PNOA_2025_CYL_383-4479_H30_NPC01.LAZ",
+        "PNOA_2025_CYL_383-4480_H30_NPC01.LAZ",
+        "PNOA_2025_CYL_384-4479_H30_NPC01.LAZ",
+        "PNOA_2025_CYL_384-4480_H30_NPC01.LAZ",
+    ),
+    area=(Box.of_tiles(14, 15985, 4509, 15987, 4510),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 15982, 4506, 15990, 4513),
+    flights=(
+        Flight(
+            2023,
+            # Within some days, by the shadow of the dish. The catalogue says July.
+            day="2023-07-20",
+            leans=(("5cedb289-55a9-47aa-a7f0-772b0d4a8a53", -0.09, -0.3),),
+            # The sun at 10:15 UTC there.
+            shadows=((-4.3676, 40.4527, -0.59, 0.297),),
+        ),
+    ),
+    # The house under the dish. That of the model is 7 m lower.
+    cones=(
+        Cone(
+            "5cedb289-55a9-47aa-a7f0-772b0d4a8a53",
+            _CEBREROS_35M,
+            sides=8,
+            foot=20.2,
+            top=20.2,
+            start=6.9,
+            height=7,
+        ),
+    ),
+    models=(
+        Model(
+            _DSN_34M,
+            *_CEBREROS_35M,
+            height=None,
+            heading=126,
+            scale=35 / 34,
+            tip=27,
+            raised=7,
+        ),
+    ),
+    stood=(
+        *_tipped(2023, _CEBREROS_35M, 35.3, 20.4, 15, 126, 27),
+        Stood(2025, *_behind(*_CEBREROS_35M, 200, -4.5), 40, 41),
+    ),
+    tree_m=29,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
