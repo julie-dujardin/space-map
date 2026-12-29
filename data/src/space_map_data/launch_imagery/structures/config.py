@@ -3309,3 +3309,72 @@ LINCOLN_LABORATORY_TEST_SITE = Structures(
     fitted=True,
     hilly=True,
 )
+
+TABLE_MOUNTAIN = Structures(
+    lidar="CA_LosAngeles_1_B23",
+    older_lidar="USGS_LPC_CA_SoCal_Wildfires_B2_2018_LAS_2019",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 5668, 5059, 5677, 5065),
+    flights=(
+        Flight(2024, Seams("2024_California_Image_Dates", _CALIFORNIA), height_km=2.2),
+        Flight(
+            2022, Seams("Seamlines_ca06_2022", _CALIFORNIA), height_km=2.4, cost=0.3
+        ),
+        Flight(
+            2020,
+            Seams("2020_California_Image_Dates", _CALIFORNIA),
+            height_km=3.7,
+            cost=0.5,
+        ),
+        Flight(
+            2018,
+            Seams("2018_California_Image_Dates", _CALIFORNIA),
+            height_km=5.0,
+            cost=0.6,
+        ),
+    ),
+    # The Ford Observatory, on a square house.
+    radomes=(
+        Radome(
+            "973b1844-849d-4024-b163-72a519aefcca",
+            (-117.6639384, 34.3821895),
+            across=7.4,
+            top=8.2,
+            roof=4.4,
+        ),
+    ),
+    # Two domes of the facility with something beside them.
+    moved=(
+        ("b197e202-7662-4ae0-96bb-7730351f6a3f", -0.1, -0.9, 7.4),
+        ("b7dda2f7-a6a0-4de6-829f-45f12282ee05", 0.6, -0.4, 5.5),
+    ),
+    annexed=(
+        "b197e202-7662-4ae0-96bb-7730351f6a3f",
+        "b7dda2f7-a6a0-4de6-829f-45f12282ee05",
+    ),
+    traced=(
+        (
+            "973b1844-849d-4024-b163-72a519aefcca",
+            (
+                (-117.663974, 34.382230),
+                (-117.663895, 34.382230),
+                (-117.663903, 34.382155),
+                (-117.663979, 34.382160),
+            ),
+        ),
+    ),
+    unmapped_domes=(
+        ("North dome", -117.6819304, 34.3820036, 11.0),
+        ("Dome on the east building", -117.6814153, 34.3820389, 4.5),
+        ("South dome", -117.6821107, 34.3815230, 6.6),
+        ("West dome", -117.6827769, 34.3817737, 6.2),
+    ),
+    tree_m=40,
+    # Crowns have a median of 0.3, and 0.05 to 0.1 where it burnt after the lidar,
+    # as have the cables.
+    alive=0.15,
+    fitted=True,
+    hilly=True,
+    joined=True,
+)

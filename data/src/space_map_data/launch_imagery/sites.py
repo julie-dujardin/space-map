@@ -55,6 +55,7 @@ from .structures.config import (
     SNOLAB,
     STARBASE,
     STOCKERT,
+    TABLE_MOUNTAIN,
     TANEGASHIMA,
     TEIDE,
     TIRA,
@@ -1067,6 +1068,18 @@ _WITHOUT_PAD = (
         _naip(2024, 16, 0.3, ("Q2",)),
         LINCOLN_LABORATORY_TEST_SITE,
         host="magdalena-ridge",
+    ),
+    ImagerySite(
+        "table-mountain",
+        "Table Mountain Observatory",
+        (
+            (-117.68193, 34.38200),
+            (-117.66394, 34.38219),
+        ),
+        # The strip north of the facility was flown in May, the rest in August.
+        _naip(2024, 16, 0.6, ("Q2", "Q3")),
+        TABLE_MOUNTAIN,
+        host="mount-wilson",
     ),
 )
 
