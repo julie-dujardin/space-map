@@ -30,10 +30,22 @@ describe('the placement of a pair on its orbit', () => {
 		);
 		const kepler = { ...orbit('epoch'), computed: ['semi_major_axis'] };
 		expect(placementText(kepler)).toBe(
-			'The separation of the two bodies follows their orbital period and masses.' +
+			'The distance between the two bodies is estimated from their orbital period.' +
 				' Assumed: the position along the orbit.'
 		);
 		expect(placementText(orbit('period', 'node'))).toMatch(/^The orbital period of this pair/);
+	});
+
+	it('sums up a long list of assumed values', () => {
+		const kepler = {
+			...orbit('inclination', 'masses', 'arg_periastron', 'node'),
+			computed: ['semi_major_axis'],
+			eccentricity: 0.3
+		};
+		expect(placementText(kepler)).toBe(
+			'The distance between the two bodies is estimated from their orbital period.' +
+				' Most of the rest of the orbit is assumed.'
+		);
 	});
 
 	it('discloses a guessed periastron only when it affects the orbit', () => {
