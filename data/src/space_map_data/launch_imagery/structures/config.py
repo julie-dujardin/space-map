@@ -2915,3 +2915,73 @@ ROQUE_DE_LOS_MUCHACHOS = Structures(
     hilly=True,
     domes=True,
 )
+
+TEIDE = Structures(
+    lidar="PNOA-2023-CANAR",
+    saved=(
+        "PNOA_2023_CANAR_351-3132_H28_NPC02.laz",
+        "PNOA_2023_CANAR_352-3132_H28_NPC02.laz",
+    ),
+    area=(Box.of_tiles(14, 14880, 5615, 14881, 5616),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 14877, 5612, 14885, 5619),
+    flights=(
+        Flight(
+            2024,
+            # Its mosaic is of March: on this day the sun at 13:45 has the shadows of the
+            # solar towers.
+            day="2024-03-11",
+            leans=(
+                ("4ce86f10-cb37-4c6f-92c6-559767154867", 0.05, 0.32),
+                ("65f44c30-0cb1-4113-8abf-1b7d81b70eef", 0, 0.31),
+                ("ae53fe7b-b399-4ea2-a7b4-aa189cf3d244", -0.02, 0.29),
+                ("35ef5e0f-698d-4e2c-838a-eb0f7e2e8465", -0.09, 0.28),
+                ("4b940b0c-6a2a-46db-8b25-3beb1bad814a", -0.13, 0.32),
+            ),
+            shadows=((-16.5107, 28.3018, 0.15, 0.62),),
+        ),
+    ),
+    bare=(
+        # Ground where the lidar and the photo have nothing: one is the SONG telescope,
+        # 2.5 m high in the map.
+        "36520538-1da3-4044-9550-a573b5faf216",
+        "fa019602-9694-4e05-aaf4-29643fa2db71",
+        "c9f0d52c-fee8-41e3-80da-9135fc0a4ce6",
+        "017ac89a-2c2d-494a-bfdc-85fef6bbea99",
+        "274612f0-3388-433c-9998-62c5a8095473",
+    ),
+    unmapped_domes=(
+        ("Two domes in the south-east, west", -16.5095658, 28.2987106, 5.4),
+        ("Two domes in the south-east, east", -16.5094815, 28.2987128, 5.3),
+        ("Dome east of the IAC-80", -16.5106145, 28.2995955, 5),
+        ("Dome north of the Laboratorio Solar", -16.5115622, 28.2999995, 6.8),
+        ("Dome west of the Carlos Sánchez", -16.5116386, 28.3004334, 6.2),
+        ("Dome in the east", -16.5081694, 28.2997215, 4.2),
+    ),
+    traced=(
+        # The map has a half of each.
+        (
+            "02e2a99a-33e2-40e1-bfd8-796b4a0956d7",
+            (
+                (-16.5113509, 28.3006116),
+                (-16.5112488, 28.3006749),
+                (-16.5111951, 28.3006002),
+                (-16.5112990, 28.3005369),
+            ),
+        ),
+        (
+            "4155108b-978f-4f6f-a0fe-45d4d8d355af",
+            (
+                (-16.5087863, 28.3027299),
+                (-16.5086814, 28.3027161),
+                (-16.5086929, 28.3026447),
+                (-16.5087944, 28.3026554),
+            ),
+        ),
+    ),
+    # Nothing but shrubs grows there.
+    tree_m=4,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)

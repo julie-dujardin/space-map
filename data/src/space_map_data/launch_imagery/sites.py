@@ -53,6 +53,7 @@ from .structures.config import (
     STARBASE,
     STOCKERT,
     TANEGASHIMA,
+    TEIDE,
     TIRA,
     UCHINOURA,
     VLA,
@@ -819,6 +820,7 @@ _WITHOUT_PAD = (
             (-16.50956, 28.29878),
         ),
         _pnoa(2024, 0.2, ("Q1",)),
+        TEIDE,
         lava=True,
     ),
     ImagerySite(
