@@ -39,6 +39,7 @@ from .structures.config import (
     MAUNAKEA,
     MCDONALD,
     MOUNT_GRAHAM,
+    MOUNT_LEMMON,
     MOUNT_STROMLO,
     MOUNT_WILSON,
     PALOMAR,
@@ -958,6 +959,19 @@ _WITHOUT_PAD = (
         ((-111.42233, 34.74439),),
         _naip(2025, 16, 0.6, ("Q2",)),
         LOWELL_DISCOVERY_TELESCOPE,
+    ),
+    ImagerySite(
+        "mount-lemmon",
+        "Mount Lemmon and Catalina Station observatories",
+        (
+            # The survey and the 40-inch, then the Kuiper and the Schmidt.
+            (-110.78869, 32.44283),
+            (-110.78889, 32.44258),
+            (-110.73267, 32.41692),
+            (-110.73256, 32.41678),
+        ),
+        _naip(2025, 16, 0.6, ("Q3",)),
+        MOUNT_LEMMON,
     ),
 )
 

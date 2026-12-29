@@ -2282,3 +2282,74 @@ LOWELL_DISCOVERY_TELESCOPE = Structures(
     fitted=True,
     hilly=True,
 )
+
+MOUNT_LEMMON = Structures(
+    lidar="AZ_PimaCo_2_2021",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 6295, 5235, 6308, 5244),
+    flights=(
+        Flight(
+            2025,
+            day="2025-07-26",
+            leans=(
+                ("4f7d593b-6e91-435e-a5e6-181983468ecf", 0.75, 0.04),
+                ("dbe02825-808a-4ca5-91e3-e4e568d06a60", 0.76, 0.04),
+            ),
+            crowns=(
+                (-110.8275, 0.02),
+                (-110.8041, 0.33),
+                (-110.8039, -0.58),
+                (-110.7256, 0.59),
+                (-110.7254, -0.46),
+                (-110.7, -0.05),
+            ),
+        ),
+        Flight(
+            2023,
+            Seams("2023_Arizona_Image_Dates", _ARIZONA),
+            height_km=8.5,
+            exposures=True,
+            east_west=True,
+            cost=0.3,
+        ),
+        Flight(
+            2021,
+            Seams("Seamlines_AZ4_2021", _ARIZONA),
+            height_km=6,
+            off_km=-0.2,
+            cost=0.5,
+        ),
+        # As its domes lean on both mountains.
+        Flight(
+            2019,
+            Seams("AZ_Seamlines2019", _ARIZONA),
+            height_km=1.75,
+            off_km=0.55,
+            cost=0.7,
+        ),
+    ),
+    # The domes where the lidar has them: those around Mount Bigelow, then those of
+    # the summit, the 1.5 metre and the radar first.
+    moved=(
+        ("4f7d593b-6e91-435e-a5e6-181983468ecf", 4.6, -1.7, 13.5),
+        ("dbe02825-808a-4ca5-91e3-e4e568d06a60", 2.7, 0.2, 7.5),
+        ("bd4ed29e-ffaa-442e-95be-c04c86e6ecfc", 0.9, -2.5, 12),
+        ("423536ce-c1b5-4789-abe3-5eeb1af68fd5", 1.7, -0.3, 10.7),
+        ("4dd24c01-6af6-4084-9e2d-6391ddcedd0c", 1.3, -0.4, 7.4),
+        ("61ce1abb-6a98-4b96-a28e-f155357fa908", 0.7, -0.3, 10),
+        ("8f1eb2fb-bbeb-42fb-9c08-110f3617933c", 0, 0, 3.6),
+        ("93fb229e-f352-42dc-ae80-be3e139cd6c4", 1.2, -1.2, 8.4),
+        ("f57b0e8c-6c05-404a-9612-9c8ea83cd108", 1.4, -0.5, 6.8),
+        ("f710d7b6-6b43-416a-8ba7-dfd420d9f02a", 1.6, -0.8, 6.2),
+        ("61333685-fb3f-47e8-90db-ce101219a418", 1, 0, 6.9),
+    ),
+    annexed=(
+        "bd4ed29e-ffaa-442e-95be-c04c86e6ecfc",
+        "423536ce-c1b5-4789-abe3-5eeb1af68fd5",
+    ),
+    unmapped_domes=(("Dome of OWL-4", -110.789300, 32.442175, 3.7),),
+    tree_m=40,
+    fitted=True,
+    hilly=True,
+)
