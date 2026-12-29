@@ -252,6 +252,9 @@ class Model:
     tip: float = 0
     # Whether its dish comes without the mount: a building carries it.
     alone: bool = False
+    # Metres from the ground to its foot, on something that is drawn under it. For one
+    # without a height.
+    raised: float = 0
 
 
 @dataclass(frozen=True)

@@ -593,13 +593,6 @@ CLOUDS = {
         partial(_unlisted, _UTM_31, lambda x, y: f"{_ICGC}#{x}_{y}"),
         models=("superficies", "elevacions-terreny"),
     ),
-    # A region of the third coverage of Spain, which a person saves.
-    "PNOA-2023-CANAR": Product(
-        _CANARIES,
-        rf"PNOA_2023_CANAR_{_SQUARE}_H28_NPC02\.laz",
-        _by_hand,
-        top=True,
-    ),
     # The points that a survey made up (16, 17 and 19) are for models of the ground: as
     # tops they would be holes in the roofs over them. Those of 18 are on water, and 30
     # is noise.
@@ -623,6 +616,23 @@ CLOUDS = {
     **{
         name: Product(crs, _EDITION, _lidar_hd, models=("MNS", "MNT"))
         for name, crs in ((LIDAR_HD, _LAMBERT_93), (LIDAR_HD_REUNION, _REUNION))
+    },
+    # The regions of the third coverage of Spain, which a person saves.
+    **{
+        name: Product(
+            crs,
+            rf"{name.replace('-', '_', 2)}_{_SQUARE}_H\d+_NPC\d+\.(laz|LAZ)",
+            _by_hand,
+            top=True,
+        )
+        for name, crs in (
+            ("PNOA-2023-CANAR", _CANARIES),
+            ("PNOA-2023-ARA", _UTM_30),
+            ("PNOA-2024-MAD", _UTM_30),
+            ("PNOA-2025-CLM-ESTE", _UTM_30),
+            ("PNOA-2025-CYL", _UTM_30),
+            ("PNOA-2024-BAL", _UTM_31),
+        )
     },
 }
 

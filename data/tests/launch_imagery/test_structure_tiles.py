@@ -280,6 +280,8 @@ class TestTerrain:
         )
         ground = land.ground(np.zeros((1, 2)))[0]
         assert own - low == pytest.approx(ground, rel=1e-3)
+        raised = tiles._placed(replace(model, height=None, raised=7), site)
+        assert raised["matrix"][13] - own == pytest.approx(7, rel=1e-3)
 
 
 class TestShapes:

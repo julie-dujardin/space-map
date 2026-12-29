@@ -320,7 +320,7 @@ def _placed(model: Model, site: Site) -> dict:
     matrix[:3, 2] = np.array((north, 0, east)) * model.scale
     height = model.height
     if height is None:
-        height = terrain.ground(spot[None])[0]
+        height = terrain.ground(spot[None])[0] + model.raised
     matrix[:3, 3] = terrain.placed(spot, height)
     finest = max(_LEVELS)
     lon, lat = terrain.shown(spot)

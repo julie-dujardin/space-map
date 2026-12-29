@@ -99,6 +99,23 @@ class TestSavedLidar:
         names = [f"PNOA_2023_CANAR_218-{y}_H28_NPC02.laz" for y in (3184, 3185, 3186)]
         assert CLOUDS[CANARIES].over(names, roque) == [names[1]]
 
+    @pytest.mark.parametrize(
+        ("region", "file", "lon", "lat"),
+        [
+            ("2024-MAD", "PNOA_2024_MAD_393-4476_H30_NPC02.LAZ", -4.25206, 40.42596),
+            (
+                "2025-CLM-ESTE",
+                "PNOA_2025_CLM-ESTE_492-4486_H30_NPC01.LAZ",
+                -3.09,
+                40.52,
+            ),
+            ("2024-BAL", "PNOA_2024_BAL_495-4389_H31_NPC03.laz", 2.95052, 39.64253),
+        ],
+    )
+    def test_each_region_has_its_names(self, region, file, lon, lat):
+        ground = Box.over(16, lon, lat, lon + 1e-5, lat + 1e-5)
+        assert CLOUDS[f"PNOA-{region}"].over([file], ground) == [file]
+
     def test_it_cannot_be_listed(self):
         with httpx.Client() as client, pytest.raises(DownloadError, match="person"):
             lidar.listing(client, CANARIES, [MONTSEC], np.array([], object))
