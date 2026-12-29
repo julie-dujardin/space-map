@@ -927,10 +927,31 @@
 	);
 
 	// The toasts are the layout's, so the map tells them where its controls leave
-	// room: beside the button column, below the top rows and the pills.
+	// room: beside the button column, below the pills, and below the chips where
+	// these reach under them.
 	let pillsPx = $state(0);
+	let chipsSparePx = $state(0);
+	const chipsShown = $derived(
+		searchEnabled && !searchExpanded && !(isMobileViewport && mapPillShown)
+	);
+	const chipsReachToasts = $derived.by(() => {
+		if (!chipsShown) return false;
+		const root = getComputedStyle(document.documentElement);
+		// The chip row ends 3.5rem past the toasts, and a gap of 1rem stays between.
+		const toastsPx =
+			parseFloat(root.getPropertyValue('--toast-width')) + 4.5 * parseFloat(root.fontSize);
+		return chipsSparePx < toastsPx;
+	});
 	$effect(() => {
-		const row = isMobileViewport ? '7.5rem' : '4rem';
+		const searchRow = isMobileViewport && searchEnabled;
+		const row = searchRow
+			? // A phone's open search has its filter row where the chips were.
+				chipsReachToasts || searchExpanded
+				? '7.5rem'
+				: '4.125rem'
+			: chipsReachToasts
+				? '4rem'
+				: '1rem';
 		const pills = mapPillShown ? `4.125rem + ${pillsPx}px + 0.5rem` : '0rem';
 		// A desktop shows the search or the sidebar at the start side, never both.
 		const beside = isMobileViewport
@@ -1510,6 +1531,7 @@
 					style="--featured-start: {featuredStart}"
 				>
 					<FeaturedBar
+						onSpareChange={(px) => (chipsSparePx = px)}
 						onObject={(id, name) => focusObject(id, name)}
 						onGroup={openGroup}
 						onFeature={focusFeature}

@@ -55,7 +55,7 @@
 	:global(.toaster[data-sonner-toaster][data-y-position]) {
 		top: var(--toast-top);
 		inset-inline: auto var(--toast-end);
-		width: min(var(--width), calc(100vw - var(--toast-start) - var(--toast-end)));
+		width: min(var(--toast-width), calc(100vw - var(--toast-start) - var(--toast-end)));
 		z-index: var(--toast-z);
 		display: flex;
 		flex-direction: column;

@@ -18,9 +18,15 @@
 		onObject: (id: string, name: string) => void;
 		onGroup: (slug: string, name: string) => void;
 		onFeature: (bodyId: string, featureId: number, name: string) => void;
+		/** Width left in the row after the last chip, px. Negative when it scrolls. */
+		onSpareChange: (px: number) => void;
 	};
 
-	let { onObject, onGroup, onFeature }: Props = $props();
+	let { onObject, onGroup, onFeature, onSpareChange }: Props = $props();
+
+	let rowPx = $state(0);
+	let chipsPx = $state(0);
+	$effect(() => onSpareChange(rowPx - chipsPx));
 
 	const items: FeaturedItem[] = [
 		{ kind: 'object', id: 'norad_satcat-25544', label: m.featured_iss() },
@@ -70,26 +76,29 @@
 </script>
 
 <div
-	class="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+	bind:clientWidth={rowPx}
+	class="w-full overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 	aria-label={m.featured_label()}
 >
-	<a
-		href={resolve('/random')}
-		class="inline-flex h-7 shrink-0 items-center rounded-full border border-border bg-popover/90 px-2.5 text-xs whitespace-nowrap text-foreground shadow-lg backdrop-blur-md transition-colors hover:bg-accent {drawing
-			? 'animate-pulse'
-			: ''}"
-		aria-busy={drawing}
-		onclick={drawRandom}
-	>
-		{m.featured_random()}
-	</a>
-	{#each items as item (item.label)}
+	<div bind:offsetWidth={chipsPx} class="flex w-max gap-1.5">
 		<a
-			href={href(item)}
-			class="inline-flex h-7 shrink-0 items-center rounded-full border border-border bg-popover/90 px-2.5 text-xs whitespace-nowrap text-foreground shadow-lg backdrop-blur-md transition-colors hover:bg-accent"
-			onclick={(e) => pick(e, item)}
+			href={resolve('/random')}
+			class="inline-flex h-7 shrink-0 items-center rounded-full border border-border bg-popover/90 px-2.5 text-xs whitespace-nowrap text-foreground shadow-lg backdrop-blur-md transition-colors hover:bg-accent {drawing
+				? 'animate-pulse'
+				: ''}"
+			aria-busy={drawing}
+			onclick={drawRandom}
 		>
-			{item.label}
+			{m.featured_random()}
 		</a>
-	{/each}
+		{#each items as item (item.label)}
+			<a
+				href={href(item)}
+				class="inline-flex h-7 shrink-0 items-center rounded-full border border-border bg-popover/90 px-2.5 text-xs whitespace-nowrap text-foreground shadow-lg backdrop-blur-md transition-colors hover:bg-accent"
+				onclick={(e) => pick(e, item)}
+			>
+				{item.label}
+			</a>
+		{/each}
+	</div>
 </div>
