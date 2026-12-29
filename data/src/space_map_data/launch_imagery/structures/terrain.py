@@ -12,7 +12,6 @@ from functools import cached_property
 import numpy as np
 import rasterio
 import shapely
-from PIL import Image
 from scipy import ndimage
 
 from space_map_data.download.providers.images.earth_glo90 import FULL_FILE
@@ -24,8 +23,6 @@ from ..grid import DEGREE_M, Box
 HEIGHTS = SOURCES_TEXTURES_DIR / "displacement" / "earth" / FULL_FILE
 # The semi-axes of Earth in the PCK, as the renderer has them, in metres.
 _EQUATOR_M, _POLE_M = 6_378_136.6, 6_356_751.9
-# The finest level of the heights that the renderer reads.
-_LEVEL = 8
 
 
 @dataclass(frozen=True)
@@ -35,8 +32,6 @@ class Terrain:
     box: Box
     # Where the map shows a longitude and a latitude.
     on_map: Callable[[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]
-    # Whether the ground is the triangles that the renderer draws of the heights.
-    steep: bool = False
     # Metres over the sea on the part of the map that has finer heights, if any.
     relief: Callable[[], tuple[Box, np.ndarray] | None] | None = None
 
@@ -81,10 +76,7 @@ class Terrain:
     def ground(self, points: np.ndarray) -> np.ndarray:
         """Metres over the sea of the ground that the renderer draws there."""
         lon, lat = self.shown(points)
-        if self.steep:
-            found = self._drawn(lon, lat)
-        else:
-            found = _sampled(*self._heights, lon, lat)
+        found = _sampled(*self._heights, lon, lat)
         if self._relief:
             box, fine = self._relief
             west, south, east, north = box.bounds
@@ -95,54 +87,6 @@ class Terrain:
     @cached_property
     def _relief(self) -> tuple[Box, np.ndarray] | None:
         return self.relief() if self.relief else None
-
-    def _drawn(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
-        heights, at = self._corners
-        x, y = (lon - at.c) / at.a, (lat - at.f) / at.e
-        column, row = np.floor(x).astype(int), np.floor(y).astype(int)
-        x, y = x - column, y - row
-        (nw, ne), (sw, se) = (
-            [heights[row + south, column + east] for east in (0, 1)] for south in (0, 1)
-        )
-        # Each cell is cut from its north-west to its south-east.
-        return np.where(
-            x > y,
-            nw + x * (ne - nw) + y * (se - ne),
-            nw + y * (sw - nw) + x * (se - sw),
-        )
-
-    @cached_property
-    def _corners(self) -> tuple[np.ndarray, rasterio.Affine]:
-        """The heights where the triangles meet, and from where they go: between the
-        pixels of the finest level, as wide apart as those or, to the north and the
-        south, two or more of them from east to west."""
-        source, at = self._heights
-        size = Box(_LEVEL, 0, 0, 1, 1).degrees
-        wide = 1 << round(-np.log2(np.cos(np.radians(self.origin[1]))))
-        # What the filter reads past an edge.
-        room = 4
-        rows, columns = source.shape
-        west, north = at @ (room, room)
-        east, south = at @ (columns - room, rows - room)
-        left = int(np.ceil((west + 180) / size / wide)) * wide
-        right = int((east + 180) / size / wide) * wide
-        top, bottom = int(np.ceil((90 - north) / size)), int((90 - south) / size)
-        # From half a pixel before the first corner, so that a corner is a mean of
-        # the pixels around it.
-        edges = [-180 + left * size - size, 90 - top * size + size]
-        ends = [-180 + right * size + size, 90 - bottom * size - size]
-        pixels = Image.fromarray(source).resize(
-            (right - left + 2, bottom - top + 2),
-            Image.Resampling.BICUBIC,
-            box=(*(~at @ edges), *(~at @ ends)),
-        )
-        pixels = np.asarray(pixels, np.float64)
-        corners = (
-            pixels[:-1, :-1] + pixels[1:, :-1] + pixels[:-1, 1:] + pixels[1:, 1:]
-        ) / 4
-        return corners[:, ::wide], rasterio.Affine(
-            size * wide, 0, -180 + left * size, 0, -size, 90 - top * size
-        )
 
     def placed(self, points: np.ndarray, height: np.ndarray | float) -> np.ndarray:
         """Metres east, up and south from the origin, of places at ``height``

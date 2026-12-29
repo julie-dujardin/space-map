@@ -210,9 +210,12 @@ class _Survey(SimpleNamespace):
         return there
 
 
-def _write_heights(path: Path, box: Box, rows: np.ndarray) -> None:
-    """A height for each row of cells, over ``box`` and around it."""
-    west, _, _, north = box.grown(8_000).bounds
+@pytest.fixture(autouse=True)
+def ground(tmp_path, monkeypatch) -> None:
+    """Heights that rise by 1 m for each cell to the south, from 2 m."""
+    west, _, _, north = MAPPED.grown(8_000).bounds
+    path = tmp_path / "heights.tif"
+    rows = 2 + np.arange(400, dtype=np.float32)
     with rasterio.open(
         path,
         "w",
@@ -224,14 +227,7 @@ def _write_heights(path: Path, box: Box, rows: np.ndarray) -> None:
         crs="EPSG:4326",
         transform=from_origin(west, north, 1 / 1200, 1 / 1200),
     ) as file:
-        file.write(np.repeat(rows[:, None].astype(np.float32), 400, 1), 1)
-
-
-@pytest.fixture(autouse=True)
-def ground(tmp_path, monkeypatch) -> None:
-    """Heights that rise by 1 m for each cell to the south, from 2 m."""
-    path = tmp_path / "heights.tif"
-    _write_heights(path, MAPPED, 2 + np.arange(400))
+        file.write(np.repeat(rows[:, None], 400, 1), 1)
     monkeypatch.setattr(terrain, "HEIGHTS", path)
 
 
@@ -267,32 +263,12 @@ class TestTerrain:
         rises = land.ground(spot) - flat.ground(spot)
         assert rises == pytest.approx(SHIFT[1] * PIXEL.degrees * 1200, rel=1e-3)
 
-    @pytest.mark.parametrize("row", [5590, 3955])
-    def test_the_triangles_of_the_renderer_are_under_a_ridge(self, tmp_path, row):
-        # At the second one a cell is two pixels wide.
-        box = Box.of_tiles(14, 9042, row, 9042, row)
-        heights = Terrain(box, lambda lon, lat: (lon, lat))
-        drawn = replace(heights, steep=True)
-        across = np.stack([np.linspace(-150, 150, 61), np.linspace(-900, 900, 61)], -1)
-        _west, south, _east, north = box.grown(8_000).bounds
-        ridge = round((north - (south + north) / 2) * 1200)
-        slope = 3000 - 60 * np.abs(np.arange(400) + 0.5 - ridge)
-        _write_heights(tmp_path / "heights.tif", box, slope)
-        falls = heights.ground(across) - drawn.ground(across)
-        off = np.abs(across[:, 1]) > 300
-        assert np.abs(falls[off]).max() < 1e-6
-        assert 5 < falls[~off].max() < 40
-
-    @pytest.mark.parametrize("steep", [False, True])
-    def test_finer_ground_replaces_that_of_the_map(self, land, steep):
+    def test_finer_ground_replaces_that_of_the_map(self, land):
         lon, lat = land.origin
         box = Box.over(12, lon, lat - 0.01, lon + 0.01, lat + 0.01)
-        fine = replace(
-            land, steep=steep, relief=lambda: (box, np.full(box.shape, 500, np.float32))
-        )
+        fine = replace(land, relief=lambda: (box, np.full(box.shape, 500, np.float32)))
         spots = np.array([(300.0, 0.0), (-300.0, 0.0)])
-        own = replace(land, steep=steep).ground(spots)
-        assert np.allclose(fine.ground(spots), (500, own[1]))
+        assert np.allclose(fine.ground(spots), (500, land.ground(spots)[1]))
 
     def test_a_model_without_a_height_stands_on_the_ground(self, land):
         site = _Survey().site

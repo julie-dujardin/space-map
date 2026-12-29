@@ -96,7 +96,7 @@ def served(built, tmp_path) -> Served:
 
 def _site(name: str) -> ImagerySite:
     area = Box.of_tiles(14, 0, 0, 0, 0)
-    structures = Structures("cloud", None, area, (), relief=True)
+    structures = Structures("cloud", None, area, ())
     return ImagerySite(name, name, (), structures=structures, host="host")
 
 

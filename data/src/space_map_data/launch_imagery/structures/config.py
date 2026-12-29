@@ -250,9 +250,9 @@ class Model:
 
 @dataclass(frozen=True)
 class Structures:
-    # The name of the point cloud in the USGS's public bucket. Without one, the
-    # trees are as high as `canopy` has them, and the buildings as the map, their
-    # shadows or their size say.
+    # The name of the point cloud in the USGS's public bucket. The height map takes the
+    # shape of its ground from it. Without one, the trees are as high as `canopy` has
+    # them, and the buildings as the map, their shadows or their size say.
     lidar: str | None
     # The ground with lidar: blocks of the photo, or None for all of them.
     area: tuple[Box, ...] | None
@@ -274,8 +274,6 @@ class Structures:
     stood: tuple[Stood, ...] = ()
     # The point cloud for the ground that ``lidar`` lacks.
     older_lidar: str | None = None
-    # Whether the height map takes the shape of its ground from ``lidar``.
-    relief: bool = False
     # Metres of buildings and tanks, by id, where the map has another height or none.
     heights: tuple[tuple[str, float], ...] = ()
     # Metres east and north from where the map has an outline, by id, to where the
@@ -328,9 +326,6 @@ class Structures:
     # Whether buildings that touch keep the heights of the lidar over each other. On a
     # ridge the ground of the renderer has metres more under one than under the next.
     joined: bool = False
-    # Whether the buildings and trees stand on the triangles that the renderer draws.
-    # Those cut 10 m and more off a ridge.
-    steep: bool = False
 
     @property
     def given(self) -> dict[str, float]:
@@ -1020,13 +1015,13 @@ KITT_PEAK = Structures(
         "d233f722-0af7-4b80-bcde-4e5ab5ce6496",  # a storage tank again
     ),
     # DSN's 34 m antenna stands in for the 25 m one of the VLBA. The lidar has the
-    # place and the ground, and the photo the heading.
+    # place, and the photo the heading.
     models=(
         Model(
             _DSN_34M,
             lon=-111.6124145,
             lat=31.9562988,
-            height=1918,
+            height=None,
             heading=140,
             scale=25 / 34,
             pictured=(-111.6123682, 31.9562350, 32),
@@ -1111,13 +1106,13 @@ MAUNAKEA = Structures(
         "60b24120-1672-41a2-aefb-467876928496",  # a cut in the ground beside Keck
         "2091787b-7504-4321-a39d-e3be66a896b2",  # nothing, beside the 2.2 m
     ),
-    # As at Kitt Peak, on the ground of the map, which is 2 m over that of the lidar.
+    # As at Kitt Peak.
     models=(
         Model(
             _DSN_34M,
             lon=-155.4554868,
             lat=19.8013693,
-            height=3723.8,
+            height=None,
             heading=0,
             scale=25 / 34,
             pictured=(-155.455498, 19.80134, 32),
@@ -1638,8 +1633,6 @@ YERKES = Structures(
 ARECIBO = Structures(
     # Of 2018, when the platform still hung over the dish.
     lidar="USGS_LPC_PR_PRVI_D_2018",
-    # The map has a hill in the place of the dish.
-    relief=True,
     area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 10304, 6518, 10311, 6525),
@@ -2598,7 +2591,6 @@ GORNERGRAT = Structures(
     fitted=True,
     hilly=True,
     joined=True,
-    steep=True,
 )
 
 JUNGFRAUJOCH = Structures(
@@ -2625,7 +2617,6 @@ JUNGFRAUJOCH = Structures(
     fitted=True,
     hilly=True,
     joined=True,
-    steep=True,
 )
 
 ZIMMERWALD = Structures(
@@ -2647,7 +2638,6 @@ ZIMMERWALD = Structures(
     fitted=True,
     hilly=True,
     joined=True,
-    steep=True,
 )
 
 SAUVERNY = Structures(
@@ -2670,5 +2660,4 @@ SAUVERNY = Structures(
     fitted=True,
     hilly=True,
     joined=True,
-    steep=True,
 )

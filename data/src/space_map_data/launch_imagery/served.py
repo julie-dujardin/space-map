@@ -152,7 +152,7 @@ class Served:
         """The version of the patches of ``site`` that are served, all of them."""
         versions = {patch["id"]: patch["version"] for patch in self._patches()}
         version = versions.get(site.ids[0])
-        if site.structures and site.structures.relief:
+        if site.structures and site.structures.lidar:
             # A new height pyramid lists no patch.
             return version if self.heights.version(site.slug) == version else None
         return version

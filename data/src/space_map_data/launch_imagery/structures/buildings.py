@@ -109,11 +109,6 @@ def check(site: Site) -> None:
     works = {_name(row) for row in site.works}
     known = {row["id"] for row in site.works}
     faults = [
-        *(
-            ["relief without lidar"]
-            if structures.relief and not structures.lidar
-            else []
-        ),
         *(f"no building {name}" for name, found in towers.items() if not found),
         *(
             f"no deck {deck.name}"

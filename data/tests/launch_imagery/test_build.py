@@ -1,4 +1,5 @@
 from dataclasses import asdict, dataclass, replace
+from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
@@ -58,12 +59,12 @@ def served(tmp_path, monkeypatch):
     return Served
 
 
-def _builder(site: ImagerySite) -> SiteBuilder:
-    class Served:
-        info: ClassVar[dict] = {"version": "v1"}
-
-    # The builder reads only the info of a Served.
-    return SiteBuilder(site, Served())  # ty: ignore[invalid-argument-type]
+def _builder(site: ImagerySite, heights: int = 1) -> SiteBuilder:
+    served = SimpleNamespace(
+        info={"version": "v1"}, heights=SimpleNamespace(signature=[heights])
+    )
+    # The builder reads no more of a Served.
+    return SiteBuilder(site, served)  # ty: ignore[invalid-argument-type]
 
 
 class TestVersion:
@@ -106,6 +107,18 @@ class TestVersion:
             heights.write_text(text)
             versions.add(_builder(site).version)
         assert len(versions) == 3
+
+    def test_a_ground_of_lidar_is_made_again_on_a_new_pyramid(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(sources, "SOURCES_TEXTURES_DIR", tmp_path)
+        place = (-80.6, 28.6)
+        for lidar in ("cloud", None):
+            structures = replace(CAPE_CANAVERAL, lidar=lidar)
+            photo = _naip(2025, 16, 0.3, ("Q2",))
+            site = ImagerySite("cape", "Cape", (place,), photo, structures)
+            first, second = (_builder(site, at).version for at in (1, 2))
+            assert (first != second) == bool(lidar)
 
 
 class TestRefresh:

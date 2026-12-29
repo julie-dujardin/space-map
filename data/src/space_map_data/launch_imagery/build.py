@@ -116,8 +116,6 @@ _LATER = {
     "dark",
     "narrow",
     "joined",
-    "steep",
-    "relief",
 }
 
 
@@ -173,10 +171,9 @@ class SiteBuilder:
             signature["structures"] = _STRUCTURES_RECIPE
             if site.structures.lidar:
                 signature["lidar"] = _LIDAR_RECIPE
+                signature["relief"] = served.heights.signature
             if site.structures.domed_parts:
                 signature["domed_parts"] = _DOMED_PART_RECIPE
-            if site.structures.relief:
-                signature["relief"] = served.heights.signature
         if site.others:
             signature["gaps"] = _GAPS_RECIPE
         self.version = signature_version(signature)
@@ -215,7 +212,7 @@ class SiteBuilder:
             for quarter in QUARTERS:
                 self._photo(quarter)
             if self.standing:
-                if self.standing.structures.relief:
+                if self.standing.structures.lidar:
                     heights = {GROUND: self._relief(self.standing)}
                 extra[STRUCTURES] |= tiles.cut(self.standing, self.out / STRUCTURES)
         self._water()
