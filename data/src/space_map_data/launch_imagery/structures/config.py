@@ -2304,6 +2304,111 @@ LOWELL_DISCOVERY_TELESCOPE = Structures(
     hilly=True,
 )
 
+LOWELL = Structures(
+    lidar="AZ_Coconino_B1_2019",
+    area=None,
+    # The photo and two blocks on each side.
+    mapped=Box.of_tiles(14, 6215, 4984, 6224, 4991),
+    flights=(
+        Flight(
+            2025,
+            day="2025-06-18",
+            # Low houses beside the wood north of the town, whose shadows pass for
+            # their leans: as the wood does.
+            leans=(
+                ("9f4c6ffc-017a-4b32-bfd1-689254ee0d55", -0.33, 0),
+                ("f177005c-16aa-4288-bcbd-3fc21d55379b", -0.33, 0),
+                ("8bc5eb24-1b46-443d-b0f4-53cc0e74dcab", -0.33, 0),
+                ("794991d1-57da-4f83-b4b3-7f8f170e03ac", -0.33, 0),
+                ("b47b5287-e304-423b-9ea8-b79b22f20fc7", -0.33, 0),
+            ),
+            # West of the first streets of the town, and east of Mars Hill.
+            split=(
+                (-111.66457, 35.195),
+                (-111.6631, 35.2005),
+                (-111.6628, 35.203),
+                (-111.6612, 35.207),
+                (-111.662, 35.209),
+                (-111.66, 35.213),
+            ),
+        ),
+        Flight(
+            2023,
+            Seams("2023_Arizona_Image_Dates", _ARIZONA),
+            height_km=8,
+            exposures=True,
+            east_west=True,
+            cost=0.3,
+        ),
+        Flight(2021, Seams("Seamlines_AZ4_2021", _ARIZONA), height_km=5.25, cost=0.5),
+        Flight(
+            2019,
+            Seams("AZ_Seamlines2019", _ARIZONA),
+            height_km=6.5,
+            off_km=-0.4,
+            cost=0.7,
+        ),
+    ),
+    # The Clark and the Pluto telescope, round and with low roofs.
+    cones=(
+        Cone(
+            "41c72028-823f-4b2f-ae37-ad40ca51049e",
+            (-111.664017, 35.202323),
+            sides=24,
+            foot=13,
+            top=1,
+            start=10.4,
+            height=12.8,
+        ),
+        Cone(
+            "b9674c51-10a4-428a-942b-5664494bb488",
+            (-111.665740, 35.203923),
+            sides=24,
+            foot=6.9,
+            top=0.5,
+            start=7.8,
+            height=9,
+        ),
+    ),
+    # A tank that the map has twice.
+    bare=("20dc5e86-cd4d-41d5-bbf0-304697adccc9",),
+    # To where the lidar has the domes, and the photo the Discovery Center.
+    moved=(
+        ("fb155bfd-b2a0-414c-a853-95617b188514", 0.8, -1.1, 10.9),
+        ("d6eb8532-a93c-4dbc-821a-e47bd41d3baa", 1, 0.4, 11.2),
+        ("88e617b9-5775-463c-889f-7c82153785c8", 0.8, -0.9, 5.8),
+        ("3e80c945-94fe-458b-bc6a-d0f098ab74a3", 2.3, 1.2),
+    ),
+    unmapped_domes=(("Rotunda dome", -111.664632, 35.202888, 12.5),),
+    # The Discovery Center, from its shadow: the lidar is older.
+    by_eye=(("3e80c945-94fe-458b-bc6a-d0f098ab74a3", 10.5),),
+    # The mausoleum and a hut, whose outlines have crowns alone.
+    wooded=(
+        Box.over(14, -111.66396, 35.2025, -111.66388, 35.20256),
+        Box.over(14, -111.66634, 35.20325, -111.66626, 35.20331),
+    ),
+    # The trees that made way for the Discovery Center and its car park.
+    stood=(
+        Stood(2019, -111.666583, 35.202616, across=68, height=30),
+        Stood(2019, -111.667348, 35.201960, across=116, height=30),
+        Stood(2019, -111.667656, 35.201601, across=32, height=30),
+        Stood(2019, -111.667920, 35.201888, across=32, height=30),
+        Stood(2019, -111.667524, 35.201403, across=32, height=30),
+        Stood(2019, -111.667084, 35.201277, across=32, height=30),
+        Stood(2019, -111.666820, 35.201403, across=36, height=30),
+        Stood(2019, -111.667590, 35.202427, across=30, height=30),
+        Stood(2019, -111.667854, 35.202337, across=26, height=30),
+        Stood(2019, -111.667150, 35.202445, across=24, height=30),
+        Stood(2019, -111.668073, 35.202212, across=20, height=30),
+        Stood(2019, -111.666666, 35.201960, across=14, height=30),
+        Stood(2019, -111.666644, 35.201691, across=16, height=30),
+        Stood(2019, -111.666600, 35.201421, across=20, height=30),
+    ),
+    tree_m=33,
+    fitted=True,
+    hilly=True,
+)
+
 MOUNT_LEMMON = Structures(
     lidar="AZ_PimaCo_2_2021",
     area=None,

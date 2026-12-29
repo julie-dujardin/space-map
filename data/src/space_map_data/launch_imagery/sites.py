@@ -38,6 +38,7 @@ from .structures.config import (
     KITT_PEAK,
     LICK,
     LINCOLN_LABORATORY_TEST_SITE,
+    LOWELL,
     LOWELL_DISCOVERY_TELESCOPE,
     MAGDALENA_RIDGE,
     MAHIA,
@@ -974,6 +975,19 @@ _WITHOUT_PAD = (
         ((-111.42233, 34.74439),),
         _naip(2025, 16, 0.6, ("Q2",)),
         LOWELL_DISCOVERY_TELESCOPE,
+    ),
+    ImagerySite(
+        "lowell",
+        "Lowell Observatory",
+        (
+            # The Clark, and the one that found Pluto.
+            (-111.66402, 35.20232),
+            (-111.66574, 35.20392),
+        ),
+        _naip(2025, 16, 0.6, ("Q2",)),
+        LOWELL,
+        host="lowell-discovery-telescope",
+        near_km=2,
     ),
     ImagerySite(
         "mount-lemmon",
