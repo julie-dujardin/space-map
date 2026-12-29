@@ -1171,6 +1171,8 @@ export class PanoramaView {
 	getPanoramas(): readonly PanoramaEntry[];
 	// (undocumented)
 	getView(): PanoramaViewState;
+	// @internal
+	highlightArrow(key: ArrowKey | null): void;
 	// (undocumented)
 	isGyroEnabled(): boolean;
 	load(): Promise<void>;
@@ -1387,6 +1389,7 @@ export interface SceneSettings {
 
 // @public
 export interface ScreenAnchor {
+	top: number;
 	visible: boolean;
 	// (undocumented)
 	x: number;
