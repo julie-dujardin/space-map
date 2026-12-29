@@ -2990,3 +2990,67 @@ TEIDE = Structures(
     hilly=True,
     domes=True,
 )
+
+BIG_BEAR = Structures(
+    lidar="USGS_LPC_CA_SoCal_Wildfires_B1_2018_LAS_2019",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 5737, 5070, 5745, 5077),
+    flights=(
+        Flight(2024, Seams("2024_California_Image_Dates", _CALIFORNIA), height_km=2.4),
+        Flight(
+            2022, Seams("Seamlines_ca06_2022", _CALIFORNIA), height_km=2.5, cost=0.3
+        ),
+        Flight(
+            2020,
+            Seams("2020_California_Image_Dates", _CALIFORNIA),
+            height_km=3.8,
+            cost=0.5,
+        ),
+        Flight(
+            2018,
+            Seams("2018_California_Image_Dates", _CALIFORNIA),
+            height_km=5.0,
+            cost=0.6,
+        ),
+    ),
+    radomes=(
+        # The dome of the Goode Solar Telescope, by the lidar.
+        Radome(
+            "2b4ffc8e-a3fa-4987-8f9f-090b9ee86e8f",
+            (-116.921258, 34.258355),
+            across=10.7,
+            top=20.6,
+            roof=10.9,
+            wall=4.4,
+        ),
+    ),
+    # The small dome on the causeway.
+    moved=(("9c758c29-2367-4ef6-9769-a56c902fd9e9", 0.2, -0.1, 3.7),),
+    unmapped_buildings=(
+        (
+            "South annex of the Goode Solar Telescope",
+            (
+                (-116.921276, 34.258312),
+                (-116.921241, 34.258312),
+                (-116.921241, 34.258282),
+                (-116.921276, 34.258282),
+            ),
+        ),
+    ),
+    traced=(
+        # The Goode Solar Telescope.
+        (
+            "2b4ffc8e-a3fa-4987-8f9f-090b9ee86e8f",
+            (
+                (-116.921200, 34.258401),
+                (-116.921200, 34.258309),
+                (-116.921314, 34.258309),
+                (-116.921314, 34.258401),
+            ),
+        ),
+    ),
+    tree_m=42,
+    fitted=True,
+    hilly=True,
+)

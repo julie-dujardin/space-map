@@ -26,6 +26,7 @@ from .structures.config import (
     ALGONQUIN,
     APACHE_POINT,
     ARECIBO,
+    BIG_BEAR,
     CANBERRA_DSCC,
     CAPE_CANAVERAL,
     EFFELSBERG,
@@ -1037,6 +1038,13 @@ _WITHOUT_PAD = (
         ),
         _swissimage(2026, 0.1, ("Q2",)),
         SAUVERNY,
+    ),
+    ImagerySite(
+        "big-bear",
+        "Big Bear Solar Observatory",
+        ((-116.92129, 34.25835),),
+        _naip(2024, 16, 0.6, ("Q3",)),
+        BIG_BEAR,
     ),
 )
 
