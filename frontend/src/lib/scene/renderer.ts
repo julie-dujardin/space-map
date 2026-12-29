@@ -536,7 +536,7 @@ export class SceneRenderer {
 	/** Something fullscreen hides the canvas; see shouldRender. */
 	private covered = false;
 	/** The map is hidden on its way to the opening view: no one sees a fade. */
-	private unseen = false;
+	private unseen = true;
 	private firstFrame = true;
 	private pendingUrlWrite = false;
 	private lastTickMs = 0;
@@ -3183,7 +3183,7 @@ export class SceneRenderer {
 			placer: this.placer,
 			trailView: this.trailView(),
 			frame: this.frameIndex,
-			outOfRange: this.outOfRange
+			outOfRange: this.unseen ? undefined : this.outOfRange
 		});
 		this.pointClouds.updateForJd(this.clock.jd, this.cloudViewInfo());
 		// The travel focus is measured off a body this update just moved: re-derive
@@ -3391,6 +3391,8 @@ export class SceneRenderer {
 
 	setUnseen(unseen: boolean): void {
 		this.unseen = unseen;
+		// The pass that tells what the view lacks.
+		if (!unseen) this.placeAgain = true;
 	}
 
 	/** The view just placed is not on screen as it will stay: the focused

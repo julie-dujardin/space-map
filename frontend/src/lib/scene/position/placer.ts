@@ -47,8 +47,7 @@ function outsideSpans(spans: readonly (readonly [number, number])[], jd: number)
 	return 'outside';
 }
 
-/** A moon of a system other than `sysId`, and not the focus: a pass skips one
- *  outside the focused system, the notice one outside the system zoomed into. */
+/** A moon of a system other than `sysId`, and not the focus: a pass skips it. */
 export function outsideFocusedSystem(
 	d: BodyData,
 	sysId: string | null,
@@ -137,9 +136,9 @@ export function turnBody(body: PositionedBody, bo: BodyObjects, jd: number): voi
 export class Placer {
 	/** Placed on every frame, hidden or not. */
 	focusedId: string | undefined;
-	/** Planets and moons past their kernels at the pass date. Hidden bodies
-	 *  that are not planets or moons are placed on some frames only, and would
-	 *  make the list flicker. */
+	/** The Sun, planets and moons in view past their kernels at the pass date.
+	 *  Other bodies are placed on some frames only while hidden, and would make
+	 *  the list flicker. */
 	readonly noData = new UncoveredPass();
 	private passJd = NaN;
 	private frame: number | undefined;
@@ -320,7 +319,7 @@ export class Placer {
 			side !== null &&
 			jd === this.passJd &&
 			isMajorBody(d.objectType) &&
-			!outsideFocusedSystem(d, this.ctx.visibility.activeSystemId, this.focusedId)
+			this.concernsView(body)
 		) {
 			const edge =
 				side === 'before' ? spans[0][0] : side === 'after' ? spans[spans.length - 1][1] : NaN;
@@ -333,6 +332,16 @@ export class Placer {
 			return `chebStore.positionScene[${d.id}] returned null at jd=${jd.toFixed(3)} (coverage=${cov})`;
 		});
 		return 'no-data';
+	}
+
+	/** The reader misses `body` when it has no data. The Sun counts in every
+	 *  view: it lights them all. */
+	private concernsView(body: PositionedBody): boolean {
+		const { id, objectType } = body.data;
+		if (id === this.focusedId || objectType === ObjectType.STAR) return true;
+		const { visibility } = this.ctx;
+		const sysId = visibility.activeSystemId;
+		return sysId === null ? objectType !== ObjectType.MOON : visibility.isBodyInSystem(body, sysId);
 	}
 
 	/** Write the place, the orbit centre and the attitude of a body. */

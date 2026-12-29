@@ -80,7 +80,11 @@ function placerOver(
 				}
 			: null,
 		probeStore,
-		visibility: { activeSystemId }
+		visibility: {
+			activeSystemId,
+			isBodyInSystem: (b: PositionedBody, sysId: string) =>
+				b.data.id === sysId || b.data.parentId === sysId
+		}
 	} as unknown as ContextManager;
 	return new Placer(ctx, new Map(), new PositionDiagnostics(), held);
 }
@@ -369,6 +373,34 @@ describe('a body the ephemeris tracks', () => {
 		placer.begin(JD + 500, 'naif-301', undefined);
 		placer.place(body, JD + 500);
 		expect(placer.noData.count).toBe(1);
+	});
+
+	const SUN = { id: 'naif-10', parentId: 'naif-0', objectType: ObjectType.STAR };
+	const JUPITER = { id: 'naif-599', parentId: 'naif-5', objectType: ObjectType.PLANET };
+	const IO = { id: 'naif-501', parentId: 'naif-5', objectType: ObjectType.MOON };
+	const PLUTO = { id: 'naif-999', parentId: 'naif-9', objectType: ObjectType.DWARF_PLANET };
+
+	it.each([
+		['the Solar System', null, undefined, ['naif-10', 'naif-599', 'naif-999']],
+		['the system of Jupiter', 'naif-5', 'naif-599', ['naif-10', 'naif-599', 'naif-501']],
+		['the system of Pluto', 'naif-9', 'naif-999', ['naif-10', 'naif-999']],
+		['the system of the Earth', 'naif-3', 'naif-399', ['naif-10']]
+	])('reports what a view of %s shows', (_, activeSystemId, focusedId, reported) => {
+		const roots = ['naif-5', 'naif-9'].map((id) => mkBody({ id, parentId: 'naif-0' }));
+		const bodies = [SUN, JUPITER, IO, PLUTO].map((d) =>
+			mkBody({ ...d, orbitalSource: OrbitalSource.SPICE })
+		);
+		const placer = placerOver(
+			[...roots, ...bodies],
+			{ ids: bodies.map((b) => b.data.id), offset: () => null, zone },
+			null,
+			undefined,
+			activeSystemId
+		);
+		placer.begin(JD + 500, focusedId, undefined);
+		for (const b of bodies) placer.placeInPass(b);
+		expect(placer.noData.ids.slice(0, placer.noData.count)).toEqual(reported);
+		expect(placer.noData.ephemerisEdges[0]).toBe(true);
 	});
 
 	it('leaves a body that is not a planet or a moon out of the notice', () => {
