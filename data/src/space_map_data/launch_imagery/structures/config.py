@@ -308,6 +308,26 @@ class Structures:
         return domes.intersection(self.parts)
 
 
+_DSN_70M = "Deep Space Network 70-meter/Deep Space Network 70-meter.glb"
+
+# The dishes of the lidar: the longitude and the latitude of the axis, the metres
+# across and those up to the rim. All point up there.
+_DSS_43 = 148.9812807, -35.4023907, 70, 54
+
+_DSS_34 = 148.9819724, -35.3984590, 34, 28
+
+_DSS_35 = 148.9814645, -35.3957755, 34, 28
+
+_DSS_36 = 148.9785630, -35.3950832, 34, 28
+
+_DSS_45 = 148.9776963, -35.3984354, 34, 27
+
+_DSS_46 = 148.9830896, -35.4049907, 26, 29
+
+_GRTS = 148.9824310, -35.4045040, 10, 9
+
+_CANBERRA_DISHES = _DSS_43, _DSS_34, _DSS_35, _DSS_36, _DSS_45, _DSS_46, _GRTS
+
 CAPE_CANAVERAL = Structures(
     lidar="FL_Peninsular_FDEM_Brevard_2018",
     area=None,
@@ -1856,6 +1876,82 @@ WHIPPLE = Structures(
         Stood(2020, -110.878208, 31.684665, across=14, height=6),
         Stood(2020, -110.878122, 31.684339, across=5, height=4),
     ),
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
+
+CANBERRA_DSCC = Structures(
+    lidar="ACT2015",
+    area=(Box.of_tiles(14, 29943, 11413, 29945, 11415),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 29940, 11410, 29948, 11418),
+    flights=(
+        Flight(
+            2025,
+            # Within some days, by the shadows. The catalogue says December.
+            day="2025-11-25",
+            # Of the rims.
+            leans=(
+                ("DSS-43", -0.096, -0.031),
+                ("DSS-34", -0.078, -0.066),
+                ("DSS-35", -0.104, -0.066),
+                ("DSS-36", -0.222, -0.079),
+                ("DSS-45", -0.191, -0.072),
+                ("DSS-46", -0.045, -0.058),
+                ("GRTS", -0.07, -0.06),
+            ),
+            # Those of the dishes. The sun at 16:11 there.
+            shadows=((148.981, -35.4, 1.039, -0.097),),
+        ),
+    ),
+    bare=(
+        "47441ce0-af26-4a65-b722-676cd41021cc",  # DSS-43
+        "dffa6f55-2589-4b7d-9436-c53c5990bba7",  # DSS-34
+        "600393cf-41c1-492e-a8b4-8d62b8932c4e",  # DSS-35
+        "9519de2d-69c2-437e-ae52-172e1515c4f2",  # DSS-36
+        "13670514-c873-4d0d-a42a-dab46fe54a76",  # DSS-45
+        "4659f6ab-7b4c-44cb-a911-9ad4df127358",  # DSS-46
+        "f79632f5-e19a-4380-b810-2f307fe0bf60",  # GRTS
+        "60af23e3-79e7-4f1c-9edf-35784b4c04eb",  # grass
+    ),
+    # Two beside trees.
+    moved=(
+        ("5e1601fa-82a8-4809-8e36-5a10bcfcf791", 0.7, 1.8),
+        ("0b78d4ca-d23f-4cc7-812f-f1199665192f", 0.7, 1.8),
+    ),
+    # As in the photo: the legs over the dishes say how those are turned that point
+    # up, but for a half turn (DSS-43) or a quarter.
+    models=(
+        Model(_DSN_70M, *_DSS_43[:2], height=None, heading=107, scale=1),
+        Model(_DSN_34M, *_DSS_34[:2], height=None, heading=22, scale=1),
+        Model(_DSN_34M, *_DSS_35[:2], height=None, heading=280, scale=1, tip=37),
+        Model(_DSN_34M, *_DSS_36[:2], height=None, heading=282, scale=1, tip=35),
+        Model(_DSN_34M, *_DSS_45[:2], height=None, heading=45, scale=1),
+        # On another mount, 8 m higher.
+        Model(_DSN_34M, *_DSS_46[:2], height=None, heading=0, scale=26 / 34),
+        Model(_DSN_34M, *_GRTS[:2], height=None, heading=0, scale=10 / 34, tip=28),
+    ),
+    stood=(
+        *(
+            Stood(2025, lon, lat, across + 2, height)
+            for lon, lat, across, height in (_DSS_43, _DSS_34, _DSS_45, _DSS_46, _GRTS)
+        ),
+        # The two that are tipped to the west, in steps up to their upper edge.
+        *(
+            Stood(2025, lon + east / 90_800, lat, across, height)
+            for lon, lat, *_ in (_DSS_35, _DSS_36)
+            for east, across, height in ((-5.8, 36, 26), (-2.2, 33, 29), (1.2, 26, 32))
+        ),
+        # In the lidar, these are no trees.
+        *(
+            Stood(2015, lon, lat, across + 4, height)
+            for lon, lat, across, height in _CANBERRA_DISHES
+        ),
+        # Nor are the sails that shade the playground.
+        Stood(2015, 148.98311, -35.40212, 26, 8),
+    ),
+    tree_m=40,
     fitted=True,
     hilly=True,
     domes=True,

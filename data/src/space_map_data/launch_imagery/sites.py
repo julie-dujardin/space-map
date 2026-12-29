@@ -25,6 +25,7 @@ from .grid import CAP_LAT, DEGREE_M, TILE, Box, shrunk
 from .structures.config import (
     APACHE_POINT,
     ARECIBO,
+    CANBERRA_DSCC,
     CAPE_CANAVERAL,
     GREEN_BANK,
     HALEAKALA,
@@ -860,6 +861,22 @@ _WITHOUT_PAD = (
         ),
         _naip(2025, 16, 0.6, ("Q3",)),
         WHIPPLE,
+    ),
+    ImagerySite(
+        "canberra-deep-space",
+        "Canberra Deep Space Communication Complex",
+        (
+            # DSS-43, 34, 35, 36, 45 and 46.
+            (148.98128, -35.40239),
+            (148.98197, -35.39846),
+            (148.98146, -35.39578),
+            (148.97856, -35.39508),
+            (148.97770, -35.39844),
+            (148.98309, -35.40499),
+        ),
+        _ACT_2025,
+        CANBERRA_DSCC,
+        lava=True,
     ),
 )
 
