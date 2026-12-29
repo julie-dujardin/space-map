@@ -111,6 +111,7 @@ _LATER = {
     "unmapped_domes",
     "turn",
     "alone",
+    "radomes",
     "dark",
 }
 

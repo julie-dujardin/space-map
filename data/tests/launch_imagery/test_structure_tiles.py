@@ -36,6 +36,7 @@ from space_map_data.launch_imagery.structures.config import (
     Deck,
     Flight,
     Model,
+    Radome,
     Ramp,
     SolarTelescope,
     Stood,
@@ -721,6 +722,25 @@ class TestTelescopes:
         (tower,) = self._things(survey, land)
         assert tower.height == 40
 
+    def test_a_radome_is_most_of_a_ball_on_its_roof(self, land, observatory):
+        survey = observatory(domes=True)
+        hall = survey.site.buildings[0]["geometry"].centroid.coords[0]
+        radome = Radome("id", hall, across=20, top=28, roof=12)
+        survey.site.structures = replace(survey.site.structures, radomes=(radome,))
+        house, ball = self._things(survey, land)
+        assert (house.height, ball.height) == (12, 28)
+        (cap,) = ball.painted
+        east, up, _ = cap.points.T
+        assert np.ptp(east) == pytest.approx(20, abs=0.3)
+        assert np.ptp(up) == pytest.approx(16, abs=0.05)
+        # Its rim is narrower than its middle, and on the roof.
+        low = up < up.min() + 0.01
+        assert np.ptp(east[low]) == pytest.approx(16, abs=0.3)
+        assert up.min() == pytest.approx(house.draped[0].points[:, 1].max(), abs=0.05)
+        middle = cap.points.mean(0) * (1, 0, 1) + (0, up.max() - 10, 0)
+        out = (cap.points - middle) / 10
+        assert np.allclose(out, cap.normals, atol=0.05)
+
     def test_the_ground_where_the_photo_shows_a_model_is_repainted(self, land):
         west, south = _square(200, 200, 0).bounds[:2]
         model = Model("a.glb", 0, 0, 0, 0, 1)
@@ -795,6 +815,11 @@ class TestCheck:
         cone = Cone("gone", (0, 0), 8, 20, 6, 2, 40)
         with pytest.raises(ValueError, match="no outline gone"):
             self._check(_Site([self.GANTRY], cones=(cone,)))
+
+    def test_names_a_radome_that_is_gone(self):
+        radome = Radome("gone", (0, 0), 20, 28, 12)
+        with pytest.raises(ValueError, match="no outline gone"):
+            self._check(_Site([self.GANTRY], radomes=(radome,)))
 
     def test_names_the_seams_that_do_not_fit_the_clock(self, tmp_path, monkeypatch):
         site = _Site([self.GANTRY], [self.PAD], **self.SETTINGS)

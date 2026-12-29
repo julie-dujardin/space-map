@@ -147,6 +147,20 @@ class Cone:
 
 
 @dataclass(frozen=True)
+class Radome:
+    """More than half of a ball, around a dish, on the flat roof of its building."""
+
+    # Its id in Overture.
+    building: str
+    # The longitude and the latitude of its middle.
+    place: tuple[float, float]
+    # Metres across, to its top and to the roof.
+    across: float
+    top: float
+    roof: float
+
+
+@dataclass(frozen=True)
 class WaterTower:
     """A tank on legs."""
 
@@ -248,6 +262,7 @@ class Structures:
     solar_telescopes: tuple[SolarTelescope, ...] = ()
     # Some of one building can stand on each other.
     cones: tuple[Cone, ...] = ()
+    radomes: tuple[Radome, ...] = ()
     # The ids of what is mapped as a building and is none, though the photo shows
     # its edges: launch tables, ledges, slabs, yards.
     bare: tuple[str, ...] = ()
@@ -2175,6 +2190,34 @@ STOCKERT = Structures(
     # It fits already, and the search would take it to the dish.
     moved=(("3f89c412-3fc7-4bfa-aaac-a298e9f669dd", 0, 0),),
     tree_m=30,
+    fitted=True,
+    hilly=True,
+)
+
+TIRA = Structures(
+    lidar="3dm_nw",
+    area=(Box.of_tiles(14, 17031, 3583, 17033, 3585),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17028, 3581, 17037, 3588),
+    flights=(
+        Flight(
+            2025,
+            day="2025-04-30",
+            # The sun at 12:20 UTC there, from the shadow of the radome.
+            shadows=((7.1296, 50.6166, 0.27, 0.71),),
+        ),
+    ),
+    bare=("a89020ae-b857-4bb4-92dd-2748a5830613",),  # gone since the lidar
+    radomes=(
+        Radome(
+            "f27ffaf6-e555-4406-b01c-ecaf7046b760",
+            (7.129609, 50.616573),
+            across=47.3,
+            top=53.7,
+            roof=11.2,
+        ),
+    ),
+    tree_m=28,
     fitted=True,
     hilly=True,
 )

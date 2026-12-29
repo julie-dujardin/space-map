@@ -21,7 +21,7 @@ from shapely import Point, Polygon
 
 from ..grid import TILE, Box, to_linear
 from . import lidar
-from .config import Cone, Deck, SolarTelescope, Tower, WaterTower
+from .config import Cone, Deck, Radome, SolarTelescope, Tower, WaterTower
 from .domes import Dome
 from .outlines import domed
 from .shapes import (
@@ -57,6 +57,8 @@ _STOREY_M = 3.8
 # Half the metres across of what is a roof beside a dome, and not its rim: at least
 # this, and this share of the radius.
 _RING_M, _RING = 1, 0.15
+# The columns and the rows of a radome.
+_COLUMNS, _ROWS = 80, 32
 # A pad's top is cut to squares this wide, to follow its ramps.
 _DECK_CELL_M = 10
 # The share of a roof in the colour of its walls, and what the rest is.
@@ -119,6 +121,7 @@ def check(site: Site) -> None:
                 *(name for name, *_ in (*structures.moved, *structures.traced)),
                 *(telescope.building for telescope in structures.solar_telescopes),
                 *(cone.building for cone in structures.cones),
+                *(radome.building for radome in structures.radomes),
             )
             if outline not in {row["id"] for row in rows}
         ),
@@ -290,6 +293,10 @@ class Buildings:
             for outline in polygons(shape):
                 yield from self._coned(number, outline, cones)
             return
+        for radome in site.structures.radomes:
+            if radome.building == row["id"]:
+                yield from self._radome(number, shape, radome)
+                return
         empty = site.empty[number]
         if empty and not site.newer[number]:
             self._found["outlines that the photo has empty"] += 1
@@ -392,6 +399,24 @@ class Buildings:
             thing.height = cone.height
             yield thing
         self._found["cones"] += 1
+
+    def _radome(
+        self, number: int, shape: shapely.Geometry, radome: Radome
+    ) -> Iterator[Thing]:
+        """The whole building up to its roof, and the ball on that."""
+        middle = self.terrain.plane(*np.array(radome.place))
+        ball, high = radome.across / 2, radome.top - radome.roof
+        rim = math.sqrt(high * (2 * ball - high))
+        dome = Dome(tuple(middle), rim, radome.roof, radome.top)
+        foot = self._foot(Point(middle))
+        roofs = [(part, radome.roof) for part in polygons(shape)]
+        yield from self._roofed(number, foot, roofs)
+        thing = self._thing(Point(middle), math.pi * ball**2, radome.top)
+        thing.casts = not self.survey.site.shaded[number]
+        colour = to_linear(255 * self._photos.colour(number, *_on_dome(dome)))
+        thing.painted.append(cupola(self.terrain, dome, foot, _COLUMNS, colour, _ROWS))
+        self._found["radomes"] += 1
+        yield thing
 
     def _beside(
         self, number: int, foot: float, flat: Polygon, ground: Polygon

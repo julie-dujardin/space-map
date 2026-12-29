@@ -348,11 +348,17 @@ def _tank(terrain: Terrain, middle: np.ndarray, up: float, size: float) -> Paint
 
 
 def cupola(
-    terrain: Terrain, dome: Dome, foot: float, walls: int, colour: np.ndarray
+    terrain: Terrain,
+    dome: Dome,
+    foot: float,
+    walls: int,
+    colour: np.ndarray,
+    rows: int = 8,
 ) -> Painted:
-    """The ``dome`` of a building, on a drum with so many ``walls``."""
+    """The ``dome`` of a building, on a drum with so many ``walls``, in ``rows`` from
+    its top to its rim."""
     end = math.acos(1 - (dome.top - dome.spring) / dome.ball)
-    ball, triangles = _ball(walls, 8, end)
+    ball, triangles = _ball(walls, rows, end)
     points = dome.ball * ball + (*dome.middle, foot + dome.top - dome.ball)
     return Painted(
         terrain.placed(points[:, :2], points[:, 2]),

@@ -44,6 +44,7 @@ from .structures.config import (
     STARBASE,
     STOCKERT,
     TANEGASHIMA,
+    TIRA,
     UCHINOURA,
     VLA,
     WALLOPS,
@@ -924,6 +925,14 @@ _WITHOUT_PAD = (
         ((6.72201, 50.56944),),
         _nrw(2025, ("Q1",)),
         STOCKERT,
+        host="effelsberg",
+    ),
+    ImagerySite(
+        "tira",
+        "TIRA Radar",
+        ((7.1296, 50.6166),),
+        _nrw(2025, ("Q2",)),
+        TIRA,
         host="effelsberg",
     ),
 )
