@@ -1,8 +1,8 @@
 """Photos and point clouds in files of a square, most of a kilometre: those of
 swisstopo, of the states of Germany, of the Netherlands, of Estonia, of Latvia, of
 Canada and of the Australian Capital Territory, and squares of the height models of
-Canada, Austria and France. Each state of Germany has a host of its own: one more is an
-entry in ``PHOTOS`` and one in ``CLOUDS``."""
+Canada, Austria, France and Hamburg. Each state of Germany has a host of its own: one
+more is an entry in ``PHOTOS`` and one in ``CLOUDS``."""
 
 import json
 import re
@@ -14,14 +14,20 @@ import httpx
 from rasterio.warp import transform_bounds
 
 from .grid import Box
-from .sites import BAVARIA, BRANDENBURG, LGIA, MAARUUM, NRW, SWISSIMAGE
+from .sites import BAVARIA, BRANDENBURG, HAMBURG, LGIA, MAARUUM, NRW, SWISSIMAGE
 from .structures import act, bdtopo
-from .structures.fetch import fetched
+from .structures.fetch import fetched, members
 
 _SWISSTOPO = "https://data.geo.admin.ch/api/stac/v0.9/collections/ch.swisstopo"
 _GEOBASIS_NRW = "https://www.opengeodata.nrw.de/produkte/geobasis"
 _GEOBASIS_BB = "https://data.geobasis-bb.de/geobasis/daten"
 _LDBV = "https://geoservices.bayern.de/services/poly2metalink/metalink"
+# The archives of Hamburg: the photos have one for each year and district.
+_HAMBURG = "https://daten-hamburg.de/opendata/fernerkundung_luftbilder/dop_belaubt"
+_HAMBURG_PHOTOS = (f"{_HAMBURG}/DOP2024_belaubt_Hamburg_Bergedorf.zip",)
+_HMDK = "https://archiv.transparenz.hamburg.de/hmbtgarchive/HMDK"
+_HAMBURG_SURFACE = (f"{_HMDK}/dom1_hh_2022-11-21_183540_snap_1.zip",)
+_HAMBURG_GROUND = (f"{_HMDK}/dgm1_hh_2022-04-30_258334_snap_1.zip",)
 _AHN = "https://basisdata.nl/hwh-ahn"
 # The height models of Austria, as they were on a day.
 _BEV = "https://data.bev.gv.at/download/ALS/{0}/20250915/ALS_{0}_CRS3035RES50000m"
@@ -38,6 +44,8 @@ _LGIA = "https://s3.storage.pub.lvdc.gov.lv/lgia-opendata"
 
 # West, south, east, north.
 Bounds = tuple[float, float, float, float]
+# The links of the files between some degrees, and maybe of others.
+Links = Callable[[httpx.Client, Bounds], Iterator[str]]
 
 
 @dataclass(frozen=True)
@@ -55,19 +63,21 @@ class Product:
     crs: str
     # The name of a file: its `east` and `north`, and its `year` if it has one.
     name: str
-    # The links of the files between some degrees, and maybe of others.
-    links: Callable[[httpx.Client, Bounds], Iterator[str]]
+    links: Links
     # Metres along a file, and how far apart the numbers of two in a row are.
     side: int = 1000
     step: int = 1
     # The names of the models of the surface and of the ground, where the links are
-    # those of height models. They leave the name open, and have the square after a #.
+    # those of height models. They leave the name open, or have two files with a |
+    # between them, and have the square after a #.
     models: tuple[str, ...] = ()
     # Whether the files do not say their projection, or not well.
     bare: bool = False
     # Whether the near infrared of a photo is in a file of its own, before the red and
     # the green: its link has CIR for RGB.
     apart: bool = False
+    # Whether a photo is black where it has no data, past the border of its state.
+    black: bool = False
 
     def files(self, client: httpx.Client, *ground: Box) -> list[File]:
         """Those on ``ground``, of every year."""
@@ -149,6 +159,26 @@ def _metalink(product: str, client: httpx.Client, bounds: Bounds) -> Iterator[st
     )
     answer.raise_for_status()
     yield from re.findall(r"<url>([^<]+)</url>", answer.text)
+
+
+def _archived(
+    archives: tuple[str, ...], client: httpx.Client, _bounds: Bounds
+) -> Iterator[str]:
+    """All that is in some archives."""
+    for archive in archives:
+        yield from members(client, archive)
+
+
+def _paired(
+    surface: Links, ground: Links, client: httpx.Client, bounds: Bounds
+) -> Iterator[str]:
+    """The two height models of each square that has both."""
+    above, below = (
+        {match[0]: link for link in links(client, bounds) if (match := _PLACE(link))}
+        for links in (surface, ground)
+    )
+    for square in above.keys() & below.keys():
+        yield f"{above[square]}|{below[square]}#{square}"
 
 
 def _bucket(project: str, client: httpx.Client, _bounds: Bounds) -> Iterator[str]:
@@ -264,6 +294,7 @@ _LAMBERT_93, _REUNION = "EPSG:2154", "EPSG:2975"
 _EST97, _SHEET = "EPSG:3301", 5000
 _LKS92 = "EPSG:3059"
 _SQUARE = r"(?P<east>\d+)[-_](?P<north>\d+)"
+_PLACE = re.compile(rf"(?<=_32_){_SQUARE}").search
 _AHN_SQUARE = r"C_(?P<east>\d+)000_(?P<north>\d+)000"
 PHOTOS = {
     SWISSIMAGE: Product(
@@ -278,6 +309,12 @@ PHOTOS = {
     ),
     BAVARIA: Product(_UTM_32, rf"32{_SQUARE}", partial(_metalink, "dop20rgb")),
     BRANDENBURG: Product(_UTM_33, rf"dop_33{_SQUARE}", partial(_page, "dop/rgbi_tif")),
+    HAMBURG: Product(
+        _UTM_32,
+        rf"dop20rgbi_32_{_SQUARE}_1_hh_(?P<year>\d+)",
+        partial(_archived, _HAMBURG_PHOTOS),
+        black=True,
+    ),
     MAARUUM: Product(
         _EST97,
         rf"{_SQUARE}_(?P<year>\d{{4}})[\d_-]*$",
@@ -321,6 +358,16 @@ CLOUDS = {
     ),
     "laser_by": Product(_UTM_32, _SQUARE, partial(_metalink, "laser"), bare=True),
     "als_bb": Product(_UTM_33, rf"als_33{_SQUARE}", partial(_page, "als/laz")),
+    "dom1_hh": Product(
+        _UTM_32,
+        rf"dom1_32_{_SQUARE}_1_hh",
+        partial(
+            _paired,
+            partial(_archived, _HAMBURG_SURFACE),
+            partial(_archived, _HAMBURG_GROUND),
+        ),
+        models=("dom1", "dgm1"),
+    ),
     # Not of the whole country before 2027.
     "AHN6": Product(
         _RD,

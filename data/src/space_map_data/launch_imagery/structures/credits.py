@@ -108,6 +108,13 @@ _LIDARS = {
         "dl-de/by-2-0",
         "© GeoBasis-DE/LGB, dl-de/by-2-0. Edited by Space Map.",
     ),
+    "dom1_hh": _lidar(
+        "LGV Hamburg",
+        "https://suche.transparenz.hamburg.de/dataset/digitales-hoehenmodell-hamburg-bdom8",
+        "dl-de/by-2-0",
+        "Freie und Hansestadt Hamburg, Landesbetrieb Geoinformation und Vermessung "
+        "(LGV), dl-de/by-2-0. Edited by Space Map.",
+    ),
     BEV_ALS: _lidar(
         "BEV",
         "https://data.bev.gv.at/",

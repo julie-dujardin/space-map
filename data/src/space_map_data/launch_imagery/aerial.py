@@ -13,6 +13,7 @@
 - swisstopo has files of a square kilometre, with near infrared from 2026 on.
 - Geobasis NRW, the LDBV of Bavaria and the LGB of Brandenburg have them for their
   states of Germany. That of Bavaria has no near infrared.
+- The LGV of Hamburg has them in archives of a district, with near infrared.
 - The BEV of Austria has a file for a whole flight, with its near infrared in
   another, which is not read.
 - Ontario has an image service with the photos of many projects, with near infrared.
@@ -171,9 +172,9 @@ _OPAQUE = ORTHO_HR, PRINTEMPS, OMZ
 _TUSCANY = "https://www502.regione.toscana.it/wmsraster/com.rt.wms.RTmap/wms"
 _GEOPF = "https://data.geopf.fr"
 _ORTHO = "ORTHOIMAGERY.ORTHOPHOTOS"
-# Pixels of white that are no roof, but ground without a photo, and the least value of
-# white: a JPEG blurs its edge.
-_WHITE, _LEAST_WHITE = 25, 250
+# Pixels of one colour that are no roof and no shadow, but ground without a photo, and
+# the least value of white: a JPEG blurs its edge.
+_FLAT, _LEAST_WHITE = 25, 250
 
 _ONTARIO = (
     "https://ws.geoservices.lrc.gov.on.ca/arcgis5/rest/services/AerialImagery/"
@@ -428,7 +429,7 @@ def _kilometres(photo: Photo, client: httpx.Client, ground: Box) -> Files:
     }
 
     whole, one = lru_cache(_KEPT)(partial(fetched, client)), threading.Lock()
-    kept = _Kept(client, product.crs if product.bare else None)
+    kept = _Kept(client, product.crs if product.bare else None, black=product.black)
 
     def files(tile: Box) -> Iterator[Source | tuple[Source, Source]]:
         for square in sorted(product.squares(tile) & newest.keys()):
@@ -492,10 +493,13 @@ def _elements(photo: Photo, client: httpx.Client, ground: Box) -> Files:
 
 class _Kept:
     """Files on disk, some from a zip archive: one can be 1 GB. Those that do not say
-    their place have it in a world file beside them, and are in ``crs``."""
+    their place have it in a world file beside them, and are in ``crs``. Those that are
+    ``black`` where they have no data get alpha."""
 
-    def __init__(self, client: httpx.Client, crs: str | None = None) -> None:
-        self._client, self._crs = client, crs
+    def __init__(
+        self, client: httpx.Client, crs: str | None = None, *, black: bool = False
+    ) -> None:
+        self._client, self._crs, self._black = client, crs, black
         self._there: dict[str, Path] = {}
 
     @cached_property
@@ -518,19 +522,52 @@ class _Kept:
             if self._crs:
                 with rasterio.open(path, "r+") as photo:
                     photo.crs, photo.transform = self._crs, place
+            if self._black:
+                _bordered(path)
             self._there[link] = path
         return self._there[link]
 
     @contextmanager
     def _opened(self, link: str) -> Generator[Callable[[str], IO[bytes]]]:
         """What opens the file at ``link`` with some ending."""
-        if ".zip" not in link:
+        if ".zip" not in link or "!" in link:
             stem = link.partition("#")[0].removesuffix(".tif")
             yield lambda ending: io.BytesIO(fetched(self._client, stem + ending))
             return
         with zipfile.ZipFile(io.BytesIO(fetched(self._client, link))) as files:
             names = {Path(name).suffix: name for name in files.namelist()}
             yield lambda ending: files.open(names[ending])
+
+
+def _bordered(path: Path) -> None:
+    """Gives a TIFF alpha that is 0 where it is black."""
+    with rasterio.open(path) as source:
+        bands, kinds = source.read(), source.colorinterp
+        crs, transform = source.crs, source.transform
+    seen = ~_empty((bands == 0).all(0))
+    count, height, width = bands.shape
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=width,
+        height=height,
+        count=count + 1,
+        dtype="uint8",
+        crs=crs,
+        transform=transform,
+        tiled=True,
+    ) as file:
+        file.colorinterp = (*kinds, ColorInterp.alpha)
+        file.write(np.concatenate([bands, 255 * seen[None].astype(np.uint8)]))
+
+
+def _empty(flat: np.ndarray) -> np.ndarray:
+    """The wide parts of what is ``flat``, all of one colour."""
+    square = np.ones((_FLAT, _FLAT))
+    shrunken = cv2.erode(flat.astype(np.uint8), square)
+    # Once more than it shrank, for what is left of the blur.
+    return cv2.dilate(shrunken, square, iterations=2) > 0
 
 
 def _flight(photo: Photo, _client: httpx.Client, _ground: Box) -> Files:
@@ -831,10 +868,7 @@ def _layered(
             # Snow is as white, but not in the near infrared.
             white = (infrared[0][0] >= _LEAST_WHITE).repeat(step, 0).repeat(step, 1)
             white &= np.greater_equal(colour, _LEAST_WHITE).all(0)
-            square = np.ones((_WHITE, _WHITE))
-            empty = cv2.erode(white.astype(np.uint8), square)
-            # Once more than it shrank, for what is left of the blur.
-            seen = 1 - cv2.dilate(empty, square, iterations=2)
+            seen = (~_empty(white)).astype(np.uint8)
         return [
             np.stack([*(band * seen for band in colour), seen]),
             *(bands[[2, 0]] * seen[::step, ::step] for bands in infrared),

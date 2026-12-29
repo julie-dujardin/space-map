@@ -23,6 +23,7 @@ ESTEC = Box.over(14, 4.4202, 52.2182, 4.4203, 52.2183)
 WETTZELL = Box.over(14, 12.8773, 49.1449, 12.8775, 49.1451)
 POTSDAM = Box.over(14, 13.0635, 52.3788, 13.0637, 52.379)
 FIGL = Box.over(14, 15.9207, 48.0825, 15.9209, 48.0826)
+BERGEDORF = Box.over(14, 10.241, 53.4804, 10.2411, 53.4805)
 NOTHING = np.array([], object)
 
 
@@ -125,6 +126,45 @@ def _lgb(*names: str, content: bytes = b""):
         return httpx.Response(200, content=content)
 
     return answer
+
+
+def _archives(**archives: dict[str, bytes]):
+    """Zip archives, each named by its start, whose host sends parts of them."""
+    contents = {}
+    for start, files in archives.items():
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as file:
+            for name, content in files.items():
+                file.writestr(name, content)
+        contents[start] = archive.getvalue()
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        name = request.url.path.rpartition("/")[2]
+        content = next(c for start, c in contents.items() if name.startswith(start))
+        if request.method == "HEAD":
+            return httpx.Response(200, headers={"Content-Length": str(len(content))})
+        start, end = map(int, request.headers["Range"][len("bytes=") :].split("-"))
+        return httpx.Response(206, content=content[start : end + 1])
+
+    return answer
+
+
+def _heights(corner: tuple[int, int], heights: np.ndarray) -> bytes:
+    """A height model of a square kilometre, or of its south."""
+    east, north = corner
+    height, width = heights.shape
+    with MemoryFile() as memory:
+        with memory.open(
+            driver="GTiff",
+            width=width,
+            height=height,
+            count=1,
+            dtype="float32",
+            crs="EPSG:25832",
+            transform=from_origin(east * 1000, north * 1000 + height, 1, 1),
+        ) as file:
+            file.write(heights.astype(np.float32), 1)
+        return memory.read()
 
 
 def test_a_file_is_on_the_ground_of_its_square():
@@ -253,6 +293,27 @@ class TestPhotos:
         colour, infrared = read(POTSDAM)
         assert (colour == np.array([50, 60, 70, 1])[:, None, None]).all()
         assert (infrared == np.array([60, 200])[:, None, None]).all()
+
+    def test_a_photo_of_hamburg_ends_at_its_border(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(aerial, "CACHE_DIR", tmp_path)
+        product = PHOTOS[sites.HAMBURG]
+        ground = Box.over(14, 10.245, 53.4804, 10.255, 53.4805)
+        squares = sorted(product.squares(ground))
+        files = {
+            f"photos/dop20rgbi_32_{east}_{north}_1_hh_2024_6.tif": _tiff(
+                product.crs, (east, north), (50, 60, 70, 200) if number else (0,) * 4
+            )
+            for number, (east, north) in enumerate(squares)
+        }
+        client = _client(_archives(DOP2024=files))
+        client.headers["User-Agent"] = "agent"
+        photo = sites._hamburg(2024, ("Q2",))
+        colour, infrared = aerial.reader(photo, client, ground)(ground)
+        seen = colour[3] > 0
+        assert 0 < seen.mean() < 1
+        assert not colour[:, ~seen].any()
+        assert (colour[:3, seen] == np.array([50, 60, 70])[:, None]).all()
+        assert set(np.unique(infrared[1])) == {0, 200}
 
     def test_a_flight_of_austria_is_one_file(self):
         photo = sites._bev("bev-2023250", 2023, ("Q3",))
@@ -388,6 +449,36 @@ class TestClouds:
         (top,) = np.flatnonzero(np.asarray(cloud.z) == 900)
         assert np.asarray(cloud.x)[top] == east * 1000
         assert np.asarray(cloud.y)[top] == north * 1000 + 999
+
+    def test_a_cloud_of_hamburg_is_made_from_two_archives(self):
+        ((east, north), *_) = sorted(CLOUDS["dom1_hh"].squares(BERGEDORF))
+        surface, ground = np.full((500, 1000), 50.0), np.full((1000, 1000), 40.0)
+        # A dome in the north-west of the southern half, and ground past the border.
+        surface[0, 0], ground[999, 999] = 60, -9999
+        name = f"32_{east}_{north}_1_hh_2022.tif"
+        answer = _archives(
+            dom1={
+                "about.csv": b"",
+                f"s32/dom1_{name}": _heights((east, north), surface),
+            },
+            dgm1={
+                f"s32/dgm1_{name}": _heights((east, north), ground),
+                f"s32/dgm1_32_{east}_{north + 1}_1_hh_2022.tif": b"",
+            },
+        )
+        with _client(answer) as client:
+            listed = lidar.listing(client, "dom1_hh", [BERGEDORF], NOTHING)
+            assert listed["nodes"] == [f"dom1_32_{east}_{north}_1_hh"]
+            assert lidar.nodes_over(listed, BERGEDORF) == listed["nodes"]
+            content = lidar.fetch(client, "dom1_hh", listed, listed["nodes"][0])
+        with laspy.open(io.BytesIO(content)) as file:
+            assert file.header.parse_crs() == CRS("EPSG:25832")
+            cloud = file.read()
+        kinds = np.asarray(cloud.classification)
+        assert np.bincount(kinds).tolist() == [0, 500_000, 999_999]
+        (top,) = np.flatnonzero(np.asarray(cloud.z) == 60)
+        assert np.asarray(cloud.x)[top] == east * 1000 + 0.5
+        assert np.asarray(cloud.y)[top] == north * 1000 + 499.5
 
     @pytest.mark.parametrize(
         ("dataset", "file"),

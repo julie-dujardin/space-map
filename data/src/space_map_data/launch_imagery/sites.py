@@ -79,6 +79,7 @@ PNOA, BD_ORTHO = "PNOA", "bd-ortho"
 # With the first year of its near infrared.
 SWISSIMAGE, _SWISS_INFRARED = "swissimage-dop10", 2026
 NRW, BAVARIA, BRANDENBURG = "dop10-nw", "dop20-by", "dop20-bb"
+HAMBURG = "dop20-hh"
 # The flights of Austria: the day that the BEV published each, and its number.
 BEV = {"bev-2023250": "20240625/2023250", "bev-2024460": "20250415/2024460"}
 # The Netherlands' finer one, Wallonia's of a spring, and Flanders' of a summer.
@@ -311,6 +312,22 @@ def _brandenburg(year: int, seasons: tuple[str, ...]) -> Photo:
         license="dl-de/by-2-0",
         attribution=f"Imagery: © GeoBasis-DE/LGB, dl-de/by-2-0, {year}. Edited by "
         "Space Map.",
+    )
+
+
+def _hamburg(year: int, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=HAMBURG,
+        year=year,
+        level=16,
+        metres=0.2,
+        seasons=seasons,
+        source="https://suche.transparenz.hamburg.de/dataset/luftbilder-hamburg-dop-zeitreihe-belaubt5",
+        organisation="LGV Hamburg",
+        license="dl-de/by-2-0",
+        attribution="Imagery: Freie und Hansestadt Hamburg, Landesbetrieb "
+        f"Geoinformation und Vermessung (LGV), dl-de/by-2-0, {year}. Edited by Space "
+        "Map.",
     )
 
 

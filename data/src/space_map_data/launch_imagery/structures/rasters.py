@@ -20,6 +20,8 @@ from .fetch import fetched
 # The classes of the points: of the surface, and of the ground.
 _KINDS = 1, 2
 _SIDE = 1000
+# Metres over the sea: less is no height, also in files that do not say so.
+_LEAST = -500
 _TIFF = b"II*\0"
 
 
@@ -31,12 +33,14 @@ def cloud(client: httpx.Client, link: str, product: Product) -> bytes:
     header = laspy.LasHeader(version="1.4", point_format=6)
     header.offsets, header.scales = np.array([west, south, 0]), np.full(3, 0.01)
     header.add_crs(CRS(product.crs))
+    surface, _, ground = url.partition("|")
+    files = surface, ground or surface
     out = io.BytesIO()
     with laspy.open(out, "w", header=header, do_compress=True, closefd=False) as target:
-        for model, kind in zip(product.models, _KINDS, strict=True):
-            # A link can have it twice.
-            heights, placed = _heights(client, url.format(model, model), west, south)
-            row, column = np.nonzero(~np.ma.getmaskarray(heights))
+        for file, model, kind in zip(files, product.models, _KINDS, strict=True):
+            # A link can have the model twice.
+            heights, placed = _heights(client, file.format(model, model), west, south)
+            row, column = np.nonzero(heights.filled(-np.inf) > _LEAST)
             points = laspy.ScaleAwarePointRecord.zeros(row.size, header=header)
             points.x, points.y = xy(placed, row, column)
             points.z = heights.data[row, column]
@@ -51,8 +55,8 @@ def _heights(
     """The heights of a square, and where they are."""
     agent = client.headers["User-Agent"]
     with rasterio.Env(GDAL_HTTP_USERAGENT=agent, **GDAL):
-        # A picture has the square alone, with its pixels around the whole metres.
-        if "?" in url:
+        # A picture or a file in an archive has the square alone.
+        if "?" in url or ".zip" in url:
             content = fetched(client, url)
             if not content.startswith(_TIFF):
                 raise DownloadError(f"{url}: {content[:200]!r}")

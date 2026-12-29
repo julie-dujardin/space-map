@@ -1,6 +1,11 @@
-"""One polite request for bytes."""
+"""Polite requests for bytes: files, parts of them, and files in a zip archive."""
 
+import io
+import struct
 import time
+import zipfile
+import zlib
+from collections.abc import Buffer, Iterator
 
 import httpx
 
@@ -9,6 +14,12 @@ from space_map_data.download.downloader import DownloadError, transient_wait
 _ATTEMPTS, _RETRY = 5, 5
 # Seconds that a host can ask to wait: some ask for hours.
 _LONGEST = 120
+# What is before the place of a file in an archive.
+_INSIDE = ".zip!"
+# Bytes that the list of an archive is read by.
+_LIST = 1 << 18
+# The header before the data of a file, without its name and what follows that.
+_HEADER = struct.Struct("<8xH16xHH")
 
 
 def fetched(
@@ -17,8 +28,10 @@ def fetched(
     span: tuple[int, int] | None = None,
     wait: float = 60,
 ) -> bytes:
-    """What is at ``url``, or the bytes of ``span`` of it, end excluded. The host has
-    ``wait`` seconds to answer."""
+    """What is at ``url``, which can be one of `members`, or the bytes of ``span`` of
+    it, end excluded. The host has ``wait`` seconds to answer."""
+    if _INSIDE in url:
+        return _member(client, url)
     headers = {"Range": f"bytes={span[0]}-{span[1] - 1}"} if span else {}
     reason = ""
     pause = 0.0
@@ -38,3 +51,58 @@ def fetched(
                 return response.content
             reason, pause = f"HTTP {response.status_code}", min(rest, _LONGEST)
     raise DownloadError(f"{url} did not answer: {reason}")
+
+
+def members(client: httpx.Client, archive: str) -> Iterator[str]:
+    """The links of the files in a zip archive, of which only the list is read: that of
+    a whole city has gigabytes."""
+    with zipfile.ZipFile(remote(client, archive, _LIST)) as file:
+        there = sorted(file.infolist(), key=lambda info: info.header_offset)
+        ends = [info.header_offset for info in there[1:]] + [file.start_dir]
+    for info, end in zip(there, ends, strict=True):
+        yield f"{archive}!{info.header_offset}-{end}/{info.filename}"
+
+
+def _member(client: httpx.Client, link: str) -> bytes:
+    archive, _, place = link.partition("!")
+    start, end = map(int, place.partition("/")[0].split("-"))
+    content = fetched(client, archive, (start, end))
+    method, *lengths = _HEADER.unpack_from(content)
+    data = content[_HEADER.size + sum(lengths) :]
+    if method == zipfile.ZIP_STORED:
+        return data
+    return zlib.decompressobj(-zlib.MAX_WBITS).decompress(data)
+
+
+def remote(client: httpx.Client, url: str, part: int) -> io.BufferedReader:
+    """A file of a host, which can be larger than the memory: it comes by the ``part``,
+    in bytes, and only where it is read."""
+    return io.BufferedReader(_Remote(client, url, part), part)
+
+
+class _Remote(io.RawIOBase):
+    def __init__(self, client: httpx.Client, url: str, part: int) -> None:
+        self._client, self._url, self._part = client, url, part
+        response = client.head(url, headers={"Accept-Encoding": "identity"})
+        response.raise_for_status()
+        self._size, self._at = int(response.headers["Content-Length"]), 0
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return True
+
+    def seek(self, offset: int, whence: int = io.SEEK_SET) -> int:
+        self._at = offset + (0, self._at, self._size)[whence]
+        return self._at
+
+    def readinto(self, buffer: Buffer, /) -> int:
+        view = memoryview(buffer)
+        end = min(self._at + min(len(view), self._part), self._size)
+        if end <= self._at:
+            return 0
+        content = fetched(self._client, self._url, (self._at, end))
+        view[: len(content)] = content
+        self._at = end
+        return len(content)
