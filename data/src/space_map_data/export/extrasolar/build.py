@@ -161,6 +161,7 @@ from space_map_data.extrasolar.tables import (
     HECATE,
     HERRERA_ENDOQUI_2015,
     HUNT_REFFERT_CLUSTERS,
+    HUXOR,
     IYE_2019,
     KOURKCHI_TULLY_2017,
     KOURKCHI_TULLY_ASSOCIATIONS,
@@ -337,6 +338,7 @@ GALAXY_SOURCE_CATALOGUES = {
     BICA_2020: "bica-2020",
     BICA_2008: "bica-2008",
     BOLOGNA: "bologna-rbc-v5",
+    HUXOR: "huxor-2014",
     HASH: "hash",
     GREEN: "green-2024",
     WISE_HII: "wise-hii",
@@ -1533,6 +1535,15 @@ CREDITS = (
         "citation": "Galleti et al. 2004, A&A 416, 917",
         "kind": CATALOGUE,
         "sources": ("bologna-rbc",),
+    },
+    {
+        "name": "The outer halo globular cluster system of M31, the final PAndAS"
+        " catalogue",
+        "organisation": "Huxor et al. 2014",
+        "source": "https://arxiv.org/abs/1404.5807",
+        "citation": "Huxor et al. 2014, MNRAS 442, 2165",
+        "kind": CATALOGUE,
+        "sources": ("huxor",),
     },
     # The flow model of the redshift distances. No value of its grid is served.
     {

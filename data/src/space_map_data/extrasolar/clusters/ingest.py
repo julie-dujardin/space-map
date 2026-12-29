@@ -5,11 +5,11 @@ clusters of the Local Group, the Local Volume Database, Harris). Then come
 the open clusters and moving groups (Hunt & Reffert, MOCAdb, UCC), the OB
 associations (Quintana, Wright), the clusters and associations of the
 Magellanic Clouds (Bica 2020, then Bica 2008) and the globular clusters of
-M 31 (the Revised Bologna Catalogue). The first catalogue of a cluster mints
-its ID and gives its position. The catalogues of one ingest share one
-matcher, so each call gives new catalogues. `match` matches all of them
-before the passes, and `member_parents` links the member stars of all of
-them after.
+M 31 (the Revised Bologna Catalogue, then Huxor et al. 2014's of its outer
+halo). The first catalogue of a cluster mints its ID and gives its
+position. The catalogues of one ingest share one matcher, so each call
+gives new catalogues. `match` matches all of them before the passes, and
+`member_parents` links the member stars of all of them after.
 """
 
 from collections.abc import Mapping, Sequence
@@ -20,6 +20,7 @@ from space_map_data.extrasolar.clusters.bica import Bica2008, Bica2020
 from space_map_data.extrasolar.clusters.bologna import Bologna
 from space_map_data.extrasolar.clusters.harris import Harris
 from space_map_data.extrasolar.clusters.hunt_reffert import HuntReffert
+from space_map_data.extrasolar.clusters.huxor import Huxor
 from space_map_data.extrasolar.clusters.lvdb_gc import LvdbClusters
 from space_map_data.extrasolar.clusters.match import ClusterMatcher
 from space_map_data.extrasolar.clusters.members import parents
@@ -46,6 +47,7 @@ def catalogues() -> tuple[ClusterCatalogue, ...]:
         Bica2020(matcher=matcher),
         Bica2008(matcher=matcher),
         Bologna(matcher=matcher),
+        Huxor(matcher=matcher),
     )
 
 

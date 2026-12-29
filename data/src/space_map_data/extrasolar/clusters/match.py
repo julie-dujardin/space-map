@@ -75,6 +75,17 @@ MOTION_FLOOR = 0.2
 # clusters that share a name.
 CLASH_RADII = 10.0
 CLASH_SIGMA = 10.0
+# arcsec. A row of another kind of catalogue this close to the centre of a
+# globular cluster is that cluster, whatever its name. LVG truncates its
+# positions to 0.1 s and 1″, so its 11 rows of the clusters of M 31 sit 0.2″
+# to 1.04″ from the cluster catalogues' centres, inside the clusters: Huxor
+# et al. 2014 measure half-light radii of 3 to 36 pc, 0.8″ to 9.5″ at M 31.
+COINCIDENT = 2.0
+# arcsec. A cluster this close to its host galaxy's centre can be its
+# nucleus, on which another catalogue centres the galaxy (NED-LVS's M 110 is
+# 0.5″ from NGC 205's nucleus): three times the position error of a Local
+# Volume galaxy's centre (`galaxies.sources.rows.MATCH_ERROR`).
+NUCLEUS = 30.0
 
 
 @dataclass(frozen=True)
@@ -181,6 +192,9 @@ class ClusterMatcher:
     _host_names: dict[CrossId, set[str]] = field(
         default_factory=lambda: defaultdict(set)
     )
+    # The centre (deg) of the first placed galaxy row of each host that
+    # `holds` saw.
+    _host_places: dict[CrossId, tuple[float, float]] = field(default_factory=dict)
 
     def _known(self) -> Astrometry:
         return Astrometry.concat(self._astrometry) if self._astrometry else _empty()
@@ -384,39 +398,76 @@ class ClusterMatcher:
         ra: np.ndarray,
         dec: np.ndarray,
     ) -> np.ndarray:
-        """Whether the names of each row reach one cluster that mints and the
-        row sits within its radius, at least MIN_RADIUS. `own` is each row's
-        id. Associations and moving groups reach nothing: they span degrees,
-        and dwarf galaxies share their constellations' names. A cluster of
+        """Whether each row is a cluster that mints: its names reach one
+        cluster and it sits within its radius, at least MIN_RADIUS, or it
+        sits within COINCIDENT of a globular cluster. `own` is each row's id.
+        Associations and moving groups reach nothing: they span degrees, and
+        dwarf galaxies share their constellations' names. A cluster of
         another galaxy reaches no row that shares a name with that galaxy's
         own row, which an earlier call or this one gave: a nucleus can take
-        its galaxy's name."""
+        its galaxy's name. Nor does a globular cluster reach any row by
+        position within NUCLEUS of that row, or before a call gave a placed
+        row of each of its hosts: another catalogue can centre a galaxy on
+        its nucleus."""
         keys, _ = _row_keys(names, np.zeros(len(names), np.int64))
         hosts = set().union(*self._hosts.values())
         for at, mine in enumerate(own):
             if mine in hosts:
                 self._host_names[mine] |= keys[at]
+                if np.isfinite(ra[at]) and np.isfinite(dec[at]):
+                    self._host_places.setdefault(mine, (float(ra[at]), float(dec[at])))
+
+        def reaches(cluster: int, given: set[str]) -> bool:
+            return (
+                cluster in self._minting
+                and cluster not in self._loose
+                and not any(
+                    given & self._host_names.get(h, set())
+                    for h in self._hosts.get(cluster, ())
+                )
+            )
+
         cluster = np.full(len(names), -1, np.int64)
         for at, given in enumerate(keys):
             reached = {
-                c
-                for k in given
-                for c in self._by_key.get(k, ())
-                if c in self._minting
-                and c not in self._loose
-                and not any(
-                    given & self._host_names.get(h, set())
-                    for h in self._hosts.get(c, ())
-                )
+                c for k in given for c in self._by_key.get(k, ()) if reaches(c, given)
             }
             if len(reached) == 1:
                 cluster[at] = reached.pop()
+        known = self._known()
         hit = np.flatnonzero(cluster >= 0)
-        known = self._known().take(cluster[hit])
-        apart = sky.separation(ra[hit], dec[hit], known.ra, known.dec) / 3600
+        found = known.take(cluster[hit])
+        apart = sky.separation(ra[hit], dec[hit], found.ra, found.dec) / 3600
         inside = np.zeros(len(names), bool)
-        inside[hit] = apart <= self._radius(known, clash=True)
+        inside[hit] = apart <= self._radius(found, clash=True)
+        globular = np.array(
+            [c for c in sorted(self._globular) if self._off_nuclei(c, known)],
+            np.int64,
+        )
+        free = np.flatnonzero(~inside & np.isfinite(ra) & np.isfinite(dec))
+        if not globular.size or not free.size:
+            return inside
+        tree = KDTree(unit_vectors(known.ra[globular], known.dec[globular]))
+        near = tree.query_ball_point(
+            unit_vectors(ra[free], dec[free]),
+            2 * np.sin(np.radians(COINCIDENT / 3600) / 2),
+        )
+        for at, candidates in zip(free.tolist(), near):
+            inside[at] = any(reaches(int(globular[k]), keys[at]) for k in candidates)
         return inside
+
+    def _off_nuclei(self, cluster: int, known: Astrometry) -> bool:
+        """Whether the cluster is farther than NUCLEUS from the centre of
+        each of its hosts, all of which `holds` placed."""
+        hosts = self._hosts.get(cluster, set())
+        if not hosts:
+            return True
+        if not hosts <= self._host_places.keys():
+            return False
+        places = [self._host_places[h] for h in hosts]
+        ra, dec = (np.array(values) for values in zip(*places))
+        apart = sky.separation(known.ra[cluster], known.dec[cluster], ra, dec)
+        return bool((apart > NUCLEUS).all())
 
     def _foreign_oids(self, oids: np.ndarray, target: np.ndarray) -> np.ndarray:
         """Whether each row's SIMBAD object is also that of another cluster,

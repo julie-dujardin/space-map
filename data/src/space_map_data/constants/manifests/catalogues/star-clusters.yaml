@@ -128,6 +128,21 @@ catalogues:
   - http://www.bo.astro.it/M31/C09_P10_RBC.tab
   - http://www.bo.astro.it/M31/RBC_Caldwell.txt
 
+# The tables are in the LaTeX source only: no VizieR mirror holds a catalogue
+# of the paper (CfA and IDIA, 2026-12-29).
+- key: huxor-2014
+  title: The outer halo globular cluster system of M31, the final PAndAS catalogue
+  reference: Huxor et al. 2014, MNRAS 442, 2165 (arXiv:1404.5807)
+  license: >-
+    None stated. arXiv distributes the source under its non-exclusive
+    distribution licence.
+  terms_url: http://arxiv.org/licenses/nonexclusive-distrib/1.0/
+  distribution: non-commercial
+  makers: [Germany, Australia, United Kingdom, France, Canada]
+  urls:
+  - url: https://arxiv.org/e-print/1404.5807v2
+    name: arxiv-1404.5807v2.tar.gz
+
 - key: mocadb
   title: Montreal Open Clusters and Associations database, snapshot 20260106
   reference: Gagné et al. 2026, arXiv:2602.15695

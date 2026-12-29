@@ -291,6 +291,25 @@ class TestSimbadLinks:
 # The id of a galaxy row that hosts no cluster.
 OTHER = ("ned-lvs", "name", "x")
 CRATER = {"id": "Crater", "names": ["Crater"], "ra": 174.06875, "dec": -10.877}
+M31 = ("lvdb", "key", "m_031")
+# The Bologna Catalogue's MGC1, which LVG lists as the galaxy Bol520.
+MGC1 = {
+    "id": "MGC1",
+    "names": ["MGC1"],
+    "ra": 12.6769125,
+    "dec": 32.9163278,
+    "globular": True,
+    "host": M31,
+    "min_radius": 0.1 / 60,
+}
+# LVG's Bol520, 0.77″ from MGC1.
+BOL520 = (12.6766667, 32.9163889)
+
+
+def see_m31(matcher: ClusterMatcher) -> None:
+    """Show the matcher LVDB's row of M 31, the host of MGC1."""
+    names = pa.array([["m_031", "M 31"]], pa.list_(pa.string()))
+    matcher.holds(names, [M31], np.array([10.6847]), np.array([41.2690]))
 
 
 class TestHolds:
@@ -356,6 +375,47 @@ class TestHolds:
         ra, dec = np.array([39.99, 74.78]), np.array([-34.45, -66.0])
         assert matcher.holds(names, [OTHER, OTHER], ra, dec).tolist() == [False, True]
 
+    def test_a_row_on_a_globular_cluster_whatever_its_name(self):
+        matcher = ClusterMatcher()
+        match(matcher, FIRST, [MGC1, {**CRATER, "id": "Open", "names": ["Open"]}])
+        see_m31(matcher)
+        names = pa.array([["Bol520"], ["Bol520"], ["X"]], pa.list_(pa.string()))
+        # Bol520; 3″ from MGC1; 1″ from a cluster that is not globular.
+        ra = np.array([BOL520[0], 12.6766667, 174.06875])
+        dec = np.array([BOL520[1], 32.9171611, -10.8767])
+        held = matcher.holds(names, [OTHER] * 3, ra, dec)
+        assert held.tolist() == [True, False, False]
+
+    def test_a_globular_cluster_of_a_host_not_seen_holds_no_row_by_position(self):
+        matcher = ClusterMatcher()
+        match(matcher, FIRST, [MGC1])
+        names = pa.array([["Bol520"]], pa.list_(pa.string()))
+        ra, dec = np.array([BOL520[0]]), np.array([BOL520[1]])
+        assert matcher.holds(names, [OTHER], ra, dec).tolist() == [False]
+        see_m31(matcher)
+        assert matcher.holds(names, [OTHER], ra, dec).tolist() == [True]
+
+    def test_a_row_with_no_position_holds_nothing(self):
+        matcher = ClusterMatcher()
+        match(matcher, FIRST, [MGC1])
+        see_m31(matcher)
+        names = pa.array([["X"], ["Bol520"]], pa.list_(pa.string()))
+        ra, dec = np.array([np.nan, BOL520[0]]), np.array([np.nan, BOL520[1]])
+        assert matcher.holds(names, [OTHER] * 2, ra, dec).tolist() == [False, True]
+
+    def test_a_nucleus_holds_no_row_by_position(self):
+        # KKs 58's nuclear cluster sits on the centre of its galaxy, which
+        # another catalogue names otherwise.
+        kks_58 = ("lvdb", "key", "kks_58")
+        matcher = ClusterMatcher()
+        nucleus = {**MGC1, "id": "kks_58-nsc", "names": ["kks_58-nsc"]}
+        match(matcher, FIRST, [nucleus | {"host": kks_58}])
+        ra, dec = np.array([MGC1["ra"]]), np.array([MGC1["dec"]])
+        names = pa.array([["kks_58", "KKs 58"]], pa.list_(pa.string()))
+        assert matcher.holds(names, [kks_58], ra, dec).tolist() == [False]
+        names = pa.array([["[KK2000] 58"]], pa.list_(pa.string()))
+        assert matcher.holds(names, [OTHER], ra, dec).tolist() == [False]
+
 
 SIMBAD = {"catalogue": "simbad", "release": "oid", "catalogue_id": "1"}
 
@@ -395,7 +455,17 @@ class TestOffClusters:
             (kept,) = galaxy_ingest._off_clusters(lvg.SOURCE, [table], matcher, gone)
         assert kept["catalogue_id"].to_pylist() == ["Crater 2", "CRATER", "Crater I"]
         assert gone == {"lvg\tname\tCrater"}
-        assert "lvg: 1 rows name a star cluster that they sit in" in caplog.text
+        assert "lvg: 1 rows are a star cluster of the cluster catalogues" in caplog.text
+
+    def test_a_row_on_a_globular_cluster_mints_nothing(self):
+        matcher = ClusterMatcher()
+        match(matcher, FIRST, [MGC1])
+        see_m31(matcher)
+        table = galaxy_rows([{"id": "Bol520", "ra": BOL520[0], "dec": BOL520[1]}])
+        gone: set[str] = set()
+        (kept,) = galaxy_ingest._off_clusters(lvg.SOURCE, [table], matcher, gone)
+        assert kept.num_rows == 0
+        assert gone == {"lvg\tname\tBol520"}
 
     def test_a_claim_of_a_row_left_out_is_dropped(self):
         matcher = ClusterMatcher()

@@ -209,6 +209,7 @@ const CATALOGUES: Record<string, Catalogue> = {
 	'bica/2008': { label: m.star_xid_bica_2008 },
 	'bica/2020': { label: m.star_xid_bica_2020 },
 	'bologna-rbc': { label: m.star_xid_bologna },
+	'huxor/2014': { label: m.star_xid_huxor },
 	// The nebula catalogues that mint IDs (`extrasolar/nebulae/ingest.py`).
 	hash: { label: m.nebula_xid_hash },
 	green: { label: m.nebula_xid_green, simbad: 'SNR ' },

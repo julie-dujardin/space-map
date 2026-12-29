@@ -167,7 +167,8 @@ const SOURCE_NAMES: Record<string, () => string> = {
 	wright: m.star_xid_wright,
 	'bica-2008': m.star_xid_bica_2008,
 	'bica-2020': m.star_xid_bica_2020,
-	'bologna-rbc': m.star_xid_bologna
+	'bologna-rbc': m.star_xid_bologna,
+	huxor: m.star_xid_huxor
 };
 
 /** The catalogue a `*_source` column or a panel row names, as a reader knows it. */
@@ -279,7 +280,8 @@ export const CREDIT_PAGES = {
 	wright: '/NewAR/90.1549',
 	bica2008: '/J/MNRAS/389/678',
 	bica2020: '/J/AJ/159/82',
-	bologna: '//www.bo.astro.it/M31/'
+	bologna: '//www.bo.astro.it/M31/',
+	huxor: '/abs/1404.5807'
 } as const;
 
 type CreditPage = keyof typeof CREDIT_PAGES;
@@ -373,7 +375,8 @@ const GALAXY_SOURCE_PAGES: Partial<Record<string, CreditPage>> = {
 	wright: 'wright',
 	'bica-2008': 'bica2008',
 	'bica-2020': 'bica2020',
-	'bologna-rbc': 'bologna'
+	'bologna-rbc': 'bologna',
+	huxor: 'huxor'
 };
 
 /** The credits of the census keys of `/about/data` that are no `*_source`

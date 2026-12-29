@@ -4,9 +4,10 @@ the star ingest and their tree.
 `prepare` runs before the Gaia passes. It reads SIMBAD's identifiers of the
 names that the catalogues and the Wikidata items give, once for each set of
 SIMBAD families, matches the star clusters and the nebulae of all catalogues
-and links the rows of each catalogue. A galaxy row whose names name a star
-cluster of the cluster catalogues, and that sits within that cluster, is the
-cluster: it mints nothing (LVG's Crater is Baumgardt's), unless SIMBAD links
+and links the rows of each catalogue. A galaxy row that sits within a star
+cluster of the cluster catalogues that its names name, or on the centre of
+a globular cluster, is the cluster: it mints nothing (LVG's Crater is
+Baumgardt's, its Bol520 the Bologna Catalogue's MGC1), unless SIMBAD links
 it or it claims an id of another catalogue. The centres of the galaxy rows
 are the nuclei, so that the Gaia rows at a centre never stage. A row that
 SIMBAD calls a star, or that sits far from its PGC number, is no galaxy row
@@ -524,11 +525,11 @@ def galaxy_names(
 def _off_clusters(
     source: Source, tables: list[pa.Table], clusters: ClusterMatcher, gone: set[str]
 ) -> list[pa.Table]:
-    """The rows of `tables` less those that sit within a star cluster that
-    their id or name names, unless SIMBAD links them or they claim an id of
-    another catalogue: that object is theirs. A claim of a row left out
-    earlier, as in `gone`, is dropped first. The ids of the rows left out
-    join `gone`."""
+    """The rows of `tables` less those that are a star cluster
+    (`ClusterMatcher.holds`) by their id or name and place, unless SIMBAD
+    links them or they claim an id of another catalogue: that object is
+    theirs. A claim of a row left out earlier, as in `gone`, is dropped
+    first. The ids of the rows left out join `gone`."""
     out = []
     dropped: list[str] = []
     for table in tables:
@@ -553,8 +554,8 @@ def _off_clusters(
         out.append(table.filter(pa.array(~held)))
     if dropped:
         logger.warning(
-            "%s: %d rows name a star cluster that they sit in, so they mint"
-            " nothing: %s",
+            "%s: %d rows are a star cluster of the cluster catalogues, so they"
+            " mint nothing: %s",
             source.name,
             len(dropped),
             ", ".join(dropped[:20]),

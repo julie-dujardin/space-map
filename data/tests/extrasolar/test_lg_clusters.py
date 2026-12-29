@@ -3,6 +3,8 @@ Local Group table, Bica 2008 and 2020, the Revised Bologna Catalogue, and
 their hosts."""
 
 import csv
+import io
+import tarfile
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +16,7 @@ from space_map_data.extrasolar.clusters import bica
 from space_map_data.extrasolar.clusters.baumgardt_lg import BaumgardtLocalGroup
 from space_map_data.extrasolar.clusters.bica import Bica2008, Bica2020
 from space_map_data.extrasolar.clusters.bologna import Bologna
+from space_map_data.extrasolar.clusters.huxor import Huxor
 from space_map_data.extrasolar.clusters.lvdb_gc import LvdbClusters
 from space_map_data.extrasolar.clusters.match import ClusterMatcher
 from space_map_data.extrasolar.clusters.rows import (
@@ -398,6 +401,67 @@ class TestBologna:
         assert column(rows, "radial_velocity_error") == [3.0, None]
         assert column(rows, "metallicity") == pytest.approx([None, -0.67])
         assert column(rows, "distance") == [None, None]
+
+
+# Table 1 of Huxor et al. 2014 and a table of another caption that lists a
+# cluster too.
+HUXOR_TEX = r"""
+\begin{table}
+ \caption{Locations of newly-discovered PAndAS GCs.}\label{tab:locations}
+\begin{tabular}{@{}lccr@{}}
+ ID &  \multicolumn{2}{c}{Position (J2000.0)} & $R_{\rm proj}$ \\
+\hline
+PAndAS-01 & 23 57 12.03 & +43 33 08.28 &       118.92 \\
+PAndAS-48 & 00 59 28.26 & +31 29 10.64 &       141.34 \\
+PAndAS-Cand-02 & 01 07 53.88 & +48 22 41.79 &       114.60 \\
+\hline
+\end{tabular}
+\end{table}
+\begin{table}
+\caption{Updated globular cluster classifications in the Revised Bologna Catalogue V5.}
+\hline
+PAndAS-59 & $00\,36\,29.35$ & $+40\,38\,16.7$ & $18.29$ & $-$ & $1$ \\
+\hline
+\end{table}
+"""
+
+
+def write_huxor(path: Path, text: str = HUXOR_TEX) -> None:
+    """An arXiv source with the paper's Table 1."""
+    data = text.encode()
+    member = tarfile.TarInfo("Huxoretal_M31GCs_final.tex")
+    member.size = len(data)
+    with tarfile.open(path, "w:gz") as archive:
+        archive.addfile(member, io.BytesIO(data))
+
+
+class TestHuxor:
+    """The outer halo globular clusters of M 31."""
+
+    def test_rows(self, tmp_path):
+        path = tmp_path / "arxiv-1404.5807v2.tar.gz"
+        write_huxor(path)
+        staged = Huxor(path=path).staged()
+        rows = staged.rows
+        # A candidate is left out.
+        assert column(rows, "catalogue_id") == ["PAndAS-01", "PAndAS-48"]
+        assert column(rows, "names") == [["PAndAS-01"], ["PAndAS-48"]]
+        assert column(rows, "class") == [GLOBULAR] * 2
+        assert staged.hosts == [M31, M31]
+        assert column(rows, "ra") == pytest.approx(
+            [15 * (23 + 57 / 60 + 12.03 / 3600), 15 * (59 / 60 + 28.26 / 3600)]
+        )
+        assert column(rows, "dec") == pytest.approx(
+            [43 + 33 / 60 + 8.28 / 3600, 31 + 29 / 60 + 10.64 / 3600]
+        )
+        assert staged.astrometry.globular.tolist() == [True, True]
+        assert staged.astrometry.min_radius[0] == pytest.approx(GALAXY_MIN_RADIUS)
+
+    def test_a_row_that_does_not_parse(self, tmp_path):
+        path = tmp_path / "arxiv-1404.5807v2.tar.gz"
+        write_huxor(path, HUXOR_TEX.replace("00 59 28.26", "00:59:28.26"))
+        with pytest.raises(ValueError, match="PAndAS-48 & 00:59:28.26"):
+            Huxor(path=path).staged()
 
 
 def write_ucc(directory: Path) -> tuple[Path, Path]:

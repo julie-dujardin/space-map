@@ -408,7 +408,8 @@ NAMED_GROUP_SOURCES = (
 # The star-cluster catalogues (`extrasolar/clusters/`), in their pass order:
 # the globular clusters with Baumgardt's massive clusters of the Local Group,
 # the open clusters and moving groups, the OB associations, then Bica's
-# clusters of the Magellanic Clouds and the globular clusters of M 31.
+# clusters of the Magellanic Clouds and the globular clusters of M 31 (the
+# Revised Bologna Catalogue, then the outer halo of Huxor et al. 2014).
 BAUMGARDT = "baumgardt"
 BAUMGARDT_LOCAL_GROUP = "baumgardt-local-group"
 LVDB_CLUSTERS = "lvdb-clusters"
@@ -421,6 +422,7 @@ WRIGHT = "wright"
 BICA_2020 = "bica-2020"
 BICA_2008 = "bica-2008"
 BOLOGNA = "bologna-rbc"
+HUXOR = "huxor"
 # The catalogues of the Gaia clusters of the Milky Way. A distance that they
 # give a cluster of another galaxy fits the foreground stars (the UCC puts
 # NGC 1785 of the LMC at 3 kpc), so they give such a cluster nothing.
@@ -438,6 +440,7 @@ CLUSTER_SOURCES = (
     BICA_2020,
     BICA_2008,
     BOLOGNA,
+    HUXOR,
 )
 # The pulsar catalogues (`pulsars`). They mint their pulsars in the Pulsar
 # timing table.
