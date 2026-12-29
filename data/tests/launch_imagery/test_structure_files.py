@@ -253,6 +253,22 @@ class TestLidar:
         assert heights[14, 14] == pytest.approx(10, abs=0.05)
         assert np.abs(heights[25:]).max() < 0.05
 
+    @pytest.mark.parametrize(
+        ("dataset", "on_ground"),
+        [("USGS_LPC_MD_VA_Sandy_NCR_2014_LAS_2015", [2, 18]), ("cloud", [2])],
+    )
+    def test_18_is_ground_where_a_cloud_has_overlaps_apart(
+        self, tmp_path, dataset, on_ground
+    ):
+        box = Box.over(16, -76.827, 39.0217, -76.827, 39.0217).grown(20)
+        path = tmp_path / f"lidar-{dataset}" / "a.laz"
+        path.parent.mkdir()
+        kinds = 1, 2, 7, 17, 18, 23
+        _cloud(path, [(-76.827, 39.0217, float(kind), kind) for kind in kinds])
+        ((_, _, height, ground),) = lidar.points([path], box)
+        assert height[ground].tolist() == on_ground
+        assert height[~ground].tolist() == [1, 17]
+
     @pytest.mark.parametrize("crs", [None, "EPSG:2056", "EPSG:3301"])
     def test_a_box_has_its_points_up_to_the_edges(self, tmp_path, crs):
         lon, lat = (26.46, 58.266) if crs == "EPSG:3301" else (7.465, 46.877)

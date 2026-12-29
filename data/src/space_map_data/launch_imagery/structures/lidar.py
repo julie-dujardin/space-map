@@ -10,6 +10,7 @@ import io
 import json
 import re
 from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import cv2
@@ -35,6 +36,12 @@ _BUCKET = "https://s3-us-west-2.amazonaws.com/usgs-lidar-public"
 _MERCATOR = "EPSG:3857"
 # A cloud that `squares` does not have: only those of the USGS name no projection.
 _OTHER = Product(_MERCATOR, "", lambda _client, _bounds: iter(()))
+# The one of Washington has the ground where strips overlap in 18.
+_OVERLAPPING = {
+    "USGS_LPC_MD_VA_Sandy_NCR_2014_LAS_2015": replace(
+        _OTHER, ground=(2, 18), noise=(7, 23)
+    )
+}
 _SHEETS_BUCKET = "https://opentopography.s3.sdsc.edu/pc-bulk"
 # The clouds in sheets, with the scale of those and the names of their files.
 _SHEETS = {
@@ -240,7 +247,7 @@ def points(
     for path in files:
         # The folder has the name of the cloud.
         dataset = path.parent.name.removeprefix("lidar-")
-        product = cloud(dataset) or _OTHER
+        product = cloud(dataset) or _OVERLAPPING.get(dataset, _OTHER)
         with laspy.open(path) as file:
             said = None if product.bare else file.header.parse_crs()
             crs = said or product.crs
