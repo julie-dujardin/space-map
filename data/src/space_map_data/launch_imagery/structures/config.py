@@ -274,6 +274,8 @@ class Structures:
     stood: tuple[Stood, ...] = ()
     # The point cloud for the ground that ``lidar`` lacks.
     older_lidar: str | None = None
+    # Whether the height map takes the shape of its ground from ``lidar``.
+    relief: bool = False
     # Metres of buildings and tanks, by id, where the map has another height or none.
     heights: tuple[tuple[str, float], ...] = ()
     # Metres east and north from where the map has an outline, by id, to where the
@@ -1636,6 +1638,8 @@ YERKES = Structures(
 ARECIBO = Structures(
     # Of 2018, when the platform still hung over the dish.
     lidar="USGS_LPC_PR_PRVI_D_2018",
+    # The map has a hill in the place of the dish.
+    relief=True,
     area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 10304, 6518, 10311, 6525),

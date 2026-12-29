@@ -283,6 +283,17 @@ class TestTerrain:
         assert np.abs(falls[off]).max() < 1e-6
         assert 5 < falls[~off].max() < 40
 
+    @pytest.mark.parametrize("steep", [False, True])
+    def test_finer_ground_replaces_that_of_the_map(self, land, steep):
+        lon, lat = land.origin
+        box = Box.over(12, lon, lat - 0.01, lon + 0.01, lat + 0.01)
+        fine = replace(
+            land, steep=steep, relief=lambda: (box, np.full(box.shape, 500, np.float32))
+        )
+        spots = np.array([(300.0, 0.0), (-300.0, 0.0)])
+        own = replace(land, steep=steep).ground(spots)
+        assert np.allclose(fine.ground(spots), (500, own[1]))
+
     def test_a_model_without_a_height_stands_on_the_ground(self, land):
         site = _Survey().site
         lon, lat = land.origin

@@ -317,6 +317,13 @@ def structure_credits(files: StructureFiles, site: ImagerySite) -> list[dict]:
     return credits
 
 
+def ground_credit(files: StructureFiles) -> dict[str, str]:
+    """The credit of the ground that is made from the lidar."""
+    credit = _own_lidar(files) or _USGS
+    line = credit["attribution"].replace("Heights and trees: ", "Ground: ")
+    return credit | {"attribution": line}
+
+
 def photo_attribution(files: StructureFiles, site: ImagerySite) -> str:
     """The credit line of a photo whose buildings are put upright."""
     outlines = ["© OpenStreetMap contributors (ODbL)", *_other_sources(files)]

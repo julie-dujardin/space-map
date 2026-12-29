@@ -172,7 +172,15 @@ class Site:
 
     @cached_property
     def terrain(self) -> Terrain:
-        return Terrain(self.structures.mapped, self.on_map, self.structures.steep)
+        return Terrain(
+            self.structures.mapped, self.on_map, self.structures.steep, self.relief
+        )
+
+    def relief(self) -> tuple[Box, np.ndarray] | None:
+        """The ground of the site's own patch of the heights, metres over the sea."""
+        if not self.structures.relief:
+            return None
+        return Box(*self.store.get("relief-box").tolist()), self.store.get("relief")
 
     def round(self, spot: Stood) -> shapely.Polygon:
         """The ground under a dish, on the plane."""

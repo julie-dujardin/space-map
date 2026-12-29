@@ -18,7 +18,7 @@ from space_map_data.ingest.providers.textures.earth_quarterly import QUARTERS
 from space_map_data.ingest.providers.textures.tiles import signature_version
 from space_map_data.utils.paths import CACHE_DIR
 
-from . import ground, photo, water
+from . import ground, photo, relief, water
 from .cut import Cutter, discard
 from .grid import (
     Box,
@@ -28,7 +28,7 @@ from .grid import (
     to_linear,
     to_srgb,
 )
-from .served import STRUCTURES, Served, frame, save_tile
+from .served import GROUND, STRUCTURES, Served, frame, save_tile
 from .sites import (
     BLOCK_LEVEL,
     MAP_LEVELS,
@@ -40,7 +40,7 @@ from .sites import (
 from .sources import INFRARED, Sources, moved
 from .store import Store
 from .structures import buildings, pack, tiles
-from .structures.credits import photo_attribution, structure_credits
+from .structures.credits import ground_credit, photo_attribution, structure_credits
 from .structures.site import Site
 from .structures.upright import straighten
 
@@ -117,6 +117,7 @@ _LATER = {
     "narrow",
     "joined",
     "steep",
+    "relief",
 }
 
 
@@ -174,6 +175,8 @@ class SiteBuilder:
                 signature["lidar"] = _LIDAR_RECIPE
             if site.structures.domed_parts:
                 signature["domed_parts"] = _DOMED_PART_RECIPE
+            if site.structures.relief:
+                signature["relief"] = served.heights.signature
         if site.others:
             signature["gaps"] = _GAPS_RECIPE
         self.version = signature_version(signature)
@@ -191,6 +194,7 @@ class SiteBuilder:
             log.info("%s %s is already built", self.site.slug, self.version)
             return
         extra: dict = {}
+        heights: dict = {}
         if self.standing:
             # What can fail on a new download or on another machine does so
             # before the hours of work.
@@ -211,6 +215,8 @@ class SiteBuilder:
             for quarter in QUARTERS:
                 self._photo(quarter)
             if self.standing:
+                if self.standing.structures.relief:
+                    heights = {GROUND: self._relief(self.standing)}
                 extra[STRUCTURES] |= tiles.cut(self.standing, self.out / STRUCTURES)
         self._water()
         wide: Counter[tuple[int, str]] = Counter()
@@ -224,6 +230,7 @@ class SiteBuilder:
         site = {
             "pyramid": self.served.info["version"],
             "patches": self._patches(wide, fine, extra),
+            **heights,
         }
         done.write_text(json.dumps(site, indent=2))
         shutil.rmtree(self.store.folder)
@@ -324,6 +331,39 @@ class SiteBuilder:
     def _scale(self, level: int) -> int:
         """Pixels of the photo for one of ``level``."""
         return 1 << (self.sources.photo.level - level)
+
+    def _relief(self, standing: Site) -> dict:
+        """Build the ground of the lidar under the photo, for the meshes to stand
+        on, and return its patch of the height pyramid."""
+        blocks = sorted(standing.surveyed)
+        box, metres = relief.raster(
+            blocks, (standing.cells(block)[1] for block in blocks)
+        )
+        east, south = self.store.get("shift")
+        degrees = Box(self.sources.photo.level, 0, 0, 1, 1).degrees
+        heights, out = self.served.heights, self.out / GROUND
+        patch = {
+            "id": self.site.slug,
+            "name": self.site.name,
+            **ground_credit(self.sources.structures),
+            "version": self.version,
+            "blocks": blocks,
+            **heights.build(
+                self.site.slug,
+                metres,
+                box,
+                (east * degrees, -south * degrees),
+                out,
+            ),
+        }
+        drawn, metres = heights.drawn(out, patch)
+        self.store.keep("relief", metres)
+        self.store.keep(
+            "relief-box",
+            np.array([drawn.level, drawn.x0, drawn.y0, drawn.x1, drawn.y1]),
+        )
+        log.info("%s: ground of the lidar", self.site.slug)
+        return patch
 
     def _photo(self, quarter: str) -> None:
         """The photo in the colours of ``quarter``, and joined to its ground."""

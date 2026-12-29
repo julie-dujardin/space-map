@@ -37,6 +37,8 @@ class Terrain:
     on_map: Callable[[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]
     # Whether the ground is the triangles that the renderer draws of the heights.
     steep: bool = False
+    # Metres over the sea on the part of the map that has finer heights, if any.
+    relief: Callable[[], tuple[Box, np.ndarray] | None] | None = None
 
     @cached_property
     def origin(self) -> tuple[float, float]:
@@ -80,12 +82,19 @@ class Terrain:
         """Metres over the sea of the ground that the renderer draws there."""
         lon, lat = self.shown(points)
         if self.steep:
-            return np.maximum(self._drawn(lon, lat), 0)
-        heights, at = self._heights
-        # The middle of a cell has its height.
-        cells = (lat - at.f) / at.e - 0.5, (lon - at.c) / at.a - 0.5
-        found = ndimage.map_coordinates(heights, cells, np.float64, order=1)
+            found = self._drawn(lon, lat)
+        else:
+            found = _sampled(*self._heights, lon, lat)
+        if self._relief:
+            box, fine = self._relief
+            west, south, east, north = box.bounds
+            here = (lon > west) & (lon < east) & (lat > south) & (lat < north)
+            found = np.where(here, _sampled(fine, box.transform, lon, lat), found)
         return np.maximum(found, 0)
+
+    @cached_property
+    def _relief(self) -> tuple[Box, np.ndarray] | None:
+        return self.relief() if self.relief else None
 
     def _drawn(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
         heights, at = self._corners
@@ -150,6 +159,14 @@ class Terrain:
         angle = np.radians(lon)
         east = np.array([-np.sin(angle), 0, -np.cos(angle)])
         return _fixed(lon, lat, 0), np.stack([east, up, np.cross(east, up)])
+
+
+def _sampled(
+    heights: np.ndarray, at: rasterio.Affine, lon: np.ndarray, lat: np.ndarray
+) -> np.ndarray:
+    # The middle of a cell has its height.
+    cells = (lat - at.f) / at.e - 0.5, (lon - at.c) / at.a - 0.5
+    return ndimage.map_coordinates(heights, cells, np.float64, order=1, mode="nearest")
 
 
 def _direction(lon: np.ndarray, lat: np.ndarray) -> np.ndarray:

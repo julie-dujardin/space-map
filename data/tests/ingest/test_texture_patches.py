@@ -1467,6 +1467,17 @@ class TestProcessHeightPatches:
         inside = coding.unpack(_tile(root, 7, 143, 57))
         assert inside.std() > 0.015 and abs(inside.mean() - GROUND_KM) < 0.01
 
+    def test_one_of_another_builder_stays(self, tmp_path, monkeypatch):
+        proc = self._processor(monkeypatch, tmp_path, [])
+        proc.process_tiles()
+        [path] = (tmp_path).rglob("naif-499_displacement/metadata.json")
+        theirs = {"id": "ground", "builder": "launch_imagery"}
+        gone = {"id": "gone", "max_level": 5, "x": [0, 0], "y": [0, 0]}
+        meta = json.loads(path.read_text()) | {"patches": [theirs, gone]}
+        path.write_text(json.dumps(meta))
+        proc.process_tiles()
+        assert self._meta(tmp_path)["patches"] == [theirs]
+
     def test_other_unit_is_another_patch(self, tmp_path, monkeypatch):
         spec = TestProcessPatches._spec()
         proc = self._processor(monkeypatch, tmp_path, [spec])

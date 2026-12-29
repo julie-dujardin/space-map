@@ -1360,6 +1360,9 @@ class TextureProcessor:
             meta_path.write_text(json.dumps(metadata, indent=2))
 
         for patch_id in built.keys() - wanted.keys():
+            # One with a builder of its own is taken out by it.
+            if built[patch_id].get("builder"):
+                continue
             gone = built.pop(patch_id)
             patches.remove(out_dir / gone.get("cap", ""), base_level, gone)
             save()

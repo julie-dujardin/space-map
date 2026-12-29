@@ -6,7 +6,8 @@ with stands aside in ``.map/{z}/{x}/{y}.webp`` of its frame, and the served one
 is made from it and from the tiles of each site.
 
 What stands on the ground of a photo is beside the pyramids, in
-``v1/structures/{id of its patch}``.
+``v1/structures/{id of its patch}``. The ground of a site can also have a patch
+of Earth's height pyramid, which goes in and out with the others.
 """
 
 import json
@@ -28,6 +29,7 @@ from space_map_data.ingest.providers.textures.patches import own_tile
 from space_map_data.ingest.providers.textures.tiles import CAP_FOLDERS
 
 from .grid import TILE, Box, shrunk
+from .relief import Heights
 from .sites import (
     MAP_LEVELS,
     WIDE_LEVELS,
@@ -44,6 +46,8 @@ _DESCRIPTOR = mirror_path(config.TILES_METADATA_DIR / _EARTH / "metadata.json")
 _OWN_DIR = ".map"
 # The folder of the mesh tiles, in a build and beside the pyramids.
 STRUCTURES = "structures"
+# The folder of the height tiles in a build, and their patch in its `site.json`.
+GROUND = "ground"
 # The patches of the install that runs, or that stopped.
 _JOURNAL = ".installing.json"
 # The mask of a map tile has few steps; that of a site is an edge.
@@ -98,6 +102,14 @@ class Served:
         return self.root.parents[1] / STRUCTURES
 
     @property
+    def heights(self) -> Heights:
+        name = f"{_EARTH}_displacement"
+        return Heights(
+            self.root.with_name(name),
+            self.descriptor.parent.with_name(name) / self.descriptor.name,
+        )
+
+    @property
     def info(self) -> dict:
         return json.loads(self.descriptor.read_text())
 
@@ -137,9 +149,13 @@ class Served:
         return bool((land & (plan.near(box) < _SHORE_KM)).any())
 
     def version(self, site: ImagerySite) -> str | None:
-        """The version of the patches of ``site`` that are served."""
+        """The version of the patches of ``site`` that are served, all of them."""
         versions = {patch["id"]: patch["version"] for patch in self._patches()}
-        return versions.get(site.ids[0])
+        version = versions.get(site.ids[0])
+        if site.structures and site.structures.relief:
+            # A new height pyramid lists no patch.
+            return version if self.heights.version(site.slug) == version else None
+        return version
 
     def _patches(self) -> list[dict]:
         return self.info.get("patches") or []
@@ -152,7 +168,7 @@ class Served:
                 f"{built} was made from pyramid {build['pyramid']}, and "
                 f"{self.info['version']} is served: build it again"
             )
-        self._replace(site.ids, build["patches"], built)
+        self._replace(site.ids, build["patches"], built, build.get(GROUND))
         shutil.rmtree(built)
 
     def keep(self, sites: Iterable[ImagerySite]) -> None:
@@ -167,17 +183,30 @@ class Served:
             if folder.name not in wanted:
                 _discard(folder)
 
-    def _replace(self, ids: list[str], new: list[dict], built: Path | None) -> None:
-        """Put the patches ``new`` in place of those named ``ids``."""
+    def _replace(
+        self,
+        ids: list[str],
+        new: list[dict],
+        built: Path | None,
+        ground: dict | None = None,
+    ) -> None:
+        """Put the patches ``new``, and ``ground`` of the heights, in place of
+        those named ``ids``."""
         self._settle()
         old, others = [], []
         for patch in self._patches():
             (old if patch["id"] in ids else others).append(patch)
         if shared := _names(new) & _names(others):
             raise ValueError(f"{ids[0]} shares {len(shared)} tiles with a neighbour")
-        state = {"ids": ids, "old": old, "new": new}
+        if ground:
+            self.heights.check(ground)
+        state = {"ids": ids, "old": old, "new": new, GROUND: ground}
         write_atomic(self._journal, json.dumps(state).encode())
         if built:
+            if ground:
+                aside = self.heights.aside(ground["id"])
+                _discard(aside)
+                shutil.copytree(built / GROUND, aside)
             standing = [patch["id"] for patch in new if STRUCTURES in patch]
             for name in standing:
                 _discard(self._aside(name))
@@ -225,7 +254,7 @@ class Served:
         state = json.loads(self._journal.read_text())
         listed = [patch for patch in self._patches() if patch["id"] in state["ids"]]
         if listed != state["new"]:
-            state = {**state, "old": state["old"] + state["new"], "new": []}
+            state |= {"old": state["old"] + state["new"], "new": [], GROUND: None}
         self._show(state)
 
     def _show(self, state: dict) -> None:
@@ -245,6 +274,7 @@ class Served:
                 )
             for name in _names(old) - _names(new):
                 (root / name).unlink(missing_ok=True)
+        self.heights.settle(ids, state[GROUND])
         standing = {patch["id"] for patch in new if STRUCTURES in patch}
         for name in ids:
             _discard(self._aside(name))
