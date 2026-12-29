@@ -1,7 +1,7 @@
 """The lidar of the whole Australian Capital Territory of 2015, in the open files of
 the NCI: LAS files of two kilometres, with heights over the sea (AHD).
 
-That of 2020 has more points, but comes only by an order at elevation.fsdf.org.au.
+The newer one of 2020 has to be ordered at elevation.fsdf.org.au.
 """
 
 import io

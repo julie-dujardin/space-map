@@ -3,13 +3,12 @@
 import math
 from dataclasses import dataclass, replace
 
-from ..grid import Box
+from ..grid import DEGREE_M, Box
 
 _FLORIDA, _TEXAS = "America/New_York", "America/Chicago"
 _VIRGINIA, _ARIZONA = "America/New_York", "America/Phoenix"
 _CALIFORNIA, _NEW_MEXICO = "America/Los_Angeles", "America/Denver"
 _DSN_34M = "Deep Space Network 34-meter/Deep Space Network 34-meter.glb"
-_NEW_MEXICO = "America/Denver"
 
 
 @dataclass(frozen=True)
@@ -237,8 +236,8 @@ class Model:
     # The longitude, the latitude and the metres across of the ground on which the
     # photo shows the real thing.
     pictured: tuple[float, float, float] | None = None
-    # Degrees that its dish is tipped down from how the file has it. That of Green
-    # Bank then faces 90 degrees clockwise of ``heading``, and NASA's along it.
+    # Degrees that its dish is tipped down from how the file has it. It then faces 90
+    # degrees clockwise of ``heading``, but NASA's of 34 m along it.
     tip: float = 0
     # Whether its dish comes without the mount: a building carries it.
     alone: bool = False
@@ -349,6 +348,8 @@ _DSS_46 = 148.9830896, -35.4049907, 26, 29
 _GRTS = 148.9824310, -35.4045040, 10, 9
 
 _CANBERRA_DISHES = _DSS_43, _DSS_34, _DSS_35, _DSS_36, _DSS_45, _DSS_46, _GRTS
+# Metres in a degree of longitude there.
+_CANBERRA_DEGREE_M = 90_800
 
 CAPE_CANAVERAL = Structures(
     lidar="FL_Peninsular_FDEM_Brevard_2018",
@@ -1095,7 +1096,7 @@ MAUNAKEA = Structures(
     # As at Kitt Peak, on the ground of the map, which is 2 m over that of the lidar.
     models=(
         Model(
-            "Deep Space Network 34-meter/Deep Space Network 34-meter.glb",
+            _DSN_34M,
             lon=-155.4554868,
             lat=19.8013693,
             height=3723.8,
@@ -1791,8 +1792,8 @@ def _behind(
     lon: float, lat: float, facing: float, metres: float
 ) -> tuple[float, float]:
     """The foot of a dish so many metres behind its middle."""
-    angle, degree = math.radians(facing), 111_320
-    east, north = metres * math.sin(angle) / degree, metres * math.cos(angle) / degree
+    angle, degrees = math.radians(facing), metres / DEGREE_M
+    east, north = degrees * math.sin(angle), degrees * math.cos(angle)
     return lon - east / math.cos(math.radians(lat)), lat - north
 
 
@@ -1961,7 +1962,7 @@ CANBERRA_DSCC = Structures(
         ),
         # The two that are tipped to the west, in steps up to their upper edge.
         *(
-            Stood(2025, lon + east / 90_800, lat, across, height)
+            Stood(2025, lon + east / _CANBERRA_DEGREE_M, lat, across, height)
             for lon, lat, *_ in (_DSS_35, _DSS_36)
             for east, across, height in ((-5.8, 36, 26), (-2.2, 33, 29), (1.2, 26, 32))
         ),
