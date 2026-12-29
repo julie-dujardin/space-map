@@ -2042,3 +2042,32 @@ HONEYSUCKLE_CREEK = Structures(
     hilly=True,
     domes=True,
 )
+
+MOUNT_STROMLO = Structures(
+    lidar="ACT2015",
+    area=(Box.of_tiles(14, 29945, 11405, 29947, 11407),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 29942, 11403, 29950, 11410),
+    # The sun is where it was a quarter of an hour before the photo of Canberra.
+    flights=(Flight(2025, day="2025-11-25"),),
+    # Without a roof since the fire of 2003, or gone.
+    bare=(
+        "640a6efd-5ea9-4ad3-b65d-aea5e920efa5",  # the Yale-Columbia refractor
+        "26441d45-8fb4-48f6-b048-8216c0e785c8",  # the Great Melbourne
+        "47c1cb9d-1df7-4924-8992-06097bcc5be0",  # the workshop
+        "18edd4d5-3444-45f0-94e0-844dc1039f0d",  # the MSATT, now a garden
+    ),
+    moved=(
+        # The laser ranging, mapped as one with the roofs at its foot.
+        ("2e27f9b0-b310-46f7-9a6d-91d0c12ce395", -2.34, 6.56, 9.4),
+        # The three of the visitors.
+        ("0586af28-1569-4f85-bc6b-ad4a426cea45", 1, 2.7, 4.8),
+        ("71e6e5b2-345b-4ab6-b35a-f47f0ea93306", 0.8, 3.1, 4.8),
+        ("df7329f2-2e62-4048-adcb-a14de3c0e9e5", 0.3, 3.3, 4.8),
+    ),
+    annexed=("2e27f9b0-b310-46f7-9a6d-91d0c12ce395",),
+    tree_m=34,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)

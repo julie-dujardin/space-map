@@ -37,6 +37,7 @@ from .structures.config import (
     MAUNAKEA,
     MCDONALD,
     MOUNT_GRAHAM,
+    MOUNT_STROMLO,
     MOUNT_WILSON,
     PALOMAR,
     STARBASE,
@@ -887,6 +888,25 @@ _WITHOUT_PAD = (
         _ACT_2025,
         HONEYSUCKLE_CREEK,
         host="canberra-deep-space",
+        cliffs=True,
+    ),
+    ImagerySite(
+        "mount-stromlo",
+        "Mount Stromlo Observatory",
+        (
+            # The 74-inch, the Yale-Columbia refractor, the Great Melbourne, the
+            # Reynolds and the laser ranging, then the offices.
+            (149.00888, -35.31907),
+            (149.00977, -35.31848),
+            (149.00745, -35.32037),
+            (149.00634, -35.32076),
+            (149.00985, -35.31628),
+            (149.00715, -35.32068),
+        ),
+        _ACT_2025,
+        MOUNT_STROMLO,
+        host="canberra-deep-space",
+        near_km=2.7,
         cliffs=True,
     ),
 )
