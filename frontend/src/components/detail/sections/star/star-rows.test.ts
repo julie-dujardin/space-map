@@ -321,7 +321,7 @@ describe.skipIf(!HAS_EXPORT)("a star's panel rows from its records", () => {
 
 	it('shows Sirius from Hipparcos, in V, with no Gaia sections', async () => {
 		const sirius = await record(22137869);
-		const stats = starStats(sirius).map((row) => row.map((s) => [s.label, s.value, s.note]));
+		const stats = starStats(sirius).map((row) => row.map((s) => [s.label, plain(s.value), s.note]));
 		expect(stats[0].slice(0, 2)).toEqual([
 			['Diameter', '2.35M km', undefined],
 			['Distance', '8.61 ly', undefined]
@@ -358,7 +358,11 @@ describe.skipIf(!HAS_EXPORT)("a star's panel rows from its records", () => {
 		const card = starStats(siriusB)
 			.flat()
 			.find((s) => s.label === 'Distance');
-		expect([card?.value, card?.tooltip, card?.note]).toEqual(['8.61 ly', undefined, undefined]);
+		expect([plain(card!.value), plain(card!.tooltip!), card!.note]).toEqual([
+			'8.61 ly',
+			'8.61 light-years',
+			undefined
+		]);
 		const position = starSections(siriusB).find((s) => s.key === 'position')!.rows;
 		const distance = position.find((r) => r.label === 'Distance')!;
 		expect([plain(distance.value), distance.note]).toEqual([

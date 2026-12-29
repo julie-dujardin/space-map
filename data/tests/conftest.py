@@ -1,5 +1,6 @@
 """Shared test factories and the in-memory database fixtures."""
 
+import itertools
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -143,6 +144,18 @@ def _isolated_panorama_digests(tmp_path, monkeypatch):
     monkeypatch.setattr(
         panoramas, "_HORIZON_CACHE_PATH", tmp_path / "panorama_horizons.json"
     )
+
+
+_FOLDER_NUMBERS = itertools.count()
+
+
+@pytest.fixture
+def tmp_path(tmp_path: Path) -> Path:
+    """A path no other test has had: pytest gives the name of a deleted folder
+    out again, and the code caches what it read by path."""
+    folder = tmp_path / str(next(_FOLDER_NUMBERS))
+    folder.mkdir()
+    return folder
 
 
 @pytest.fixture(scope="session")
