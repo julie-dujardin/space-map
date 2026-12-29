@@ -3846,3 +3846,40 @@ ONDREJOV = Structures(
     tree_m=38,
     hilly=True,
 )
+
+
+KLET = Structures(
+    lidar="dmpok_cz-2025",
+    area=(Box.of_tiles(14, 17683, 3743, 17685, 3745),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17679, 3740, 17688, 3747),
+    flights=(
+        Flight(
+            2025,
+            day="2025-06-12",
+            # A seam runs down the summit, and trees hide most of the edges.
+            leans=(
+                ("5d6a611a-9a8d-43a8-9d69-30b850dc4bac", 0.05, -0.38),
+                ("527bc328-2864-4d35-98fb-39dd506555f1", 0.08, -0.4),
+                ("cb3f30f8-1479-4492-ba1c-268178421bb0", 0.05, -0.38),
+                ("092a6bb1-8323-47a4-a167-e8f636ea4ac3", 0, -0.36),
+                ("804edb30-2162-4af8-acbe-be142ee44e85", 0, -0.34),
+                ("91a14962-154c-41f7-9fec-22d4f8b44d97", 0.08, 0.46),
+                ("a6e3077d-2c3f-4400-af14-1d4d540a35e3", 0.14, 0.44),
+                ("9109031b-d4b0-4278-b7ea-3e247bfecfaf", 0, 0.5),
+            ),
+        ),
+    ),
+    bare=("d5d38bc0-6826-497f-9b5f-a4e8cfb40ce9",),  # torn down
+    moved=(
+        ("5d6a611a-9a8d-43a8-9d69-30b850dc4bac", -2.3, 5, 7.7),
+        ("527bc328-2864-4d35-98fb-39dd506555f1", 0.1, -0.1, 8.2),
+    ),
+    annexed=(
+        "5d6a611a-9a8d-43a8-9d69-30b850dc4bac",
+        "527bc328-2864-4d35-98fb-39dd506555f1",
+    ),
+    tree_m=42,
+    fitted=True,
+    hilly=True,
+)

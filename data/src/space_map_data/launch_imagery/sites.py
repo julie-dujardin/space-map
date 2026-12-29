@@ -39,6 +39,7 @@ from .structures.config import (
     JHU_APL,
     JUNGFRAUJOCH,
     KITT_PEAK,
+    KLET,
     LICK,
     LINCOLN_LABORATORY_TEST_SITE,
     LOWELL,
@@ -1142,6 +1143,13 @@ _WITHOUT_PAD = (
         ),
         _cuzk(2025, ("Q2",)),
         ONDREJOV,
+    ),
+    ImagerySite(
+        "klet",
+        "Kleť Observatory",
+        ((14.28466, 48.86391),),
+        _cuzk(2025, ("Q2",)),
+        KLET,
     ),
 )
 
