@@ -20,6 +20,7 @@
 - The Australian Capital Territory has tiles on the grid of its zone, without near
   infrared.
 - Estonia has files of 5 km in zip archives, and others with the near infrared.
+- Latvia has files of 2.5 km, and others with the near infrared.
 """
 
 import io
@@ -72,7 +73,7 @@ from .sites import (
     PRINTEMPS,
     Photo,
 )
-from .squares import PHOTOS
+from .squares import PHOTOS, Product
 from .structures.fetch import fetched
 
 # The photo hosts get two connections at most.
@@ -402,9 +403,8 @@ def nz_sheets(box: Box, scale: int) -> list[str]:
 
 
 def _kilometres(photo: Photo, client: httpx.Client, ground: Box) -> Files:
-    """The files of a square kilometre on a tile, as the mosaic was in the year of
-    the photo: the newest file of each square by then. A host whose names have no
-    year only has its newest mosaic."""
+    """The files of a square on a tile, as the mosaic was in the year of the photo: the
+    newest file of each square by then. Names without a year are of a single mosaic."""
     product = PHOTOS[photo.collection]
     there = [
         file
@@ -419,36 +419,31 @@ def _kilometres(photo: Photo, client: httpx.Client, ground: Box) -> Files:
     }
 
     whole, one = lru_cache(_KEPT)(partial(fetched, client)), threading.Lock()
-    archives = _Archives(client)
+    kept = _Kept(client, product)
 
     def files(tile: Box) -> Iterator[Source | tuple[Source, Source]]:
         for square in sorted(product.squares(tile) & newest.keys()):
             link = newest[square]
-            if ".zip" in link:
-                links = [link]
-                if product.apart and photo.has_infrared:
-                    links.append(link.replace("rgb", "cir").replace("RGB", "CIR"))
-                with one:
-                    paths = tuple(map(archives.file, links))
-                yield paths if len(paths) == 2 else paths[0]
-                continue
-            if not link.endswith(".jp2"):
-                yield link
-                continue
-            # GDAL would read such a file over and over at the host. One at a
-            # time: a file takes much memory.
+            found: list[Source] = [link]
+            if product.apart and photo.has_infrared:
+                found.append(link.replace("rgb", "cir").replace("RGB", "CIR"))
+            # GDAL would read these files over and over at the host. One at a time:
+            # a file takes much memory.
             with one:
-                photograph = _decoded(whole(link), photo, tile)
-            yield photograph
+                if product.apart or ".zip" in link:
+                    found = [kept.file(str(part), square) for part in found]
+                elif link.endswith(".jp2"):
+                    found = [_decoded(whole(link), photo, tile)]
+            yield (found[0], found[1]) if len(found) == 2 else found[0]
 
     return files
 
 
-class _Archives:
-    """The photos in some zip archives, on disk: one can be 200 MB."""
+class _Kept:
+    """Files of a ``product`` on disk, some from a zip archive: one can be 300 MB."""
 
-    def __init__(self, client: httpx.Client) -> None:
-        self._client = client
+    def __init__(self, client: httpx.Client, product: Product) -> None:
+        self._client, self._product = client, product
         self._there: dict[str, Path] = {}
 
     @cached_property
@@ -457,16 +452,30 @@ class _Archives:
         CACHE_DIR.mkdir(exist_ok=True)
         return tempfile.TemporaryDirectory(prefix="photos-", dir=CACHE_DIR)
 
-    def file(self, link: str) -> Path:
+    def file(self, link: str, square: tuple[int, int]) -> Path:
         if link not in self._there:
             path = Path(self._folder.name, f"{len(self._there)}.tif")
-            archive = io.BytesIO(fetched(self._client, link))
-            with zipfile.ZipFile(archive) as files, path.open("wb") as out:
-                (name,) = (n for n in files.namelist() if n.endswith(".tif"))
-                with files.open(name) as file:
-                    shutil.copyfileobj(file, out)
+            content = io.BytesIO(fetched(self._client, link))
+            with path.open("wb") as out:
+                if ".zip" not in link:
+                    shutil.copyfileobj(content, out)
+                else:
+                    with zipfile.ZipFile(content) as files:
+                        (name,) = (n for n in files.namelist() if n.endswith(".tif"))
+                        with files.open(name) as file:
+                            shutil.copyfileobj(file, out)
+            if self._product.bare:
+                self._place(path, square)
             self._there[link] = path
         return self._there[link]
+
+    def _place(self, path: Path, square: tuple[int, int]) -> None:
+        side, (east, north) = self._product.side, square
+        with rasterio.open(path, "r+") as file:
+            file.crs = self._product.crs
+            file.transform = from_origin(
+                east * side, (north + 1) * side, side / file.width, side / file.height
+            )
 
 
 def _flight(photo: Photo, _client: httpx.Client, _ground: Box) -> Files:

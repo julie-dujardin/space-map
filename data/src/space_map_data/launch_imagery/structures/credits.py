@@ -124,6 +124,13 @@ _LIDARS = {
         )
         for ahn in ("AHN5", "AHN6")
     },
+    "lgia_las": _lidar(
+        "LĢIA",
+        "https://www.lgia.gov.lv/en/atvertie-dati",
+        "CC BY 4.0",
+        "© Latvian Geospatial Information Agency (LĢIA), base data of the digital "
+        "elevation model. Edited by Space Map.",
+    ),
     "GTA_2023": _CANELEVATION,
     "ON_Sudbury_UTM17_2023": _CANELEVATION,
     HRDEM: _CANELEVATION

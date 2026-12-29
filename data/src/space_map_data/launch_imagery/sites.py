@@ -86,6 +86,8 @@ ORTHO_HR, PRINTEMPS, OMZ = "orthoHR", "ortho-printemps", "OMZ"
 ESTRIE = "geomont-estrie"
 # With the last year of its near infrared.
 MAARUUM, _ESTONIAN_INFRARED = "maaruum-ortofoto", 2024
+# The sixth cycle, the last that is open.
+LGIA = "lgia-ortofoto-6"
 # The projects of Ontario, with the years of the service that has each.
 ONTARIO = {
     "ALGONQUIN2015": "2013to2017",
@@ -383,6 +385,22 @@ def _maaruum(year: int, seasons: tuple[str, ...]) -> Photo:
         attribution=f"Imagery: orthophoto {year}, Republic of Estonia Land and Spatial "
         "Development Board (geoportaal.maaruum.ee/opendata-licence). Edited by Space "
         "Map.",
+    )
+
+
+def _lgia(year: int, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=LGIA,
+        # From 2016 to 2018, by the part of the country.
+        year=year,
+        level=16,
+        metres=0.25,
+        seasons=seasons,
+        source="https://www.lgia.gov.lv/en/6-cikla-2016-2018-gads-ortofotokartes",
+        organisation="LĢIA",
+        license="CC BY 4.0",
+        attribution="Imagery: © Latvian Geospatial Information Agency (LĢIA), "
+        f"orthophoto maps of the 6th cycle, {year}. Edited by Space Map.",
     )
 
 

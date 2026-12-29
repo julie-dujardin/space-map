@@ -1,8 +1,8 @@
 """Photos and point clouds in files of a square, most of a kilometre: those of
-swisstopo, of the states of Germany, of the Netherlands, of Estonia, of Canada and of
-the Australian Capital Territory, and squares of the height models of Canada, Austria
-and France. Each state of Germany has a host of its own: one more is an entry in
-``PHOTOS`` and one in ``CLOUDS``."""
+swisstopo, of the states of Germany, of the Netherlands, of Estonia, of Latvia, of
+Canada and of the Australian Capital Territory, and squares of the height models of
+Canada, Austria and France. Each state of Germany has a host of its own: one more is an
+entry in ``PHOTOS`` and one in ``CLOUDS``."""
 
 import json
 import re
@@ -14,7 +14,7 @@ import httpx
 from rasterio.warp import transform_bounds
 
 from .grid import Box
-from .sites import BAVARIA, BRANDENBURG, MAARUUM, NRW, SWISSIMAGE
+from .sites import BAVARIA, BRANDENBURG, LGIA, MAARUUM, NRW, SWISSIMAGE
 from .structures import act, bdtopo
 from .structures.fetch import fetched
 
@@ -33,6 +33,7 @@ _ONTARIO_FOREST = (
 )
 # It finds nothing without a language and a page.
 _MAARUUM = "https://geoportaal.maaruum.ee/index.php?lang_id=2&page_id=662"
+_LGIA = "https://s3.storage.pub.lvdc.gov.lv/lgia-opendata"
 
 
 # West, south, east, north.
@@ -62,7 +63,7 @@ class Product:
     # The names of the models of the surface and of the ground, where the links are
     # those of height models. They leave the name open, and have the square after a #.
     models: tuple[str, ...] = ()
-    # Whether the point clouds do not say their projection, or not well.
+    # Whether the files do not say their projection, or not well.
     bare: bool = False
     # Whether the near infrared of a photo is in a file of its own, before the red and
     # the green: its link has CIR for RGB.
@@ -214,6 +215,37 @@ def _estonia(
             yield f"{url}&dl=1&f={file}#{x}_{y}_{day}"
 
 
+def _latvia(
+    listing: str, side: int, client: httpx.Client, _bounds: Bounds
+) -> Iterator[str]:
+    """The files in a ``listing`` of Latvia, which has the whole country, with the
+    square of each after a #."""
+    for link in fetched(client, f"{_LGIA}/{listing}").decode().split():
+        if match := re.search(r"/(\d{4}-\d\d[-_]\d+)\.(tif|las)$", link):
+            east, north = _corner(match[1])
+            yield f"{link}#{east // side}_{north // side}"
+
+
+def _corner(sheet: str) -> tuple[int, int]:
+    """That to the south-west of a ``sheet`` of Latvia, in metres east and north: its
+    numbers are the row and the column in the one before, or its quarter, all from
+    the south-west."""
+    row, column, half, quarter, *rows = map(int, re.sub(r"\D", "", sheet))
+    steps = [
+        (row - 1, column + 2, 100_000),
+        (*divmod(half - 1, 2), 50_000),
+        (*divmod(quarter - 1, 2), 25_000),
+        (rows[0] - 1, rows[1] - 1, 5000),
+        (rows[2] - 1, rows[3] - 1, 1000)
+        if len(rows) == 4
+        else (*divmod(rows[2] - 1, 2), 2500),
+    ]
+    return (
+        sum(east * side for _, east, side in steps),
+        sum(north * side for north, _, side in steps),
+    )
+
+
 def _unlisted(
     crs: str,
     link: Callable[[int, int], str],
@@ -230,6 +262,7 @@ _LV95, _RD = "EPSG:2056", "EPSG:28992"
 _UTM_32, _UTM_33 = "EPSG:25832", "EPSG:25833"
 _LAMBERT_93, _REUNION = "EPSG:2154", "EPSG:2975"
 _EST97, _SHEET = "EPSG:3301", 5000
+_LKS92 = "EPSG:3059"
 _SQUARE = r"(?P<east>\d+)[-_](?P<north>\d+)"
 _AHN_SQUARE = r"C_(?P<east>\d+)000_(?P<north>\d+)000"
 PHOTOS = {
@@ -257,13 +290,24 @@ PHOTOS = {
         side=_SHEET,
         apart=True,
     ),
+    LGIA: Product(
+        _LKS92,
+        rf"{_SQUARE}$",
+        partial(
+            _latvia, "ortofoto_rgb_v6/LGIA_OpenData_Ortofoto_rgb_v6_saites.txt", 2500
+        ),
+        side=2500,
+        apart=True,
+        bare=True,
+    ),
 }
 HRDEM, BEV_ALS = "hrdem_GrandMtl", "bev_als"
 # The LiDAR HD of the mainland of France, and of La Réunion.
 LIDAR_HD, LIDAR_HD_REUNION = "LHD_FXX", "LHD_REU"
 _EDITION = r"(?P<east>\d+)_(?P<north>\d+)_\d{4}-\d\d-\d\d$"
-# The heights are over the sea, as those of the USGS: LN02, DHHN2016, NAP, EH2000, AHD,
-# EVRF2000 in Austria, CGVD2013 in Canada, IGN69 in France and REUN89 on La Réunion.
+# The heights are over the sea, as those of the USGS: LN02, DHHN2016, NAP, EH2000,
+# LAS-2000,5, AHD, EVRF2000 in Austria, CGVD2013 in Canada, IGN69 in France and REUN89
+# on La Réunion.
 CLOUDS = {
     "swisssurface3d": Product(
         _LV95,
@@ -301,6 +345,12 @@ CLOUDS = {
         _EST97,
         rf"{_SQUARE}_(?P<year>\d{{4}})$",
         partial(_estonia, "lidar_laz_tava", r"(\d{4})_tava\.laz", 1000),
+        bare=True,
+    ),
+    "lgia_las": Product(
+        _LKS92,
+        rf"{_SQUARE}$",
+        partial(_latvia, "las/LGIA_OpenData_las_saites.txt", 1000),
         bare=True,
     ),
     act.DATASET: Product(
