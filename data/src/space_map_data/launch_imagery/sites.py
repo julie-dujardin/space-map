@@ -29,6 +29,7 @@ from .structures.config import (
     BIG_BEAR,
     CANBERRA_DSCC,
     CAPE_CANAVERAL,
+    DAVID_DUNLAP,
     EFFELSBERG,
     GORNERGRAT,
     GREEN_BANK,
@@ -1001,6 +1002,14 @@ _WITHOUT_PAD = (
         ),
         _naip(2025, 16, 0.6, ("Q3",)),
         MOUNT_LEMMON,
+    ),
+    ImagerySite(
+        "david-dunlap",
+        "David Dunlap Observatory",
+        ((-79.4227, 43.8629),),
+        _ontario("SCOOP2023", 2023, 0.16, ("Q2",)),
+        DAVID_DUNLAP,
+        near_km=2,
     ),
     ImagerySite(
         "mont-megantic",

@@ -2480,6 +2480,36 @@ MOUNT_LEMMON = Structures(
     hilly=True,
 )
 
+DAVID_DUNLAP = Structures(
+    lidar="GTA_2023",
+    area=(Box.of_tiles(14, 9153, 4198, 9155, 4200),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 9150, 4196, 9159, 4202),
+    flights=(
+        Flight(
+            2023,
+            # The index of Ontario has frames of this day and of 14 May there. How the
+            # great dome leans and the way of its shadow fit those of this day.
+            day="2023-04-27",
+            leans=(
+                ("f0fba9b2-9e4b-407c-8834-f234df417cec", -0.1, 0.12),
+                ("2fff48a4-9522-410d-85c2-543fbca1775b", -0.1, 0.12),
+            ),
+        ),
+    ),
+    # The great dome, where the lidar has it, in a ring that is as high as its wall.
+    moved=(("f0fba9b2-9e4b-407c-8834-f234df417cec", -0.5, 1.2, 18.6),),
+    annexed=("f0fba9b2-9e4b-407c-8834-f234df417cec",),
+    # Those on the offices.
+    unmapped_domes=(
+        ("North dome", -79.422391, 43.862491, 7.6),
+        ("Middle dome", -79.422439, 43.862367, 8.2),
+        ("South dome", -79.422391, 43.862245, 7.6),
+    ),
+    tree_m=34,
+    fitted=True,
+)
+
 # The domes of the 1.6 m telescope and of the public observatory. Each stands in the
 # middle of a wider base: a round one and one with eight sides.
 _OMM, _ASTROLAB = (-71.152671, 45.455758), (-71.149271, 45.455665)
