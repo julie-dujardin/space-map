@@ -64,6 +64,7 @@ from .structures.config import (
     STOCKERT,
     TABLE_MOUNTAIN,
     TANEGASHIMA,
+    TAUTENBURG,
     TEIDE,
     TIRA,
     TORUN,
@@ -1188,6 +1189,22 @@ _WITHOUT_PAD = (
         ((17.0746, 52.277),),
         _gugik(2025, ("Q2",)),
         BOROWIEC,
+    ),
+    ImagerySite(
+        "tautenburg",
+        "Karl Schwarzschild Observatory",
+        ((11.7112, 50.98013),),
+        _thuringia(
+            2024,
+            ("Q2",),
+            tuple(
+                f"dop20rgbi_32_{east}_{north}_1_th_2024.tif"
+                for east in (689, 690)
+                for north in (5650, 5651)
+            ),
+        ),
+        TAUTENBURG,
+        near_km=1,
     ),
 )
 

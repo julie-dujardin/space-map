@@ -3956,3 +3956,81 @@ BOROWIEC = Structures(
     fitted=True,
     hilly=True,
 )
+
+_TAUTENBURG_2M = "dd2eb3ff-a016-485e-b363-d14897456236"
+
+TAUTENBURG = Structures(
+    lidar="TH-2010-2013",
+    # The saved files end in the middle of the southern two.
+    area=(Box.of_tiles(14, 17449, 3551, 17450, 3552),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17447, 3549, 17452, 3553),
+    flights=(
+        Flight(
+            2024,
+            day="2024-04-07",
+            # A true orthophoto: nothing leans. The edges of the second, in the wood,
+            # fit crowns.
+            leans=(
+                (_TAUTENBURG_2M, 0, 0),
+                ("c25f98ff-4cfa-4240-bc5d-e77b27b9e5e3", 0, 0),
+            ),
+            crowns=((11.7112, 0),),
+            # Under clouds: nothing has a shadow.
+            shadows=((11.7112, 50.98013, 0, 0),),
+        ),
+    ),
+    # The small dome on the terrace, which has too few points for a ball.
+    cones=(
+        Cone(
+            f"{_TAUTENBURG_2M} beside",
+            (11.711202, 50.979978),
+            sides=16,
+            foot=3.6,
+            top=2.5,
+            start=6.7,
+            height=8,
+        ),
+        Cone(
+            f"{_TAUTENBURG_2M} beside",
+            (11.711202, 50.979978),
+            sides=16,
+            foot=2.5,
+            top=0.7,
+            start=8,
+            height=8.5,
+        ),
+    ),
+    bare=("db7a6192-e33c-4aaa-8e76-17a27e2d21be",),  # antennas on the ground
+    # Trees of the lidar that are gone from the photo: around the 2 m telescope, then
+    # by the houses.
+    stood=(
+        Stood(2011, 11.710982, 50.98003, across=8, height=7),
+        Stood(2011, 11.711533, 50.980311, across=9, height=7),
+        Stood(2011, 11.711082, 50.980396, across=14, height=21),
+        Stood(2011, 11.711368, 50.980412, across=9, height=18),
+        Stood(2011, 11.711553, 50.980408, across=9, height=17),
+        Stood(2011, 11.711578, 50.980484, across=8, height=19),
+        Stood(2011, 11.710111, 50.981826, across=17, height=14),
+        Stood(2011, 11.710224, 50.981824, across=17, height=14),
+        Stood(2011, 11.709906, 50.981624, across=13, height=13),
+    ),
+    saved=tuple(
+        f"las_{east}_{north}_1_th_2010-2013.laz"
+        for east in (689, 690)
+        for north in (5650, 5651)
+    ),
+    # Where the lidar has its ball.
+    moved=((_TAUTENBURG_2M, 0.2, 2.6, 21.4),),
+    annexed=(_TAUTENBURG_2M,),
+    # Three huts whose outlines have crowns alone.
+    wooded=(
+        Box.over(14, 11.70928, 50.98146, 11.70954, 50.98165),
+        Box.over(14, 11.71174, 50.98039, 11.7119, 50.98049),
+    ),
+    tree_m=43,
+    # Beeches without leaves are at 0.16 and more, roofs and gravel at 0.1.
+    alive=0.13,
+    fitted=True,
+    hilly=True,
+)
