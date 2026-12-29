@@ -109,6 +109,8 @@ _LATER = {
     "stood",
     "cross",
     "unmapped_domes",
+    "turn",
+    "alone",
     "dark",
 }
 

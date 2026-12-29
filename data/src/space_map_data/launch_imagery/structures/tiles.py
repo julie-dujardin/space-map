@@ -329,6 +329,7 @@ def _placed(model: Model, site: Site) -> dict:
         "tile": [finest, *tile_of(finest, float(lon), float(lat))],
         "matrix": matrix.T.ravel().tolist(),
         "tip": model.tip,
+        "alone": model.alone,
         "faceted": model.file in prints.PRINTS,
     }
 

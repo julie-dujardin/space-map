@@ -42,6 +42,7 @@ from .structures.config import (
     MOUNT_WILSON,
     PALOMAR,
     STARBASE,
+    STOCKERT,
     TANEGASHIMA,
     UCHINOURA,
     VLA,
@@ -916,6 +917,14 @@ _WITHOUT_PAD = (
         ((6.88360, 50.52480),),
         _nrw(2025, ("Q2",)),
         EFFELSBERG,
+    ),
+    ImagerySite(
+        "stockert",
+        "Stockert Radio Telescope",
+        ((6.72201, 50.56944),),
+        _nrw(2025, ("Q1",)),
+        STOCKERT,
+        host="effelsberg",
     ),
 )
 

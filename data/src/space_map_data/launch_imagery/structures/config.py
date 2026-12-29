@@ -133,7 +133,6 @@ class Cone:
     building: str
     # The longitude and the latitude of the middle of its foot.
     place: tuple[float, float]
-    # The first side faces north.
     sides: int
     # Metres from side to side, where they start to lean and at the top.
     foot: float
@@ -143,6 +142,8 @@ class Cone:
     height: float
     # Metres east and north from the middle of its foot to that of its top.
     over: tuple[float, float] = (0, 0)
+    # Degrees clockwise from north to the way that its first side faces.
+    turn: float = 0
 
 
 @dataclass(frozen=True)
@@ -225,6 +226,8 @@ class Model:
     # Degrees that its dish is tipped down from how the file has it. That of Green
     # Bank then faces 90 degrees clockwise of ``heading``, and NASA's along it.
     tip: float = 0
+    # Whether its dish comes without the mount: a building carries it.
+    alone: bool = False
 
 
 @dataclass(frozen=True)
@@ -243,6 +246,7 @@ class Structures:
     decks: tuple[Deck, ...] = ()
     water_towers: tuple[WaterTower, ...] = ()
     solar_telescopes: tuple[SolarTelescope, ...] = ()
+    # Some of one building can stand on each other.
     cones: tuple[Cone, ...] = ()
     # The ids of what is mapped as a building and is none, though the photo shows
     # its edges: launch tables, ledges, slabs, yards.
@@ -2101,6 +2105,76 @@ EFFELSBERG = Structures(
     tree_m=42,
     # Beeches without leaves: roofs are at -0.1.
     alive=-0.06,
+    fitted=True,
+    hilly=True,
+)
+
+STOCKERT = Structures(
+    lidar="3dm_nw",
+    area=(Box.of_tiles(14, 16994, 3588, 16996, 3590),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16991, 3585, 17000, 3592),
+    flights=(
+        Flight(
+            2025,
+            day="2025-03-21",
+            # The sun at 11:40 UTC there, from the shadow of the small dish.
+            shadows=((6.722, 50.5694, 0, 1.2),),
+        ),
+    ),
+    # The tower of the 25 m dish, and the neck that carries it.
+    cones=(
+        Cone(
+            "3f89c412-3fc7-4bfa-aaac-a298e9f669dd",
+            (6.722002, 50.569448),
+            sides=8,
+            foot=19,
+            top=5.2,
+            start=0.5,
+            height=14.5,
+            turn=24.4,
+        ),
+        Cone(
+            "3f89c412-3fc7-4bfa-aaac-a298e9f669dd",
+            (6.722002, 50.569448),
+            sides=8,
+            foot=5,
+            top=5,
+            start=14.5,
+            height=20.5,
+            turn=24.4,
+        ),
+    ),
+    models=(
+        # It looks straight up in the photo, 22 m over the ground.
+        Model(
+            _DSN_34M,
+            6.721962,
+            50.56947,
+            height=440,
+            heading=311,
+            scale=25 / 34,
+            alone=True,
+        ),
+        Model(
+            _DSN_34M,
+            6.72358,
+            50.56928,
+            height=None,
+            heading=178,
+            scale=10 / 34,
+            tip=57,
+        ),
+    ),
+    stood=(
+        Stood(2025, 6.721962, 50.56947, across=26, height=28),
+        # The same in the lidar, where it looks to the south-west.
+        Stood(2021, 6.721942, 50.569437, across=28, height=34),
+        Stood(2025, 6.72358, 50.56927, across=12, height=11),
+    ),
+    # It fits already, and the search would take it to the dish.
+    moved=(("3f89c412-3fc7-4bfa-aaac-a298e9f669dd", 0, 0),),
+    tree_m=30,
     fitted=True,
     hilly=True,
 )

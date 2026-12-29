@@ -54,6 +54,7 @@ from space_map_data.launch_imagery.structures.shapes import (
     Painted,
     Thing,
     beams,
+    cone_ring,
     crossed,
     framework,
     roof,
@@ -682,6 +683,43 @@ class TestTelescopes:
         for side in sides:
             low = side.points[:2]
             assert np.linalg.norm(low[:, None] - walls, axis=2).min(1).max() < 0.02
+
+    def test_a_cone_can_be_turned(self, land):
+        cone = Cone("id", land.degrees(np.zeros(2)), 4, 20, 6, 2, 40, turn=30)
+        first, *_ = cone_ring(land, cone, 0) - land.plane(*cone.place)
+        # The corner after the side that faces 30 degrees.
+        assert np.degrees(np.arctan2(*first)) == pytest.approx(75)
+        assert np.hypot(*first) == pytest.approx(10 * np.sqrt(2))
+
+    def test_a_cone_can_stand_on_another(self, land, observatory):
+        survey = observatory(domes=False)
+        hall = survey.site.buildings[0]["geometry"].centroid.coords[0]
+        cones = (
+            Cone("id", hall, 8, 20, 6, start=2, height=14),
+            Cone("id", hall, 8, 5, 5, start=14, height=30),
+        )
+        survey.site.structures = replace(survey.site.structures, cones=cones)
+        post, tower, *roofs = sorted(
+            self._things(survey, land), key=lambda one: -one.height
+        )
+        assert (post.height, tower.height) == (30, 14)
+        assert [roof.height for roof in roofs] == [pytest.approx(12, abs=0.3)]
+        lid = post.painted[-1].points
+        assert np.ptp(lid[:, 1]) < 0.01
+        assert lid[:, 1].min() == pytest.approx(
+            tower.painted[-1].points[:, 1].max() + 16, abs=0.05
+        )
+
+    def test_what_is_under_the_dish_of_a_tower_has_no_roof(self, land, observatory):
+        survey = observatory(domes=False)
+        hall = survey.site.buildings[0]["geometry"].centroid.coords[0]
+        survey.site.structures = replace(
+            survey.site.structures,
+            cones=(Cone("id", hall, 8, 20, 6, start=2, height=40),),
+            stood=(Stood(2024, *hall, across=200, height=50),),
+        )
+        (tower,) = self._things(survey, land)
+        assert tower.height == 40
 
     def test_the_ground_where_the_photo_shows_a_model_is_repainted(self, land):
         west, south = _square(200, 200, 0).bounds[:2]

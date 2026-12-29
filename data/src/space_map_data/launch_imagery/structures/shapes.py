@@ -366,6 +366,7 @@ def cone_ring(terrain: Terrain, cone: Cone, share: float) -> np.ndarray:
     """The corners of a cone on the plane, a ``share`` of the way from where it starts
     to its top, clockwise."""
     turn = (np.arange(cone.sides) + 0.5) * 2 * math.pi / cone.sides
+    turn += math.radians(cone.turn)
     across = cone.foot + share * (cone.top - cone.foot)
     radius = across / 2 / math.cos(math.pi / cone.sides)
     middle = terrain.plane(*np.array(cone.place)) + share * np.array(cone.over)

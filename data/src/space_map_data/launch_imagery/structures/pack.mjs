@@ -37,8 +37,8 @@ const HALF_TURN = Math.PI / 360;
 
 /** Adds a model to the scene of `document`. One of the same file and pose, which
  *  `added` has, shares its meshes. */
-async function addModel(document, { path: file, matrix, up, tip, faceted, added }) {
-	const pose = `${file} ${tip}`;
+async function addModel(document, { path: file, matrix, up, tip, alone, faceted, added }) {
+	const pose = `${file} ${tip} ${alone}`;
 	const place = () => document.createNode('model').setMatrix(matrix);
 	if (added.has(pose)) {
 		const node = place();
@@ -72,8 +72,13 @@ async function addModel(document, { path: file, matrix, up, tip, faceted, added 
 		);
 		if (faceted) await model.transform(fn.unweld(), fn.normals(), fn.weld());
 	}
-	const dish = tip && root.listNodes().find((item) => item.getName() === 'elevation');
-	if (dish) dish.setRotation([Math.sin(tip * HALF_TURN), 0, 0, Math.cos(tip * HALF_TURN)]);
+	const dish = root.listNodes().find((item) => item.getName() === 'elevation');
+	if (alone) {
+		const own = new Set();
+		dish.traverse((node) => own.add(node));
+		for (const node of root.listNodes()) if (!own.has(node)) node.setMesh(null);
+	}
+	if (tip) dish.setRotation([Math.sin(tip * HALF_TURN), 0, 0, Math.cos(tip * HALF_TURN)]);
 	fn.mergeDocuments(document, model);
 	const [scene, extra] = document.getRoot().listScenes();
 	const node = place();
