@@ -57,6 +57,7 @@ from .structures.config import (
     WALLOPS,
     WHIPPLE,
     YERKES,
+    ZIMMERWALD,
     Structures,
 )
 
@@ -1012,6 +1013,14 @@ _WITHOUT_PAD = (
         ((7.98501, 46.5475),),
         _swissimage(2024, 0.25, ("Q3",)),
         JUNGFRAUJOCH,
+    ),
+    ImagerySite(
+        "zimmerwald",
+        "Zimmerwald Observatory",
+        ((7.46508, 46.87696),),
+        _swissimage(2024, 0.1, ("Q2",)),
+        ZIMMERWALD,
+        host="jungfraujoch",
     ),
 )
 

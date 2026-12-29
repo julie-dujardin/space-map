@@ -2623,3 +2623,25 @@ JUNGFRAUJOCH = Structures(
     joined=True,
     steep=True,
 )
+
+ZIMMERWALD = Structures(
+    lidar="swisssurface3d-2023",
+    area=(Box.of_tiles(14, 17062, 3924, 17064, 3926),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17058, 3921, 17068, 3928),
+    flights=(Flight(2024, day="2024-04-13"),),
+    moved=(
+        ("2eba58a3-02b9-43ae-ac1d-931e42cd47ed", 0, 0, 5.6),
+        ("905958d7-6e4f-42d0-b3b9-94f60f4a1adc", 0, 0, 4.4),
+    ),
+    unmapped_domes=(
+        ("West dome of the south house", 7.4650841, 46.8769582, 6.4),
+        ("East dome of the south house", 7.4652341, 46.8769602, 2.5),
+        ("Dome of the north house", 7.4652201, 46.8772279, 6.2),
+    ),
+    tree_m=37,
+    fitted=True,
+    hilly=True,
+    joined=True,
+    steep=True,
+)
