@@ -206,6 +206,11 @@ class StructureFiles:
                 )
                 for name, lon, lat, across in self.structures.unmapped_domes
             ]
+            rows += [
+                outlines.unmapped(name, None, 0, 0, 0)
+                | {"geometry": shapely.Polygon(corners)}
+                for name, corners in self.structures.unmapped_buildings
+            ]
         given = self.structures.given
         return [row | {"height": given.get(row["id"], row["height"])} for row in rows]
 

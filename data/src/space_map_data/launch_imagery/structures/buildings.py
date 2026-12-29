@@ -443,11 +443,14 @@ class Buildings:
     ) -> Iterator[Thing]:
         """The whole building up to its roof, and the ball on that."""
         middle = self.terrain.plane(*np.array(radome.place))
-        ball, high = radome.across / 2, radome.top - radome.roof
+        spring = radome.roof + radome.wall
+        ball, high = radome.across / 2, radome.top - spring
         rim = math.sqrt(high * (2 * ball - high))
-        dome = Dome(tuple(middle), rim, radome.roof, radome.top)
+        dome = Dome(tuple(middle), rim, spring, radome.top)
         foot = self._foot(Point(middle))
         roofs = [(part, radome.roof) for part in polygons(shape)]
+        if radome.wall:
+            roofs.append((dome.ground, spring))
         yield from self._roofed(number, foot, roofs)
         thing = self._thing(Point(middle), math.pi * ball**2, radome.top)
         thing.casts = not self.survey.site.shaded[number]

@@ -152,7 +152,8 @@ class Cone:
 
 @dataclass(frozen=True)
 class Radome:
-    """More than half of a ball, around a dish, on the flat roof of its building."""
+    """More than half of a ball, around a dish or a telescope, on the flat roof of its
+    building."""
 
     # Its id in Overture.
     building: str
@@ -162,6 +163,8 @@ class Radome:
     across: float
     top: float
     roof: float
+    # Metres of upright wall between the roof and the ball.
+    wall: float = 0
 
 
 @dataclass(frozen=True)
@@ -286,6 +289,8 @@ class Structures:
     # Domes that the map lacks or has as a part of an outline: a name, the longitude,
     # the latitude and the metres across.
     unmapped_domes: tuple[tuple[str, float, float, float], ...] = ()
+    # Buildings that the map lacks: a name, and the corners in degrees.
+    unmapped_buildings: tuple[tuple[str, tuple[tuple[float, float], ...]], ...] = ()
     # The corners of buildings, by id, in degrees, where the map has another shape
     # than the lidar.
     traced: tuple[tuple[str, tuple[tuple[float, float], ...]], ...] = ()

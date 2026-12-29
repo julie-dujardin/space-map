@@ -389,6 +389,17 @@ def test_a_dome_that_the_map_lacks_is_a_round_outline(tmp_path, monkeypatch):
     assert (east - west) * 111320 * 0.878 == pytest.approx(12, rel=0.01)
 
 
+def test_a_building_that_the_map_lacks_has_its_corners(tmp_path, monkeypatch):
+    monkeypatch.setattr(outlines, "read", lambda _path: [])
+    corners = ((-80.6, 28.6), (-80.599, 28.6), (-80.6, 28.601))
+    structures = replace(
+        CAPE_CANAVERAL, towers=(), unmapped_buildings=(("Shed", corners),)
+    )
+    (shed,) = StructureFiles(structures, tmp_path).outlines("building")
+    assert shed["id"] == "Shed" and not shed["height"] and not outlines.domed(shed)
+    assert shed["geometry"].equals(shapely.Polygon(corners))
+
+
 def test_a_tower_that_the_map_lacks_is_an_outline(tmp_path, monkeypatch):
     monkeypatch.setattr(outlines, "read", lambda _path: [])
     tower = Tower("Mast", height=90, foot=(-80.6, 28.6, 10))

@@ -110,6 +110,8 @@ _LATER = {
     "stood",
     "cross",
     "unmapped_domes",
+    "unmapped_buildings",
+    "wall",
     "turn",
     "alone",
     "radomes",

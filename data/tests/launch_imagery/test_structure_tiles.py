@@ -775,6 +775,19 @@ class TestTelescopes:
         out = (cap.points - middle) / 10
         assert np.allclose(out, cap.normals, atol=0.05)
 
+    def test_the_ball_of_a_radome_can_stand_on_a_wall(self, land, observatory):
+        survey = observatory(domes=True)
+        hall = survey.site.buildings[0]["geometry"].centroid.coords[0]
+        radome = Radome("id", hall, across=20, top=28, roof=12, wall=6)
+        survey.site.structures = replace(survey.site.structures, radomes=(radome,))
+        house, drum, ball = self._things(survey, land)
+        assert (house.height, drum.height, ball.height) == (12, 18, 28)
+        (cap,) = ball.painted
+        rim = drum.draped[0].points
+        assert np.ptp(rim[:, 0]) == pytest.approx(20, abs=0.1)
+        assert np.ptp(cap.points[:, 1]) == pytest.approx(10, abs=0.05)
+        assert cap.points[:, 1].min() == pytest.approx(rim[:, 1].max(), abs=0.05)
+
     def test_the_ground_where_the_photo_shows_a_model_is_repainted(self, land):
         west, south = _square(200, 200, 0).bounds[:2]
         model = Model("a.glb", 0, 0, 0, 0, 1)
