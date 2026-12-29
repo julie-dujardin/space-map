@@ -2666,3 +2666,252 @@ SAUVERNY = Structures(
     hilly=True,
     joined=True,
 )
+
+ROQUE_DE_LOS_MUCHACHOS = Structures(
+    lidar="PNOA-2023-CANAR",
+    saved=(
+        "PNOA_2023_CANAR_217-3185_H28_NPC02.laz",
+        "PNOA_2023_CANAR_217-3186_H28_NPC02.laz",
+        "PNOA_2023_CANAR_218-3185_H28_NPC02.laz",
+        "PNOA_2023_CANAR_218-3186_H28_NPC02.laz",
+        "PNOA_2023_CANAR_219-3185_H28_NPC02.laz",
+        "PNOA_2023_CANAR_219-3186_H28_NPC02.laz",
+    ),
+    area=(Box.of_tiles(14, 14755, 5573, 14757, 5574),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 14751, 5570, 14760, 5578),
+    # Its mosaic is of May, from several strips, so neighbours can lean to other sides.
+    flights=(
+        Flight(
+            2024,
+            day="2024-05-15",
+            leans=(
+                # From the GTC to the first telescope of 23 m.
+                ("4336d92e-c750-4f81-8d8f-340fea9e27f1", 0.2, 0.13),
+                ("c72a1ec2-0619-4012-b60e-57f746397597", 0.15, -0.05),
+                ("4ac32dd5-7437-4673-a069-a929d356576d", 0.1, -0.03),
+                # The fourth, MAGIC and the Galileo telescope.
+                ("c772978d-d9fb-4d14-b788-e8525319be2b", -0.35, -0.1),
+                ("5a6502ad-1a4b-459d-92e3-dc3b6f24d320", -0.18, -0.1),
+                ("ee40bdd5-e897-4328-8bb3-014ee1c508d1", -0.18, 0),
+                ("eceeed7b-9f06-4c82-863e-ac9aef029043", -0.2, -0.1),
+                ("19828175-3a80-4aa7-8aa7-91bf2aa6991e", -0.16, 0.05),
+                # The third, the NOT, the Residencia and the hall beside it.
+                ("15867092-2dd4-4d31-b71a-bb6646f120c3", -0.04, 0),
+                ("f29bc5d6-656d-44ef-aaeb-a5b56b26b9fa", 0.07, 0.03),
+                ("d2c9267e-1dab-44e3-98b8-10c06b333c3b", 0.01, 0.06),
+                ("a30012b1-5ab5-435a-9f50-6270209c93d2", -0.01, 0.06),
+                # The Herschel telescope and all to the east of it.
+                ("db55c44b-11a2-4ad2-b13e-d1a6a44eda66", 0.32, 0.04),
+                ("8dfee016-8db5-4a1e-b26f-d8250ad183e6", 0.25, 0),
+                ("53e70da0-c44c-4523-8ba6-726cf06b912a", 0.24, -0.03),
+                ("7c585a55-14d7-475a-8eeb-d7b856541ebf", 0.3, 0),
+                ("a1f3fe14-600e-4950-b0df-aa70c681fc28", 0.3, -0.05),
+                ("c456d98b-f2b4-4496-869c-78b6ae63de1e", 0.4, -0.02),
+                ("695b2fff-a10f-4954-97ca-d864195cfc1e", 0.47, 0),
+                ("6c71cef8-2433-4fe2-997c-f09e7f6a692f", 0.45, 0.07),
+            ),
+            # The sun at 13:52 on that day, from the shadows of the NOT, the Dutch Open
+            # Telescope and Mercator.
+            shadows=((-17.885, 28.7585, 0.19, 0.165),),
+        ),
+    ),
+    # An open tower with a round cover on it: the Dutch Open Telescope.
+    water_towers=(
+        WaterTower(
+            "Dutch Open Telescope",
+            height=18.7,
+            place=(-17.8813342, 28.7596422),
+            tank=8.5,
+        ),
+    ),
+    bare=(
+        # Dishes of mirrors on their rings of rails: four of 23 m, two of 17 m and a
+        # small one. The map has the first ones 45 m high.
+        "fe93fed9-0a32-4023-b4ee-780026cae5ca",
+        "d0114a76-3def-495c-8a69-fe35e313fab9",
+        "33f4a0a8-1d3d-4b9b-bfc7-e4273abd56a5",
+        "fd0b3a7c-5dcc-4e58-bf03-d247d609b406",
+        "874adbe4-72cd-441c-8b6e-dd9173c5bf04",
+        "76bdd17d-49aa-4cbf-9e46-93f55484a863",
+        "a21efe7d-899e-4906-abd6-20d343eceed4",
+        # The Dutch Open Telescope again.
+        "7c585a55-14d7-475a-8eeb-d7b856541ebf",
+        # The platform of two domes.
+        "c65e86be-d445-4a75-a162-165a329122b2",
+        # Slabs, and ground where the lidar and the photo have nothing.
+        "5ac7a1ac-4a05-4793-b5cf-e16bbdb4bfd5",
+        "4675224d-795c-4bd7-879e-474f0b906dc4",
+        "224dd3ee-60a4-4609-b99d-2f75ffaadfa4",
+        "82de10de-021f-4ffb-91d8-81d924950f88",
+        "bcec4c2e-ee5f-41ab-b04a-ead978e6c607",
+        "951718d4-02e0-4c5a-8bdd-643ebc86e94c",
+        "753b41c7-748b-44a7-b9f7-54978d66fb0b",
+        "15fba986-3cb6-4205-b78f-1d7a4dadc7ba",
+        "d2f6d276-aee6-48d3-aa2a-a17d438cebbe",
+        "030f833d-9dae-48a6-91c9-7e59030d44e7",
+        "84468c22-0277-43e1-af37-77fe7c3fc235",
+        # The Swedish telescope of 60 cm, gone since the lidar.
+        "535757d3-279d-46af-9bf6-a238ad20d8fc",
+        "872fa87d-669a-4236-aa80-391e0971e96f",
+    ),
+    stood=(
+        # In the lidar, these are no trees: the dishes of MAGIC and the first of 23 m,
+        # each with the arm that holds its camera.
+        Stood(2023, -17.8900641, 28.7619569, 25, 21),
+        Stood(2023, -17.8900846, 28.7620827, 10, 21),
+        Stood(2023, -17.8905568, 28.7613122, 25, 21),
+        Stood(2023, -17.8905568, 28.7614272, 11, 21),
+        Stood(2023, -17.8915000, 28.7615198, 34, 31),
+        Stood(2023, -17.8915000, 28.7616797, 20, 31),
+    ),
+    moved=(
+        # The domes of the GTC, Herschel, Newton, the NOT, Mercator, a seeing monitor,
+        # SuperWASP-Qatar, GOTO and the counting house of MAGIC.
+        ("4336d92e-c750-4f81-8d8f-340fea9e27f1", 4.8, -1.1, 35),
+        ("db55c44b-11a2-4ad2-b13e-d1a6a44eda66", -0.2, -1.6, 28),
+        ("6c71cef8-2433-4fe2-997c-f09e7f6a692f", 3.4, -0.2, 19.4),
+        ("f29bc5d6-656d-44ef-aaeb-a5b56b26b9fa", 0, -0.5, 12.8),
+        ("c456d98b-f2b4-4496-869c-78b6ae63de1e", -1.6, -0.1, 8.5),
+        ("41da720c-3722-4b4d-be4a-b92d9e8972f6", -0.1, -0.8, 4.8),
+        ("d829504a-185c-4e20-ba64-e0be6a99657b", -0.4, -0.8, 6),
+        ("0e6adf5a-e36b-433e-8322-29aebb581470", 0, 0, 6.6),
+        ("5bce7688-80f9-40c4-88ee-ca40b2a01210", 0, 0, 6.6),
+        ("ac1e5503-0d64-4ebc-bfd8-b87a65fb55f0", 3.6, 4.0, 4.4),
+    ),
+    traced=(
+        # The towers to the cameras of MAGIC and of the telescopes of 23 m: the map has
+        # their fences.
+        (
+            "5a6502ad-1a4b-459d-92e3-dc3b6f24d320",
+            (
+                (-17.8901348, 28.7621574),
+                (-17.8900784, 28.7621583),
+                (-17.8900753, 28.7621071),
+                (-17.8901307, 28.7621071),
+            ),
+        ),
+        (
+            "ee40bdd5-e897-4328-8bb3-014ee1c508d1",
+            (
+                (-17.8905772, 28.7615280),
+                (-17.8905249, 28.7615280),
+                (-17.8905249, 28.7614759),
+                (-17.8905772, 28.7614759),
+            ),
+        ),
+        (
+            "c72a1ec2-0619-4012-b60e-57f746397597",
+            (
+                (-17.8915538, 28.7618204),
+                (-17.8914636, 28.7618204),
+                (-17.8914636, 28.7617458),
+                (-17.8915538, 28.7617458),
+            ),
+        ),
+        (
+            "c772978d-d9fb-4d14-b788-e8525319be2b",
+            (
+                (-17.8913878, 28.7627444),
+                (-17.8912976, 28.7627444),
+                (-17.8912976, 28.7626698),
+                (-17.8913878, 28.7626698),
+            ),
+        ),
+        (
+            "15867092-2dd4-4d31-b71a-bb6646f120c3",
+            (
+                (-17.8925658, 28.7631484),
+                (-17.8924756, 28.7631484),
+                (-17.8924756, 28.7630738),
+                (-17.8925658, 28.7630738),
+            ),
+        ),
+        (
+            "4ac32dd5-7437-4673-a069-a929d356576d",
+            (
+                (-17.8927448, 28.7621534),
+                (-17.8926546, 28.7621534),
+                (-17.8926546, 28.7620788),
+                (-17.8927448, 28.7620788),
+            ),
+        ),
+        # The hall of the GTC, up to its dome.
+        (
+            "b30aa70e-25c5-4522-bdd9-9a6fa21d7ce5",
+            (
+                (-17.8921238, 28.7564747),
+                (-17.8921165, 28.7564803),
+                (-17.8920986, 28.7564598),
+                (-17.8920589, 28.7564331),
+                (-17.8920127, 28.7564163),
+                (-17.8919631, 28.7564106),
+                (-17.8919135, 28.7564163),
+                (-17.8918673, 28.7564331),
+                (-17.8918276, 28.7564598),
+                (-17.8917972, 28.7564946),
+                (-17.8917780, 28.7565351),
+                (-17.8917715, 28.7565786),
+                (-17.8917761, 28.7566095),
+                (-17.8916320, 28.7562908),
+                (-17.8916352, 28.7562620),
+                (-17.8916910, 28.7562448),
+                (-17.8919612, 28.7561470),
+            ),
+        ),
+        # The control building of the Galileo telescope, up to the bridge to its door.
+        (
+            "0d8e30a9-59f0-4bc2-a59f-65567a876a0f",
+            (
+                (-17.8889813, 28.7541448),
+                (-17.8889626, 28.7541495),
+                (-17.8887255, 28.7540911),
+                (-17.8887895, 28.7538996),
+                (-17.8888667, 28.7539112),
+                (-17.8889653, 28.7540093),
+                (-17.8889573, 28.7540327),
+                (-17.8889536, 28.7541191),
+            ),
+        ),
+        # The Swedish Solar Telescope: its tower, and the roof at its foot.
+        (
+            "53e70da0-c44c-4523-8ba6-726cf06b912a",
+            (
+                (-17.8807039, 28.7597261),
+                (-17.8807561, 28.7596784),
+                (-17.8808094, 28.7597225),
+                (-17.8807561, 28.7597701),
+            ),
+        ),
+        (
+            "e4cd1f85-e7a6-4994-afba-2ac06c2c9dc5",
+            (
+                (-17.8807821, 28.7596851),
+                (-17.8807557, 28.7596633),
+                (-17.8806865, 28.7597264),
+                (-17.8807104, 28.7597465),
+                (-17.8807061, 28.7597502),
+                (-17.8805743, 28.7596305),
+                (-17.8806631, 28.7595452),
+                (-17.8807920, 28.7596766),
+            ),
+        ),
+    ),
+    # The towers to the cameras of the other telescopes of 23 m, built after the lidar,
+    # as high as that of the first.
+    heights=(
+        ("c772978d-d9fb-4d14-b788-e8525319be2b", 13.5),
+        ("15867092-2dd4-4d31-b71a-bb6646f120c3", 13.5),
+        ("4ac32dd5-7437-4673-a069-a929d356576d", 13.5),
+    ),
+    mistaken=(
+        "e4cd1f85-e7a6-4994-afba-2ac06c2c9dc5",
+        "847e9d92-f4f9-4ea4-92e9-a58afd7b1dc8",
+        "0d8e30a9-59f0-4bc2-a59f-65567a876a0f",
+    ),
+    # Pines on the slope to the north.
+    tree_m=36,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
