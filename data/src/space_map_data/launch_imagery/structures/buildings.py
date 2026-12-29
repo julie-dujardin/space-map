@@ -124,6 +124,7 @@ def check(site: Site) -> None:
             f"no outline {outline}"
             for outline in (
                 *structures.bare,
+                *structures.mistaken,
                 *(name for name in structures.given if name not in known),
                 *(name for name, *_ in (*structures.moved, *structures.traced)),
                 *(telescope.building for telescope in structures.solar_telescopes),

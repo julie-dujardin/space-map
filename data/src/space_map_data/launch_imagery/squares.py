@@ -118,6 +118,11 @@ class Product:
     # Whether a photo has no compression: GDAL keeps nothing of such a file, so a warp
     # would fetch each part of it many times.
     raw: bool = False
+    # Whether the numbers of a name are of its corner to the north-west.
+    top: bool = False
+    # Classes of the points: the ground, and what is noise or what a survey took back.
+    ground: tuple[int, ...] = (2,)
+    noise: tuple[int, ...] = (7, 18, 23)
 
     def files(self, client: httpx.Client, *ground: Box) -> list[File]:
         """Those on ``ground``, of every year."""
@@ -149,7 +154,8 @@ class Product:
         return east * self.side, north * self.side
 
     def _square(self, match: re.Match[str]) -> tuple[int, int]:
-        return int(match["east"]) // self.step, int(match["north"]) // self.step
+        north = int(match["north"]) // self.step - self.top
+        return int(match["east"]) // self.step, north
 
     def squares(self, box: Box) -> set[tuple[int, int]]:
         return _squares(self.crs, self.side, box.bounds, box.crs)
@@ -353,6 +359,11 @@ def _czechia(
         yield f"{_CUZK}/{link.format(f'{2 * x}_{2 * y}', *years)}"
 
 
+def _by_hand(_client: httpx.Client, _bounds: Bounds) -> Iterator[str]:
+    """None: a captcha guards the files."""
+    raise DownloadError("a site has to say which files a person saved")
+
+
 def _unlisted(
     crs: str,
     link: Callable[[int, int], str],
@@ -369,6 +380,7 @@ _LV95, _RD = "EPSG:2056", "EPSG:28992"
 _UTM_30, _UTM_31 = "EPSG:25830", "EPSG:25831"
 _UTM_32, _UTM_33 = "EPSG:25832", "EPSG:25833"
 _LAMBERT_93, _REUNION = "EPSG:2154", "EPSG:2975"
+_CANARIES = "EPSG:4083"
 _EST97, _SHEET = "EPSG:3301", 5000
 _LKS92 = "EPSG:3059"
 _SQUARE = r"(?P<east>\d+)[-_](?P<north>\d+)"
@@ -577,6 +589,13 @@ CLOUDS = {
         partial(_unlisted, _UTM_31, lambda x, y: f"{_ICGC}#{x}_{y}"),
         models=("superficies", "elevacions-terreny"),
     ),
+    # A region of the third coverage of Spain, which a person saves.
+    "PNOA-2023-CANAR": Product(
+        _CANARIES,
+        rf"PNOA_2023_CANAR_{_SQUARE}_H28_NPC02\.laz",
+        _by_hand,
+        top=True,
+    ),
     # Made from the pictures of the photo: the lidar of Czechia has one point for some
     # four square metres, too few for its buildings.
     "dmpok_cz": Product(
@@ -592,3 +611,8 @@ CLOUDS = {
         for name, crs in ((LIDAR_HD, _LAMBERT_93), (LIDAR_HD_REUNION, _REUNION))
     },
 }
+
+
+def cloud(dataset: str) -> Product | None:
+    """That of ``CLOUDS`` with the name of ``dataset``, which can end in a year."""
+    return CLOUDS.get(dataset) or CLOUDS.get(dataset.partition("-")[0])

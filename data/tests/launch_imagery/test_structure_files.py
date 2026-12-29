@@ -1,6 +1,7 @@
 import io
 import json
 import math
+from collections.abc import Iterator
 from dataclasses import replace
 
 import httpx
@@ -14,6 +15,7 @@ from pyproj import CRS, Transformer
 
 from space_map_data.download.downloader import DownloadError
 from space_map_data.launch_imagery.grid import Box
+from space_map_data.launch_imagery.squares import CLOUDS, Product
 from space_map_data.launch_imagery.structures import fetch, lidar, outlines
 from space_map_data.launch_imagery.structures import files as structures_files
 from space_map_data.launch_imagery.structures.config import (
@@ -123,6 +125,10 @@ class TestOutlines:
         (row,) = outlines.read(path)
         assert row["id"] == "10"
         assert row["geometry"].geom_type == "Polygon"
+
+
+def _none(_client: httpx.Client, _bounds: object) -> Iterator[str]:
+    return iter(())
 
 
 def _cloud(
@@ -262,6 +268,39 @@ class TestLidar:
         assert abs(len(x) - inside.all(1).sum()) <= 1
         assert np.ptp(x) == pytest.approx(east - west, rel=1e-3)
         assert np.ptp(y) == pytest.approx(north - south, rel=1e-3)
+
+    @pytest.mark.parametrize("bare", [False, True])
+    def test_a_product_says_what_its_files_do_not(self, tmp_path, monkeypatch, bare):
+        """The projection, and the classes of the ground and of noise."""
+        crs = "EPSG:4083"
+        product = Product(crs, "", _none, bare=bare, ground=(20,), noise=(1,))
+        monkeypatch.setitem(CLOUDS, "own-2023-X", product)
+        box = Box.over(16, -17.885, 28.757, -17.884, 28.758)
+        west, south, east, north = box.bounds
+        place = (west + east) / 2, (south + north) / 2
+        path = tmp_path / "lidar-own-2023-X" / "a.LAZ"
+        path.parent.mkdir()
+        _cloud(
+            path, [(*place, z, kind) for z, kind in ((1, 20), (2, 2), (900, 1))], crs
+        )
+        with laspy.open(path) as file:
+            cloud = file.read()
+        # A bare file can name a wrong one.
+        cloud.header.vlrs.clear()
+        if bare:
+            cloud.header.add_crs(CRS("EPSG:4326"))
+        cloud.write(path)
+        ((lon, lat, height, ground),) = lidar.points([path], box)
+        assert np.allclose((lon, lat), np.array(place)[:, None], atol=1e-6)
+        assert height.tolist() == [1, 2] and ground.tolist() == [True, False]
+
+    def test_the_overlap_of_two_strips_is_a_top_and_no_ground(self, tmp_path):
+        box = Box(15, AREA.at(15).x0, AREA.at(15).y0, AREA.at(15).x1, AREA.at(15).y1)
+        west, _, _, north = box.bounds
+        place = west + 0.5 * box.degrees, north - 0.5 * box.degrees
+        _cloud(tmp_path / "a.laz", [(*place, 5.0, 2), (*place, 15.0, 12)])
+        top, low = lidar.cells([tmp_path / "a.laz"], box)
+        assert top[0, 0] == pytest.approx(15) and low[0, 0] == pytest.approx(5)
 
     def test_ground_without_points_has_no_height(self):
         box = Box(15, 0, 0, 40, 40)
@@ -472,6 +511,34 @@ class TestStructureFiles:
         files._node(LIDAR, "1-0-0-0").touch()
         files._list(LIDAR).unlink()
         assert not files.complete(BLOCKS)
+
+    @pytest.mark.parametrize("force", [False, True])
+    def test_what_a_person_saves_is_never_fetched(self, files, monkeypatch, force):
+        structures = replace(
+            files.structures, lidar="own-2023", saved=("a.laz", "b.LAZ"), models=()
+        )
+        files = replace(files, structures=structures)
+        paths = [files._node("own-2023", name) for name in ("a.laz", "b.LAZ")]
+        paths[0].parent.mkdir()
+        paths[0].write_bytes(b"saved")
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            assert "own" not in str(request.url)
+            return httpx.Response(200, json={"features": [{}]})
+
+        monkeypatch.setattr(outlines, "fetch", lambda *_: {})
+        monkeypatch.setattr(lidar, "listing", None)
+        monkeypatch.setattr(lidar, "fetch", None)
+        with _client(answer) as client:
+            assert not files.complete(BLOCKS)
+            with pytest.raises(DownloadError, match="only a person can save .*/b.LAZ$"):
+                files.download(client, BLOCKS, force=force)
+            paths[1].write_bytes(b"too")
+            files.download(client, BLOCKS, force=force)
+        assert files.complete(BLOCKS)
+        assert [path.read_bytes() for path in paths] == [b"saved", b"too"]
+        assert not files._list("own-2023").exists()
+        assert {*paths} < {*files.all()}
 
     def test_a_stopped_download_leaves_no_file(self, files):
         files._node(LIDAR, "0-0-0-0").unlink()

@@ -11,7 +11,8 @@ On disk, in the folder of the site::
     canopy-<level>-<tiles>/<quadkey>.tif
         the heights of trees there, for a site without lidar
     lidar-<dataset>/<node>.laz, nodes.json
-        the point cloud, and which of its files the site needs
+        the point cloud, and which of its files the site needs. One that a person
+        saves has no list
     seams-<level>-<tiles>/<service>-<layer>.geojson
         the parts of the mosaic of a year that touch those tiles, with their
         times
@@ -34,6 +35,7 @@ import httpx
 import numpy as np
 import shapely
 
+from space_map_data.download.downloader import DownloadError
 from space_map_data.export.sidecar_io import write_atomic
 
 from ..grid import Box
@@ -97,7 +99,15 @@ class StructureFiles:
     def download(
         self, client: httpx.Client, blocks: list[Block], *, force: bool
     ) -> None:
-        """Fetch what is missing for the ground of ``blocks``, or everything."""
+        """Fetch what is missing for the ground of ``blocks``, or everything but what
+        a person has to save."""
+        if by_hand := [
+            str(self._node(cloud, node))
+            for cloud in self._clouds
+            if self._saved(cloud)
+            for node in self._missing_nodes(cloud, blocks)
+        ]:
+            raise DownloadError(f"only a person can save {', '.join(by_hand)}")
         if force or self._missing_outlines():
             found = outlines.fetch(client, self.structures.mapped)
             for kind, content in found.items():
@@ -125,6 +135,8 @@ class StructureFiles:
                 content = fetched(client, url)
             write_atomic(self.model(file), content)
         for cloud in self._clouds:
+            if self._saved(cloud):
+                continue
             if force or not self._lists(cloud, blocks):
                 listed = lidar.listing(
                     client,
@@ -156,7 +168,7 @@ class StructureFiles:
             *(
                 self._node(cloud, node)
                 for cloud in self._clouds
-                if self._list(cloud).exists()
+                if self._has_list(cloud)
                 for node in self._listed(cloud)["nodes"]
             ),
             *map(self.seams, self._with_seams),
@@ -293,7 +305,7 @@ class StructureFiles:
         names = (
             name
             for cloud in self._clouds
-            if self._list(cloud).exists()
+            if self._has_list(cloud)
             for name in self._listed(cloud)["nodes"]
         )
         days = (re.search(r"\d{4}-\d\d-\d\d$", name) for name in names)
@@ -340,9 +352,19 @@ class StructureFiles:
         return self.folder / f"lidar-{cloud}" / "nodes.json"
 
     def _node(self, cloud: str, node: str) -> Path:
-        return self._list(cloud).with_name(f"{node}.laz")
+        name = node if self._saved(cloud) else f"{node}.laz"
+        return self._list(cloud).with_name(name)
+
+    def _saved(self, cloud: str) -> list[str]:
+        """The files of a point cloud that a person saves."""
+        return [*self.structures.saved] if cloud == self.structures.lidar else []
+
+    def _has_list(self, cloud: str) -> bool:
+        return bool(self._saved(cloud)) or self._list(cloud).exists()
 
     def _listed(self, cloud: str) -> dict:
+        if saved := self._saved(cloud):
+            return {"dataset": cloud, "nodes": saved}
         return json.loads(self._list(cloud).read_text())
 
     def _asked(self, blocks: list[Block]) -> dict:
@@ -359,6 +381,8 @@ class StructureFiles:
     def _lists(self, cloud: str, blocks: list[Block]) -> bool:
         """Whether the list is there, for ``blocks`` and the buildings mapped
         now."""
+        if self._saved(cloud):
+            return True
         if not self._list(cloud).exists() or not self._outline("building").exists():
             return False
         return self._asked(blocks).items() <= self._listed(cloud).items()
@@ -373,5 +397,6 @@ class StructureFiles:
         """The files of a point cloud that are missing, or its list."""
         if not self._lists(cloud, blocks):
             return [self._list(cloud).name]
-        there = {path.stem for path in self._list(cloud).parent.glob("*.laz")}
-        return [node for node in self._listed(cloud)["nodes"] if node not in there]
+        there = {path.name for path in self._list(cloud).parent.glob("*")}
+        nodes = self._listed(cloud)["nodes"]
+        return [node for node in nodes if self._node(cloud, node).name not in there]

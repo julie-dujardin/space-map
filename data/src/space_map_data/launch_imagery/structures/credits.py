@@ -146,6 +146,13 @@ _LIDARS = {
         "REDIAM, Junta de Andalucía, MDE del PNOA-LiDAR de Andalucía 2020-21, {date}. "
         "Edited by Space Map.",
     ),
+    "PNOA": _lidar(
+        "IGN",
+        "https://pnoa.ign.es/pnoa-lidar",
+        "CC BY 4.0",
+        # The words that the IGN asks for on derived works.
+        "Obra derivada de LiDAR-PNOA-cob3 2022-2025 CC-BY 4.0 scne.es.",
+    ),
     ICGC: _lidar(
         "ICGC",
         "https://www.icgc.cat/en/Geoinformation-and-Maps/Data-and-products/Elevations/"

@@ -26,6 +26,7 @@ from space_map_data.launch_imagery.structures.files import StructureFiles
 
 CALAR_ALTO = Box.over(14, -2.5469, 37.2208, -2.5467, 37.2209)
 MONTSEC = Box.over(14, 0.7296, 42.0516, 0.7297, 42.0517)
+CANARIES = "PNOA-2023-CANAR"
 FLIGHT = Flight(2022, day="2022-07")
 
 
@@ -92,6 +93,17 @@ class TestHeightModels:
         assert np.asarray(cloud.y)[top] == north * 1000 + 999.5
 
 
+class TestSavedLidar:
+    def test_a_name_has_the_corner_to_the_north_west(self):
+        roque = Box.over(16, -17.8851, 28.7572, -17.885, 28.7573)
+        names = [f"PNOA_2023_CANAR_218-{y}_H28_NPC02.laz" for y in (3184, 3185, 3186)]
+        assert CLOUDS[CANARIES].over(names, roque) == [names[1]]
+
+    def test_it_cannot_be_listed(self):
+        with httpx.Client() as client, pytest.raises(DownloadError, match="person"):
+            lidar.listing(client, CANARIES, [MONTSEC], np.array([], object))
+
+
 class TestNewestPhotos:
     PHOTO = sites._pnoa(2025, 0.15, ("Q2",), PNOA_NEWEST)
     TILE = Box.of_tiles(14, 16151, 4803, 16151, 4803)
@@ -146,6 +158,12 @@ class TestCredits:
                     "Catalunya (ICGC), used under a CC BY 4.0 license."
                 ),
                 "ICGC (CC BY 4.0), edited",
+            ),
+            (
+                CANARIES,
+                "PNOA_2023_CANAR_218-3185_H28_NPC02.laz",
+                "Obra derivada de LiDAR-PNOA-cob3 2022-2025 CC-BY 4.0 scne.es.",
+                "IGN (CC BY 4.0), edited",
             ),
         ],
     )

@@ -1,9 +1,12 @@
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
 from space_map_data.launch_imagery.grid import TILE, Box
+from space_map_data.launch_imagery.sites import BLOCK_LEVEL
 from space_map_data.launch_imagery.structures.shade import covered
-from space_map_data.launch_imagery.structures.survey import _levelled
+from space_map_data.launch_imagery.structures.survey import Survey, _levelled
 
 EQUATOR = TILE << 14
 # There a cell is as wide as it is high.
@@ -42,6 +45,31 @@ class TestCovered:
         flat, _ = covered(solid, owner, np.array([(1.0, 0)]), BOX)
         past = 59 + round(25 / CELL_M)
         assert not flat[95, past] and cover[95, past] > 0
+
+
+def test_a_roof_among_the_ground_is_none_where_the_site_says_so():
+    seen = np.full((2, TILE, TILE), 100, np.float32)
+    seen[:, 90:100, 50:60] = 107
+    owner = np.full(BOX.shape, -1)
+    owner[90:100, 50:60] = 0
+    rows = [{"id": "service"}]
+
+    def height(*mistaken: str) -> float:
+        structures = SimpleNamespace(lidar="any", hilly=False, mistaken=mistaken)
+        x, y, _, _ = BOX.at(BLOCK_LEVEL).tiles()
+        window = SimpleNamespace(
+            box=BOX,
+            owner=owner,
+            site=SimpleNamespace(
+                structures=structures, buildings=rows, cells=lambda _block: seen
+            ),
+            store=SimpleNamespace(made=lambda _name, make: make()),
+            _surveyed=lambda: [((x, y), BOX)],
+        )
+        return Survey._land.func(window)[0][95, 55]
+
+    assert height() < 2
+    assert height("service") == pytest.approx(7)
 
 
 def test_a_building_stands_on_level_ground():

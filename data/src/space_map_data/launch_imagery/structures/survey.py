@@ -172,6 +172,9 @@ class Survey:
                 # Trees that hang over a building, or a fault of the model.
                 cells[0][self.owner >= 0] = 0
             top, low = cells
+            for name in self.site.structures.mistaken:
+                number = [row["id"] for row in self.site.buildings].index(name)
+                low[self.owner == number] = np.inf
             ground = lidar.ground(low)
             if self.site.structures.hilly:
                 ground = _levelled(ground, self.owner)

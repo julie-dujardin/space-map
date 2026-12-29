@@ -274,6 +274,9 @@ class Structures:
     stood: tuple[Stood, ...] = ()
     # The point cloud for the ground that ``lidar`` lacks.
     older_lidar: str | None = None
+    # The names of the files of ``lidar`` where its host has a captcha: a person saves
+    # them.
+    saved: tuple[str, ...] = ()
     # Metres of buildings and tanks, by id, where the map has another height or none.
     heights: tuple[tuple[str, float], ...] = ()
     # Metres east and north from where the map has an outline, by id, to where the
@@ -288,6 +291,8 @@ class Structures:
     traced: tuple[tuple[str, tuple[tuple[float, float], ...]], ...] = ()
     # Those of ``moved`` with a dome, by id, whose outline has other roofs too.
     annexed: tuple[str, ...] = ()
+    # The ids of buildings whose roof the lidar has as ground, all of it or a part.
+    mistaken: tuple[str, ...] = ()
     # Settlements of low houses under tall trees, whose crowns the lidar has.
     wooded: tuple[Box, ...] = ()
     # Metres of the tallest tree in the lidar, where they are not the usual 25.

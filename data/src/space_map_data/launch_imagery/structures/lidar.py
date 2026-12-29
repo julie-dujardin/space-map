@@ -27,12 +27,14 @@ from space_map_data.download.downloader import DownloadError
 from .. import sheets
 from ..aerial import nz_sheets
 from ..grid import Box, blur
-from ..squares import CLOUDS
+from ..squares import Product, cloud
 from . import act, rasters
 from .fetch import ZIP, fetched, unzipped
 
 _BUCKET = "https://s3-us-west-2.amazonaws.com/usgs-lidar-public"
 _MERCATOR = "EPSG:3857"
+# A cloud that `squares` does not have: only those of the USGS name no projection.
+_OTHER = Product(_MERCATOR, "", lambda _client, _bounds: iter(()))
 _SHEETS_BUCKET = "https://opentopography.s3.sdsc.edu/pc-bulk"
 # The clouds in sheets, with the scale of those and the names of their files.
 _SHEETS = {
@@ -41,8 +43,6 @@ _SHEETS = {
     "NZ24_Auckland2": (1000, "CL2_{0}_2024_{1}_{2}"),
     "NZ21_South": (1000, "CL2_{0}_2020_{1}_{2}"),
 }
-# Classes of the points: the ground, and what is noise or what a survey took back.
-_GROUND, _NOISE = 2, (7, 18, 23)
 _CHUNK = 4_000_000
 # The share of the side of a box that is read around it: its edges are not straight in
 # the projection of a file.
@@ -64,8 +64,8 @@ def fetch(client: httpx.Client, dataset: str, listed: dict, node: str) -> bytes:
     if "places" in listed:
         link, _, crs = listed["links"][node].partition("#")
         return _placed(fetched(client, link), crs, bare=True)
-    if "links" in listed:
-        product, link = CLOUDS[dataset.partition("-")[0]], listed["links"][node]
+    if product := cloud(dataset):
+        link = listed["links"][node]
         if product.models:
             return rasters.cloud(client, link, product)
         content = fetched(client, link)
@@ -106,8 +106,8 @@ def listing(
     squares, and the ``links`` of the latter, with their ``places`` in degrees where
     the names do not say them. Only what is ``built``, some shapes in degrees, has the
     smallest nodes: they hold two of three points."""
-    if dataset.partition("-")[0] in CLOUDS:
-        return _squares(client, dataset, ground)
+    if product := cloud(dataset):
+        return _squares(client, dataset, product, ground)
     if dataset.partition("-")[0] == sheets.DATASET:
         return _indexed(client, dataset, ground)
     if dataset in _SHEETS:
@@ -145,12 +145,14 @@ def listing(
     return {"bounds": bounds, "nodes": sorted(found)}
 
 
-def _squares(client: httpx.Client, dataset: str, ground: list[Box]) -> dict:
+def _squares(
+    client: httpx.Client, dataset: str, product: Product, ground: list[Box]
+) -> dict:
     """The files of ``dataset`` over ``ground``, which its name can have the year of."""
-    product, _, year = dataset.partition("-")
+    year = dataset.partition("-")[2]
     links = {
         file.name: file.url
-        for file in CLOUDS[product].files(client, *ground)
+        for file in product.files(client, *ground)
         if file.year == int(year or 0)
     }
     if not links:
@@ -202,7 +204,7 @@ def nodes_over(listed: dict, box: Box) -> list[str]:
             for node in listed["nodes"]
             if here.intersects(shapely.box(*places[node]))
         ]
-    if product := CLOUDS.get(listed.get("dataset", "").partition("-")[0]):
+    if product := cloud(listed.get("dataset", "")):
         return product.over(listed["nodes"], box)
     if "dataset" in listed:
         return sorted({*listed["nodes"]}.intersection(_named(listed["dataset"], box)))
@@ -236,8 +238,12 @@ def points(
     the latitude, the metres over the sea, and whether each is of the ground."""
     west, south, east, north = box.bounds
     for path in files:
+        # The folder has the name of the cloud.
+        dataset = path.parent.name.removeprefix("lidar-")
+        product = cloud(dataset) or _OTHER
         with laspy.open(path) as file:
-            crs = file.header.parse_crs() or _MERCATOR
+            said = None if product.bare else file.header.parse_crs()
+            crs = said or product.crs
             to_degrees = Transformer.from_crs(crs, box.crs, always_xy=True)
             # To bring all of a file to degrees takes ten times as long as to read it.
             left, bottom, right, top = to_degrees.transform_bounds(
@@ -250,10 +256,15 @@ def points(
                 part = part[near & (y > bottom - room) & (y < top + room)]
                 lon, lat = to_degrees.transform(np.asarray(part.x), part.y)
                 kind = np.asarray(part.classification)
-                keep = (lat > south) & (lat <= north) & ~np.isin(kind, _NOISE)
+                keep = (lat > south) & (lat <= north) & ~np.isin(kind, product.noise)
                 keep &= (lon >= west) & (lon < east)
                 height = np.asarray(part.z, np.float32)
-                yield lon[keep], lat[keep], height[keep], kind[keep] == _GROUND
+                yield (
+                    lon[keep],
+                    lat[keep],
+                    height[keep],
+                    np.isin(kind[keep], product.ground),
+                )
 
 
 def cells(files: Iterable[Path], box: Box) -> np.ndarray:

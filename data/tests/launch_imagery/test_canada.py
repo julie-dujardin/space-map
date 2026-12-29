@@ -214,4 +214,4 @@ def test_a_slow_host_gets_the_time_it_needs():
 
 
 def test_every_cloud_in_squares_has_a_credit():
-    assert credits._LIDARS.keys() >= CLOUDS.keys()
+    assert credits._LIDARS.keys() >= {name.partition("-")[0] for name in CLOUDS}
