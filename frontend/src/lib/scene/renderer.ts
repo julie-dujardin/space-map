@@ -154,11 +154,7 @@ import {
 } from './lighting';
 import { sceneSettings } from '#lib/scene/settings.svelte.ts';
 import type { PointingSpec } from '#lib/math/orientation.ts';
-import {
-	attachNomenclatureLabels,
-	disposeNomenclatureLabels,
-	setActiveFeatureLabel
-} from './objects/surface/nomenclature';
+import { attachNomenclatureLabels, setActiveFeatureLabel } from './objects/surface/nomenclature';
 import { buildTrails } from './objects/body/bulk';
 import { makeCircleTexture } from './objects/pointcloud';
 import { SystemDataLoader } from './system-data/loader';
@@ -3090,13 +3086,7 @@ export class SceneRenderer {
 	syncSurfaceMaps(): void {
 		const env = { textureLoader: this.textureLoader, currentJd: this.sceneJd, ctx: this.ctx };
 		for (const bo of this.bodyObjects.values()) {
-			const terrain = showsTerrain(bo.surfaceMap);
 			syncSurfaceMap(bo, env);
-			if (!bo.nomenclatureLabels || showsTerrain(bo.surfaceMap) === terrain) continue;
-			// The names stand on the ground, which rose or went flat. Names still
-			// on their way read the map when they are placed.
-			disposeNomenclatureLabels(bo);
-			void this.attachFeatureLabels(bo);
 		}
 		// Landed craft stand on the ground too, and a paused clock asks for no pass.
 		this.placeAgain = true;

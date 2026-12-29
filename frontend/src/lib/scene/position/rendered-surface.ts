@@ -257,29 +257,6 @@ function sampleHeightTexel(hf: HeightField, latRad: number, lonRad: number): num
 	return bilinearHeightTexel(hf.data, hf.width, hf.height, fx, fy);
 }
 
-/**
- * Displacement (km) at each point, from the same cached height rows the seat
- * and camera-floor samplers read — one readback per body, shared. Prefers the
- * bound tier's CPU-side rows, else awaits the shared low-tier readback (`meta`
- * lets callers sample before the GPU texture attaches). Null if load failed.
- */
-export async function displacementsKmAt(
-	bo: BodyObjects | undefined,
-	bodyId: string,
-	meta: DisplacementMeta,
-	radiusKm: number,
-	points: { latRad: number; lonRad: number }[]
-): Promise<Float64Array | null> {
-	const hf = (bo && heightFieldFor(bo, bodyId)) ?? (await loadLowField(bodyId, meta));
-	if (!hf) return null;
-	const biasKm = meta.bias_km - (meta.absolute_radius ? radiusKm : 0);
-	const out = new Float64Array(points.length);
-	for (let i = 0; i < points.length; i++) {
-		out[i] = sampleHeightTexel(hf, points[i].latRad, points[i].lonRad) * meta.scale_km + biasKm;
-	}
-	return out;
-}
-
 type Radii = { a: number; b: number; c: number };
 
 /** Null for a body taken as a sphere. */
@@ -308,7 +285,11 @@ export function loadRadii(bodyId: string): Promise<void> {
 	return load;
 }
 
-function radiiFor(bodyId: string, radiusKm: number): Radii | null {
+/** The ellipsoid under the drawn relief, null while it loads. */
+function radiiFor(bo: BodyObjects | undefined, bodyId: string, radiusKm: number): Radii | null {
+	// Heights that are whole radii (Vesta, Ceres) stand on a plain sphere.
+	if (bo?.displacementMap && bo.displacementMeta?.absolute_radius)
+		return { a: radiusKm, b: radiusKm, c: radiusKm };
 	const cached = radiiCache.get(bodyId);
 	if (cached === undefined) {
 		void loadRadii(bodyId);
@@ -334,7 +315,7 @@ function groundSampler(
 	radiusKm: number,
 	grid: SurfaceGrid
 ): ((latRad: number, lonRad: number, riseKm?: number) => [number, number, number]) | null {
-	const radii = radiiFor(bodyId, radiusKm);
+	const radii = radiiFor(bo, bodyId, radiusKm);
 	if (!radii) return null;
 	let hf: HeightField | null = null;
 	let scaleKm = 0;
@@ -382,7 +363,7 @@ export function groundPointKm(
 	latRad: number,
 	lonRad: number
 ): [number, number, number] | null {
-	const radii = radiiFor(bodyId, radiusKm);
+	const radii = radiiFor(bo, bodyId, radiusKm);
 	if (!radii) return null;
 	const grid = gridForBody(bo);
 	// A terrain window can hold the only heights there are, at its vertices.
@@ -424,7 +405,7 @@ export function renderedSurfaceRadialKm(
 	radiusKm: number,
 	dir: [number, number, number]
 ): number | null {
-	const radii = radiiFor(bodyId, radiusKm);
+	const radii = radiiFor(bo, bodyId, radiusKm);
 	if (!radii) return null;
 	// Parametric coords of the surface point along `dir`: displacement grows
 	// points radially, so the crossing keeps the direction of (a·nx, c·ny, b·nz)

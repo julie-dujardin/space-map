@@ -66,4 +66,14 @@ describe('groundPointKm', () => {
 		const facet = renderedSeatAt(far, 'naif-399', 6371, lat, lon)!.pointKm;
 		expect(Math.hypot(...facet)).toBeLessThan(Math.hypot(x, y, z) - 20);
 	});
+
+	it('takes heights that are whole radii as the shape itself', () => {
+		const vesta = {
+			currentSegments: 24,
+			displacementMap: { image: { data: Float32Array.of(0.5, 0.5), width: 2, height: 1 } },
+			displacementMeta: { bias_km: 210, scale_km: 40, absolute_radius: true }
+		} as unknown as BodyObjects;
+		const pole = groundPointKm(vesta, 'spkid-20000004', 289, -Math.PI / 2, 0)!;
+		expect(Math.hypot(...pole)).toBeCloseTo(230, 9);
+	});
 });

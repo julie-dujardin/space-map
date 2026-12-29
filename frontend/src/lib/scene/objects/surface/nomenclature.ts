@@ -24,12 +24,15 @@ import { FLAG_NO_LABEL } from '#lib/fetch/nomenclature/parse.ts';
 import { EARTH_ID } from '#lib/constants.ts';
 import { effectiveRadiusKm } from '#lib/types/objects.ts';
 import { attachCanvasForwarders } from '#lib/scene/label/forward.ts';
-import { bodyFixedUnit, displacementsKmAt } from '#lib/scene/position/rendered-surface.ts';
+import {
+	bodyFixedUnit,
+	groundPointKm,
+	surfaceDataEpoch
+} from '#lib/scene/position/rendered-surface.ts';
 import { kmToScene } from '#lib/math/units.ts';
 import { acceptedBodyLabelRects } from '#lib/scene/label/culling.ts';
 import { castModelRadius, modelUnitScene } from '../body/model';
-import { hasOwnNames, showsTerrain } from '../body/surface-choice';
-import { surfaceOf } from '../body/system';
+import { hasOwnNames } from '../body/surface-choice';
 import { onTapNotDrag } from '../tap-not-drag';
 import type { BodyObjects } from '#lib/scene/types.ts';
 
@@ -139,6 +142,8 @@ export async function attachNomenclatureLabels(
 	// the CSS2DObjects attach to (sphere mesh or shape-model anchor group).
 	const model = bo.model;
 	const radial = new Float32Array(n);
+	let maxRadial: number;
+	let seats: LabelSeats | undefined;
 	let parent: Object3D;
 	if (model) {
 		// Shape-model body: the sphere is hidden, so sample the model mesh.
@@ -146,6 +151,7 @@ export async function attachNomenclatureLabels(
 		if (bo.nomenclatureLabels || bo.model !== model) return; // unloaded mid-sample
 		const s = modelUnitScene(bo);
 		for (let i = 0; i < n; i++) radial[i] = surface.radii[i] * s;
+		maxRadial = radial.reduce((a, b) => Math.max(a, b), 0);
 		bo.nomenclatureNormals = surface.normals;
 		const anchor = new Group();
 		// The model is recentred by a constant -centerOffset; mirror it (scaled)
@@ -157,29 +163,18 @@ export async function attachNomenclatureLabels(
 		bo.nomenclatureAnchor = anchor;
 		parent = anchor;
 	} else {
-		// Mesh-local: the sphere and the terrain window have this radius, and the
-		// scale of the mesh makes the ellipsoid.
-		const r = kmToScene(radiusKm);
-
-		// Lift labels onto the displaced terrain, where the map of the body shows
-		// it. Same height rows the probe seat / camera floor sample, so a label
-		// and the terrain under it can't disagree.
-		const global = detail.global;
-		const raised = () => !!global && showsTerrain(surfaceOf(bodyId, global));
-		let dispKm: Float64Array | null = null;
-		if (global?.displacement && raised()) {
-			dispKm = await displacementsKmAt(
-				bo,
-				bodyId,
-				global.displacement,
-				radiusKm,
-				renderable.map((f) => ({ latRad: f.lat * DEG2RAD, lonRad: f.lon * DEG2RAD }))
-			);
-			if (bo.nomenclatureLabels || !bo.mesh) return;
-			// The reader can take a map without terrain in the meantime.
-			if (!raised()) dispKm = null;
-		}
-		for (let i = 0; i < n; i++) radial[i] = r + (dispKm ? kmToScene(dispKm[i]) : 0);
+		// On the mean sphere, until `seatLabel` puts each on the ground.
+		const meta = detail.global.displacement;
+		const datumKm = meta?.absolute_radius ? 0 : radiusKm;
+		const topKm = meta ? datumKm + meta.bias_km + meta.scale_km : radiusKm;
+		radial.fill(kmToScene(radiusKm));
+		maxRadial = kmToScene(Math.max(radiusKm, topKm));
+		seats = {
+			latRad: Float64Array.from(renderable, (f) => f.lat * DEG2RAD),
+			lonRad: Float64Array.from(renderable, (f) => f.lon * DEG2RAD),
+			round: 1,
+			seatedIn: new Uint32Array(n)
+		};
 		parent = bo.mesh!;
 	}
 	const labels: CSS2DObject[] = new Array(n);
@@ -225,11 +220,61 @@ export async function attachNomenclatureLabels(
 
 	bo.nomenclatureLabels = labels;
 	bo.nomenclatureDiamsM = diamsM;
-	bo.nomenclatureMaxRadial = radial.reduce((a, b) => Math.max(a, b), 0);
+	bo.nomenclatureMaxRadial = maxRadial;
+	bo.nomenclatureSeats = seats;
 	bo.nomenclatureWidths = widths;
 	bo.nomenclatureSX = sx;
 	bo.nomenclatureSY = sy;
 	bo.nomenclatureActiveIndex = -1;
+}
+
+/** Where the labels of a sphere body stand, and which of them are on the ground
+ *  as it is drawn now: a finer grid or another map moves it by up to kilometres. */
+export interface LabelSeats {
+	latRad: Float64Array;
+	lonRad: Float64Array;
+	/** Goes up when the drawn ground changes. */
+	round: number;
+	/** The round in which each label was last seated. */
+	seatedIn: Uint32Array;
+	/** The ground of this round. */
+	grid?: BodyObjects['terrainWindow'];
+	heights?: BodyObjects['displacementMap'];
+	epoch?: number;
+}
+
+function watchGround(bo: BodyObjects, seats: LabelSeats): void {
+	const epoch = surfaceDataEpoch();
+	if (
+		seats.grid === bo.terrainWindow &&
+		seats.heights === bo.displacementMap &&
+		seats.epoch === epoch
+	)
+		return;
+	seats.grid = bo.terrainWindow;
+	seats.heights = bo.displacementMap;
+	seats.epoch = epoch;
+	seats.round++;
+}
+
+/** Put label `i` on the drawn ground, if it is not there yet. */
+function seatLabel(bo: BodyObjects, seats: LabelSeats, i: number): void {
+	if (seats.seatedIn[i] === seats.round) return;
+	const { data } = bo.body;
+	const ground = groundPointKm(
+		bo,
+		data.id,
+		effectiveRadiusKm(data),
+		seats.latRad[i],
+		seats.lonRad[i]
+	);
+	// The radii are on their way, and start another round.
+	if (!ground) return;
+	seats.seatedIn[i] = seats.round;
+	// The scale of the mesh makes the ellipsoid, which the ground already has.
+	bo.nomenclatureLabels![i].position.fromArray(ground)
+		.multiplyScalar(kmToScene(1))
+		.divide(bo.mesh!.scale);
 }
 
 /** Features ray-cast per macrotask, so a many-feature attach can't block a frame. */
@@ -305,6 +350,7 @@ export function disposeNomenclatureLabels(bo: BodyObjects): void {
 	bo.nomenclatureLabels = null;
 	bo.nomenclatureDiamsM = undefined;
 	bo.nomenclatureMaxRadial = undefined;
+	bo.nomenclatureSeats = undefined;
 	bo.nomenclatureWidths = undefined;
 	bo.nomenclatureSX = undefined;
 	bo.nomenclatureSY = undefined;
@@ -425,6 +471,9 @@ export function updateNomenclatureVisibility(
 	const normals = bo.nomenclatureNormals;
 	if (normals && bo.nomenclatureAnchor) bo.nomenclatureAnchor.getWorldQuaternion(_anchorQuat);
 
+	const seats = bo.nomenclatureSeats;
+	if (seats) watchGround(bo, seats);
+
 	if (_misfit.length < n) _misfit = new Float32Array(n);
 	_shown.length = 0;
 	for (let i = 0; i < n; i++) {
@@ -434,6 +483,7 @@ export function updateNomenclatureVisibility(
 			hideLabel(bo, i);
 			continue;
 		}
+		if (seats) seatLabel(bo, seats, i);
 		_labelWorld.copy(lbl.position).applyMatrix4(parentWorld);
 		const lx = _labelWorld.x - _bodyWorld.x;
 		const ly = _labelWorld.y - _bodyWorld.y;

@@ -31,6 +31,7 @@ import type { PickedSurface, SurfaceMaps } from './objects/body/system';
 import type { TerrainWindowState } from './lod/terrain-window';
 import type { NoticeSink } from './notice';
 import type { LookAngles } from './camera/look-controls';
+import type { LabelSeats } from './objects/surface/nomenclature';
 
 /** Mesh/halo screen-size ratio above which the body label is dropped: the mesh
  *  fills enough of the view to identify itself, and the silhouette-centre offset
@@ -294,6 +295,8 @@ export interface BodyObjects {
 	/** Distance of the outermost label from its parent's origin, in parent-local
 	 *  units: bounds how near the camera any label can be. */
 	nomenclatureMaxRadial?: number;
+	/** Sphere path only: what keeps the labels on the drawn ground. */
+	nomenclatureSeats?: LabelSeats;
 	/** Parallel to {@link nomenclatureLabels}, shape-model path only: body-fixed
 	 *  surface normals (xyz triplets) for the per-frame local-horizon test. */
 	nomenclatureNormals?: Float32Array;

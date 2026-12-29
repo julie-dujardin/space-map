@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Group, Object3D, PerspectiveCamera } from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { EARTH_ID } from '#lib/constants.ts';
@@ -6,6 +6,17 @@ import { kmToScene } from '#lib/math/units.ts';
 import type { BodyObjects } from '#lib/scene/types.ts';
 import { FLAG_NO_LABEL } from '#lib/fetch/nomenclature/parse.ts';
 import { labelDiameterM, updateNomenclatureVisibility } from './nomenclature';
+
+/** Height of the drawn ground, km. */
+let groundKm = 0;
+const sampled = vi.hoisted(() => ({ n: 0 }));
+vi.mock('#lib/scene/position/rendered-surface.ts', () => ({
+	surfaceDataEpoch: () => 0,
+	groundPointKm: () => {
+		sampled.n++;
+		return [(R_KM + groundKm) * 2, 0, 0];
+	}
+}));
 
 const R_KM = 3389.5;
 const W = 1920;
@@ -100,5 +111,71 @@ describe('updateNomenclatureVisibility', () => {
 	it('shows a non-circular feature only when it is selected', () => {
 		expect(scene([0], 100)).toEqual([false]);
 		expect(scene([0], 100, 0)).toEqual([true]);
+	});
+});
+
+describe('labels on the drawn ground', () => {
+	afterEach(() => {
+		groundKm = 0;
+		sampled.n = 0;
+	});
+
+	/** One label under the camera, on a mesh with the scale of an ellipsoid. */
+	function seated() {
+		const group = new Group();
+		const mesh = new Object3D();
+		mesh.scale.set(2, 1, 1);
+		group.add(mesh);
+		const label = Object.assign(new Object3D(), { element: { classList: { toggle() {} } } });
+		mesh.add(label);
+		const bo = {
+			body: { data: { id: 'body', radiusKm: R_KM } },
+			group,
+			mesh,
+			radiusScene: kmToScene(R_KM),
+			terrainWindow: null,
+			displacementMap: null,
+			nomenclatureLabels: [label],
+			nomenclatureDiamsM: Float32Array.of(10_000),
+			nomenclatureMaxRadial: kmToScene(R_KM + 20),
+			nomenclatureSeats: {
+				latRad: Float64Array.of(0),
+				lonRad: Float64Array.of(0),
+				round: 1,
+				seatedIn: new Uint32Array(1)
+			},
+			nomenclatureSX: new Float32Array(1),
+			nomenclatureSY: new Float32Array(1),
+			nomenclatureActiveIndex: 0
+		} as unknown as BodyObjects;
+		const camera = new PerspectiveCamera(60, W / H, kmToScene(0.001), 1);
+		camera.position.set(kmToScene(R_KM * 2 + 100), 0, 0);
+		camera.lookAt(0, 0, 0);
+		camera.updateMatrixWorld();
+		const heightKm = () => {
+			updateNomenclatureVisibility(bo, true, 5_000, PROJ, camera, W, H);
+			return label.position.x / kmToScene(1) - R_KM;
+		};
+		return { bo, heightKm };
+	}
+
+	it('follows the ground when a finer grid or another map moves it', () => {
+		const { bo, heightKm } = seated();
+		groundKm = 2;
+		expect(heightKm()).toBeCloseTo(2, 6);
+		groundKm = 4;
+		bo.terrainWindow = {} as BodyObjects['terrainWindow'];
+		expect(heightKm()).toBeCloseTo(4, 6);
+		groundKm = 0;
+		bo.terrainWindow = null;
+		bo.displacementMap = {} as BodyObjects['displacementMap'];
+		expect(heightKm()).toBeCloseTo(0, 6);
+	});
+
+	it('reads the ground once while it stays the same', () => {
+		const { heightKm } = seated();
+		heightKm();
+		heightKm();
+		expect(sampled.n).toBe(1);
 	});
 });
