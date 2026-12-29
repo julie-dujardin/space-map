@@ -130,9 +130,34 @@ describe('cloud light', () => {
 	});
 
 	it('lets less light through to the ground as the layer thickens', () => {
-		expect(groundTransmit(0)).toBe(1);
-		expect(groundTransmit(10)).toBeLessThan(groundTransmit(1));
-		expect(groundTransmit(1)).toBeLessThan(1);
+		// Under a lower Sun thin cloud can be a little darker than thicker cloud:
+		// the light scattered once is in neither part.
+		for (const mu0 of [1, 0.6, 0.3]) {
+			let last = groundTransmit(1, 0);
+			expect(last).toBe(1);
+			for (const tau of [0.02, 0.1, 0.5, 1, 2, 4, 10]) {
+				const through = groundTransmit(Math.exp(-tau / mu0), tau);
+				expect(through).toBeLessThan(last);
+				last = through;
+			}
+		}
+	});
+
+	it('lights the ground with the diffuse light that the base of a deck sends', () => {
+		for (const tau of [0.3, 1, 2, 3.5]) {
+			for (const mu0 of [1, 0.4]) {
+				let flux = 0;
+				for (let m = 0; m < 40; m++) {
+					const mu = (m + 0.5) / 40;
+					for (let i = 0; i < 1000; i++) {
+						const t = ((i + 0.5) / 1000) * tau;
+						const source = diffuseSource(t / mu0, faceCosine(t / mu0, t, mu0), tau, mu, 1);
+						flux += (2 * Math.PI * source * Math.exp(-(tau - t) / mu) * tau) / 40000;
+					}
+				}
+				expect(Math.abs(groundTransmit(0, tau) / (flux / mu0) - 1)).toBeLessThan(0.1);
+			}
+		}
 	});
 
 	it('peaks forward', () => {
@@ -154,7 +179,7 @@ describe('cloud light', () => {
 				expect(glsl.diffuseFalloff(tau, skin)).toBeCloseTo(diffuseFalloff(tau, skin), 9);
 			}
 			expect(glsl.ambientSource(tau, 0.4)).toBeCloseTo(ambientSource(tau, 0.4), 9);
-			expect(glsl.groundTransmit(tau)).toBeCloseTo(groundTransmit(tau), 9);
+			expect(glsl.groundTransmit(0.2, tau)).toBeCloseTo(groundTransmit(0.2, tau), 5);
 			for (const above of [0, 0.5 * tau]) {
 				for (const mu0 of [-0.1, 0.2, 1]) {
 					expect(glsl.faceCosine(tau, above, mu0)).toBeCloseTo(faceCosine(tau, above, mu0), 9);

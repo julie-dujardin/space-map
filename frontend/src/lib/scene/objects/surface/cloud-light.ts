@@ -37,6 +37,9 @@ import { glslFloat } from './cloud-volume-shape';
  *   from its face. A thick flat layer sends 1/π of each, from any height.
  *   A column reflects its opacity's share of the ground's light, as the
  *   flat shell reflects the Sun's, so its top lets through only the rest.
+ * - Under the cloud: the ground takes the direct light left in the beam and
+ *   the diffuse light that the column's base sends, so a shadow is as deep as
+ *   the base over it is dark ({@link groundTransmit}).
  *
  * Each function has a GLSL twin in {@link CLOUD_LIGHT_GLSL}, by the same name.
  * `cloud-light.test.ts` runs both and integrates flat layers to check the gains.
@@ -59,16 +62,16 @@ const FACE_DEPTH = 0.5;
 export const MIN_VIEW = 0.05;
 /** Reflectance of the ground under a cloud, for the light on its base. */
 export const GROUND_ALBEDO = 0.1;
-/** Least sine of the Sun's height for the depth of a flat top under it. */
-const MIN_SUN = 0.1;
+/** Least sine of the Sun's height for the depth of a flat layer under it. */
+export const MIN_SUN = 0.1;
 /** Weight of the optical depth to the Sun beyond a flat top's. The map's opacity
  *  saturates, so a drawn cloud holds far less depth than a real one, and its
  *  shadow side would stay as bright as its lit one. */
 const SHADE = 2;
 /** Vertical cosines of a view over which it goes from a column's top to its base. */
 const VIEW_TURN = 0.2;
-/** Two-stream rate of the diffuse transmittance, 0.75 (1 − g) for g = 0.85. */
-const DIFFUSE_TRANSMIT_RATE = 0.11;
+/** Mean vertical cosine of the diffuse light on level ground. */
+const BASE_VIEW = 2 / 3;
 
 export const LIGHT_CONSTANTS = {
 	PHASE_FORWARD,
@@ -80,7 +83,7 @@ export const LIGHT_CONSTANTS = {
 	SKIN,
 	FACE_DEPTH,
 	GROUND_ALBEDO,
-	DIFFUSE_TRANSMIT_RATE,
+	BASE_VIEW,
 	MIN_VIEW,
 	MIN_SUN,
 	SHADE,
@@ -203,9 +206,21 @@ export function groundThrough(tau: number, rise: number): number {
 	return t + (1 - t) * s * s * (3 - 2 * s);
 }
 
-/** Share of the sunlight on a cloud's top that reaches the ground under a column of optical depth `tau`. */
-export function groundTransmit(tau: number): number {
-	return 1 / (1 + DIFFUSE_TRANSMIT_RATE * Math.max(tau, 0));
+/**
+ * Share of the sunlight on level ground that reaches it under a cloud: the
+ * share `direct` left in the beam, and what the base of a column of vertical
+ * optical depth `tau` sends of the diffuse light. The column is a deck: the
+ * ground sees the bases of many elements.
+ */
+export function groundTransmit(direct: number, tau: number): number {
+	const t = Math.max(tau, 0);
+	let base = 0;
+	for (let k = 0; k < 3; k++) {
+		const r = DIFFUSE_RATES[k];
+		base +=
+			(DIFFUSE_SHARES[k] * (Math.exp(-r * t) - Math.exp(-t / BASE_VIEW))) / (1 - r * BASE_VIEW);
+	}
+	return direct + (diffuseGain(t, BASE_VIEW, 0) / 4) * base;
 }
 
 const f = glslFloat;
@@ -266,7 +281,12 @@ float groundThrough( float tau, float rise ) {
 	return mix( exp( - tau ), 1.0, smoothstep( - ${f(VIEW_TURN)}, ${f(VIEW_TURN)}, rise ) );
 }
 
-float groundTransmit( float tau ) {
-	return 1.0 / ( 1.0 + ${f(DIFFUSE_TRANSMIT_RATE)} * max( tau, 0.0 ) );
+float groundTransmit( float direct, float tau ) {
+	float t = max( tau, 0.0 );
+	float beam = exp( - t / ${f(BASE_VIEW)} );
+	float base = ${f(DIFFUSE_SHARES[0] / (1 - DIFFUSE_RATES[0] * BASE_VIEW))} * ( exp( - ${f(DIFFUSE_RATES[0])} * t ) - beam )
+		+ ${f(DIFFUSE_SHARES[1] / (1 - DIFFUSE_RATES[1] * BASE_VIEW))} * ( exp( - ${f(DIFFUSE_RATES[1])} * t ) - beam )
+		+ ${f(DIFFUSE_SHARES[2] / (1 - DIFFUSE_RATES[2] * BASE_VIEW))} * ( exp( - ${f(DIFFUSE_RATES[2])} * t ) - beam );
+	return direct + diffuseGain( t, ${f(BASE_VIEW)}, 0.0 ) / 4.0 * base;
 }
 `;

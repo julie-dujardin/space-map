@@ -23,7 +23,6 @@ import {
 	type PerspectiveCamera,
 	Quaternion,
 	RedFormat,
-	RGFormat,
 	RGBAFormat,
 	Scene,
 	ShaderMaterial,
@@ -51,7 +50,7 @@ import type { BodyObjects } from '#lib/scene/types.ts';
 import { effectiveRadiusKm } from '#lib/types/objects.ts';
 import { ECLIPSE_FACTOR_GLSL, getEclipseSceneUniforms } from './eclipse-shadow';
 import { NOISE_VALUE_GLSL, SCORE_SIZE, makeCloudNoise, type CloudNoise } from './cloud-noise';
-import { CLOUD_LIGHT_GLSL, GROUND_ALBEDO, MIN_VIEW } from './cloud-light';
+import { CLOUD_LIGHT_GLSL, GROUND_ALBEDO, MIN_SUN, MIN_VIEW } from './cloud-light';
 import {
 	NIGHT_LIGHT_GLSL,
 	NIGHT_LIGHT_UNIFORMS,
@@ -704,7 +703,8 @@ void main() {
 		// A column whose elements do not resolve is its texel's mean: a deck.
 		float deck = max( denseShare( elementCover( form.x, form.y ) ), unresolved );
 		// The sky on the top, and the ground under the column on the base.
-		vec3 ground = ${glslFloat(GROUND_ALBEDO)} * ( sun * max( sunHeight, 0.0 ) * groundTransmit( - log( 1.0 - 0.97 * w.x ) ) + sky ) + city;
+		float column = - log( 1.0 - ${glslFloat(SHAPE_CONSTANTS.FULL_OPACITY)} * w.x );
+		vec3 ground = ${glslFloat(GROUND_ALBEDO)} * ( sun * max( sunHeight, 0.0 ) * groundTransmit( exp( - column / max( sunHeight, ${glslFloat(MIN_SUN)} ) ), column ) + sky ) + city;
 		ground *= groundThrough( optics.y, rise );
 		vec3 source = sky * ambientSource( above, muView ) + ( 1.0 - unresolved ) * ground * ambientSource( optics.y - above, muView );
 		if ( ! inShadow( p ) ) {
@@ -757,9 +757,10 @@ void main() {
 }
 
 /**
- * The part of the sunlight that the cloud lets through to the ground, on the
- * weather map's plane warped by `shadowWarp`: from the ground of the body's
- * height map (R), whose height it keeps (G), up to the Sun.
+ * The part of the sunlight that reaches the ground through the cloud (R), and
+ * that of it still in the beam (B), on the weather map's plane warped by
+ * `shadowWarp`: from the ground of the body's height map, whose height it
+ * keeps (G), up to the Sun.
  */
 function shadowFragment(plan: CloudVolumePlan): string {
 	return /* glsl */ `
@@ -808,7 +809,7 @@ void main() {
 	float texelKm = 2.0 * uWeatherTan * uRadius / uShadowSize * shadowTexelShare( sl, uShadowWarp ) / ( 1.0 + plane * plane );
 	vec2 uv = vec2( fract( atan( dir.z, - dir.x ) / ( 2.0 * PI ) ), 1.0 - acos( clamp( dir.y, - 1.0, 1.0 ) ) / PI );
 	float start = clamp( uGroundBias + uGroundScale * textureLod( uGround, uv, 0.0 ).r, 0.0, ${glslFloat(WEATHER_KM)} );
-	outShadow = vec4( 1.0, start / ${glslFloat(WEATHER_KM)}, 0.0, 1.0 );
+	outShadow = vec4( 1.0, start / ${glslFloat(WEATHER_KM)}, 1.0, 1.0 );
 	float mu = dot( dir, uSunQ );
 	if ( mu <= 0.0 ) return;
 	float across = sqrt( 1.0 - mu * mu );
@@ -892,7 +893,8 @@ void main() {
 		float crossings = 1.0 + run * across / ${glslFloat(SHADOW_ELEMENT_KM)};
 		light *= mix( pow( 1.0 - f + f * exp( - inside / crossings ), crossings ), exp( - t ), resolve );
 	}
-	outShadow.r = light;
+	outShadow.r = groundTransmit( light, - log( max( light, 1e-30 ) ) * mu );
+	outShadow.b = light;
 }
 `;
 }
@@ -1354,7 +1356,6 @@ export class CloudVolume {
 		scene.add(fullscreen(material));
 		const size = plan.weather / SHADOW_SHARE;
 		const target = new WebGLRenderTarget(size, size, {
-			format: RGFormat,
 			type: UnsignedByteType,
 			depthBuffer: false,
 			generateMipmaps: false,

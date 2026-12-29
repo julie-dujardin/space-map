@@ -2,8 +2,15 @@ import { type Matrix3, Matrix4, type MeshStandardMaterial, type Texture, Vector3
 import { chainShaderHook, setDefine } from '#lib/scene/shaders/program-cache-key.ts';
 import type { BodyObjects } from '#lib/scene/types.ts';
 import { effectiveRadiusKm } from '#lib/types/objects.ts';
+import { CLOUD_LIGHT_GLSL } from './cloud-light';
 import { CLOUD_PARS, CLOUD_TILES, cloudTierGrey } from './cloud-tiles';
-import { CLOUD_SHAPE_GLSL, SHADOW_WARP_GLSL, WEATHER_KM, glslFloat } from './cloud-volume-shape';
+import {
+	CLOUD_SHAPE_GLSL,
+	SHADOW_WARP_GLSL,
+	SHAPE_CONSTANTS,
+	WEATHER_KM,
+	glslFloat
+} from './cloud-volume-shape';
 import { kmToScene } from '#lib/math/units.ts';
 import { getEclipseSceneUniforms } from './eclipse-shadow';
 import { type TileChain, bindChain, createChain } from './tile-chain';
@@ -12,8 +19,9 @@ import { hookChain } from './tile-overlay';
 /**
  * The shadow that a body's clouds cast on its ground. Each fragment of the
  * ground finds where its ray to the Sun meets the cloud, and loses the part of
- * the direct light that the picture of the cloud reflects there. The light of
- * the sky stays, so the ground under a thick cloud is not black.
+ * the beam that the picture of the cloud reflects there. It gets back the
+ * diffuse light of the cloud's base (`groundTransmit`), but the Sun's glint
+ * does not. The light of the sky stays.
  *
  * The cloud is the sphere of the flat shell. Where the tier has the height of
  * the cloud tops (`CLOUD_SHADOW_TOPS`), it is the middle of the part of the
@@ -28,9 +36,9 @@ import { hookChain } from './tile-overlay';
  */
 
 /** The volume's shadow on the ground. `map` holds, at the place `shadowWarp`
- *  of the weather map's plane (`axes`, `tan`), the share of the direct light
- *  that reaches the ground of the body's height map (R) on its way to the Sun,
- *  and that ground's height over `WEATHER_KM` (G). */
+ *  of the weather map's plane (`axes`, `tan`), the share of the sunlight
+ *  that reaches the ground of the body's height map (R), that ground's height
+ *  over `WEATHER_KM` (G), and the share still in the Sun's beam (B). */
 export interface VolumeShadow {
 	map: Texture;
 	axes: Matrix3;
@@ -78,6 +86,7 @@ export interface CloudShadow {
 const SHADOW_PARS = /* glsl */ `
 #define CLOUD_SHADOW_LIGHT
 ${CLOUD_PARS}
+${CLOUD_LIGHT_GLSL}
 uniform sampler2D uCloudShadowMap;
 uniform float uCloudShadowRadius;
 uniform float uCloudShadowDatum;
@@ -108,8 +117,8 @@ vec2 cloudShadowUv( vec3 dir ) {
 	return vec2( fract( atan( dir.z, - dir.x ) / ( 2.0 * PI ) ), 1.0 - acos( clamp( dir.y, - 1.0, 1.0 ) ) / PI );
 }
 
-// The flat shell's part of the direct sunlight at the ground.
-float cloudShellLight( vec3 ground, float radius, vec3 sunward ) {
+// The flat shell's part of the sunlight at the ground: all of it, and the beam's.
+vec2 cloudShellLight( vec3 ground, float radius, vec3 sunward ) {
 	vec3 shift = cloudShadowShift( ground, radius, sunward, uCloudShadowRadius );
 	// The place on the map, and its rates worked out apart from it: they have
 	// no jump where the longitude wraps.
@@ -131,7 +140,8 @@ float cloudShellLight( vec3 ground, float radius, vec3 sunward ) {
 	uv = cloudShadowUv( normalize( ground + shift ) );
 #endif
 	vec4 cloud = cloudTexel( vCloudTileOff + shift, cloudTier( textureGrad( uCloudShadowMap, uv, gx, gy ) ) );
-	return 1.0 - cloud.a * luminance( cloud.rgb );
+	float beam = 1.0 - ${glslFloat(SHAPE_CONSTANTS.FULL_OPACITY)} * cloud.a * luminance( cloud.rgb );
+	return vec2( groundTransmit( beam, - log( beam ) ), beam );
 }
 
 #ifdef CLOUD_SHADOW_VOLUME
@@ -144,30 +154,30 @@ vec2 cloudVolumeUv( vec3 dir ) {
 	return g * ( shadowWarp( gl, uCloudShadowWarp ) / max( gl, 1e-9 ) ) * 0.5 + 0.5;
 }
 
-// The volume's part, -1 past its map. The map's light starts at the ground of
-// the body's height map: the fragment reads it where its own ray to the Sun
-// rises to that ground, so a peak over a deck stays lit.
-float cloudVolumeLight( vec3 ground, float radius, vec3 sunward ) {
+// The volume's part, as the shell's; -1 past its map. The map's light starts
+// at the ground of the body's height map: the fragment reads it where its own
+// ray to the Sun rises to that ground, so a peak over a deck stays lit.
+vec2 cloudVolumeLight( vec3 ground, float radius, vec3 sunward ) {
 	vec2 at = cloudVolumeUv( normalize( ground ) );
-	if ( at.x < 0.0 ) return - 1.0;
+	if ( at.x < 0.0 ) return vec2( - 1.0 );
 	float start = texture( uCloudShadowVolume, at ).g * ${glslFloat(WEATHER_KM)};
 	vec3 shift = cloudShadowShift( ground, radius, sunward, uCloudShadowDatum + start * uCloudShadowPerKm );
 	at = cloudVolumeUv( normalize( ground + shift ) );
-	return at.x < 0.0 ? - 1.0 : texture( uCloudShadowVolume, at ).r;
+	return at.x < 0.0 ? vec2( - 1.0 ) : texture( uCloudShadowVolume, at ).rb;
 }
 #endif
 
-// Part of the direct sunlight that the clouds let through to the fragment.
-float cloudShadowLight() {
-	if ( uCloudShadowRadius <= 0.0 ) return 1.0;
+// Part of the sunlight that the clouds let through to the fragment, and the beam's.
+vec2 cloudShadowLight() {
+	if ( uCloudShadowRadius <= 0.0 ) return vec2( 1.0 );
 	vec3 ground = uCloudTileAnchor + vCloudTileOff;
 	float radius = length( ground );
 	vec3 sunward = normalize( vCloudShadowSun );
 #ifdef CLOUD_SHADOW_VOLUME
-	float volume = cloudVolumeLight( ground, radius, sunward );
-	if ( uCloudShadowShare >= 1.0 ) return volume < 0.0 ? 1.0 : volume;
-	float shell = cloudShellLight( ground, radius, sunward );
-	return volume < 0.0 ? shell : mix( shell, volume, uCloudShadowShare );
+	vec2 volume = cloudVolumeLight( ground, radius, sunward );
+	if ( uCloudShadowShare >= 1.0 ) return volume.x < 0.0 ? vec2( 1.0 ) : volume;
+	vec2 shell = cloudShellLight( ground, radius, sunward );
+	return volume.x < 0.0 ? shell : mix( shell, volume, uCloudShadowShare );
 #else
 	return cloudShellLight( ground, radius, sunward );
 #endif
@@ -213,9 +223,10 @@ function hook(material: MeshStandardMaterial, { tiles, uniforms }: CloudShadow):
 			.replace(
 				'#include <lights_fragment_end>',
 				`#include <lights_fragment_end>
-				float cloudLight = cloudShadowLight();
+				vec2 cloudParts = cloudShadowLight();
+				float cloudLight = cloudParts.x;
 				reflectedLight.directDiffuse *= cloudLight;
-				reflectedLight.directSpecular *= cloudLight;`
+				reflectedLight.directSpecular *= cloudParts.y;`
 			)
 	);
 	chainShaderHook(material, 'cloudShadowSun', (shader) => {
