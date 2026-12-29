@@ -3883,3 +3883,53 @@ KLET = Structures(
     fitted=True,
     hilly=True,
 )
+
+_TORUN_32M = 18.564043, 53.095477
+
+_TORUN_15M = 18.561072, 53.095497
+
+TORUN = Structures(
+    lidar="laser_pl-2024",
+    area=(
+        Box.of_tiles(14, 18072, 3358, 18074, 3360),
+        Box.of_tiles(14, 18071, 3358, 18073, 3360),
+    ),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 18067, 3355, 18078, 3362),
+    flights=(Flight(2025, day="2025-08-14"),),
+    bare=(
+        "a6794ff3-02a4-4566-8df1-f1113609fcf2",  # the 32 m dish
+        "8b93b7cf-2c2c-4269-9d23-1a0339ea1786",  # the 15 m dish
+        # On the map, not in the lidar.
+        "85976a52-47dc-4851-8129-e76d32300e83",
+        "dfae7d26-e9e9-44c4-a475-38ca1bc09c19",
+        "17312220-d6fc-48d6-aff9-56ed1b4e2186",
+        "87844043-e953-4e29-856d-f97fc7147012",
+        "05a3f9bc-7caf-464f-a229-fa151fd83b90",
+    ),
+    moved=(
+        ("8da425ec-cee7-4547-9904-95a7e4fb5eb7", -0.2, -1, 5.6),
+        ("5913f1be-7ea1-46cb-9872-32358b3e85d6", -0.3, -0.3, 7.5),
+        ("bea623bf-6cb7-4fad-af64-b01e494ce5b8", -1.1, 0, 6.7),
+        ("1e1d7bc2-1cc1-44eb-b366-a55ea4b30dfe", -0.8, 0.2, 9.4),
+    ),
+    # As in the photo: the 32 m dish looks west, and the 15 m one straight up.
+    models=(
+        Model(
+            _DSN_34M,
+            *_TORUN_32M,
+            height=None,
+            heading=267,
+            scale=32 / 34,
+            tip=51,
+        ),
+        Model(_DSN_34M, *_TORUN_15M, height=None, heading=175, scale=15 / 34),
+    ),
+    stood=(
+        Stood(2025, 18.563985, 53.095475, across=36, height=36),
+        Stood(2025, *_TORUN_15M, across=18, height=16),
+    ),
+    tree_m=32,
+    fitted=True,
+    hilly=True,
+)

@@ -65,6 +65,7 @@ from .structures.config import (
     TANEGASHIMA,
     TEIDE,
     TIRA,
+    TORUN,
     UCHINOURA,
     USNO_WASHINGTON,
     VLA,
@@ -1150,6 +1151,16 @@ _WITHOUT_PAD = (
         ((14.28466, 48.86391),),
         _cuzk(2025, ("Q2",)),
         KLET,
+    ),
+    ImagerySite(
+        "torun",
+        "Piwnice Observatory",
+        (
+            (18.56406, 53.09547),
+            (18.55407, 53.0942),
+        ),
+        _gugik(2025, ("Q3",)),
+        TORUN,
     ),
 )
 
