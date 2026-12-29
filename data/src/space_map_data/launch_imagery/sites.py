@@ -76,6 +76,7 @@ from .structures.config import (
     VLA,
     WALLOPS,
     WHIPPLE,
+    YEBES,
     YERKES,
     ZIMMERWALD,
     Structures,
@@ -1240,6 +1241,18 @@ _WITHOUT_PAD = (
         _pnoa(2023, 0.25, ("Q3",)),
         VILLAFRANCA,
         host="madrid-deep-space",
+    ),
+    ImagerySite(
+        "yebes",
+        "Yebes Observatory",
+        (
+            (-3.08685, 40.52468),  # 40 m
+            (-3.08942, 40.52416),  # 14 m
+            (-3.08852, 40.52348),  # RAEGE, 13 m
+            (-3.09086, 40.5237),  # the double astrograph
+        ),
+        _pnoa(2024, 0.25, ("Q3",)),
+        YEBES,
     ),
 )
 

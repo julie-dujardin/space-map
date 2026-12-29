@@ -4282,3 +4282,79 @@ VILLAFRANCA = Structures(
     hilly=True,
     domes=True,
 )
+
+# The axes of the dish of 40 m and of the RAEGE's of 13 m.
+_YEBES_40M = -3.0868474, 40.5246796
+_YEBES_13M = -3.0885248, 40.5234778
+
+YEBES = Structures(
+    lidar="PNOA-2025-CLM-ESTE",
+    saved=(
+        "PNOA_2025_CLM-ESTE_492-4486_H30_NPC01.LAZ",
+        "PNOA_2025_CLM-ESTE_492-4487_H30_NPC01.LAZ",
+    ),
+    area=(Box.of_tiles(14, 16102, 4502, 16103, 4503),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16098, 4499, 16107, 4506),
+    flights=(
+        Flight(
+            2024,
+            # Within some days, by the shadows of the dishes. The catalogue says July.
+            day="2024-07-15",
+            leans=(
+                ("29343f2a-9745-4403-ae71-792cdf3d6570", 0.145, 0.13),
+                ("db622faa-ef31-4a2a-9777-204f00214ab7", 0.15, 0.135),
+                ("0deef16c-2837-48dc-8415-cfd4fb068791", 0.14, 0.09),
+            ),
+            # The sun at 12:03 UTC there.
+            shadows=((-3.0868, 40.5247, -0.066, 0.346),),
+        ),
+    ),
+    bare=("29343f2a-9745-4403-ae71-792cdf3d6570",),  # the dish of 40 m
+    # The tower of the dish of 13 m, whose model is lower.
+    cones=(
+        Cone(
+            "db622faa-ef31-4a2a-9777-204f00214ab7",
+            _YEBES_13M,
+            sides=8,
+            foot=7.7,
+            top=7.7,
+            start=5.1,
+            height=5.2,
+        ),
+    ),
+    models=(
+        # Its rim is 2 m lower than the real one.
+        Model(_DSN_34M, *_YEBES_40M, height=None, heading=233, scale=40 / 34, tip=28),
+        Model(
+            _DSN_34M,
+            *_YEBES_13M,
+            height=None,
+            heading=200,
+            scale=13.2 / 34,
+            tip=13.5,
+            raised=5.2,
+        ),
+    ),
+    stood=(
+        *_tipped(2024, _YEBES_40M, 40.4, 15.3, 19, 233, 28),
+        *_tipped(2024, _YEBES_13M, 13.4, 8.9, 7, 200, 13.5),
+        Stood(2025, *_YEBES_40M, 44, 45),
+        Stood(2025, -3.0885585, 40.5234613, 18, 18),
+    ),
+    # It has a flat roof.
+    heights=(("219e569b-5256-4dd3-8b2d-c733789baefc", 3.1),),
+    moved=(
+        # The dome of the double astrograph.
+        ("fff36a01-7651-48a5-9e52-fff8823ab817", -0.4, -0.7, 9),
+        # The solar tower.
+        ("b8266809-a341-4c18-86b6-1d833fc08516", -1, -2.4),
+        # Trees mislead the search.
+        ("1737495c-fc05-4551-bd86-4762101e852a", 0, 0),
+        ("8104155d-999f-43a1-b1c9-d0e55a96fa4b", 0, 0),
+        ("628f9395-8c94-439b-b716-2af50a8160dc", 0, 0),
+    ),
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
