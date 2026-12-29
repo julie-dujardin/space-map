@@ -2,7 +2,6 @@
 	import { page } from '$app/state';
 	import * as m from '#lib/paraglide/messages.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import ReloadButton from '../components/ReloadButton.svelte';
 	import SitePage from '../components/nav/SitePage.svelte';
 
 	// The message of the error is for the log, not for the reader.
@@ -22,10 +21,7 @@
 		{isNotFound ? m.error_page_404_body() : m.error_page_body()}
 	</p>
 	<div class="mt-8 flex flex-wrap items-center gap-3">
-		{#if page.status >= 500}
-			<ReloadButton />
-		{/if}
-		<Button href="/" size="lg" variant={isNotFound ? 'default' : 'outline'} class="px-4">
+		<Button href="/" size="lg" class="px-4">
 			{m.error_page_open_map()}
 		</Button>
 		<Button href="/about" size="lg" variant="outline" class="px-4">{m.nav_about()}</Button>
