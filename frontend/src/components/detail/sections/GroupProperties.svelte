@@ -250,9 +250,11 @@
 
 <PagedBarList entries={pads} title={m.group_pads()} unit={m.group_variants_launches()}>
 	{#snippet label(p)}
-		<span class="min-w-0 truncate" title={p.label}>
-			{@render wikipediaLabel(p.name, padRefs[p.name])}
-			<span class="text-muted-foreground text-xs">· {p.label}</span>
+		<!-- The code keeps its width; the site's name gives up its own end. -->
+		<span class="flex min-w-0 items-baseline gap-1" title={p.label}>
+			<span class="shrink-0">{@render wikipediaLabel(p.name, padRefs[p.name])}</span>
+			<span class="text-muted-foreground text-xs">·</span>
+			<span dir="auto" class="text-muted-foreground truncate text-xs">{p.label}</span>
 		</span>
 	{/snippet}
 </PagedBarList>
@@ -276,7 +278,7 @@
 	unit={m.group_reusable_flights()}
 >
 	{#snippet label(v)}
-		<span class="min-w-0 truncate">
+		<span dir="auto" class="min-w-0 truncate">
 			{@render wikipediaLabel(v.name, reusableRefs[v.name])}
 		</span>
 	{/snippet}
@@ -384,12 +386,12 @@
 			href={groupHref(appState, slug, name)}
 			onclick={groupClick(appState, slug, name)}
 			class="inline-flex min-w-0 items-center gap-1 truncate"
-			><span class="truncate">{e.name}</span></Link
+			><span dir="auto" class="truncate">{e.name}</span></Link
 		>
 	{:else if e.wikipedia}
-		<Link href={e.wikipedia} external icon={false} class="truncate">{e.name}</Link>
+		<Link href={e.wikipedia} external icon={false} dir="auto" class="truncate">{e.name}</Link>
 	{:else}
-		<span class="truncate">{e.name}</span>
+		<span dir="auto" class="truncate">{e.name}</span>
 	{/if}
 {/snippet}
 

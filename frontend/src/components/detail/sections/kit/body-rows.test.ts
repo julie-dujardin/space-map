@@ -62,7 +62,7 @@ describe('densityRow', () => {
 	it('shows the density the export computed', () => {
 		const row = densityRow(body({ mass_kg: 6.4171e23, mean_density_g_cm3: 3.934 }));
 		expect(row?.label).toBe('density');
-		expect(plain(row!.value)).toBe('3.93 gram per cubic centimetre');
+		expect(plain(row!.value)).toBe('3.93 g/cm³');
 		expect(plain(row!.valueTooltip!)).toBe('1.46× crustal rock');
 		expect(row?.note).toBeUndefined();
 	});
@@ -147,12 +147,12 @@ describe('ageRows', () => {
 	});
 	const shown = (...ages: BodyAge[]) => ageRows(ages).map((r) => [r.label, plain(r.value)]);
 
-	it('writes a value with its bounds at the decimals of the paper', () => {
+	it('writes a value with its bounds at the digits of the paper', () => {
 		const sun = age({ unit: 'Myr', value: 4567.35, lower: 4567.07, upper: 4567.63 });
-		expect(shown(sun)).toEqual([['Formed', '4,567.35 ± 0.28 Ma']]);
+		expect(shown(sun)).toEqual([['Formed', '4.56735 ± 0.00028 billion years ago']]);
 	});
 
-	it('writes a range, a lower limit and an upper limit as such', () => {
+	it('writes a range and limits as such, with "ago" for an event and not for an age', () => {
 		expect(
 			shown(
 				age({ lower: 4.43, upper: 4.53 }),
@@ -160,9 +160,9 @@ describe('ageRows', () => {
 				age({ kind: 'surface', unit: 'Myr', upper: 100 })
 			)
 		).toEqual([
-			['Formed', '4.43–4.53 Ga'],
-			['Oldest terrain', '≥ 4 Ga'],
-			['Surface age', '< 100 Ma']
+			['Formed', '4.43–4.53 billion years ago'],
+			['Oldest terrain', '≥ 4 billion years'],
+			['Surface age', '< 100 million years']
 		]);
 	});
 
@@ -178,8 +178,11 @@ describe('ageRows', () => {
 				upper: 2.7
 			})
 		]);
-		expect([core.label, plain(core.value)]).toEqual(['Core formed', '≥ 34 Myr after CAIs']);
-		expect(plain(half.value)).toBe('1.8 Myr (0.8–2.7 Myr) after CAIs');
+		expect([core.label, plain(core.value)]).toEqual([
+			'Core formed',
+			'≥ 34 million years after CAIs'
+		]);
+		expect(plain(half.value)).toBe('1.8 (0.8–2.7) million years after CAIs');
 		expect(core.valueTooltip).toContain('CAIs');
 	});
 
@@ -189,7 +192,7 @@ describe('ageRows', () => {
 
 	it('names the feature that a surface age is of', () => {
 		const lofn = age({ kind: 'surface', value: 2, feature: 'Lofn' });
-		expect(shown(lofn)).toEqual([['Surface age (Lofn)', '2 Ga']]);
+		expect(shown(lofn)).toEqual([['Surface age (Lofn)', '2 billion years']]);
 	});
 
 	it('says what a surface age and a ring exposure age are, and not what a formation is', () => {

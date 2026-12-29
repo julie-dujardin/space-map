@@ -5,14 +5,14 @@
  *
  * A row builder that writes the figure itself, at the decimals of its source
  * or with its bounds, gives it as `text`. The reading then adds the tooltip.
- * A `card` reading gives short units and one tooltip.
+ * A `card` reading is short and has one tooltip.
  */
 
 import * as m from '#lib/paraglide/messages.js';
 import { SUN_TEFF } from '#lib/constants.ts';
+import { PC_LY } from '#lib/math/units.ts';
 import type { AtmospherePressure, Measurement } from '#lib/fetch/objects/object-data.ts';
 import { fieldParts, fieldStrengthNote, headline, measurement } from './activity';
-import { formedAgo } from './age';
 import { ltrIsolate } from './bidi';
 import { densityComparison } from './density';
 import { formatCompactKm } from './distance';
@@ -23,8 +23,10 @@ import { formatEarthRatio, formatPressure, pressureLevelTooltip } from './pressu
 import {
 	compactParts,
 	compactRounds,
+	countedReading,
 	earthRatio,
 	earthRatioSpan,
+	errorDecimals,
 	formatAtLeast,
 	formatBound,
 	formatCompactNumber,
@@ -33,9 +35,12 @@ import {
 	formatQuantity,
 	formatSpan,
 	isolatedQuantity,
+	precisionOptions,
 	quantityParts,
+	sigFigures,
 	type MultipleWords
 } from './quantities';
+import { boundErrors, withBounds } from './star';
 import { formatTemperature } from './temperature';
 
 export interface Reading {
@@ -84,28 +89,69 @@ export function distanceKmReading(km: number, text: string): Reading {
  *  millions of km short. */
 export function diameterReading(
 	km: number,
-	{
-		text,
-		card,
-		compact,
-		planet,
-		self
-	}: Written & Card & Subject & { compact?: boolean; planet?: boolean } = {}
+	{ text, compact, planet, self }: Written & Subject & { compact?: boolean; planet?: boolean } = {}
 ): Reading {
 	const value =
-		text ??
-		(compact ? formatCompactKm(km) : formatQuantity({ value: km, unit: 'kilometre' }, card));
+		text ?? (compact ? formatCompactKm(km) : formatQuantity({ value: km, unit: 'kilometre' }));
 	return { value, tooltip: sizeComparison(km / 2, { planet, self }) };
 }
 
+const LIGHT_YEARS = {
+	words: m.spelled_light_years,
+	symbols: [
+		[1e9, m.symbol_billion_light_years],
+		[1e6, m.symbol_million_light_years],
+		[1, m.symbol_light_year]
+	]
+} as const;
+
 /** A length past the bodies of `diameterReading`, in light years, with no
- *  comparison. `figures` writes the figure and its bounds in a unit. The
- *  tooltip spells the unit where the value gives its symbol. `ly` is the
- *  figure as `figures` writes it, and sets the plural of the spelled unit. */
-export function lightYearsReading(ly: number, figures: (unit: string) => string): Reading {
-	const value = figures(m.symbol_light_year());
-	const spelled = figures(m.spelled_light_years({ count: ly }));
-	return { value, tooltip: spelled === value ? undefined : spelled };
+ *  comparison. `figures` writes the figure and its bounds, each in light years
+ *  times `factor`. `ly` is the figure as `figures` writes it. */
+export function lightYearsReading(
+	ly: number,
+	figures: (factor: number) => string,
+	card?: Card
+): Reading {
+	return countedReading(ly, figures, LIGHT_YEARS, card);
+}
+
+/** Light years of `pc` at the digits that `lengthReading` writes them, for the
+ *  plural of the unit. A value with bounds rounds at the decimals of its
+ *  smaller error. */
+export function shownLightYears(
+	pc: number,
+	lower: number | null = null,
+	upper: number | null = null
+): number {
+	const ly = pc * PC_LY;
+	const errors = lower !== null && upper !== null && boundErrors(ly, lower * PC_LY, upper * PC_LY);
+	if (!errors) return Number(ly.toPrecision(3));
+	const scale = 10 ** errorDecimals(Math.min(errors.upperError, errors.lowerError), true);
+	return Math.round(ly * scale) / scale;
+}
+
+/** A length in parsecs with its error or its bounds, in light years: "2.54 ±
+ *  0.11 million light-years", or "2.54 Mly" on a card. */
+export function lengthReading(
+	pc: number,
+	{
+		error,
+		lower = error ? pc - error : null,
+		upper = error ? pc + error : null,
+		card
+	}: { error?: number | null } & Omit<Bounds, 'value'> & Card = {}
+): Reading {
+	return lightYearsReading(
+		shownLightYears(pc, lower, upper),
+		(factor) => {
+			const ly = PC_LY * factor;
+			return lower !== null && upper !== null && upper > lower
+				? withBounds(pc * ly, lower * ly, upper * ly, '', true)
+				: sigFigures(pc * ly);
+		},
+		{ card }
+	);
 }
 
 /** A mass in kilograms against the Sun, Jupiter, Earth or the Moon, other
@@ -124,6 +170,14 @@ export function massReading(
 		value: text ?? formatMass(mass),
 		tooltip: massComparison(mass, upperError, lowerError, { self })
 	};
+}
+
+/** The mass of a craft in the unit of its export, with tonnes in words. */
+export function craftMassReading(mass: { value: number; unit: string }): Reading {
+	if (mass.unit !== 'tonne') return { value: formatQuantity(mass) };
+	// The plural follows the rounded figure: 0.9999 reads "1 tonne".
+	const count = Number(mass.value.toFixed(precisionOptions(mass.value).maximumFractionDigits));
+	return { value: m.spelled_tonnes({ value: ltrIsolate(formatNumber(mass.value)), count }) };
 }
 
 /** A mass in solar masses, or a range or a limit of it, as a multiple of the
@@ -157,9 +211,9 @@ const DENSITY_UNIT = 'gram_per_cubic_centimetre';
  *  reader knows. */
 export function densityReading(
 	gcm3: number | readonly [number, number],
-	{ text, card }: Written & Card = {}
+	{ text }: Written = {}
 ): Reading {
-	const parts = (value: number) => quantityParts({ value, unit: DENSITY_UNIT }, card);
+	const parts = (value: number) => quantityParts({ value, unit: DENSITY_UNIT });
 	const value =
 		text ??
 		(typeof gcm3 === 'number'
@@ -177,15 +231,6 @@ export function luminosityReading(
 		value: text ?? formatLuminosity(watts),
 		tooltip: luminosityComparison(watts, upperError, lowerError)
 	};
-}
-
-/** An age in Ga, and when the object formed. `figures` writes the age and its
- *  bounds in a unit. A `galaxy` takes its own words, for grammatical gender. */
-export function ageReading(
-	figures: (unit: string) => string,
-	{ galaxy }: { galaxy?: boolean } = {}
-): Reading {
-	return { value: figures(m.symbol_gigaannum()), tooltip: formedAgo(figures(''), { galaxy }) };
 }
 
 const SUN_TEMPERATURE = { times: m.sun_temperature_times, percent: m.sun_temperature_percent };

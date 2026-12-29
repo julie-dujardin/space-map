@@ -100,13 +100,13 @@ export interface BodyData extends OrbitalElements {
 	satrec?: SatRec;
 	omm?: SGP4Inputs;
 	/**
-	 * The same orbit taken about the Sun instead of the barycentre, for the
-	 * bodies the ephemeris places against the SSB.
+	 * The orbit taken about the Sun instead of the barycentre, for the bodies
+	 * the ephemeris places against the SSB. A planet has that of its system.
 	 *
 	 * The inherited elements are what the body is *drawn* from, and they are
 	 * fitted to an SSB-relative state — which is not an orbit, so the fit is only
-	 * good for the instant it was taken at. Anything propagating years ahead
-	 * needs these instead. Absent for every body already referenced to the Sun,
+	 * good for the instant it was taken at. Anything propagating years ahead, or
+	 * quoting the orbit, needs these instead. Absent for every body already referenced to the Sun,
 	 * which is most of the catalogue.
 	 */
 	helioElements?: OrbitalElements;
@@ -187,6 +187,10 @@ export interface PositionedBody {
 	 *  date: the caller keeps the elements it has. `planner`: read as the trip
 	 *  planner does, which for a probe also sees the chunks it pinned. */
 	rederiveElements?: (jd: number, planner?: boolean) => OrbitalElements | null;
+	/** The Sun-centred orbit at `jd` or at the nearest date the ephemeris covers:
+	 *  {@link BodyData.helioElements} for any date. Null for a body that goes
+	 *  round another, and while the Sun's record is not loaded. */
+	helioElementsAt?: (jd: number) => OrbitalElements | null;
 	/** A probe's trail, sampled from its ephemeris when drawn. Takes
 	 *  precedence over `orbitElements` in the trail builder. */
 	probeTrail?: ProbeTrail;

@@ -24,7 +24,7 @@ export function formatRingMass(mass: RingMass): Parts & { note?: string } {
 	// so a range isn't two quantities.
 	const reference = mass.high_kg ?? mass.low_kg;
 	const power = powerOfTen(reference, 3);
-	const unit = powerUnit(formatUnit('kilogram', true), power);
+	const unit = powerUnit(formatUnit('kilogram'), power);
 	const inUnit = (kg: number) => formatNumber(kg / 10 ** power);
 
 	// Same grammar as formatOpticalDepth: "< x" for a bound, "≈ x" for a

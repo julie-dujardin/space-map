@@ -17,6 +17,7 @@
 		type PanoramaEntry
 	} from '#lib/fetch/objects/object-data.ts';
 	import { panoramaPreviewUrl } from '#lib/fetch/panoramas.ts';
+	import { dotted } from '#lib/format/bidi.ts';
 	import { formatIsoDate } from '#lib/format/date.ts';
 	import { capitalize } from '#lib/search/format.ts';
 	import type { SpaceMap } from '#lib/scene/space-map.svelte.ts';
@@ -24,7 +25,7 @@
 	import { effectiveRadiusKm, type PositionedBody } from '#lib/types/objects.ts';
 	import { OrbitalSource } from '#lib/fetch/position/format.ts';
 	import { TraverseTrace } from '#lib/panorama/trace.ts';
-	import { crewName } from '#lib/panorama/traverses.ts';
+	import { traverseName } from '#lib/panorama/traverses.ts';
 	import { panoramaHref } from '#lib/state/panorama-link.ts';
 	import { getSettings } from '#lib/state/settings.svelte.ts';
 
@@ -121,11 +122,11 @@
 				const mission = entry.mission ?? '';
 				const when =
 					entry.sol === undefined ? formatIsoDate(entry.time) : m.panorama_sol({ sol: entry.sol });
-				// The craft is named by its page, which may still be on its way.
+				// The traverse is named by its page, which may still be on its way.
 				caption.textContent = when;
 				shown = entry.id;
-				void crewName(body, mission).then((name) => {
-					if (shown === entry.id) caption.textContent = `${name ?? capitalize(mission)} · ${when}`;
+				void traverseName(body, mission).then((name) => {
+					if (shown === entry.id) caption.textContent = dotted([name ?? capitalize(mission), when]);
 				});
 			}
 		};

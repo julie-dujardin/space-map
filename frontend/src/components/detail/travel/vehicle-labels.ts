@@ -152,7 +152,7 @@ export function vehicleStatsParts(
 	if (route) {
 		const payloadKg = maxPayloadKgForRoute(vehicle, route);
 		if (payloadKg !== null) {
-			const value = formatQuantity({ value: Math.round(payloadKg), unit: 'kilogram' }, true);
+			const value = formatQuantity({ value: Math.round(payloadKg), unit: 'kilogram' });
 			parts.push(m.travel_carries({ value }));
 		}
 	}

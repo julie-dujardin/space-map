@@ -886,7 +886,7 @@ export class SceneRenderer {
 		// does not show the solar system, and loads none of its zones.
 		this.updateSystemShare(0);
 
-		callbacks.onFocusChange(focusBody, focusBody);
+		callbacks.onFocusChange(focusBody, focusBody, false);
 
 		this.buildScene();
 
@@ -2628,13 +2628,22 @@ export class SceneRenderer {
 	/** Every way a reader takes the focus runs through the focus controller, so
 	 *  the gesture and the host's list of focusable bodies are answered there. */
 	private readonly readerMayFocus = (body: PositionedBody): boolean =>
-		this.bodySelectEnabled && (this.focusableBodies?.has(body.data.id) ?? true);
+		this.bodySelectEnabled && this.focusable(body.data.id);
+
+	private focusable(id: string): boolean {
+		return this.focusableBodies?.has(id) ?? true;
+	}
 
 	/** A body, a dot or a star picked on the canvas takes the focus. */
 	private readonly pickBody = (body: PositionedBody): void => {
 		this.pickSerial++;
 		this.focusController.handleFocus(body);
 	};
+
+	/** @internal Forget a clicked star or nebula whose body is still loading. */
+	dropPendingPick(): void {
+		this.pickSerial++;
+	}
 
 	/** Whether a click may take a star or a nebula. Inside another star's
 	 *  planetary system the other stars are its sky, as the skybox is in the
@@ -2659,7 +2668,8 @@ export class SceneRenderer {
 			serial === this.pickSerial && focusChanges === this.focusController.focusChanges;
 		void (async () => {
 			const objectId = extrasolarObjectId(await id);
-			if (!current()) return;
+			if (!current() || !this.focusable(objectId)) return;
+			this.callbacks.onStarPick?.();
 			await this.ctx.ensureBody(objectId, jdToDate(this.clock.jd));
 			const body = this.ctx.getBody(objectId);
 			if (!body) throw new Error(`no record for ${objectId}`);

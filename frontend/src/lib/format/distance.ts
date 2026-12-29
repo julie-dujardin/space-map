@@ -27,7 +27,7 @@ export function convertDistance(au: number): { value: number; unit: DistanceUnit
 }
 
 export function formatDistance(au: number): string {
-	return formatQuantity(convertDistance(au), true);
+	return formatQuantity(convertDistance(au));
 }
 
 /** "84.85 km", or metres under a kilometre — three decimals of a km is "0 km"
@@ -40,9 +40,9 @@ export function formatKm(value: number): string {
 /** The figure and unit of `formatKm`. */
 export function kmParts(value: number): Parts {
 	if (value !== 0 && Math.abs(value) < 1) {
-		return quantityParts({ value: value * 1000, unit: 'metre' }, true);
+		return quantityParts({ value: value * 1000, unit: 'metre' });
 	}
-	return quantityParts({ value, unit: 'kilometre' }, true);
+	return quantityParts({ value, unit: 'kilometre' });
 }
 
 /** The size of a body. An estimate reads "≈ 13,050 km". */
@@ -62,7 +62,7 @@ export function formatHeight(km: number): string {
 
 /** A span too long for a stat box as it stands: "1.97B km". */
 export function formatCompactKm(value: number): string {
-	return joinParts({ value: formatCompactNumber(value), unit: formatUnit('kilometre', true) });
+	return joinParts({ value: formatCompactNumber(value), unit: formatUnit('kilometre') });
 }
 
 /** Two ends of a range with one unit, said once, in `options` (by default
@@ -90,20 +90,20 @@ export function formatKmRange(fromKm: number, toKm: number): string {
 	const widest = Math.max(Math.abs(fromKm), Math.abs(toKm));
 	const metres = widest !== 0 && widest < 1;
 	const [from, to] = metres ? [fromKm * 1000, toKm * 1000] : [fromKm, toKm];
-	return rangeIn(from, to, formatUnit(metres ? 'metre' : 'kilometre', true));
+	return rangeIn(from, to, formatUnit(metres ? 'metre' : 'kilometre'));
 }
 
 /** A range that a fit gives, at the three significant digits it holds:
  *  "219,000–261,000 km". */
 export function formatKmRangeRounded(fromKm: number, toKm: number): string {
-	return rangeIn(fromKm, toKm, formatUnit('kilometre', true), { maximumSignificantDigits: 3 });
+	return rangeIn(fromKm, toKm, formatUnit('kilometre'), { maximumSignificantDigits: 3 });
 }
 
 /** A range of heights above a body, in the unit of its wider end. */
 export function formatHeightRange(fromKm: number, toKm: number): string {
 	const widest = Math.max(Math.abs(fromKm), Math.abs(toKm));
 	if (widest < HEIGHT_AU_FROM_KM) return formatKmRange(fromKm, toKm);
-	return rangeIn(fromKm / AU_KM, toKm / AU_KM, formatUnit('astronomical_unit', true));
+	return rangeIn(fromKm / AU_KM, toKm / AU_KM, formatUnit('astronomical_unit'));
 }
 
 /** A length under a metre, in µm below 1 mm and in mm above, to `digits`

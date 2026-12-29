@@ -13,6 +13,12 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v6
+        with:
+          # All but the videos, which are most of the repo.
+          sparse-checkout: |
+            /*
+            !*.mp4
+          sparse-checkout-cone-mode: false
 
       - uses: actions/setup-python@v6
         with:
@@ -43,9 +49,5 @@ jobs:
         run: cd frontend && npx paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide
 
       - uses: pre-commit/action@v3.0.1
-        env:
-          PUBLIC_DATA_URL: ${{ vars.PUBLIC_DATA_URL }}
-          PUBLIC_MEILI_URL: ""
-          PUBLIC_MEILI_SEARCH_KEY: ""
         with:
-          extra_args: --all-files --hook-stage manual
+          extra_args: --all-files

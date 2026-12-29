@@ -41,7 +41,7 @@
 
 	function href(item: FeaturedItem): string | undefined {
 		return item.kind === 'group'
-			? groupHref(appState, item.slug, item.label, { frame: true })
+			? groupHref(appState, item.slug, item.label, { framed: true })
 			: focusHref(appState, item.id, item.label);
 	}
 

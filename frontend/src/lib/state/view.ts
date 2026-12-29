@@ -161,9 +161,11 @@ export interface MapViewState {
 	latitude: number;
 	longitude: number;
 	zoom: number;
-	/** Camera framing (lat/lon/zoom) was explicit — an `?at=` block or group
-	 *  anchor. Absent for a bare deep link, which frames by target size/model. */
-	framed?: boolean;
+	/** What set the camera framing (lat/lon/zoom): the `?at=` block of a link, a
+	 *  group's anchor, or the page that a group was opened from, for `free`.
+	 *  Absent for a bare deep link, which frames by target
+	 *  size/model. */
+	framed?: 'link' | 'anchor' | 'free';
 	/** The picture that the viewer shows: a 0-based index into the images of
 	 *  the active gallery, or its chart. Null when the viewer is closed. */
 	imageIndex: ShelfPicture | null;

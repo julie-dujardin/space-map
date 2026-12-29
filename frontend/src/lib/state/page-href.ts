@@ -12,8 +12,12 @@ import { groupHitPage, type SearchHit } from '#lib/search/client.ts';
 import { planetOfObjectId } from '#lib/fetch/extrasolar/ids.ts';
 import { UrlType, urlTypeFromId, urlTypeToIdPrefix } from './view';
 
+/** The marks that give a mixed name its direction, which an address has no
+ *  use for. */
+const BIDI_MARKS = /[\u200e\u200f]/g;
+
 function nameSegment(name: string): string | undefined {
-	return name ? encodeURIComponent(name) : undefined;
+	return encodeURIComponent(name.replace(BIDI_MARKS, '')) || undefined;
 }
 
 /** The type and id segments of a body's routes. */

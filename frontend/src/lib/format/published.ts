@@ -31,20 +31,26 @@ function exact(value: number): number {
 }
 
 /** A value at the decimals that its paper prints, in the paper's unit. With
- *  `power`, as multiples of the power of ten of the value. */
-export function published(unit: string, power = false): Quantity {
+ *  `power`, as multiples of the power of ten of the value. `unit` can be
+ *  another than the paper's, which `factor` converts to. */
+export function published(
+	unit: string,
+	{ power = false, factor = 1 }: { power?: boolean; factor?: number } = {}
+): Quantity {
 	const figure = (value: number): Parts => ({
-		value: power ? scientificNotation(value, POWER_DIGITS) : sigFigures(value),
+		value: power ? scientificNotation(value * factor, POWER_DIGITS) : sigFigures(value * factor),
 		unit
 	});
 	return {
 		figure,
-		reading: ({ value, lower, upper }) => {
-			if (lower === null || upper === null) return isolatedQuantity(figure(value));
+		reading: (paper) => {
+			const { lower, upper } = paper;
+			if (lower === null || upper === null) return isolatedQuantity(figure(paper.value));
+			const value = exact(paper.value * factor);
 			const exponent = power ? powerOfTen(value, POWER_DIGITS) : undefined;
 			const scale = 10 ** -(exponent ?? 0);
-			const upperError = exact(upper - value);
-			const lowerError = exact(value - lower);
+			const upperError = exact(upper * factor - value);
+			const lowerError = exact(value - lower * factor);
 			const decimals = [value, upperError, lowerError].map((n) => fractionDigits(exact(n * scale)));
 			return formatMeasuredQuantity({
 				value,

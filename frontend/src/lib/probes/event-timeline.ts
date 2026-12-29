@@ -14,6 +14,7 @@ import type { Coverage } from '#lib/fetch/metadata.ts';
 import type { ProbeEvent } from '#lib/fetch/objects/object-data.ts';
 import type { TimelineSpan } from '#lib/timeline/axis.ts';
 import type { StripItem } from '#lib/timeline/strip.ts';
+import { dotted } from '#lib/format/bidi.ts';
 import { eventDay, eventLabel, eventPlace, flybyPurposeLabel } from './event-labels';
 
 /** The spans the craft can be drawn in. An open side is infinite. */
@@ -50,14 +51,13 @@ export function coverageGaps(
 export function eventStripItems(events: readonly ProbeEvent[], coverage?: Coverage): StripItem[] {
 	return events.map((event, index) => {
 		const purpose = flybyPurposeLabel(event);
-		const place = eventPlace(event);
 		return {
 			// The date alone repeats — two burns can share a day — so the position
 			// in the record is what makes it this event and not the other.
 			id: `${index}-${event.type}-${event.date}`,
 			label: eventLabel(event),
 			when: eventDay(event),
-			detail: [place || undefined, purpose].filter(Boolean).join(' · ') || undefined,
+			detail: dotted([...eventPlace(event), ...(purpose ? [purpose] : [])]) || undefined,
 			startJd: event.jd,
 			endJd: event.end_jd ?? event.jd,
 			isPhase: event.end_jd !== undefined,

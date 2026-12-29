@@ -27,7 +27,7 @@ vi.mock('$app/paths', () => ({
 vi.mock('$app/state', () => ({ page: { params: {}, url: new URL('http://x/') } }));
 
 import { AppState, DATE_THROTTLE_MS } from './app-state.svelte';
-import { navEndOf } from './url';
+import { isCameraFree, navEndOf } from './url';
 import { DEFAULT_TRIP } from '#lib/travel/trip.ts';
 import { isOverView, pageOf, type MapViewState } from './view';
 
@@ -252,7 +252,7 @@ describe('an object page open over the view', () => {
 		s.setGroup('cat-stars', 'Stars');
 		expect(s.view.pageId).toBeNull();
 		expect(pushStateSpy.mock.lastCall?.[0]).toBe(
-			`/g/cat-stars/Stars?at=${camera}&focus=x-20593262`
+			`/g/cat-stars/Stars?at=${camera}&camera=free&focus=x-20593262`
 		);
 	});
 
@@ -454,7 +454,7 @@ describe('AppState.replaceFocusName', () => {
 	});
 
 	it('writes at once when the URL gave the camera', () => {
-		const s = new AppState({ ...initialView, name: '', framed: true });
+		const s = new AppState({ ...initialView, name: '', framed: 'link' });
 		s.replaceFocusName('Sun');
 		expect(replaceStateSpy).toHaveBeenCalledTimes(1);
 	});
@@ -654,5 +654,20 @@ describe('history.state payload is structured-cloneable', () => {
 		const idAtPushTime = snapshot.view.id;
 		s.setFocus({ type: 'b', id: 'naif-499', name: 'Mars' });
 		expect(snapshot.view.id).toBe(idAtPushTime);
+	});
+});
+
+describe('AppState.settleCamera', () => {
+	it('keeps the camera free in the URL and the entry until it settles', () => {
+		const s = new AppState({ ...initialView, framed: 'link' });
+		s.setGroup('cat-galaxies', 'Galaxies');
+		expect(pushStateSpy.mock.lastCall?.[0]).toContain('&camera=free');
+		const entry = pushStateSpy.mock.lastCall?.[1] as { view: MapViewState };
+		expect(isCameraFree(entry.view)).toBe(true);
+
+		s.settleCamera();
+		expect(replaceStateSpy.mock.lastCall?.[0]).not.toContain('camera');
+		const settled = replaceStateSpy.mock.lastCall?.[1] as { view: MapViewState };
+		expect(isCameraFree(settled.view)).toBe(false);
 	});
 });

@@ -9,6 +9,7 @@ import {
 	Sphere,
 	Vector3
 } from 'three';
+import { MD_UP } from '#lib/breakpoint.ts';
 import type { PositionedBody } from '#lib/types/objects.ts';
 import { keepOutOfMeter } from '#lib/scene/exposure/decorative.ts';
 
@@ -39,11 +40,10 @@ export function makeCircleTexture(): CanvasTexture {
 }
 
 /** Screen-space point size for asteroid clouds. Smaller on phones so the
- *  1.3M-asteroid main belt doesn't swamp the planets. 768px matches the
- *  breakpoint used elsewhere (DetailDrawer). */
+ *  1.3M-asteroid main belt doesn't swamp the planets. */
 export function asteroidPointSize(): number {
 	if (typeof window === 'undefined') return 3;
-	return window.matchMedia('(max-width: 768px)').matches ? 2 : 3;
+	return window.matchMedia(MD_UP).matches ? 3 : 2;
 }
 
 export function makePointCloud(

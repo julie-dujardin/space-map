@@ -163,6 +163,7 @@
 {#snippet triggerBody()}
 	<RocketIcon class="text-muted-foreground size-4 shrink-0" />
 	<span
+		dir="auto"
 		class="min-w-0 flex-1 truncate text-sm font-medium {selected ? '' : 'text-muted-foreground'}"
 	>
 		{selected ? vehicleName(selected) : m.travel_add_craft()}
@@ -244,6 +245,7 @@
 							<span class="min-w-0 flex-1">
 								<span class="flex items-center gap-2">
 									<span
+										dir="auto"
 										class="min-w-0 flex-1 truncate font-medium {fits
 											? ''
 											: 'text-muted-foreground'}"

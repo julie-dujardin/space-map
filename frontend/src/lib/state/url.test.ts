@@ -25,6 +25,7 @@ import {
 	applyFeature,
 	applyFocus,
 	applyGroup,
+	isCameraFree,
 	pageSkyOf,
 	applyNav,
 	applyTab,
@@ -349,7 +350,7 @@ describe('an object page open over the view', () => {
 			type: 'x',
 			id: 'x-20593262',
 			pageId: 'x-74489380',
-			framed: true,
+			framed: 'link',
 			north: 'galactic',
 			pitch: 20
 		});
@@ -473,14 +474,6 @@ describe('applyGroup', () => {
 		expect(serializeUrl(view)).toContain('focus=naif-10');
 	});
 
-	it('keeps the camera on its body when a framed open lands on the sky', () => {
-		const earth = { ...baseView, id: 'naif-399', zoom: 3 };
-		const view = applyGroup(earth, 'culture-modern_iau', 'Orion', { frame: true, figure: 'Ori' });
-		expect(view.id).toBe('naif-399');
-		expect(view.zoom).toBe(3);
-		expect(serializeUrl(view)).toContain('focus=naif-399');
-	});
-
 	it('keeps the body in view as the focus, since opening moves no camera', () => {
 		const view = applyGroup(
 			{ ...baseView, id: 'spkid-20000001', zoom: 3 },
@@ -501,18 +494,6 @@ describe('applyGroup', () => {
 		);
 		expect(view.featureId).toBe(2757);
 		expect(serializeUrl(view)).toContain('&focus=naif-499-f-2757');
-	});
-
-	it('parks on the anchor when the caller is about to fly there', () => {
-		const view = applyGroup(
-			{ ...baseView, id: 'spkid-20000001', featureId: 2757 },
-			'class-mba',
-			'Main belt',
-			{ frame: true }
-		);
-		expect(view.id).toBe('naif-10');
-		expect(view.featureId).toBeNull();
-		expect(serializeUrl(view)).not.toContain('focus=');
 	});
 
 	it('opens on the tab it names, and on the overview without one', () => {
@@ -555,7 +536,7 @@ describe('parseUrl on a group', () => {
 		open('http://x/g/cat-moons/Moons');
 		const view = parseUrl()!;
 		expect(view.id).toBe('naif-10');
-		expect(view.framed).toBe(true);
+		expect(view.framed).toBe('anchor');
 	});
 
 	it('lands on the focus= member, unframed so it frames by size', () => {
@@ -563,15 +544,23 @@ describe('parseUrl on a group', () => {
 		const view = parseUrl()!;
 		expect(view.groupSlug).toBe('cat-moons');
 		expect(view.id).toBe('naif-301');
-		expect(view.framed).toBe(false);
+		expect(view.framed).toBeUndefined();
 	});
 
 	it('keeps an at= camera on the focus= member', () => {
 		open('http://x/g/cat-moons/Moons?at=now,10,20,0.5&focus=spkid-20000001');
 		const view = parseUrl()!;
 		expect(view.id).toBe('spkid-20000001');
-		expect(view.framed).toBe(true);
+		expect(view.framed).toBe('link');
 		expect(view.zoom).toBe(0.5);
+	});
+
+	it('reads a camera that the page is still to place', () => {
+		open('http://x/g/cat-galaxies/Galaxies?at=now,10,20,0.5&camera=free&focus=naif-399');
+		const view = parseUrl()!;
+		expect(view).toMatchObject({ framed: 'free', id: 'naif-399', zoom: 0.5 });
+		expect(isCameraFree(view)).toBe(true);
+		expect(serializeUrl({ ...view, name: 'Galaxies' })).toContain('&camera=free');
 	});
 
 	it('lands on a focus= feature, on its body', () => {
@@ -580,7 +569,7 @@ describe('parseUrl on a group', () => {
 		expect(view.groupSlug).toBe('cat-moons');
 		expect(view.id).toBe('naif-499');
 		expect(view.featureId).toBe(2757);
-		expect(view.framed).toBe(true);
+		expect(view.framed).toBe('link');
 	});
 
 	it('lands on a focus= star, as the link of a group opened from a star names one', () => {
@@ -1011,7 +1000,7 @@ describe('a planet in the URL', () => {
 			latitude: 1,
 			longitude: 2,
 			zoom: 3,
-			framed: true
+			framed: 'link'
 		});
 	});
 

@@ -31,7 +31,9 @@
 {#if extract}
 	<div class="flex flex-col gap-2">
 		{#each displayText.split('\n').filter((p) => p.trim()) as paragraph, i (i)}
-			<p class="text-sm leading-relaxed" {lang} dir={lang ? 'auto' : undefined}>{paragraph}</p>
+			<p class="text-start text-sm leading-relaxed" {lang} dir={lang ? 'auto' : undefined}>
+				{paragraph}
+			</p>
 		{/each}
 		{#if needsTruncation || wikipediaUrl}
 			<div class="flex items-center gap-3 text-xs text-muted-foreground">

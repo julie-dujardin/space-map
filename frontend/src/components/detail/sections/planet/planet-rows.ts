@@ -206,10 +206,10 @@ function rows(entries: (PlanetRow | null)[]): PlanetRow[] {
 function units() {
 	return {
 		degree: { unit: m.symbol_degree(), tight: true },
-		au: { unit: formatUnit('astronomical_unit', true) },
+		au: { unit: formatUnit('astronomical_unit') },
 		day: { unit: daySymbol() },
-		km: { unit: formatUnit('kilometre', true) },
-		density: { unit: formatUnit('gram_per_cubic_centimetre', true) }
+		km: { unit: formatUnit('kilometre') },
+		density: { unit: formatUnit('gram_per_cubic_centimetre') }
 	} satisfies Record<string, Unit>;
 }
 
@@ -423,7 +423,7 @@ export function planetStats(planet: Planet): Stat[][] {
 						speedSide,
 						joinParts({
 							value: sigFigures(orbitalSpeed, ROUNDED),
-							unit: formatUnit('kilometre_per_second', true)
+							unit: formatUnit('kilometre_per_second')
 						})
 					),
 					tooltip: m.tooltip_mean_orbital_speed()

@@ -84,8 +84,8 @@ export function formatTemperature(
 	target?: TemperatureUnit
 ): string {
 	const t = convertTemperature(q, target);
-	if (Math.abs(t.value) < COMPACT_ABOVE) return formatQuantity(t, true);
-	return joinParts({ value: formatCompactNumber(t.value), unit: formatUnit(t.unit, true) });
+	if (Math.abs(t.value) < COMPACT_ABOVE) return formatQuantity(t);
+	return joinParts({ value: formatCompactNumber(t.value), unit: formatUnit(t.unit) });
 }
 
 /**
@@ -107,7 +107,7 @@ export function formatTemperatureRange(
 	const b = high ? convertTemperature(high, target) : a;
 	const peak = Math.max(Math.abs(a.value), Math.abs(b.value));
 	const compact = peak >= COMPACT_ABOVE;
-	const unit = formatUnit(a.unit, true);
+	const unit = formatUnit(a.unit);
 	if (compact && Math.min(Math.abs(a.value), Math.abs(b.value)) < COMPACT_ABOVE) {
 		return joinParts({
 			value: `${oneNumber(a.value)}${SPAN_SEPARATOR}${oneNumber(b.value)}`,
@@ -150,7 +150,7 @@ export function formatTemperatureSpan(
 ): string {
 	const a = convertTemperature(bottom, target);
 	const b = convertTemperature(top, target);
-	const unit = formatUnit(a.unit, true);
+	const unit = formatUnit(a.unit);
 	// An isothermal layer has one temperature, not a span of the same number.
 	if (a.value === b.value) return joinParts({ value: oneNumber(a.value), unit });
 	return joinParts({ value: `${oneNumber(a.value)}${SPAN_SEPARATOR}${oneNumber(b.value)}`, unit });

@@ -30,7 +30,6 @@ from space_map_data.export.groups.categories import (
     star_member,
 )
 from space_map_data.export.groups.earth_sat import (
-    NOTABLE_MEMBER_COUNT,
     EarthOrbitClassStats,
     build_earth_orbit_classes,
     write_earth_orbit_samples,
@@ -42,6 +41,7 @@ from space_map_data.export.groups.kind_plots import PLANET_FILE, write_kind_plot
 from space_map_data.export.groups.launch_site import build_launch_site_stats
 from space_map_data.export.groups.launch_vehicle import build_launch_vehicle_stats
 from space_map_data.export.groups.membership import (
+    NOTABLE_MEMBER_COUNT,
     build_earth_groups_data,
     write_earth_membership,
 )
@@ -414,7 +414,7 @@ def run_groups_tier(
         )
         craft_models = craft_model_slugs(session, model_metadata or {})
         gallery_subjects = _gallery_subjects(session, names)
-        build = build_earth_groups_data(session)
+        build = build_earth_groups_data(session, names)
         small_body_stats = build_small_body_group_stats(
             session, names, body_radii, poles
         )
@@ -519,6 +519,7 @@ def run_groups_tier(
     extra_named_counts.update(category_data.named_counts)
     extra_notable_members = dict(small_body_stats.notable_members)
     extra_notable_members.update(category_data.notable_members)
+    extra_notable_members.update(build.notable_members)
     extra_notable_members.update(split_comets.notable_members)
     extra_notable_members.update(missions.notable_members)
     extra_notable_members.update(feature_types.notable_members)

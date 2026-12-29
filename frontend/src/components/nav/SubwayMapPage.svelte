@@ -244,7 +244,9 @@
 			<span id="nav-origin-label">{m.travel_from()}</span>
 			<Popover.Root bind:open={originOpen}>
 				<Popover.Trigger aria-labelledby="nav-origin-label" class="{FIELD} min-w-0 flex-1">
-					<span class="min-w-0 flex-1 truncate text-foreground">{name(map.originId)}</span>
+					<span dir="auto" class="min-w-0 flex-1 truncate text-foreground"
+						>{name(map.originId)}</span
+					>
 					<ChevronDownIcon class="size-4 shrink-0 text-muted-foreground" />
 				</Popover.Trigger>
 				<Popover.Content
@@ -268,6 +270,7 @@
 												href={pageHref(body.id, data.hidden)}
 												onclick={() => (originOpen = false)}
 												aria-current={body.id === map.originId ? 'true' : undefined}
+												dir="auto"
 												class="block truncate rounded-md px-2 py-1.5 text-xs hover:bg-muted {body.id ===
 												map.originId
 													? 'bg-muted font-medium'

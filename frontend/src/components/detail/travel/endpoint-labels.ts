@@ -1,6 +1,7 @@
 /** The mode names. The picker and the trajectory use this file. */
 
 import * as m from '#lib/paraglide/messages.js';
+import { dotted, type TextLine } from '#lib/format/bidi.ts';
 import { formatHeight } from '#lib/format/distance.ts';
 import { angleParts, fixed, formatDegrees, joinParts } from '#lib/format/quantities.ts';
 import type { LaunchPad } from '#lib/travel/launch-pad.ts';
@@ -75,9 +76,10 @@ export function groundLabel(
 	role: 'origin' | 'target',
 	pad: LaunchPad | null,
 	place: { lat: number; lon: number } | null
-): string | null {
-	if (pad) return pad.name;
+): TextLine | null {
+	if (pad) return { text: pad.name, dir: 'auto' };
 	if (!place) return null;
 	const deg = (v: number) => joinParts(angleParts(fixed(v, 1)));
-	return `${endpointModeLabel('surface', role)} · ${deg(place.lat)}, ${deg(place.lon)}`;
+	const coordinates = `${deg(place.lat)}, ${deg(place.lon)}`;
+	return { text: dotted([endpointModeLabel('surface', role), coordinates]) };
 }

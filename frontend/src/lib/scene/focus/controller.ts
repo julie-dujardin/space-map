@@ -149,6 +149,8 @@ export class FocusController {
 	 *  landed probe on the body it stands on, or a body with no place on the
 	 *  body the camera was on. */
 	private subjectBody: PositionedBody | undefined;
+	/** A reader's click is setting the focus. */
+	private picking = false;
 	/** The camera was turned onto a point of the focused body's ground, so it
 	 *  may come down to that ground. */
 	private onGround = false;
@@ -622,15 +624,18 @@ export class FocusController {
 		// A camera turned away from its body turns back to it.
 		const shown = this.subjectBody ?? this.focusedBody;
 		if (shown?.data.id === body.data.id && !this.deps.focus.aim) {
-			this.deps.callbacks.onFocusChange(body, this.focusedBody);
+			this.deps.callbacks.onFocusChange(body, this.focusedBody, true);
 			return;
 		}
 		const landed = this.landedSite(body);
-		if (landed) {
-			this.panToSurfacePoint(landed.host, landed.site, undefined, body);
-			return;
+		this.picking = true;
+		try {
+			if (landed) this.panToSurfacePoint(landed.host, landed.site, undefined, body);
+			else this.setFocusTarget(body);
+		} finally {
+			this.picking = false;
 		}
-		this.setFocusTarget(body);
+		if (landed) return;
 		const pos = body.position;
 		if (!pos) return; // camera never moved — nothing to report
 		const camWorld = this.cameraTruePos();
@@ -675,7 +680,7 @@ export class FocusController {
 		if (body.data.id !== prev?.data.id) this.pendingInitialView = null;
 		this.focusedBody = body;
 		ctx.visibility.setFocused(body, subject);
-		callbacks.onFocusChange(subject ?? body, body);
+		callbacks.onFocusChange(subject ?? body, body, this.picking);
 		if (drawsItself) loadTexture(body);
 		systemData.syncToFocus();
 		// With no body to stay on either, the camera stays where the user left

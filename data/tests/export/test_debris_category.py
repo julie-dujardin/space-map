@@ -23,6 +23,7 @@ from space_map_data.export.groups.bundles import (
     _constellation_refs,
 )
 from space_map_data.export.groups.earth_sat import build_earth_orbit_classes
+from space_map_data.export.groups.membership import build_earth_groups_data
 from space_map_data.export.groups.registry import (
     CLASS_SLUG_PREFIX,
     GROUP_BY_SLUG,
@@ -139,13 +140,41 @@ class TestEarthOrbitSplit:
         assert stats.debris_notable_members == {}
 
 
+class TestFleetNotableMembers:
+    """Every satellite group with members bakes a list of them."""
+
+    def test_a_constellation_lists_its_best_known_first(self, session, object_names):
+        _add(session, 1, name="QUIET", constellation="starlink")
+        _add(session, 2, name="FAMOUS", constellation="starlink", sitelinks=9)
+        _add(session, 3, name="OTHER")
+        build = build_earth_groups_data(session, object_names)
+
+        assert {
+            slug: [m.object_id for m in members]
+            for slug, members in build.notable_members.items()
+        } == {"const-starlink": ["norad_satcat-2", "norad_satcat-1"]}
+
+    def test_an_overlay_zone_lists_its_members(
+        self, session, object_names, monkeypatch
+    ):
+        monkeypatch.setattr(
+            "space_map_data.export.groups.earth_sat._load_latest_inclinations",
+            lambda: {1: 90.0},
+        )
+        _add(session, 1)
+        stats = build_earth_orbit_classes(session, object_names)
+
+        assert set(stats.notable_members) == set(stats.membership)
+        assert len(stats.membership) > 1
+
+
 class TestLagrangeZones:
     """The Sun-Earth libration zones, whose members are probes, not satellites."""
 
     def test_zone_members_survive_the_satellite_ranking(
         self, session, object_names, monkeypatch
     ):
-        # `_rank_notable` replaces the whole notable-member map, and no probe is
+        # `rank_notable` replaces the whole notable-member map, and no probe is
         # ever in the pool it ranks — so writing the zones before it silently
         # emptied both pages. Regression for that ordering.
         monkeypatch.setattr(

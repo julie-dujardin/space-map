@@ -45,7 +45,7 @@
 
 {#snippet heading()}
 	{#if title}
-		<h2 class="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h2>
+		<h2 dir="auto" class="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h2>
 	{:else}
 		<Skeleton aria-hidden="true" class="h-5 w-32" />
 	{/if}
@@ -74,13 +74,12 @@
 
 <!-- Which frame shows is a CSS question here, not a matchMedia one: this
      renders server-side, where the viewport is unknown, and a frame of the
-     wrong one is the reflow it exists to prevent. `min-[769px]` is DRAWER_MQ
-     as a Tailwind variant — the scanner only reads literal classes. -->
+     wrong one is the reflow it exists to prevent. -->
 
 <!-- The sheet at its collapsed snap: chrome only, which is where vaul opens it. -->
 <div
 	out:hold|global={{ duration: 100 }}
-	class="fixed inset-x-0 bottom-0 z-50 flex flex-col rounded-t-xl border-t bg-background shadow-lg min-[769px]:hidden"
+	class="fixed inset-x-0 bottom-0 z-50 flex flex-col rounded-t-xl border-t bg-background shadow-lg md:hidden"
 >
 	<div class="flex flex-col items-center gap-2 px-4 pt-3 pb-2">
 		<div class="h-1 w-10 rounded-full bg-muted-foreground/40"></div>
@@ -92,7 +91,7 @@
 </div>
 
 <aside
-	class="fixed start-0 top-[var(--detail-top,0px)] z-50 hidden h-[calc(100%-var(--detail-top,0px))] w-[var(--detail-panel)] max-w-[90vw] flex-col border-e bg-background shadow-lg min-[769px]:flex"
+	class="fixed start-0 top-[var(--detail-top,0px)] z-50 hidden h-[calc(100%-var(--detail-top,0px))] w-[var(--detail-panel)] max-w-[90vw] flex-col border-e bg-background shadow-lg md:flex"
 >
 	<div class="flex items-center justify-between gap-2 px-4 pb-2 pt-[18px]">
 		{@render heading()}

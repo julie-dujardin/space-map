@@ -30,10 +30,11 @@
 		groupName,
 		hitName,
 		optionDomId,
-		secondaryText,
+		secondaryLine,
 		typeLabel
 	} from '#lib/search/format.ts';
-	import { formatCompactNumber, joinParts } from '#lib/format/quantities.ts';
+	import type { TextLine } from '#lib/format/bidi.ts';
+	import { formatCappedCount, formatCompactNumber, joinParts } from '#lib/format/quantities.ts';
 	import { announce } from '#lib/a11y/announcer.svelte.ts';
 	import { RANGE_DEFS, rangeDef } from '#lib/search/ranges.ts';
 	import { SearchModel, type FilterToken } from '#lib/search/model.svelte.ts';
@@ -215,7 +216,7 @@
 		announce(
 			model.total === 0
 				? m.search_no_results()
-				: m.search_results_announce({ count: formatCompactNumber(model.total) })
+				: m.search_results_announce({ count: formatCappedCount(model.total, MAX_TOTAL_HITS) })
 		);
 	});
 
@@ -305,8 +306,8 @@
 	function rowName(hit: SearchHit): string {
 		return hitName(hit, getLocale());
 	}
-	function rowSecondary(hit: SearchHit): string {
-		return secondaryText(hit, { bodyName, featureTypeLabel });
+	function rowSecondary(hit: SearchHit): TextLine {
+		return secondaryLine(hit, { bodyName, featureTypeLabel });
 	}
 
 	// Root nodes are object types (+ surface features, collections); drilling into
@@ -970,7 +971,7 @@
 							</span>
 						{:else if model.hasResults}
 							<span class="font-medium text-foreground"
-								>{formatCompactNumber(model.total)}{model.total >= MAX_TOTAL_HITS ? '+' : ''}</span
+								>{formatCappedCount(model.total, MAX_TOTAL_HITS)}</span
 							>
 							{m.search_results_label()}
 						{:else if catalogTotal === null}

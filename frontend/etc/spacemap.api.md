@@ -658,6 +658,8 @@ export interface FocusChange {
 	body: Body_2 | undefined;
 	feature: boolean;
 	initial: boolean;
+	// @internal
+	picked: boolean;
 }
 
 // @public
@@ -1112,6 +1114,7 @@ export interface PanoramaMissionSummary {
 	last_time: string;
 	// (undocumented)
 	mission: string;
+	page?: string;
 	probe?: string;
 }
 
@@ -1503,6 +1506,8 @@ export class SpaceMap {
 	load(targetId?: string): Promise<void>;
 	// @internal
 	mount(container: HTMLElement): void;
+	// @internal
+	get navigationId(): number;
 	readonly objects: MapObjects;
 	// (undocumented)
 	off<K extends keyof MapEvents>(event: K, listener: MapEvents[K]): void;

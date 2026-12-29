@@ -451,18 +451,6 @@
 		].filter((s) => s !== null)
 	);
 
-	// Bodies whose `data` holds no usable elements — probes carry a=e=i=…=0,
-	// page-only stand-ins carry NaN — must not reach the Orbital panel, which
-	// would warn (or throw on the epoch) once a frame.
-	let drawerOrbitElements = $derived.by(() => {
-		if (!body) return undefined;
-		if (body.orbitElements) return body.orbitElements;
-		if (body.data.pageOnly || body.data.orbitalSource === OrbitalSource.SPICE_PROBE) {
-			return undefined;
-		}
-		return body.data;
-	});
-
 	// Sample sim time at 2 Hz so speed/altitude in the description update
 	// smoothly without re-deriving on every animation frame. The seed read is
 	// untracked: tracking clock.jd would re-run the effect (and recreate the
@@ -472,6 +460,22 @@
 		sampledJd = untrack(() => clock.jd);
 		const id = setInterval(() => (sampledJd = clock.jd), 200);
 		return () => clearInterval(id);
+	});
+
+	// Bodies whose `data` holds no usable elements — probes carry a=e=i=…=0,
+	// page-only stand-ins carry NaN — must not reach the Orbital panel, which
+	// would warn (or throw on the epoch) once a frame.
+	// The panels quote an orbit about the Sun; `orbitElements` is the drawn curve,
+	// which the ephemeris fits about the barycentre of the Solar System.
+	let drawerOrbitElements = $derived.by(() => {
+		if (!body) return undefined;
+		const helio = body.helioElementsAt?.(sampledJd) ?? body.data.helioElements;
+		if (helio) return helio;
+		if (body.orbitElements) return body.orbitElements;
+		if (body.data.pageOnly || body.data.orbitalSource === OrbitalSource.SPICE_PROBE) {
+			return undefined;
+		}
+		return body.data;
 	});
 
 	// Earth sats (and every earth-sat group page: launch vehicles, organizations,

@@ -50,7 +50,6 @@ logger = logging.getLogger(__name__)
 # base locale are pruned. A hand-written key must never start with one of
 # these — the prune claims the whole namespace and would delete it.
 GENERATED_PREFIXES = (
-    "unit_name_",
     "unit_symbol_",
     "property_name_",
     "feature_type_label_",
@@ -82,9 +81,9 @@ SEEDED_UNIT_QIDS: set[str] = {
     "Q103510",  # bar
 }
 
-# Units with no Wikidata entity — reuse the same label/symbol across all languages.
-_UNIT_FALLBACK_LABELS: dict[str, tuple[str, str]] = {
-    "magnitude": ("magnitude", "magnitude"),
+# Units with no Wikidata entity — reuse the same symbol across all languages.
+_UNIT_FALLBACK_SYMBOLS: dict[str, str] = {
+    "magnitude": "magnitude",
 }
 
 
@@ -111,7 +110,8 @@ def _collect_unit_labels(
     wikidata_entities: WikidataEntityCache,
     used_units: set[str],
 ) -> dict[str, dict[str, str]]:
-    """Return {lang: {key: value}} for unit name and symbol entries.
+    """Return {lang: {key: value}} for unit symbol entries, with the unit's name
+    where it has no symbol.
 
     Only includes units whose normalized key appears in *used_units*.
     """
@@ -135,18 +135,11 @@ def _collect_unit_labels(
     for lang in LANGUAGES:
         labels: dict[str, str] = {}
         for key, (_qid, entity) in units.items():
-            label = entity_label(entity, lang)
-            if label:
-                labels[f"unit_name_{key}"] = label
-
-            symbol = _extract_symbol(entity, lang)
+            symbol = _extract_symbol(entity, lang) or entity_label(entity, lang)
             if symbol:
                 labels[f"unit_symbol_{key}"] = symbol
-            elif label:
-                labels[f"unit_symbol_{key}"] = label
 
-        for key, (name, symbol) in _UNIT_FALLBACK_LABELS.items():
-            labels[f"unit_name_{key}"] = name
+        for key, symbol in _UNIT_FALLBACK_SYMBOLS.items():
             labels[f"unit_symbol_{key}"] = symbol
 
         result[lang] = labels

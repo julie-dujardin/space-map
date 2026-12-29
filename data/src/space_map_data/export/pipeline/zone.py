@@ -92,8 +92,8 @@ class ObjectDataContext:
     ring_metadata: dict[str, list[dict]]
     # SBDB / AsterSat / Johnston blocks for asteroid moons and their hosts.
     moon_sources: MoonSourceBlocks
-    # Object.id -> the most specific planet families of a Solar System planet.
-    planet_families: dict[str, list[str]]
+    # Object.id -> the fields that a Solar System planet has from its planet record.
+    planet_fields: dict[str, dict]
 
 
 @dataclass
@@ -170,7 +170,7 @@ def build_zone_object_data(
         moon_sources=ctx.moon_sources,
         ring_moons=ctx.ring_moons,
         ring_metadata=ctx.ring_metadata,
-        planet_families=ctx.planet_families,
+        planet_fields=ctx.planet_fields,
     )
 
 

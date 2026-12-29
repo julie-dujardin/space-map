@@ -1,11 +1,11 @@
 """Mean heliocentric orbital elements for the major planets, from JPL Horizons.
 
 The planets have no SBDB row, so the Solar System minimap and the planet
-family rules read their semi-major axis, inclination, eccentricity and
-sidereal period from here. Each value is the mean of the Horizons osculating
-elements over one orbital period, which removes the periodic terms. The
-export loads the JSON like a static table. The frame is heliocentric
-(CENTER=Sun), the ecliptic (REF_PLANE=ECLIPTIC) of J2000.
+family rules read their semi-major axis, inclination and eccentricity from
+here. Each value is the mean of the Horizons osculating elements over one
+orbital period, which removes the periodic terms. The export loads the JSON
+like a static table. The frame is heliocentric (CENTER=Sun), the ecliptic
+(REF_PLANE=ECLIPTIC) of J2000.
 """
 
 import csv
@@ -18,31 +18,21 @@ from pathlib import Path
 import httpx
 import orjson
 
+from space_map_data.constants.planets.periods import SIDEREAL_PERIOD_YEARS
+from space_map_data.utils.time import DAYS_PER_YEAR
+
 logger = logging.getLogger(__name__)
 
 HORIZONS_URL = "https://ssd.jpl.nasa.gov/api/horizons.api"
-
-# Planet NAIF id → (Horizons command for the system barycenter, sidereal period
-# [yr]). The barycenter (1…9) gives the planet's heliocentric orbit; the period
-# only sizes the averaging window, so rough values are fine.
-_PLANETS: dict[int, tuple[str, float]] = {
-    199: ("1", 0.2408467),
-    299: ("2", 0.6151973),
-    399: ("3", 1.0000174),  # Earth–Moon barycenter
-    499: ("4", 1.8808476),
-    599: ("5", 11.862615),
-    699: ("6", 29.447498),
-    799: ("7", 84.016846),
-    899: ("8", 164.79132),
-    999: ("9", 247.92065),
-}
 
 _SAMPLES = 360  # samples across one period; the mean is robust well below this
 
 
 def _fetch_elements(client: httpx.Client, command: str, period_yr: float) -> str:
     """Horizons ELEMENTS ephemeris over exactly one orbital period (CSV)."""
-    stop = datetime.date(2000, 1, 1) + datetime.timedelta(days=period_yr * 365.25)
+    stop = datetime.date(2000, 1, 1) + datetime.timedelta(
+        days=period_yr * DAYS_PER_YEAR
+    )
     params = {
         "format": "text",
         "COMMAND": f"'{command}'",
@@ -63,8 +53,8 @@ def _fetch_elements(client: httpx.Client, command: str, period_yr: float) -> str
     return resp.text
 
 
-# Output key → Horizons ELEMENTS column: a [AU], i [deg], e, sidereal period [d].
-_COLUMNS = {"a": "A", "i": "IN", "e": "EC", "period": "PR"}
+# Output key → Horizons ELEMENTS column: a [AU], i [deg], e.
+_COLUMNS = {"a": "A", "i": "IN", "e": "EC"}
 
 
 def _mean_elements(text: str) -> tuple[dict[str, float], int]:
@@ -92,11 +82,13 @@ def _mean_elements(text: str) -> tuple[dict[str, float], int]:
 def fetch_planet_elements(client: httpx.Client, out_dir: Path) -> None:
     """Bake mean planet elements to ``<out_dir>/planet_elements.json``.
 
-    Shape: ``{"199": {"a": <AU>, "i": <deg>, "e": <1>, "period": <d>}, …}``
+    Shape: ``{"199": {"a": <AU>, "i": <deg>, "e": <1>}, …}``
     keyed by NAIF id.
     """
     elements: dict[str, dict[str, float]] = {}
-    for naif_id, (command, period_yr) in _PLANETS.items():
+    for naif_id, period_yr in SIDEREAL_PERIOD_YEARS.items():
+        # The system barycentre (1…9) gives the planet's heliocentric orbit.
+        command = str(naif_id // 100)
         try:
             text = _fetch_elements(client, command, period_yr)
             means, n = _mean_elements(text)
@@ -107,7 +99,6 @@ def fetch_planet_elements(client: httpx.Client, out_dir: Path) -> None:
             "a": round(means["a"], 6),
             "i": round(means["i"], 4),
             "e": round(means["e"], 6),
-            "period": round(means["period"], 4),
         }
         logger.info("Horizons mean elements %d: %s (n=%d)", naif_id, means, n)
 

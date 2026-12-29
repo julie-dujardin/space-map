@@ -14,6 +14,7 @@
 	} from '#lib/fetch/extrasolar/skycultures.ts';
 	import { CAT_CONSTELLATIONS, SKY_CULTURE_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
 	import { categoryLabel } from '#lib/format/group.ts';
+	import { formatMoreCount } from '#lib/format/quantities.ts';
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import { groupClick, groupHref } from '#lib/state/focus-link.ts';
 
@@ -111,7 +112,7 @@
 				aria-expanded={expanded}
 				class="border-border/60 hover:bg-muted/60 text-muted-foreground mt-1 self-start rounded-md border px-2 py-1 text-xs transition-colors"
 			>
-				{expanded ? m.group_family_collapse() : `+${hidden}`}
+				{expanded ? m.group_family_collapse() : formatMoreCount(hidden)}
 			</button>
 		{/if}
 	</div>

@@ -10,7 +10,7 @@
 	import { bodyFeatureTypeCounts } from '#lib/search/client.ts';
 	import { featureTypeSlug } from '#lib/fetch/groups/registry.ts';
 	import { featureTypeLabel } from '#lib/format/feature-type.ts';
-	import { formatCompactNumber } from '#lib/format/quantities.ts';
+	import { formatCompactNumber, formatMoreCount } from '#lib/format/quantities.ts';
 
 	interface Props {
 		bodyId: string;
@@ -104,7 +104,7 @@
 				onclick={() => (expanded = !expanded)}
 				class="{CHIP} border-border/60 hover:bg-muted/60 text-muted-foreground"
 			>
-				{expanded ? m.group_family_collapse() : `+${hidden}`}
+				{expanded ? m.group_family_collapse() : formatMoreCount(hidden)}
 			</button>
 		{/if}
 	</div>

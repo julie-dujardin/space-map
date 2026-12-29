@@ -48,22 +48,22 @@ describe('the sections of a star cluster', () => {
 		]);
 	});
 
-	it('show the Population row in light years, Ga and solar masses', () => {
+	it('show the Population row in light years, billions of years and solar masses', () => {
 		const all = clusterSections(tucanae());
 		expect(rowsOf(all, 'classification')).toEqual([
-			['Age', '11.8 Ga'],
+			['Age', '11.8 billion years'],
 			['Metallicity [Fe/H]', '-0.720 ± 0.020 dex'],
 			['Extinction (A_V)', '0.12']
 		]);
 		expect(rowsOf(all, 'distance')).toEqual([
-			['Distance', '14,750 ± 100 ly'],
+			['Distance', '14,750 ± 100 light-years'],
 			['Method', 'Parallax'],
 			['Parallax', '0.2320 ± 0.0090 mas']
 		]);
 		expect(rowsOf(all, 'structure')).toEqual([
-			['Core radius', '1.17 ly'],
-			['Half-light radius', '13.5 ly'],
-			['Tidal radius', '183 ly']
+			['Core radius', '1.17 light-years'],
+			['Half-light radius', '13.5 light-years'],
+			['Tidal radius', '183 light-years']
 		]);
 		expect(rowsOf(all, 'mass')).toEqual([
 			['Mass', '(895,000 ± 6,000)× Sun'],
@@ -106,21 +106,27 @@ describe('the age of a star cluster', () => {
 		return {
 			row: row && plain(row.value),
 			card: card && plain(card.value),
-			tooltip: row?.tooltip && plain(row.tooltip)
+			tooltip: card?.tooltip && plain(card.tooltip)
 		};
 	};
 
-	it('prints a range as its ends, and when the cluster formed', () => {
+	it('prints a range as its ends, in words in the row and the tooltip of the card', () => {
 		expect(ageOf(bounded({ age_lower: 1, age_upper: 10 }))).toEqual({
-			row: '1–10 Ma',
+			row: '1–10 million years',
 			card: '1–10 Ma',
-			tooltip: 'Formed 1–10 million years ago'
+			tooltip: '1–10 million years'
 		});
 	});
 
 	it('prints a limit as a bound', () => {
-		expect(ageOf(bounded({ age_upper: 2 }))).toMatchObject({ row: '< 2 Ma', card: '< 2 Ma' });
-		expect(ageOf(bounded({ age_lower: 1000 }))).toMatchObject({ row: '> 1 Ga', card: '> 1 Ga' });
+		expect(ageOf(bounded({ age_upper: 2 }))).toMatchObject({
+			row: '< 2 million years',
+			card: '< 2 Ma'
+		});
+		expect(ageOf(bounded({ age_lower: 1000 }))).toMatchObject({
+			row: '> 1 billion years',
+			card: '> 1 Ga'
+		});
 	});
 
 	it('prints a measured age at three figures, also with the bound columns of a newer export', () => {
@@ -131,7 +137,11 @@ describe('the age of a star cluster', () => {
 				{ name: 'age_upper', type: 'float32', values: [null] }
 			])
 		);
-		expect(ageOf(cluster)).toEqual({ row: '11.8 Ga', card: '11.8 Ga', tooltip: undefined });
+		expect(ageOf(cluster)).toEqual({
+			row: '11.8 billion years',
+			card: '11.8 Ga',
+			tooltip: '11.8 billion years'
+		});
 	});
 });
 

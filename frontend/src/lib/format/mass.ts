@@ -63,7 +63,7 @@ export function massKg(q: { value: number; unit: string }): number | null {
  * same shape for all of them.
  */
 function massParts(kg: number) {
-	return scientificParts(kg, formatUnit('kilogram', true));
+	return scientificParts(kg, formatUnit('kilogram'));
 }
 
 export function formatMass(kg: number): string {
@@ -78,7 +78,7 @@ export function formatMassRange(loKg: number, hiKg: number): string {
 export function formatMeasuredMass(q: Omit<MeasuredQuantity, 'unit' | 'power' | 'tight'>): string {
 	return formatMeasuredQuantity({
 		...q,
-		unit: formatUnit('kilogram', true),
+		unit: formatUnit('kilogram'),
 		power: powerOfTen(q.value, 3)
 	});
 }
