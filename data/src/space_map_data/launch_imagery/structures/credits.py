@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 
+from .. import sheets
 from ..sites import ImagerySite, Photo
 from ..squares import BEV_ALS, HRDEM, LIDAR_HD, LIDAR_HD_REUNION
 from . import act, bdtopo, gsi, prints
@@ -151,6 +152,12 @@ _LIDARS = {
         "CC BY 4.0",
         "© Latvian Geospatial Information Agency (LĢIA), base data of the digital "
         "elevation model. Edited by Space Map.",
+    ),
+    sheets.DATASET: _lidar(
+        "GUGiK",
+        "https://www.geoportal.gov.pl/pl/dane/dane-pomiarowe-lidar-lidar/",
+        "Open data",
+        "GUGiK, geoportal.gov.pl, {date}. Edited by Space Map.",
     ),
     "GTA_2023": _CANELEVATION,
     "ON_Sudbury_UTM17_2023": _CANELEVATION,

@@ -2,7 +2,8 @@
 
 Those of the USGS are octrees of LAZ files in web Mercator (Entwine Point
 Tiles). OpenTopography has those of New Zealand, a LAZ file for each sheet of
-its map, and `squares` those with a file for each square kilometre.
+its map, `squares` those with a file for each square kilometre, and `..sheets` those
+of Poland.
 """
 
 import io
@@ -25,9 +26,10 @@ from shapely import Polygon
 
 from space_map_data.download.downloader import DownloadError
 
+from .. import sheets
 from ..aerial import nz_sheets
 from ..grid import Box, blur
-from ..squares import CLOUDS, Product
+from ..squares import CLOUDS
 from . import act, rasters
 from .fetch import fetched
 
@@ -59,28 +61,32 @@ def fetch(client: httpx.Client, dataset: str, listed: dict, node: str) -> bytes:
     """The LAZ file of a node of a `listing`."""
     if dataset == act.DATASET:
         return act.fetch(client, node)
+    if "places" in listed:
+        link, _, crs = listed["links"][node].partition("#")
+        return _placed(fetched(client, link), crs, bare=True)
     if "links" in listed:
         product, link = CLOUDS[dataset.partition("-")[0]], listed["links"][node]
         if product.models:
             return rasters.cloud(client, link, product)
         content = fetched(client, link)
         if product.bare or content.startswith(_ZIP):
-            return _placed(content, product)
+            return _placed(content, product.crs, bare=product.bare)
         return content
     if dataset in _SHEETS:
         return fetched(client, f"{_SHEETS_BUCKET}/{dataset}/{node}.laz")
     return fetched(client, f"{_BUCKET}/{dataset}/ept-data/{node}.laz")
 
 
-def _placed(content: bytes, product: Product) -> bytes:
-    """A point cloud, maybe in a zip archive, as LAZ that says its projection."""
+def _placed(content: bytes, crs: str, *, bare: bool) -> bytes:
+    """A point cloud, maybe in a zip archive, as LAZ that says its projection. One that
+    is ``bare`` does not say it, or not well."""
     out = io.BytesIO()
     with _unzipped(content) as file, laspy.open(file, closefd=False) as source:
         header = source.header
-        if header.are_points_compressed and not product.bare:
+        if header.are_points_compressed and not bare:
             file.seek(0)
             return file.read()
-        header.add_crs(CRS(product.crs))
+        header.add_crs(CRS(crs))
         with laspy.open(
             out, "w", header=header, do_compress=True, closefd=False
         ) as target:
@@ -106,10 +112,13 @@ def listing(
 ) -> dict:
     """The ``nodes`` of ``dataset`` with points over ``ground``, and the
     ``bounds`` of the first of them, or the ``dataset`` for one in sheets or
-    squares, and the ``links`` of the latter. Only what is ``built``, some shapes in
-    degrees, has the smallest nodes: they hold two of three points."""
+    squares, and the ``links`` of the latter, with their ``places`` in degrees where
+    the names do not say them. Only what is ``built``, some shapes in degrees, has the
+    smallest nodes: they hold two of three points."""
     if dataset.partition("-")[0] in CLOUDS:
         return _squares(client, dataset, ground)
+    if dataset.partition("-")[0] == sheets.DATASET:
+        return _indexed(client, dataset, ground)
     if dataset in _SHEETS:
         return {"dataset": dataset, "nodes": _sheets(client, dataset, ground)}
     root = f"{_BUCKET}/{dataset}"
@@ -158,6 +167,22 @@ def _squares(client: httpx.Client, dataset: str, ground: list[Box]) -> dict:
     return {"dataset": dataset, "nodes": sorted(links), "links": links}
 
 
+def _indexed(client: httpx.Client, dataset: str, ground: list[Box]) -> dict:
+    """The files of Poland over ``ground``. Their projections follow the links."""
+    year = int(dataset.rpartition("-")[2])
+    found = sheets.sheets(client, sheets.CLOUDS, year, ground)
+    listed = {
+        "dataset": dataset,
+        "nodes": [sheet.name for sheet in found],
+        "links": {sheet.name: f"{sheet.url}#{sheet.crs}" for sheet in found},
+        "places": {sheet.name: sheet.bounds for sheet in found},
+    }
+    nodes = {node for box in ground for node in nodes_over(listed, box)}
+    if not nodes:
+        raise DownloadError(f"{dataset} has no points there")
+    return listed | {"nodes": sorted(nodes)}
+
+
 def _sheets(client: httpx.Client, dataset: str, ground: list[Box]) -> list[str]:
     """The files of ``dataset`` over ``ground``: the sea has none."""
     wanted = {name for box in ground for name in _named(dataset, box)}
@@ -179,6 +204,13 @@ def _named(dataset: str, box: Box) -> list[str]:
 
 def nodes_over(listed: dict, box: Box) -> list[str]:
     """Those of a `listing` that can have points on ``box``."""
+    if "places" in listed:
+        here, places = shapely.box(*box.bounds), listed["places"]
+        return [
+            node
+            for node in listed["nodes"]
+            if here.intersects(shapely.box(*places[node]))
+        ]
     if product := CLOUDS.get(listed.get("dataset", "").partition("-")[0]):
         return product.over(listed["nodes"], box)
     if "dataset" in listed:

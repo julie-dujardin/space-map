@@ -26,6 +26,7 @@
 - Tuscany has files of 3 km in zip archives, with near infrared.
 - Estonia has files of 5 km in zip archives, and others with the near infrared.
 - Latvia has files of 2.5 km, and others with the near infrared.
+- Poland has a file for each sheet of a map, and others with the near infrared.
 """
 
 import io
@@ -37,7 +38,7 @@ import tempfile
 import threading
 import time
 import zipfile
-from collections.abc import Callable, Generator, Iterator
+from collections.abc import Callable, Generator, Iterator, Sequence
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from functools import cache, cached_property, lru_cache, partial
@@ -63,6 +64,7 @@ from rasterio.windows import from_bounds
 from space_map_data.download.downloader import DownloadError, transient_wait
 from space_map_data.utils.paths import CACHE_DIR
 
+from . import sheets
 from .grid import Box, shrunk
 from .sites import (
     ACT,
@@ -71,6 +73,7 @@ from .sites import (
     DGT,
     ESTRIE,
     GSI,
+    GUGIK,
     LINZ,
     NAIP_HAWAII,
     NGS,
@@ -228,6 +231,7 @@ def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], B
     known = {
         NGS: _squares,
         TUSCANY: _elements,
+        GUGIK: _pairs,
         NAIP_HAWAII: _quarters,
         **dict.fromkeys(LINZ, _sheets),
         **dict.fromkeys(PHOTOS, _kilometres),
@@ -497,6 +501,34 @@ def _elements(photo: Photo, client: httpx.Client, ground: Box) -> Files:
     return files
 
 
+def _pairs(photo: Photo, client: httpx.Client, ground: Box) -> Files:
+    """The sheets of Poland on a tile, each in colour and with the near infrared."""
+    known = [
+        sheet
+        for sheet in sheets.sheets(client, sheets.PHOTOS, photo.year, [ground])
+        # A year can have finer photos of some sheets, without near infrared.
+        if sheet.metres == photo.metres
+    ]
+    unseen = {sheet.number: sheet.url for sheet in known if sheet.colours == "CIR"}
+    shown = [sheet for sheet in known if sheet.colours == "RGB"]
+    if not shown or not unseen:
+        raise DownloadError(f"no {photo.collection} of {photo.year} on {ground}")
+    # A block reads much of a file in small parts, which takes minutes at the host.
+    kept, one = _Kept(client), threading.Lock()
+
+    def files(tile: Box) -> Iterator[tuple[Path, Path]]:
+        for sheet in shown:
+            if not _over(sheet.bounds, tile):
+                continue
+            if sheet.number not in unseen:
+                raise DownloadError(f"{sheet.name} has no near infrared")
+            with one:
+                pair = kept.file(sheet.url), kept.file(unseen[sheet.number])
+            yield pair
+
+    return files
+
+
 class _Kept:
     """Files on disk, some from a zip archive: one can be 1 GB. Those that do not say
     their place have it in a world file beside them, and are in ``crs``. Those that are
@@ -710,7 +742,7 @@ def _quarters(
     return files
 
 
-def _over(bounds: list[float], tile: Box) -> bool:
+def _over(bounds: Sequence[float], tile: Box) -> bool:
     """Whether some bounds in degrees touch ``tile``."""
     west, south, east, north = tile.bounds
     left, bottom, right, top = bounds
