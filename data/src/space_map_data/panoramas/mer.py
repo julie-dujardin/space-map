@@ -156,17 +156,22 @@ def nav_stops(text: str) -> tuple[tuple[int, int], tuple[int, int]] | None:
     return ordered[0], ordered[-1]
 
 
-# Two-character counter field: 00 to 99, then on in base 36 from A0. The same
-# scheme numbers the Mars 2020 product versions.
 DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 SOURCE_FRAME = re.compile(r"\d[A-Z]\d{9}[A-Z]{3}([0-9A-Z]{2})([0-9A-Z]{2})")
 
 
 def counter_field(field: str) -> int:
-    """The number a two-character counter field stands for."""
-    if field.isdigit():
-        return int(field)
-    return DIGITS.index(field[0]) * len(DIGITS) + DIGITS.index(field[1]) - 260
+    """The number a two-character counter field stands for.
+
+    The camera SIS writes 0 to 99 as two digits, 100 to 1035 as A0 to ZZ, then
+    1036 to 1295 as 0A to 9Z.
+    """
+    first, second = (DIGITS.index(character) for character in field)
+    if first >= 10:
+        return 100 + (first - 10) * 36 + second
+    if second >= 10:
+        return 1036 + first * 26 + second - 10
+    return first * 10 + second
 
 
 def source_stops(listing: str) -> tuple[tuple[int, int], tuple[int, int]] | None:
