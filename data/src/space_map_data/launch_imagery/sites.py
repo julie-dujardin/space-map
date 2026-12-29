@@ -53,6 +53,7 @@ from .structures.config import (
     MOUNT_LEMMON,
     MOUNT_STROMLO,
     MOUNT_WILSON,
+    ONDREJOV,
     PALOMAR,
     ROQUE_DE_LOS_MUCHACHOS,
     SAUVERNY,
@@ -1131,6 +1132,16 @@ _WITHOUT_PAD = (
         JHU_APL,
         host="goddard-geophysical-observatory",
         near_km=1,
+    ),
+    ImagerySite(
+        "ondrejov",
+        "Ondřejov Observatory",
+        (
+            (14.78142, 49.90925),
+            (14.781, 49.91514),
+        ),
+        _cuzk(2025, ("Q2",)),
+        ONDREJOV,
     ),
 )
 

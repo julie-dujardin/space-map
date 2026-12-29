@@ -377,6 +377,12 @@ _CANBERRA_DEGREE_M = 90_800
 # The foot of the dish of 46 m, and where it faces in the photo.
 _ARO, _ARO_FACING = (-78.072723, 45.955498), 101
 
+# Dishes that follow the sun, in the photo and in its surface: 44 degrees from the
+# zenith.
+_ONDREJOV_10M = 14.782603, 49.913361
+
+_ONDREJOV_7M = 14.779724, 49.908578
+
 CAPE_CANAVERAL = Structures(
     lidar="FL_Peninsular_FDEM_Brevard_2018",
     area=None,
@@ -3747,5 +3753,96 @@ JHU_APL = Structures(
     ),
     tree_m=40,
     fitted=True,
+    hilly=True,
+)
+
+ONDREJOV = Structures(
+    lidar="dmpok_cz-2025",
+    area=(Box.of_tiles(14, 17728, 3647, 17730, 3650),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17724, 3645, 17734, 3652),
+    flights=(
+        Flight(
+            2025,
+            day="2025-06-21",
+            # A picture from the north has the ground around the 2 m telescope, where
+            # few buildings say it. From the roofs of the surface to those of the photo.
+            leans=(
+                ("ce87b8f1-9479-4643-a7f4-52b60b552540", 0.05, -0.46),
+                ("23994fb9-9cd9-4e8b-892e-c8d65ee86f4e", 0.07, -0.45),
+                ("0d647450-f3a1-4397-ba68-2bd176bc84a7", 0.01, -0.47),
+                ("af6a33fa-caa3-4445-85cd-27ef602576a8", 0.02, -0.45),
+                ("e2aba351-1400-476a-ad91-20aa462eb91f", 0, -0.49),
+                ("190f0f06-8634-4292-b9cb-e609aee0e929", 0.01, -0.49),
+                ("50fcf6f5-2d4f-4b92-8d4c-940949297e5b", 0, -0.5),
+                ("79bae547-3ce6-401f-b29d-0881a8ae3dc5", 0.01, -0.5),
+                ("585b6ec2-9230-4a02-b7be-7ec94f12844c", 0.09, -0.43),
+                ("294ed50f-a394-40a2-93fd-4e93a8211bd2", 0.1, -0.49),
+                ("90d0fcd3-11bb-4863-b988-a0c4622407ea", 0.11, -0.5),
+                ("d13ace5f-d2d4-4845-a4a1-5d2c1306088f", 0.1, -0.52),
+                ("92cf72a9-7426-433c-b55c-ad4442275b36", 0.1, -0.53),
+                ("024040c3-c60a-40c2-a284-1242e95172ef", 0.08, -0.52),
+                ("07b6e025-688a-4f14-b9eb-aef56c63f57f", 0.07, -0.53),
+            ),
+            # The sun at 14:02 UTC there.
+            shadows=((14.781, 49.912, 0.894, 0.334),),
+        ),
+    ),
+    bare=(
+        "eb46a4ef-a44b-43b3-a34e-16de6d5aa2a7",  # the hut of the 7.5 m dish
+        "6975010b-a632-4ff8-9937-e975fe9427e4",  # a hut under a tree
+        "5b08d17c-5f2d-4a11-b103-6d0d340e9992",  # another
+    ),
+    moved=(
+        ("ce87b8f1-9479-4643-a7f4-52b60b552540", 0.4, 0.5, 21),  # 2 m
+        ("0d647450-f3a1-4397-ba68-2bd176bc84a7", -0.8, -1.5, 8.2),  # 0.65 m
+        ("b013a936-2d88-46d4-9011-1d8614a9c02d", -1, -0.9, 5.2),
+        ("b6888577-fe6e-4148-8d3b-cb3c54bebfbe", -0.2, 0.7, 5.4),
+        ("5ace83a2-21e3-4b3b-b62a-05632e4ce464", -0.5, -0.6, 4.6),  # Pecný
+        ("90d0fcd3-11bb-4863-b988-a0c4622407ea", -0.2, -3.3),
+        ("d13ace5f-d2d4-4845-a4a1-5d2c1306088f", 0.4, -2.7),
+    ),
+    traced=(
+        # The museum, wider than on the map.
+        (
+            "65a9df47-7786-46dd-b2fe-b54e85cb193b",
+            (
+                (14.781181, 49.909062),
+                (14.781319, 49.909062),
+                (14.781319, 49.908952),
+                (14.781181, 49.908952),
+            ),
+        ),
+    ),
+    annexed=(
+        "0d647450-f3a1-4397-ba68-2bd176bc84a7",
+        "b013a936-2d88-46d4-9011-1d8614a9c02d",
+        "b6888577-fe6e-4148-8d3b-cb3c54bebfbe",
+    ),
+    models=(
+        Model(
+            _DSN_34M,
+            *_ONDREJOV_10M,
+            height=None,
+            heading=249,
+            scale=10 / 34,
+            tip=44,
+        ),
+        Model(
+            _DSN_34M,
+            *_ONDREJOV_7M,
+            height=None,
+            heading=249,
+            scale=7.5 / 34,
+            tip=44,
+        ),
+    ),
+    stood=(
+        Stood(2025, *_ONDREJOV_10M, across=13, height=11),
+        Stood(2025, *_ONDREJOV_7M, across=10, height=8),
+        # The SST-1M, which stays in the photo and is no tree.
+        Stood(0, 14.78208, 49.91311, across=14, height=9),
+    ),
+    tree_m=38,
     hilly=True,
 )
