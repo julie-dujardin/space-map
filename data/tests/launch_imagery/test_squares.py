@@ -7,6 +7,7 @@ import laspy
 import numpy as np
 import pytest
 import rasterio
+from PIL import Image
 from pyproj import CRS, Transformer
 from rasterio.io import MemoryFile
 from rasterio.transform import from_origin
@@ -24,6 +25,7 @@ WETTZELL = Box.over(14, 12.8773, 49.1449, 12.8775, 49.1451)
 POTSDAM = Box.over(14, 13.0635, 52.3788, 13.0637, 52.379)
 FIGL = Box.over(14, 15.9207, 48.0825, 15.9209, 48.0826)
 BERGEDORF = Box.over(14, 10.241, 53.4804, 10.2411, 53.4805)
+ESOC = Box.over(14, 8.6227, 49.8711, 8.6228, 49.8712)
 NOTHING = np.array([], object)
 
 
@@ -129,22 +131,25 @@ def _lgb(*names: str, content: bytes = b""):
 
 
 def _archives(**archives: dict[str, bytes]):
-    """Zip archives, each named by its start, whose host sends parts of them."""
+    """Zip archives, each named by a part of its name, whose host sends parts of
+    them."""
     contents = {}
-    for start, files in archives.items():
+    for part, files in archives.items():
         archive = io.BytesIO()
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as file:
             for name, content in files.items():
                 file.writestr(name, content)
-        contents[start] = archive.getvalue()
+        contents[part] = archive.getvalue()
 
     def answer(request: httpx.Request) -> httpx.Response:
         name = request.url.path.rpartition("/")[2]
-        content = next(c for start, c in contents.items() if name.startswith(start))
-        if request.method == "HEAD":
-            return httpx.Response(200, headers={"Content-Length": str(len(content))})
+        content = next(c for part, c in contents.items() if part in name)
         start, end = map(int, request.headers["Range"][len("bytes=") :].split("-"))
-        return httpx.Response(206, content=content[start : end + 1])
+        return httpx.Response(
+            206,
+            content=content[start : end + 1],
+            headers={"Content-Range": f"bytes {start}-{end}/{len(content)}"},
+        )
 
     return answer
 
@@ -315,6 +320,32 @@ class TestPhotos:
         assert (colour[:3, seen] == np.array([50, 60, 70])[:, None]).all()
         assert set(np.unique(infrared[1])) == {0, 200}
 
+    def test_a_jpeg_of_hesse_is_on_its_square(self):
+        product = PHOTOS[sites.HESSE]
+        ((east, north),) = product.squares(ESOC)
+        half = np.full((500, 500, 3), 90, np.uint8)
+        half[:, 250:] = 180
+        jpeg = io.BytesIO()
+        Image.fromarray(half).save(jpeg, "jpeg", quality=95)
+        name = f"DOP20_32_{east}_{north}_1_he"
+        files = {f"{name}.jgw": b"0.2", f"{name}.jpg": jpeg.getvalue()}
+        days = set()
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            days.add(request.url.path.split("/")[2])
+            # A square on the border of a town is in the archives of both.
+            return archives(request)
+
+        archives = _archives(Darmstadt=files, Griesheim=files, Weiterstadt={})
+        client = _client(answer)
+        client.headers["User-Agent"] = "agent"
+        photo = sites._hesse(2025, ("Q2",))
+        (colour,) = aerial.reader(photo, client, ESOC)(ESOC)
+        assert (colour[3] == 1).all()
+        # The place is east of the middle of its square.
+        assert colour[:3].min() > 170
+        assert all(day.isdigit() for day in days)
+
     def test_a_flight_of_austria_is_one_file(self):
         photo = sites._bev("bev-2023250", 2023, ("Q3",))
         assert not photo.has_infrared
@@ -479,6 +510,24 @@ class TestClouds:
         (top,) = np.flatnonzero(np.asarray(cloud.z) == 60)
         assert np.asarray(cloud.x)[top] == east * 1000 + 0.5
         assert np.asarray(cloud.y)[top] == north * 1000 + 499.5
+
+    def test_a_link_to_a_cloud_of_hesse_does_not_expire(self):
+        ((east, north),) = CLOUDS["dom1_he"].squares(ESOC)
+        name = f"32_{east}_{north}_1_he"
+        model = _heights((east, north), np.full((1000, 1000), 120.0))
+        surface, ground = (
+            {f"{kind}_{name}.tif": model, f"{kind}_{name}.tfw": b"1"}
+            for kind in ("dom1", "dgm1")
+        )
+        with _client(_archives(DOM1=surface, DGM1=ground)) as client:
+            listed = lidar.listing(client, "dom1_he", [ESOC], NOTHING)
+            ((node, link),) = listed["links"].items()
+            content = lidar.fetch(client, "dom1_he", listed, node)
+        assert node == f"dom1_{name}"
+        assert link.count("{day}") == 2
+        assert ".tfw" not in link
+        with laspy.open(io.BytesIO(content)) as file:
+            assert file.header.point_count == 2_000_000
 
     @pytest.mark.parametrize(
         ("dataset", "file"),

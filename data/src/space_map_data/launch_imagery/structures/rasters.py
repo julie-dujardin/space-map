@@ -28,18 +28,18 @@ _TIFF = b"II*\0"
 def cloud(client: httpx.Client, link: str, product: Product) -> bytes:
     """The LAZ file of a square kilometre of a ``link`` of `squares`: a point for each
     pixel of its models, that of the surface and that of the ground."""
-    url, _, square = link.partition("#")
-    west, south = (int(edge) * _SIDE for edge in square.split("_")[:2])
+    west, south = product.corner(link)
     header = laspy.LasHeader(version="1.4", point_format=6)
     header.offsets, header.scales = np.array([west, south, 0]), np.full(3, 0.01)
     header.add_crs(CRS(product.crs))
-    surface, _, ground = url.partition("|")
+    surface, _, ground = link.partition("#")[0].partition("|")
     files = surface, ground or surface
     out = io.BytesIO()
     with laspy.open(out, "w", header=header, do_compress=True, closefd=False) as target:
         for file, model, kind in zip(files, product.models, _KINDS, strict=True):
-            # A link can have the model twice.
-            heights, placed = _heights(client, file.format(model, model), west, south)
+            # A link can have the model twice, and the day stays open.
+            url = file.format(model, model, day="{day}")
+            heights, placed = _heights(client, url, west, south)
             row, column = np.nonzero(heights.filled(-np.inf) > _LEAST)
             points = laspy.ScaleAwarePointRecord.zeros(row.size, header=header)
             points.x, points.y = xy(placed, row, column)

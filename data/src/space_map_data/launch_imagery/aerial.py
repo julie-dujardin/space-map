@@ -13,7 +13,8 @@
 - swisstopo has files of a square kilometre, with near infrared from 2026 on.
 - Geobasis NRW, the LDBV of Bavaria and the LGB of Brandenburg have them for their
   states of Germany. That of Bavaria has no near infrared.
-- The LGV of Hamburg has them in archives of a district, with near infrared.
+- The LGV of Hamburg has them in archives of a district, with near infrared, and the
+  HVBG of Hesse in archives of a town, without it.
 - The BEV of Austria has a file for a whole flight, with its near infrared in
   another, which is not read.
 - Ontario has an image service with the photos of many projects, with near infrared.
@@ -440,10 +441,10 @@ def _kilometres(photo: Photo, client: httpx.Client, ground: Box) -> Files:
             # GDAL would read these files over and over at the host. One at a time:
             # a file takes much memory.
             with one:
-                if product.apart or ".zip" in link:
+                if link.endswith((".jp2", ".jpg")):
+                    found = [_decoded(whole(link), photo, tile, link)]
+                elif product.apart or ".zip" in link:
                     found = [kept.file(str(part)) for part in found]
-                elif link.endswith(".jp2"):
-                    found = [_decoded(whole(link), photo, tile)]
             yield (found[0], found[1]) if len(found) == 2 else found[0]
 
     return files
@@ -576,14 +577,22 @@ def _flight(photo: Photo, _client: httpx.Client, _ground: Box) -> Files:
     return lambda _tile: iter([link])
 
 
-def _decoded(content: bytes, photo: Photo, tile: Box) -> io.BytesIO:
-    """A JPEG 2000 as TIFF: a warp would decode each part of it many times. At half
-    its size if that is still finer than the tile, which is five times faster."""
+def _decoded(content: bytes, photo: Photo, tile: Box, link: str) -> io.BytesIO:
+    """A JPEG or JPEG 2000 as TIFF: a warp would decode each part of it many times. At
+    half its size if that is still finer than the tile, which is five times faster. One
+    that does not say its place has that of the square in its ``link``."""
+    product = PHOTOS[photo.collection]
     half = 2 * photo.metres <= tile.at(photo.level).metres
     with rasterio.Env(**GDAL), MemoryFile(ext="tif") as tiff:
         level = {"overview_level": 0} if half else {}
         with rasterio.open(io.BytesIO(content), **level) as source:
             copy(source, tiff.name, driver="GTiff", TILED="YES")
+            metres = product.side / source.width
+        if product.bare:
+            west, south = product.corner(link)
+            place = from_origin(west, south + product.side, metres, metres)
+            with rasterio.open(tiff.name, "r+") as file:
+                file.crs, file.transform = product.crs, place
         return io.BytesIO(tiff.read())
 
 

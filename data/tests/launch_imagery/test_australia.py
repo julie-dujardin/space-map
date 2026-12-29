@@ -81,11 +81,13 @@ class TestLidar:
                 page = f'<dataset name="{NAME}.las" ID="1"><dataset name="a.las">'
                 return httpx.Response(200, text=page)
             assert request.url.path.endswith(f"/AHD/{NAME}.las")
-            if request.method == "HEAD":
-                return httpx.Response(200, headers={"Content-Length": str(len(las))})
             first, last = map(int, request.headers["Range"][6:].split("-"))
             assert last - first < 100
-            return httpx.Response(206, content=las[first : last + 1])
+            return httpx.Response(
+                206,
+                content=las[first : last + 1],
+                headers={"Content-Range": f"bytes {first}-{last}/{len(las)}"},
+            )
 
         return _client(answer)
 

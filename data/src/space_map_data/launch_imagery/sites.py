@@ -79,7 +79,7 @@ PNOA, BD_ORTHO = "PNOA", "bd-ortho"
 # With the first year of its near infrared.
 SWISSIMAGE, _SWISS_INFRARED = "swissimage-dop10", 2026
 NRW, BAVARIA, BRANDENBURG = "dop10-nw", "dop20-by", "dop20-bb"
-HAMBURG = "dop20-hh"
+HAMBURG, HESSE = "dop20-hh", "dop20-he"
 # The flights of Austria: the day that the BEV published each, and its number.
 BEV = {"bev-2023250": "20240625/2023250", "bev-2024460": "20250415/2024460"}
 # The Netherlands' finer one, Wallonia's of a spring, and Flanders' of a summer.
@@ -124,7 +124,8 @@ class Photo:
             return self.year >= _SWISS_INFRARED
         if self.collection == MAARUUM:
             return self.year <= _ESTONIAN_INFRARED
-        return self.collection not in (GSI, NGS, PNOA, ESTRIE, ACT, BAVARIA, *BEV)
+        without = GSI, NGS, PNOA, ESTRIE, ACT, BAVARIA, HESSE
+        return self.collection not in (*without, *BEV)
 
     @property
     def edge_level(self) -> int:
@@ -328,6 +329,21 @@ def _hamburg(year: int, seasons: tuple[str, ...]) -> Photo:
         attribution="Imagery: Freie und Hansestadt Hamburg, Landesbetrieb "
         f"Geoinformation und Vermessung (LGV), dl-de/by-2-0, {year}. Edited by Space "
         "Map.",
+    )
+
+
+def _hesse(year: int, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=HESSE,
+        year=year,
+        level=16,
+        metres=0.2,
+        seasons=seasons,
+        source="https://gds.hessen.de/",
+        organisation="HVBG",
+        license="dl-de/zero-2-0",
+        attribution="Imagery: Hessische Verwaltung für Bodenmanagement und "
+        f"Geoinformation (HVBG), {year}. Edited by Space Map.",
     )
 
 

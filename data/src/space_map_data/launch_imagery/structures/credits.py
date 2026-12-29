@@ -115,6 +115,13 @@ _LIDARS = {
         "Freie und Hansestadt Hamburg, Landesbetrieb Geoinformation und Vermessung "
         "(LGV), dl-de/by-2-0. Edited by Space Map.",
     ),
+    "dom1_he": _lidar(
+        "HVBG",
+        "https://gds.hessen.de/",
+        "dl-de/zero-2-0",
+        "Hessische Verwaltung für Bodenmanagement und Geoinformation (HVBG). Edited by "
+        "Space Map.",
+    ),
     BEV_ALS: _lidar(
         "BEV",
         "https://data.bev.gv.at/",

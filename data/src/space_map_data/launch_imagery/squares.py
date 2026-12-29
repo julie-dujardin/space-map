@@ -1,8 +1,8 @@
 """Photos and point clouds in files of a square, most of a kilometre: those of
 swisstopo, of the states of Germany, of the Netherlands, of Estonia, of Latvia, of
 Canada and of the Australian Capital Territory, and squares of the height models of
-Canada, Austria, France and Hamburg. Each state of Germany has a host of its own: one
-more is an entry in ``PHOTOS`` and one in ``CLOUDS``."""
+Canada, Austria, France, Hamburg and Hesse. Each state of Germany has a host of its own:
+one more is an entry in ``PHOTOS`` and one in ``CLOUDS``."""
 
 import json
 import re
@@ -14,7 +14,16 @@ import httpx
 from rasterio.warp import transform_bounds
 
 from .grid import Box
-from .sites import BAVARIA, BRANDENBURG, HAMBURG, LGIA, MAARUUM, NRW, SWISSIMAGE
+from .sites import (
+    BAVARIA,
+    BRANDENBURG,
+    HAMBURG,
+    HESSE,
+    LGIA,
+    MAARUUM,
+    NRW,
+    SWISSIMAGE,
+)
 from .structures import act, bdtopo
 from .structures.fetch import fetched, members
 
@@ -28,6 +37,13 @@ _HAMBURG_PHOTOS = (f"{_HAMBURG}/DOP2024_belaubt_Hamburg_Bergedorf.zip",)
 _HMDK = "https://archiv.transparenz.hamburg.de/hmbtgarchive/HMDK"
 _HAMBURG_SURFACE = (f"{_HMDK}/dom1_hh_2022-11-21_183540_snap_1.zip",)
 _HAMBURG_GROUND = (f"{_HMDK}/dgm1_hh_2022-04-30_258334_snap_1.zip",)
+# The archives of Hesse have a town each: these are those around Darmstadt.
+_GDS = "https://gds.hessen.de/downloadcenter/{day}"
+_TOWNS = (
+    "Kreisfreie Stadt Darmstadt/Darmstadt",
+    "Landkreis Darmstadt-Dieburg/Griesheim",
+    "Landkreis Darmstadt-Dieburg/Weiterstadt",
+)
 _AHN = "https://basisdata.nl/hwh-ahn"
 # The height models of Austria, as they were on a day.
 _BEV = "https://data.bev.gv.at/download/ALS/{0}/20250915/ALS_{0}_CRS3035RES50000m"
@@ -101,6 +117,13 @@ class Product:
             name for name, match in places if match and self._square(match) in squares
         ]
 
+    def corner(self, link: str) -> tuple[int, int]:
+        """That to the south-west of a file, in metres east and north."""
+        if not (match := re.search(self.name, link)):
+            raise ValueError(f"{link} has no square")
+        east, north = self._square(match)
+        return east * self.side, north * self.side
+
     def _square(self, match: re.Match[str]) -> tuple[int, int]:
         return int(match["east"]) // self.step, int(match["north"]) // self.step
 
@@ -167,6 +190,13 @@ def _archived(
     """All that is in some archives."""
     for archive in archives:
         yield from members(client, archive)
+
+
+def _hessian(folder: str, kind: str) -> Links:
+    """The files of a folder of Hesse, whose archives end with their ``kind``."""
+    return partial(
+        _archived, tuple(f"{_GDS}/{folder}/{town}{kind}.zip" for town in _TOWNS)
+    )
 
 
 def _paired(
@@ -294,7 +324,7 @@ _LAMBERT_93, _REUNION = "EPSG:2154", "EPSG:2975"
 _EST97, _SHEET = "EPSG:3301", 5000
 _LKS92 = "EPSG:3059"
 _SQUARE = r"(?P<east>\d+)[-_](?P<north>\d+)"
-_PLACE = re.compile(rf"(?<=_32_){_SQUARE}").search
+_PLACE = re.compile(rf"(?<=_32_){_SQUARE}(?=.*\.tif$)").search
 _AHN_SQUARE = r"C_(?P<east>\d+)000_(?P<north>\d+)000"
 PHOTOS = {
     SWISSIMAGE: Product(
@@ -314,6 +344,12 @@ PHOTOS = {
         rf"dop20rgbi_32_{_SQUARE}_1_hh_(?P<year>\d+)",
         partial(_archived, _HAMBURG_PHOTOS),
         black=True,
+    ),
+    HESSE: Product(
+        _UTM_32,
+        rf"DOP20_32_{_SQUARE}_1_he\.jpg",
+        _hessian("Luftbildinformationen/Digitale Orthophotos DOP20", "-DOP20"),
+        bare=True,
     ),
     MAARUUM: Product(
         _EST97,
@@ -365,6 +401,16 @@ CLOUDS = {
             _paired,
             partial(_archived, _HAMBURG_SURFACE),
             partial(_archived, _HAMBURG_GROUND),
+        ),
+        models=("dom1", "dgm1"),
+    ),
+    "dom1_he": Product(
+        _UTM_32,
+        rf"dom1_32_{_SQUARE}_1_he",
+        partial(
+            _paired,
+            _hessian("3D-Daten/Digitales Oberflächenmodell (DOM1)", " - DOM1"),
+            _hessian("3D-Daten/Digitales Geländemodell (DGM1)", " - DGM1"),
         ),
         models=("dom1", "dgm1"),
     ),

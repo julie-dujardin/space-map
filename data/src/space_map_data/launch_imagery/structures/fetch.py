@@ -6,6 +6,8 @@ import time
 import zipfile
 import zlib
 from collections.abc import Buffer, Iterator
+from datetime import date
+from itertools import pairwise
 
 import httpx
 
@@ -56,22 +58,27 @@ def fetched(
 def members(client: httpx.Client, archive: str) -> Iterator[str]:
     """The links of the files in a zip archive, of which only the list is read: that of
     a whole city has gigabytes."""
-    with zipfile.ZipFile(remote(client, archive, _LIST)) as file:
+    with zipfile.ZipFile(remote(client, _today(archive), _LIST)) as file:
         there = sorted(file.infolist(), key=lambda info: info.header_offset)
-        ends = [info.header_offset for info in there[1:]] + [file.start_dir]
-    for info, end in zip(there, ends, strict=True):
-        yield f"{archive}!{info.header_offset}-{end}/{info.filename}"
+        edges = [*(info.header_offset for info in there), file.start_dir]
+    for info, (start, end) in zip(there, pairwise(edges), strict=True):
+        yield f"{archive}!{start}-{end}/{info.filename}"
 
 
 def _member(client: httpx.Client, link: str) -> bytes:
     archive, _, place = link.partition("!")
     start, end = map(int, place.partition("/")[0].split("-"))
-    content = fetched(client, archive, (start, end))
+    content = fetched(client, _today(archive), (start, end))
     method, *lengths = _HEADER.unpack_from(content)
     data = content[_HEADER.size + sum(lengths) :]
     if method == zipfile.ZIP_STORED:
         return data
     return zlib.decompressobj(-zlib.MAX_WBITS).decompress(data)
+
+
+def _today(archive: str) -> str:
+    """The link of an archive: those of Hesse have the ``{day}``, and soon expire."""
+    return archive.replace("{day}", f"{date.today():%Y%m%d}")
 
 
 def remote(client: httpx.Client, url: str, part: int) -> io.BufferedReader:
@@ -83,9 +90,12 @@ def remote(client: httpx.Client, url: str, part: int) -> io.BufferedReader:
 class _Remote(io.RawIOBase):
     def __init__(self, client: httpx.Client, url: str, part: int) -> None:
         self._client, self._url, self._part = client, url, part
-        response = client.head(url, headers={"Accept-Encoding": "identity"})
-        response.raise_for_status()
-        self._size, self._at = int(response.headers["Content-Length"]), 0
+        # Hesse refuses HEAD.
+        first = {"Range": "bytes=0-0", "Accept-Encoding": "identity"}
+        with client.stream("GET", url, headers=first, timeout=60) as response:
+            response.raise_for_status()
+            size = response.headers["Content-Range"].rpartition("/")[2]
+        self._size, self._at = int(size), 0
 
     def readable(self) -> bool:
         return True
