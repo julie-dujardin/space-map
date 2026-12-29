@@ -525,7 +525,15 @@ class TestBuildings:
 
     def test_noise_makes_no_roof(self):
         noise = np.random.default_rng(1).uniform(3, 60, 200)
-        assert len(_tops(noise, 0.25, 50)) == 1
+        assert len(_tops(noise, 0.25, 25)) == 1
+
+    @pytest.mark.parametrize("narrow", [False, True])
+    def test_a_narrow_tower_has_a_roof_where_the_site_says_so(self, land, narrow):
+        survey = _Survey([_row(_square(100, 100, 200))], narrow=narrow)
+        survey.heights[100:300, 100:300] = 10
+        survey.heights[150:176, 150:176] = 54
+        tops = {round(thing.height) for thing in self._things(survey, land)}
+        assert tops == ({10, 54} if narrow else {10})
 
 
 class TestTelescopes:

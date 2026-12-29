@@ -114,6 +114,7 @@ _LATER = {
     "alone",
     "radomes",
     "dark",
+    "narrow",
 }
 
 

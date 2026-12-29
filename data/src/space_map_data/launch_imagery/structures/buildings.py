@@ -53,6 +53,9 @@ _WATER_TOWER_M = 14
 # Roofs of one building: the step of their heights, and the least height and
 # area of one.
 _STEP_M, _LEAST_M, _LEAST_M2 = 0.25, 1.8, 8
+# The least area with a height of its own, and its share of the building: the usual
+# one, and that where a wide building has a narrow tower.
+_OWN_M2, _OWN, _NARROW = 25, 0.03, 0.01
 _STOREY_M = 3.8
 # Half the metres across of what is a roof beside a dome, and not its rim: at least
 # this, and this share of the radius.
@@ -530,7 +533,9 @@ class Buildings:
             return []
         flat = self.terrain.flat(outline)
         cell_m2 = cells.metres**2 * cells.shrink
-        tops = _tops(heights[inner], cell_m2, flat.area)
+        share = _NARROW if self.survey.site.structures.narrow else _OWN
+        least_m2 = max(_OWN_M2, share * flat.area)
+        tops = _tops(heights[inner], cell_m2, least_m2)
         if len(tops) == 1:
             return [(flat, float(tops[0]))]
         steps = np.abs(cv2.medianBlur(heights, 5)[..., None] - tops)
@@ -556,14 +561,14 @@ class Buildings:
         return roofs or [(flat, float(np.median(heights[inner])))]
 
 
-def _tops(heights: np.ndarray, cell_m2: float, area: float) -> np.ndarray:
-    """The heights that much of a building has."""
+def _tops(heights: np.ndarray, cell_m2: float, least_m2: float) -> np.ndarray:
+    """The heights that at least ``least_m2`` of a building has."""
     counts, edges = np.histogram(heights, np.arange(0, 180, _STEP_M))
     often = ndimage.gaussian_filter1d(counts.astype(np.float64), 2)
     often[: round(2 / _STEP_M)] = 0
     # A hill of the curve is about five steps wide.
     peaks = (often == ndimage.maximum_filter1d(often, 17)) & (
-        often * 5 * cell_m2 > max(25, 0.03 * area)
+        often * 5 * cell_m2 > least_m2
     )
     tops = edges[:-1][peaks] + _STEP_M / 2
     return tops if len(tops) else np.array([np.median(heights)])

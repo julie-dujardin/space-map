@@ -321,6 +321,8 @@ class Structures:
     # for those whose metres across are known. In a town, many a hipped roof and
     # tree over a house would pass for one.
     domes: bool = False
+    # Whether wide buildings have narrow towers, such as the headframe of a mine.
+    narrow: bool = False
 
     @property
     def given(self) -> dict[str, float]:
@@ -2352,4 +2354,84 @@ MOUNT_LEMMON = Structures(
     tree_m=40,
     fitted=True,
     hilly=True,
+)
+
+SNOLAB = Structures(
+    lidar="ON_Sudbury_UTM17_2023",
+    area=(Box.of_tiles(14, 8993, 3961, 8995, 3963),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 8989, 3958, 8998, 3965),
+    flights=(Flight(2021, day="2021-05-19"),),
+    bare=(
+        # Pulled down before the photo.
+        "cf4f82f0-bfcd-4438-9a76-4d42a4cef041",
+        # A shed that was gone when the lidar was flown.
+        "f6899294-f9cf-4ea6-8300-0ea9ba512b1e",
+    ),
+    traced=(
+        # The surface building of SNOLAB with its halls, less one from after the photo.
+        (
+            "e1e909aa-acd2-41f5-a66f-0f87201e1139",
+            (
+                (-81.186752, 46.471550),
+                (-81.186913, 46.471499),
+                (-81.187039, 46.471614),
+                (-81.186809, 46.471735),
+                (-81.187049, 46.471966),
+                (-81.186908, 46.472035),
+                (-81.186919, 46.472067),
+                (-81.186825, 46.472110),
+                (-81.186736, 46.472110),
+                (-81.186621, 46.471984),
+                (-81.186548, 46.472045),
+                (-81.186470, 46.471970),
+                (-81.186423, 46.471988),
+                (-81.186303, 46.471776),
+                (-81.186611, 46.471625),
+            ),
+        ),
+        # The works under the other headframe, which the map has too far south.
+        (
+            "3e41b992-f77c-48e4-95d8-5252bd41db52",
+            (
+                (-81.175280, 46.463052),
+                (-81.175614, 46.463207),
+                (-81.175723, 46.463160),
+                (-81.176016, 46.463304),
+                (-81.175901, 46.463361),
+                (-81.175885, 46.463512),
+                (-81.176063, 46.463580),
+                (-81.176136, 46.463544),
+                (-81.176193, 46.463591),
+                (-81.175932, 46.463857),
+                (-81.175734, 46.463799),
+                (-81.175270, 46.464299),
+                (-81.175066, 46.464213),
+                (-81.174920, 46.464349),
+                (-81.174492, 46.464144),
+                (-81.174910, 46.463720),
+                (-81.174904, 46.463667),
+                (-81.175139, 46.463519),
+                (-81.175228, 46.463419),
+                (-81.175024, 46.463307),
+                (-81.175061, 46.463221),
+            ),
+        ),
+        # A hall that the map has too short.
+        (
+            "84fdeba5-f1de-48db-a36b-301c6a1b91d9",
+            (
+                (-81.190065, 46.466130),
+                (-81.190337, 46.466252),
+                (-81.190023, 46.466622),
+                (-81.190170, 46.466690),
+                (-81.190023, 46.466838),
+                (-81.189596, 46.466655),
+            ),
+        ),
+    ),
+    fitted=True,
+    hilly=True,
+    domes=True,
+    narrow=True,
 )

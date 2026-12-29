@@ -43,6 +43,7 @@ from .structures.config import (
     MOUNT_STROMLO,
     MOUNT_WILSON,
     PALOMAR,
+    SNOLAB,
     STARBASE,
     STOCKERT,
     TANEGASHIMA,
@@ -972,6 +973,13 @@ _WITHOUT_PAD = (
         ),
         _naip(2025, 16, 0.6, ("Q3",)),
         MOUNT_LEMMON,
+    ),
+    ImagerySite(
+        "snolab",
+        "SNOLAB",
+        ((-81.1869, 46.4719),),
+        _ontario("COOP2021", 2021, 0.2, ("Q2",)),
+        SNOLAB,
     ),
 )
 
