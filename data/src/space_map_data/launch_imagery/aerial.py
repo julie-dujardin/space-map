@@ -19,6 +19,7 @@
 - Quebec has a WMS with those that Géomont made of the Estrie, without.
 - The Australian Capital Territory has tiles on the grid of its zone, without near
   infrared.
+- Portugal has a WMS for each year, with the near infrared in a layer of its own.
 - Estonia has files of 5 km in zip archives, and others with the near infrared.
 - Latvia has files of 2.5 km, and others with the near infrared.
 """
@@ -61,6 +62,7 @@ from .sites import (
     ACT,
     BD_ORTHO,
     BEV,
+    DGT,
     ESTRIE,
     GSI,
     LINZ,
@@ -139,6 +141,7 @@ _PICTURES = b"\x89PNG", b"\xff\xd8"
 _PDOK = "https://service.pdok.nl/hwh/luchtfoto"
 _SPW = "https://geoservices.wallonie.be/arcgis/services/IMAGERIE/ORTHO_{}_PRINTEMPS"
 _FLANDERS = "https://geo.api.vlaanderen.be/OMZ/wms"
+_PORTUGAL = "https://geo.dgterritorio.gov.pt/wms/ortos{}"
 # The WMS and the layer of the colours of a year, and those of its near infrared.
 _WMS = {
     PNOA: (("https://www.ign.es/wms/pnoa-historico", "PNOA{}"),),
@@ -157,6 +160,7 @@ _WMS = {
         (f"{_SPW}_IR/MapServer/WMSServer", "0"),
     ),
     OMZ: ((_FLANDERS, "OMZRGB{1}VL"), (_FLANDERS, "OMZNIR{1}VL")),
+    DGT: ((_PORTUGAL, "Ortos{}-RGB"), (_PORTUGAL, "Ortos{}-IRG")),
 }
 # Those that are read as JPEG, as that of the Netherlands has no PNG. They are white
 # where they have no photo.

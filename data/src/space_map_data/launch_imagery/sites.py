@@ -88,6 +88,7 @@ ESTRIE = "geomont-estrie"
 MAARUUM, _ESTONIAN_INFRARED = "maaruum-ortofoto", 2024
 # The sixth cycle, the last that is open.
 LGIA = "lgia-ortofoto-6"
+DGT = "dgt-ortofotos"
 # The projects of Ontario, with the years of the service that has each.
 ONTARIO = {
     "ALGONQUIN2015": "2013to2017",
@@ -401,6 +402,23 @@ def _lgia(year: int, seasons: tuple[str, ...]) -> Photo:
         license="CC BY 4.0",
         attribution="Imagery: © Latvian Geospatial Information Agency (LĢIA), "
         f"orthophoto maps of the 6th cycle, {year}. Edited by Space Map.",
+    )
+
+
+def _dgt(year: int, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=DGT,
+        year=year,
+        level=16,
+        metres=0.25,
+        seasons=seasons,
+        source="https://dados.gov.pt/en/datasets/"
+        f"ortofotos-25-cm-portugal-continental-{year}/",
+        organisation="DGT",
+        license="CC BY 4.0",
+        # The words that the DGT asks for.
+        attribution="Fonte: Direção-Geral do Território (DGT), Ortofotos 25 cm, "
+        f"{year}, CC BY 4.0. Edited by Space Map.",
     )
 
 
