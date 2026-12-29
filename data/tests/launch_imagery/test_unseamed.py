@@ -1,6 +1,7 @@
 from dataclasses import replace
 from types import SimpleNamespace
 
+import cv2
 import numpy as np
 import pytest
 
@@ -9,7 +10,9 @@ from space_map_data.launch_imagery.structures.config import Flight
 from space_map_data.launch_imagery.structures.unseamed import (
     LEANS,
     SHADOWS,
+    STEP,
     Unseamed,
+    _pooled,
     scored,
 )
 
@@ -203,6 +206,27 @@ class TestSettled:
         # Days from 2000-01-01 12:00.
         assert first == 9509.5
         assert np.array_equal(seen.number(np.zeros(3), np.zeros(3)), [0, 0, 0])
+
+
+@pytest.mark.parametrize("slope", [(0, 0), (0.3, 0), (0.35, 0.35)])
+def test_a_building_hears_those_around_it_at_the_lean_they_have_then(slope):
+    rng = np.random.default_rng(4)
+    places = rng.uniform(0, KM, (12, 2))
+    scores = rng.random((12, len(LEANS), len(LEANS)), np.float32)
+    rows, columns = np.indices(scores.shape[1:], np.float32)
+    first = 3 * scores[0]
+    for place, score in zip(places, scores, strict=True):
+        east, north = apart = (place - places[0]) / KM
+        far = np.hypot(*apart)
+        weight = np.exp(-((far / 0.25) ** 2) / 2) + 0.1 * np.exp(-(far**2) / 2)
+        first += weight * cv2.remap(
+            score,
+            columns + np.float32(north * slope[1] / STEP),
+            rows + np.float32(east * slope[0] / STEP),
+            cv2.INTER_LINEAR,
+        )
+    pooled = _pooled(scores, places, 0.25, slope)
+    assert np.allclose(pooled[0], first, rtol=1e-3)
 
 
 @pytest.mark.parametrize("said", [{}, {"height_km": 5.0}])

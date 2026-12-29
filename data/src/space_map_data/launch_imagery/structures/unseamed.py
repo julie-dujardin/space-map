@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 import cv2
 import numpy as np
 import shapely
-from scipy import ndimage
+from scipy import ndimage, sparse
 
 from ..grid import DEGREE_M, blur, grey, shrunk
 from .config import Flight
@@ -253,23 +253,35 @@ def _pooled(
 ) -> np.ndarray:
     """The scores of each place with those around it, each of them for the lean
     that it has when the place has the one of the score."""
+    side = scores.shape[1]
+    flat = scores.reshape(len(scores), -1)
     out = np.empty_like(scores)
-    grid = np.indices(scores.shape[1:], np.float32)
+    corners = np.array([(0, 0), (0, 1), (1, 0), (1, 1)])
     for number, place in enumerate(places):
         apart = _apart(place, places)
         far = np.hypot(*apart.T)
         weight = np.exp(-((far / near_km) ** 2) / 2)
         weight += _WIDE * np.exp(-((far / _WIDE_KM) ** 2) / 2)
-        total = _ITSELF * scores[number]
-        for other in np.flatnonzero(weight > _LEAST):
-            east, north = apart[other] * np.array(slope) / STEP
-            total += weight[other] * cv2.remap(
-                scores[other],
-                (grid[1] + north).astype(np.float32),
-                (grid[0] + east).astype(np.float32),
-                cv2.INTER_LINEAR,
-            )
-        out[number] = total
+        near = np.flatnonzero(weight > _LEAST)
+        # Between two steps both have a share. Those as many steps off are summed
+        # together: a town has millions of pairs.
+        whole, part = np.divmod(apart[near] * np.array(slope) / STEP, 1)
+        share = np.where(corners, part[:, None], 1 - part[:, None]).prod(-1)
+        share *= weight[near, None]
+        off = whole[:, None].astype(int) + corners
+        kept = (share > 0) & (np.abs(off) < side).all(-1)
+        steps, row = np.unique((off[kept] + side) @ (2 * side, 1), return_inverse=True)
+        column = np.broadcast_to(near[:, None], kept.shape)[kept]
+        shares = sparse.csr_matrix(
+            (share[kept].astype(np.float32), (row, column)), (len(steps), len(flat))
+        )
+        total = np.zeros((3 * side, 3 * side), np.float32)
+        for step, one in zip(
+            steps.tolist(), (shares @ flat).reshape(-1, side, side), strict=True
+        ):
+            down, right = (2 * side - by for by in divmod(step, 2 * side))
+            total[down : down + side, right : right + side] += one
+        out[number] = _ITSELF * scores[number] + total[side:-side, side:-side]
     return out
 
 
