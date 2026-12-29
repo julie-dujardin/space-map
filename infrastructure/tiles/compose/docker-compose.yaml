@@ -78,11 +78,22 @@ configs:
       		file_server
       	}
 
+      	# The pictures of galaxies and the maps of the light Milky Way, each
+      	# with a ?v= token.
+      	@picture {
+      		method GET HEAD
+      		path_regexp ^/v1/(gximg/(card|map|hero)/\d+\.webp|glow/lite/[\w-][\w.-]*\.png)$$
+      	}
+      	handle @picture {
+      		import immutable
+      		file_server
+      	}
+
       	# The entry points hold the tokens and have none of their own. Every
       	# server-rendered star page reads one, so it goes out compressed.
       	@extrasolar_entry {
       		method GET HEAD
-      		path_regexp ^/v1/(x|dust|glow)/metadata\.json$$
+      		path_regexp ^/v1/(x|dust|glow|glow/lite)/metadata\.json$$
       	}
       	handle @extrasolar_entry {
       		encode gzip

@@ -2,9 +2,9 @@
 set -euo pipefail
 
 # Checks the tile host against the tile tree, which holds the surface tiles, the
-# mesh tiles of the launch sites and the extrasolar export. The host serves the
-# tree as it is (compose/), so none has an upload step: this is their whole
-# deploy.
+# mesh tiles of the launch sites, the galaxy pictures and the extrasolar export.
+# The host serves the tree as it is (compose/), so none has an upload step: this
+# is their whole deploy.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -91,9 +91,12 @@ probe() {
 # The extrasolar export: each entry point, and one small tokened file of each
 # root. Dust and glow are left out of the served root while their sources are
 # undecided, so only the star tree is required.
-declare -A small=([x]=metadata/split.bin.gz [dust]=high/far.bin.gz [glow]=regions.bin.gz)
-declare -A command=([x]=extrasolar [dust]=dust [glow]=glow)
-for root in x dust glow; do
+declare -A small=(
+  [x]=metadata/split.bin.gz [dust]=high/far.bin.gz
+  [glow]=regions.bin.gz [glow/lite]=local-volume.128.bin.gz
+)
+declare -A command=([x]=extrasolar [dust]=dust [glow]=glow [glow/lite]=glow)
+for root in x dust glow glow/lite; do
   if [[ ! -f "$TILES_DIR/v1/$root/metadata.json" ]]; then
     message="no $TILES_DIR/v1/$root/metadata.json — run space-map-export --only ${command[$root]}"
     [[ "$root" == x ]] && { echo "ERROR: $message" >&2; exit 1; }
@@ -122,5 +125,20 @@ for root in x dust glow; do
   expect "$path" cache-control "public, max-age=31536000, immutable"
   expect "$path" access-control-allow-origin "*"
   echo "file verified: /$path"
+  edge_caches "/$path"
+done
+
+# One map of the light Milky Way, and one galaxy picture of each kind.
+for kind in glow/lite gximg/card gximg/map gximg/hero; do
+  [[ -d "$TILES_DIR/v1/$kind" ]] || { echo "WARNING: no $TILES_DIR/v1/$kind" >&2; continue; }
+  file=$(find "$TILES_DIR/v1/$kind" -maxdepth 1 \( -name '*.webp' -o -name '*.png' \) -print -quit)
+  [[ -n "$file" ]] || { echo "ERROR: no picture in $TILES_DIR/v1/$kind" >&2; exit 1; }
+  path="${file#"$TILES_DIR"/}"
+  probe "$path?deploy-check=$stamp"
+  cmp -s "$scratch/body" "$file" \
+    || { echo "ERROR: /$path differs from the tile tree" >&2; exit 1; }
+  expect "$path" cache-control "public, max-age=31536000, immutable"
+  expect "$path" access-control-allow-origin "*"
+  echo "picture verified: /$path"
   edge_caches "/$path"
 done
