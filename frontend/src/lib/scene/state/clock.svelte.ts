@@ -111,11 +111,15 @@ export class SimClock {
 		return to <= range[0] ? range[0] : null;
 	}
 
-	/** Put the clock on `jd`, or on the nearest date it can hold. */
-	private move(jd: number): void {
+	/** Put the clock on `jd`, or on the nearest date it can hold. Returns `jd`
+	 *  brought into the bounds. It reads no state: an effect that seeks must not
+	 *  depend on the date. */
+	private move(jd: number): number {
 		const [first, last] = this.bounds.range;
-		this.askedJd = Math.min(Math.max(jd, first), last);
-		this.jd = Math.min(Math.max(this.askedJd, FIRST_DATE_JD), LAST_DATE_JD);
+		const asked = Math.min(Math.max(jd, first), last);
+		this.askedJd = asked;
+		this.jd = Math.min(Math.max(asked, FIRST_DATE_JD), LAST_DATE_JD);
+		return asked;
 	}
 
 	/** @internal Replace the bounds. A clock outside the new range jumps to its edge. */
@@ -146,11 +150,10 @@ export class SimClock {
 	/** @internal Seek without marking the move as a jump — for a dragged slider,
 	 *  which would otherwise fill the history with every frame of the drag. */
 	setJD(jd: number): void {
-		this.move(jd);
+		const edge = this.move(jd);
 		this.seeked = true;
 		this.live = false;
 		this.lastRealMs = performance.now();
-		const edge = this.askedJd;
 		if (edge !== jd) {
 			if (jd > edge ? this.timeScale > 0 : this.timeScale < 0) this.pause();
 			this.bounds.onEdge(edge, jd);

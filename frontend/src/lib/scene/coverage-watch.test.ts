@@ -154,6 +154,16 @@ describe('the clock of a map', () => {
 		expect(seen).toEqual([]);
 	});
 
+	it('plays on from the edge when the clock runs into the ephemeris', async () => {
+		const { map, frame } = await opened('x-27424668', FAR);
+		frame();
+		map.clock.setTimeScale(1);
+		map.clock.toggleDirection();
+		await map.goTo('naif-499');
+		expect(map.clock.jd).toBeCloseTo(LAST, 2);
+		expect(map.clock.playing).toBe(true);
+	});
+
 	it('stays at any date at a star, and comes back to the last covered one', async () => {
 		const { map, seen, frame } = await opened('x-27424668', FAR);
 		frame();
@@ -204,15 +214,6 @@ describe('the clock of a map', () => {
 		frame();
 		expect(map.clock.jd).toBeCloseTo(LAST, 2);
 		expect(seen).toMatchObject([{ topic: 'coverage-pause', asked: FAR + 10 }]);
-	});
-
-	it('bounds the clock on a trip between two planets', async () => {
-		const { map, frame } = await opened('naif-399', NOW);
-		map.setTripEnds(['naif-399', 'naif-499']);
-		await map.goTo('naif-399', { clock: 'keep' });
-		frame();
-		map.clock.setJD(FAR);
-		expect(map.clock.jd).toBeCloseTo(LAST, 2);
 	});
 
 	it('goes back to the far date of a trip before the page sets its ends', async () => {

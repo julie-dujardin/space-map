@@ -470,8 +470,8 @@ export class SpaceMap {
 	 *  open for a star, so it is off unless the app turns it on. */
 	private starSelectEnabled = false;
 	private tripPins: readonly string[] = [];
-	/** The open trip goes to or from another star. */
-	private farTrip = false;
+	/** Both ends of a trip are set. */
+	private tripOpen = false;
 	private limits: CameraLimits = {};
 	private initialFocusPending = true;
 	private pendingFocusId: string | null = null;
@@ -980,7 +980,7 @@ export class SpaceMap {
 		const focus = this.navigation === 0 ? undefined : this.focusedBody?.data.id;
 		this.coverageWatch.sync(
 			inView,
-			this.farTrip ||
+			this.tripOpen ||
 				this.datingNavigation === this.navigation ||
 				isExtrasolarObjectId(focus ?? this.initialView.id)
 		);
@@ -1140,8 +1140,9 @@ export class SpaceMap {
 		if (to !== from) {
 			jump = this.clock.jumps;
 			clockMoved = { from, to };
-			// At an end of the ephemeris there is nothing to play on to.
-			if (span && (from <= span[0] || from >= span[1])) this.clock.pause();
+			// Nothing to play on to past an end of the ephemeris.
+			const { timeScale } = this.clock;
+			if (span && (timeScale > 0 ? from >= span[1] : from <= span[0])) this.clock.pause();
 		}
 		if (options.at === undefined && !isExtrasolarObjectId(id)) this.datingNavigation = null;
 
@@ -1434,12 +1435,12 @@ export class SpaceMap {
 	}
 
 	/** @internal The ends of the open trip that are chosen; none without a trip.
-	 *  A trip to or from another star leaves the clock unbounded: its arrival can
-	 *  be thousands of years on. The page sets them before the
+	 *  A trip owns its dates: with both ends the clock is not bounded, since an
+	 *  arrival can be thousands of years on. The page sets them before the
 	 *  renderer can be up. */
 	setTripEnds(ids: readonly string[]): void {
 		this.tripPins = ids.filter(isExtrasolarObjectId);
-		this.farTrip = ids.length === 2 && this.tripPins.length > 0;
+		this.tripOpen = ids.length === 2;
 		this.renderer?.setPinnedBodies(this.tripPins);
 		this.ctx.visibility.setTripEnds(ids);
 	}
