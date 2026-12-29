@@ -107,6 +107,30 @@ describe('planNestedGrid', () => {
 			const { rows, columns } = planNestedGrid(1.08, 1.5, altitude, peak, level, cells, 0);
 			expect(rows.at.length * columns.at.length).toBeLessThan(400_000);
 		}
+		for (let km = 0.001; km < 100; km *= 1.3) {
+			const altitude = km / 3390;
+			const step = nestedStepLevel(altitude, MAX_LEVEL + 6, 16, undefined, 6);
+			const grid = planNestedGrid(1.08, 1.5, altitude, PEAK, MAX_LEVEL + 6, 16, step, 6);
+			expect(grid.rows.at.length * grid.columns.at.length).toBeLessThan(400_000);
+		}
+	});
+
+	it('keeps the ground of a patch fine from a kilometre up, in few more vertices', () => {
+		const [level, cells, metre] = [12, 16, 1 / 6.371e6];
+		const size = (altitude: number, theta = 1.25) => {
+			const step = nestedStepLevel(altitude, level, cells, undefined, 4);
+			const grid = planNestedGrid(theta, 1.5, altitude, 0.0014, level, cells, step, 4);
+			return { step, grid, vertices: grid.rows.at.length * grid.columns.at.length };
+		};
+		const low = size(metre).vertices;
+		for (const metres of [100, 300, 900, 2400, 5000, 50_000]) {
+			expect(size(metres * metre).vertices).toBeLessThan(1.25 * low);
+			expect(size(metres * metre).grid.innerRadius).toBeGreaterThan(metres * metre);
+			expect(size(metres * metre, 0.5).vertices).toBeLessThan(400_000);
+		}
+		// Past the pyramid's own level 8, of 76 m.
+		expect(level - size(900 * metre).step).toBe(10);
+		expect(level - size(2400 * metre).step).toBe(9);
 	});
 
 	it('stays a modest grid at every height and latitude', () => {

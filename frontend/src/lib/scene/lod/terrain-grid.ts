@@ -115,23 +115,39 @@ function finestPixel(maxLevel: number): number {
 	return (2 * Math.PI) / (BASE_WIDTH_PX * 2 ** maxLevel);
 }
 
+/** Bands whose cells the finest one can get. With more, the grid of a high
+ *  mountain has too many vertices. */
+const MAX_WIDER = 3;
+
+/**
+ * Cells from the centre to the edge of the finest band. A grid that starts
+ * coarser has fewer bands. On a patch, of `deep` levels past the pyramid's own,
+ * the finest band gets their cells: buildings stand on the heights of the
+ * patch, and the pyramid's can be tens of metres off.
+ */
+function innerCells(bandCells: number, stepLevel: number, deep: number): number {
+	return bandCells * (1 + Math.min(stepLevel, deep, MAX_WIDER));
+}
+
 /**
  * How wide the finest cells are for a camera at `altitude` above what is
  * under it, in body radii: `2^level` pixels of the pyramid's finest level. The
- * finest band then reaches as far out as the camera is high, and its cells
- * look as wide from there as those of the bands around it. `previous` is the
+ * finest band then reaches as far out as the camera is high. `previous` is the
  * level of the grid in place, kept near the line between two.
  */
 export function nestedStepLevel(
 	altitude: number,
 	maxLevel: number,
 	bandCells: number,
-	previous?: number
+	previous?: number,
+	deep = 0
 ): number {
-	const pixel = finestPixel(maxLevel);
-	const raw = Math.log2(Math.max(altitude / bandCells, pixel) / pixel);
-	if (previous !== undefined && raw > previous - 0.85 && raw < previous + 0.15) return previous;
-	return Math.max(0, Math.ceil(raw - 1e-9));
+	const pixels = altitude / finestPixel(maxLevel);
+	let level = 0;
+	while (pixels > innerCells(bandCells, level, deep) * 2 ** level * (1 + 1e-9)) level++;
+	if (previous !== level - 1) return level;
+	const reach = innerCells(bandCells, previous, deep) * 2 ** previous;
+	return pixels < reach * 2 ** 0.15 ? previous : level;
 }
 
 /**
@@ -139,7 +155,7 @@ export function nestedStepLevel(
  * the mean sphere, in body radii. `peak` is how far the relief stands above
  * the sphere, in radii: ground that high shows from beyond the horizon.
  * `bandCells` is the cells from one band's edge to the next, and `stepLevel`
- * what `nestedStepLevel` gave.
+ * what `nestedStepLevel` gave for the same `deep`.
  */
 export function planNestedGrid(
 	centreTheta: number,
@@ -148,7 +164,8 @@ export function planNestedGrid(
 	peak: number,
 	maxLevel: number,
 	bandCells: number,
-	stepLevel: number
+	stepLevel: number,
+	deep = 0
 ): NestedGrid {
 	const pixel = finestPixel(maxLevel);
 
@@ -162,11 +179,15 @@ export function planNestedGrid(
 
 	const rowBands: Band[] = [];
 	const columnBands: Band[] = [];
+	const inner = innerCells(bandCells, stepLevel, deep);
 	let radius = 0;
+	// What the radius is where the finest band is no wider than the others.
+	let plain = 0;
 	for (let exponent = stepLevel; radius < reach; exponent++) {
 		const step = pixel * 2 ** exponent;
 		if (step >= rowStep) break;
-		radius += bandCells * step;
+		radius += (exponent === stepLevel ? inner : bandCells) * step;
+		plain += bandCells * step;
 		const level = Math.max(maxLevel - exponent, 0);
 		rowBands.push({
 			intervals: [[Math.max(centreTheta - radius, 0), Math.min(centreTheta + radius, Math.PI)]],
@@ -176,7 +197,7 @@ export function planNestedGrid(
 		// Near a pole a band goes all the way round: its columns are then as
 		// many as its rows, however narrow that makes them at the pole.
 		const half = Math.min(radius / sinTheta, Math.PI);
-		const fit = Math.ceil(Math.log2((2 * half) / (4 * bandCells) / pixel) - 1e-9);
+		const fit = Math.ceil(Math.log2((half * (plain / radius)) / (2 * bandCells) / pixel) - 1e-9);
 		const columnExponent = Math.max(exponent + widen, fit);
 		const columnWidth = pixel * 2 ** columnExponent;
 		if (columnWidth >= columnStep) continue;
@@ -191,7 +212,7 @@ export function planNestedGrid(
 		rows: mergeBands(Math.PI, rowBands, rowStep),
 		columns: mergeBands(2 * Math.PI, columnBands, columnStep),
 		stepLevel,
-		innerRadius: bandCells * pixel * 2 ** stepLevel
+		innerRadius: inner * pixel * 2 ** stepLevel
 	};
 }
 

@@ -241,11 +241,12 @@ function updateTiledWindow(
 	const finest = gridLevel(tiles, centerTheta, centerPhi, kmToScene(radiusKm));
 	const texWidth = BASE_WIDTH_PX * 2 ** finest;
 	const cells = currentGraphics().terrainCells;
-	const bandCells = finest > tiles.max_level ? Math.min(cells, DEEP_BAND_CELLS) : cells;
+	const deep = finest - tiles.max_level;
+	const bandCells = deep ? Math.min(cells, DEEP_BAND_CELLS) : cells;
 	// A level of another finest level counts other pixels.
 	const same = held?.texWidth === texWidth && held.bandCells === bandCells;
 	const kept = same ? held.stepLevel : undefined;
-	const stepLevel = nestedStepLevel(clearance, finest, bandCells, kept);
+	const stepLevel = nestedStepLevel(clearance, finest, bandCells, kept, deep);
 	if (held) {
 		const still = drift(centerTheta, centerPhi, held.centerTheta, held.centerPhi);
 		if (kept === stepLevel && still < RECENTER_FRAC * held.angRadius) return true;
@@ -264,7 +265,8 @@ function updateTiledWindow(
 		(0.5 * meta.scale_km) / radiusKm,
 		finest,
 		bandCells,
-		stepLevel
+		stepLevel,
+		deep
 	);
 	const thetas = grid.rows.at;
 	const phis = grid.columns.at;
