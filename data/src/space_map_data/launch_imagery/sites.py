@@ -37,6 +37,7 @@ from .structures.config import (
     JUNGFRAUJOCH,
     KITT_PEAK,
     LICK,
+    LINCOLN_LABORATORY_TEST_SITE,
     LOWELL_DISCOVERY_TELESCOPE,
     MAGDALENA_RIDGE,
     MAHIA,
@@ -1058,6 +1059,14 @@ _WITHOUT_PAD = (
         _naip(2024, 16, 0.3, ("Q2",)),
         MAGDALENA_RIDGE,
         host="vla",
+    ),
+    ImagerySite(
+        "lincoln-laboratory-test-site",
+        "Lincoln Laboratory Experimental Test Site",
+        ((-106.65916, 33.81777),),
+        _naip(2024, 16, 0.3, ("Q2",)),
+        LINCOLN_LABORATORY_TEST_SITE,
+        host="magdalena-ridge",
     ),
 )
 

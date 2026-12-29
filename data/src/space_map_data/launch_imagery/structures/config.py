@@ -3161,3 +3161,151 @@ MAGDALENA_RIDGE = Structures(
     hilly=True,
     joined=True,
 )
+
+LINCOLN_LABORATORY_TEST_SITE = Structures(
+    lidar="NM_NRCS_MiddleRioGrande_2017",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 6671, 5110, 6679, 5117),
+    flights=(
+        Flight(2024, Seams("2024_New_Mexico_Image_Dates", _NEW_MEXICO), height_km=6),
+        Flight(
+            2022, Seams("Seamlines_NM35_2022", _NEW_MEXICO), height_km=4.5, cost=0.3
+        ),
+        Flight(
+            2020,
+            Seams("2020_New_Mexico_Image_Dates", _NEW_MEXICO),
+            height_km=5.8,
+            cost=0.5,
+        ),
+        Flight(
+            2018, Seams("NewMexico2018Seamlines", _NEW_MEXICO), height_km=3.9, cost=0.6
+        ),
+    ),
+    # The two telescopes of LINEAR, on square houses.
+    radomes=(
+        Radome(
+            "051638db-bb98-44b6-b77e-347930020b2b",
+            (-106.6597489, 33.8179559),
+            across=7.4,
+            top=11.6,
+            roof=6.2,
+            wall=1.6,
+        ),
+        Radome(
+            "East telescope of LINEAR",
+            (-106.6591577, 33.8177674),
+            across=7.2,
+            top=11.7,
+            roof=6.2,
+            wall=1.9,
+        ),
+    ),
+    # The three of GEODSS on their towers, and the others of the test site.
+    unmapped_domes=(
+        ("North-west dome of GEODSS", -106.6601508, 33.8172647, 6.4),
+        ("North-east dome of GEODSS", -106.6596754, 33.8172658, 5.9),
+        ("South dome of GEODSS", -106.6597345, 33.8170444, 6.6),
+        ("Dome at the corner of the test site's hall", -106.6593244, 33.8180911, 6.2),
+        ("North-east dome of the test site", -106.6589221, 33.8184235, 5.9),
+        ("South dome of the test site", -106.6592299, 33.8176559, 6.3),
+    ),
+    unmapped_buildings=(
+        (
+            "East telescope of LINEAR",
+            (
+                (-106.659105, 33.817811),
+                (-106.659105, 33.817723),
+                (-106.659198, 33.817723),
+                (-106.659198, 33.817811),
+            ),
+        ),
+        (
+            "Annex of the west telescope of LINEAR",
+            (
+                (-106.659848, 33.817996),
+                (-106.659796, 33.817996),
+                (-106.659796, 33.817942),
+                (-106.659848, 33.817942),
+            ),
+        ),
+        (
+            "Hut of the test site",
+            (
+                (-106.658908, 33.818255),
+                (-106.658914, 33.818206),
+                (-106.658836, 33.818195),
+                (-106.658830, 33.818246),
+            ),
+        ),
+        (
+            "Workshop of the test site",
+            (
+                (-106.659581, 33.818237),
+                (-106.659611, 33.818190),
+                (-106.659447, 33.818122),
+                (-106.659421, 33.818169),
+            ),
+        ),
+        (
+            "Workshop of GEODSS",
+            (
+                (-106.660071, 33.817025),
+                (-106.660071, 33.816890),
+                (-106.660187, 33.816890),
+                (-106.660187, 33.817025),
+            ),
+        ),
+    ),
+    traced=(
+        # GEODSS.
+        (
+            "07837285-7358-49c5-a030-50ffe7a9c2ec",
+            (
+                (-106.660201, 33.817221),
+                (-106.660201, 33.817306),
+                (-106.660097, 33.817306),
+                (-106.660097, 33.817302),
+                (-106.659727, 33.817302),
+                (-106.659727, 33.817306),
+                (-106.659624, 33.817306),
+                (-106.659624, 33.817221),
+                (-106.659712, 33.817221),
+                (-106.659712, 33.817087),
+                (-106.659680, 33.817087),
+                (-106.659680, 33.817001),
+                (-106.659786, 33.817001),
+                (-106.659786, 33.817078),
+                (-106.660181, 33.817078),
+                (-106.660181, 33.817159),
+                (-106.660110, 33.817159),
+                (-106.660110, 33.817221),
+            ),
+        ),
+        # The hall of the test site.
+        (
+            "42bcfea8-f857-4ddd-961c-15d1ef95ef00",
+            (
+                (-106.659326, 33.818054),
+                (-106.659075, 33.817935),
+                (-106.659014, 33.818029),
+                (-106.659121, 33.818083),
+                (-106.659012, 33.818277),
+                (-106.659138, 33.818322),
+                (-106.659284, 33.818116),
+            ),
+        ),
+        # The west telescope of LINEAR.
+        (
+            "051638db-bb98-44b6-b77e-347930020b2b",
+            (
+                (-106.659701, 33.818005),
+                (-106.659701, 33.817919),
+                (-106.659794, 33.817919),
+                (-106.659794, 33.818005),
+            ),
+        ),
+    ),
+    fitted=True,
+    hilly=True,
+)
