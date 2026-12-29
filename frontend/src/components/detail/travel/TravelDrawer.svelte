@@ -11,7 +11,6 @@
 	import { ScrollArea } from '#lib/components/ui/scroll-area/index.js';
 	import XIcon from '@lucide/svelte/icons/x';
 	import Share2Icon from '@lucide/svelte/icons/share-2';
-	import { toast } from 'svelte-sonner';
 	import { resolve } from '$app/paths';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { BodyData } from '#lib/types/objects.ts';
@@ -43,6 +42,7 @@
 	import { fetchPageName } from '#lib/state/page-name.ts';
 	import { landedEnd, type LandedEnd } from '#lib/travel/probe-end.ts';
 	import { probeSamples } from '#lib/travel/probe-samples.ts';
+	import { shareUrl } from '#lib/share.ts';
 	import type { Crumb } from '#lib/state/breadcrumb.ts';
 	import DrawerTitle from '../frame/DrawerTitle.svelte';
 	import { routeLabel } from './route-labels';
@@ -668,19 +668,10 @@
 	// Hand the viewport back on the way out, however the trip was left — otherwise
 	// the map's controls stay parked above a sheet that is no longer there.
 	$effect(() => () => onSheetResize?.(0));
-
-	async function handleShare() {
-		try {
-			await navigator.clipboard.writeText(window.location.href);
-			toast.success(m.link_copied());
-		} catch (e) {
-			console.warn('[travel] clipboard write refused:', e);
-		}
-	}
 </script>
 
 {#snippet toolbar()}
-	<Button variant="secondary" size="icon-lg" class="rounded-full" onclick={handleShare}>
+	<Button variant="secondary" size="icon-lg" class="rounded-full" onclick={() => shareUrl(title)}>
 		<Share2Icon />
 		<span class="sr-only">{m.share()}</span>
 	</Button>

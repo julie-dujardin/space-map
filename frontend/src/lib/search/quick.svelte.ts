@@ -10,10 +10,8 @@ import { searchHitHref } from '#lib/state/page-href.ts';
 import { fetchObjectNames, search, type SearchHit } from './client';
 import type { TextLine } from '#lib/format/bidi.ts';
 import { hitName, secondaryLine } from './format';
+import { LiveSearch } from './live.svelte';
 
-/** Long enough that a one-letter keystroke doesn't fan out to the index. */
-const MIN_QUERY = 2;
-const DEBOUNCE_MS = 180;
 const LIMIT = 10;
 
 type HitGroupKind = Exclude<SearchHit['kind'], 'planet'>;
@@ -38,16 +36,11 @@ export interface HitGroup {
 	rows: { hit: SearchHit; index: number }[];
 }
 
-export class QuickSearch {
-	query = $state('');
-	hits = $state<SearchHit[]>([]);
-	searching = $state(false);
+export class QuickSearch extends LiveSearch<SearchHit> {
 	activeIndex = $state(-1);
 	#names = $state(new Map<string, string>());
 	#featureSlugByCode = $state<Record<string, string>>({});
 
-	trimmed = $derived(this.query.trim());
-	active = $derived(this.trimmed.length >= MIN_QUERY);
 	groups = $derived.by((): HitGroup[] => {
 		let index = 0;
 		const out: HitGroup[] = [];
@@ -63,46 +56,28 @@ export class QuickSearch {
 	allHref = $derived(`/?q=${encodeURIComponent(this.trimmed)}`);
 
 	readonly listboxId: string;
-	// Newest query wins: a stale answer is dropped, never shown over a newer one.
-	#token = 0;
-	/** Enter came before the hits of the last keystroke. */
-	#pickTop = false;
+	/** Enter came before the hits of the last keystroke. A new keystroke
+	 *  cancels it. */
+	#pickTop = $state(false);
 	#featureTypesAsked = false;
 
 	constructor(listboxId: string) {
+		super((query, locale) => search(query, locale, LIMIT));
 		this.listboxId = listboxId;
 
 		$effect(() => {
-			const q = this.trimmed;
-			const locale = getLocale();
+			void this.trimmed;
 			this.#pickTop = false;
-			if (q.length < MIN_QUERY) {
-				this.hits = [];
-				this.searching = false;
-				return;
-			}
-			untrack(() => this.#askFeatureTypes());
-			const mine = ++this.#token;
-			this.searching = true;
-			const timer = setTimeout(() => {
-				search(q, locale, LIMIT)
-					.then((found) => {
-						if (mine !== this.#token) return;
-						this.hits = found;
-						this.searching = false;
-						if (this.#pickTop) {
-							this.#pickTop = false;
-							tick().then(() => this.#follow(0));
-						}
-					})
-					.catch((e) => {
-						if (mine !== this.#token) return;
-						console.warn('[quick-search] query failed:', e);
-						this.hits = [];
-						this.searching = false;
-					});
-			}, DEBOUNCE_MS);
-			return () => clearTimeout(timer);
+		});
+
+		$effect(() => {
+			if (!this.#pickTop || this.searching) return;
+			this.#pickTop = false;
+			tick().then(() => this.#follow(0));
+		});
+
+		$effect(() => {
+			if (this.active) this.#askFeatureTypes();
 		});
 
 		$effect(() => {

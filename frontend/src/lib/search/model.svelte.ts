@@ -2,6 +2,7 @@
  *  for infinite scroll: chunks load around the viewport, far chunks evict. */
 
 import {
+	endKeyHold,
 	searchCatalog,
 	hasBound,
 	ARRAY_FACET_KEYS,
@@ -72,9 +73,12 @@ export class SearchModel {
 	total = $state(0);
 	facets = $state<FacetDistribution>({});
 	loading = $state(false);
-	// Last query threw (index down/unreachable) — drives the error state instead
-	// of a misleading "no matches".
+	// The first page of the query did not load (index down/unreachable) — drives
+	// the error state instead of a misleading "no matches".
 	error = $state(false);
+	// Pages past the ends of the window that did not load. The window stops
+	// short of them until a retry.
+	#failedPages = $state.raw<ReadonlySet<number>>(new Set());
 
 	// Bumped on every reset; loads tag themselves with it and drop if stale.
 	#gen = 0;
@@ -88,6 +92,8 @@ export class SearchModel {
 
 	firstLoaded = $derived(this.pages.size ? Math.min(...this.pages.keys()) : 0);
 	lastLoaded = $derived(this.pages.size ? Math.max(...this.pages.keys()) : 0);
+	prevFailed = $derived(this.#failedPages.has(this.firstLoaded - 1));
+	nextFailed = $derived(this.#failedPages.has(this.lastLoaded + 1));
 	// Item offset of the first loaded hit — the view's top spacer height.
 	firstIndex = $derived(this.firstLoaded > 0 ? (this.firstLoaded - 1) * CHUNK : 0);
 
@@ -108,6 +114,7 @@ export class SearchModel {
 		this.#active = snapshot;
 		this.pages = new Map();
 		this.error = false;
+		this.#failedPages = new Set();
 		if (!snapshot.query.trim() && countActive(snapshot.filters) === 0) {
 			this.total = 0;
 			this.facets = {};
@@ -154,22 +161,36 @@ export class SearchModel {
 			if (gen !== this.#gen) return;
 			console.warn('[search] catalog query failed:', err);
 			if (this.pages.size === 0) this.error = true;
+			else this.#failedPages = new Set([...this.#failedPages, pageNo]);
 		} finally {
 			this.#inflight.delete(pageNo);
 			if (gen === this.#gen && this.#inflight.size === 0) this.loading = false;
 		}
 	}
 
+	/** Asks again for what did not load: the query, or the pages past the ends. */
+	retry = (): void => {
+		endKeyHold();
+		if (this.error) {
+			if (this.#active) this.runSearch(this.#active);
+			return;
+		}
+		const { prevFailed, nextFailed } = this;
+		this.#failedPages = new Set();
+		if (nextFailed) this.ensureNext();
+		if (prevFailed) this.ensurePrev();
+	};
+
 	/** Extend the window forward one page (no-op past the last page). */
 	ensureNext(): void {
-		if (!this.#active || this.lastLoaded === 0) return;
+		if (!this.#active || this.lastLoaded === 0 || this.nextFailed) return;
 		const next = this.lastLoaded + 1;
 		if (next <= this.totalPages) void this.#load(next, false, this.#gen);
 	}
 
 	/** Extend the window backward one page (no-op at the top). */
 	ensurePrev(): void {
-		if (!this.#active || this.firstLoaded <= 1) return;
+		if (!this.#active || this.firstLoaded <= 1 || this.prevFailed) return;
 		void this.#load(this.firstLoaded - 1, false, this.#gen);
 	}
 
@@ -258,6 +279,7 @@ export class SearchModel {
 		this.total = 0;
 		this.facets = {};
 		this.error = false;
+		this.#failedPages = new Set();
 		this.#gen++;
 	}
 

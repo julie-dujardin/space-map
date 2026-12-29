@@ -6,7 +6,7 @@
   does, so it takes the payload already resolved.
 -->
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { MediaQuery } from 'svelte/reactivity';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
@@ -16,6 +16,7 @@
 	import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
 	import { ltrIsolate } from '#lib/format/bidi.ts';
 	import { SITE_GUTTER } from './site';
+	import LoadError from '../LoadError.svelte';
 	import SubwayDiagram from './SubwayDiagram.svelte';
 	import BodySearch from './BodySearch.svelte';
 	import VehicleField from '../detail/travel/VehicleField.svelte';
@@ -195,7 +196,7 @@
 	 *  simply absent from the drawing, so say so rather than leave a pick with
 	 *  no visible effect. */
 	const unrouted = $derived.by(() => {
-		if (data.failed) return [];
+		if (data.blank) return [];
 		const routed = new Set(map.routes.map((route) => route.targetId));
 		return data.visible.filter((id) => !routed.has(id));
 	});
@@ -436,8 +437,12 @@
 			{m.delta_v_no_route({ bodies: unrouted.map(name).join(', ') })}
 		</p>
 	{/if}
-	{#if data.failed}
-		<p class="text-sm text-muted-foreground">{m.delta_v_error()}</p>
+	{#if data.blank === 'failed'}
+		<LoadError title={m.delta_v_error()} body={m.search_error_hint()} onretry={refreshAll} />
+	{:else if data.blank}
+		<p class="text-sm text-muted-foreground">
+			{m.travel_unknown_orbit({ name: name(map.originId) })}
+		</p>
 	{:else if craft}
 		<p class="text-muted-foreground mb-4 text-xs">
 			<span class="cursor-help" title={m.delta_v_craft_note_hint()}>
@@ -452,16 +457,16 @@
 		<aside class="flex w-72 shrink-0 flex-col gap-3">
 			<div class="flex flex-col gap-2.5">
 				{@render origin()}
-				{#if !data.failed}{@render craftField()}{/if}
+				{#if !data.blank}{@render craftField()}{/if}
 			</div>
-			{#if !data.failed}
+			{#if !data.blank}
 				<div class="my-1 h-px bg-border"></div>
 				{@render targets()}
 			{/if}
 		</aside>
 		<div class="min-w-0 flex-1 pt-3">
 			{@render notes()}
-			{#if !data.failed}
+			{#if !data.blank}
 				<SubwayDiagram drawing={rows} label={m.nav_delta_v()} />
 			{/if}
 		</div>
@@ -471,7 +476,7 @@
 	     the page's own foot would scroll blank space up from under it. -->
 	<div style="padding-bottom: {sheetPx}px; margin-bottom: calc(-2.5rem - var(--safe-bottom))">
 		<div class={SITE_GUTTER}>{@render notes()}</div>
-		{#if !data.failed}
+		{#if !data.blank}
 			<!-- The level names are pinned to the start edge while the map scrolls
 			     under them, so the rungs are always named. -->
 			<div class="flex">
@@ -488,10 +493,10 @@
 		{#snippet head()}
 			<div class="flex flex-col gap-2.5">
 				{@render origin()}
-				{#if !data.failed}{@render craftField()}{/if}
+				{#if !data.blank}{@render craftField()}{/if}
 			</div>
 		{/snippet}
-		{#if !data.failed}
+		{#if !data.blank}
 			<div class="flex flex-col gap-3">
 				<div class="h-px bg-border"></div>
 				{@render targets()}

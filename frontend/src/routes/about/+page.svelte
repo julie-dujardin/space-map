@@ -33,6 +33,10 @@
 
 	let { data }: Props = $props();
 	const figures = streamed<AboutFigures>(() => data.figures);
+	// To the error page.
+	$effect(() => {
+		if (figures.error) throw figures.error;
+	});
 
 	const asOf = $derived(
 		figures.value &&
@@ -248,13 +252,11 @@
 	<title>{m.nav_about()} - {m.page_title()}</title>
 </svelte:head>
 
-<!-- A figure of the payload, a block while it loads, a dash if it fails. -->
+<!-- A figure of the payload, a block while it loads. -->
 {#snippet num(value: number | string | undefined | false)}
 	{#if value !== undefined && value !== false}{typeof value === 'number'
 			? shortCount(value)
-			: value}{:else if figures.error}–{:else}<Skeleton
-			class="inline-block h-3 w-8 align-baseline"
-		/>{/if}
+			: value}{:else}<Skeleton class="inline-block h-3 w-8 align-baseline" />{/if}
 {/snippet}
 
 {#snippet out(href: string, label: string)}

@@ -45,9 +45,7 @@
 	});
 </script>
 
-{#if gallery.failed}
-	<p class="text-sm text-muted-foreground">{m.panorama_error()}</p>
-{:else if bodies.length === 0}
+{#if bodies.length === 0}
 	<p class="text-sm text-muted-foreground">{m.panorama_gallery_empty()}</p>
 {:else}
 	<p class="-mt-6 mb-3 text-sm text-muted-foreground">{summary}</p>

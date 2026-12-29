@@ -71,7 +71,16 @@
 			return META_BODIES.flatMap((id) => all.find((e) => e.id === id) ?? []).slice(0, shown);
 		})
 	);
-	let count = $derived(n != null ? Promise.resolve(n) : detail.then((d) => d.global?.member_count));
+	/** Undefined where the page of the slug does not load: the tile links there
+	 *  all the same. */
+	let count = $derived(
+		n != null
+			? Promise.resolve(n)
+			: detail.then(
+					(d) => d.global?.member_count,
+					() => undefined
+				)
+	);
 
 	/** A property page's members are worlds that carry it, so they are counted
 	 *  as worlds; anything else this tile backs (the Solar System's children)
@@ -111,6 +120,9 @@
 				{/each}
 			</div>
 		</div>
+	{:catch}
+		<!-- The tile stands without its drawings. With no catch block a rejection
+		     replaces the whole page with the error page. -->
 	{/await}
 {/snippet}
 

@@ -44,11 +44,14 @@ const handleHeaders: Handle = async ({ event, resolve }) => {
 		'Permissions-Policy',
 		'geolocation=(self), camera=(), microphone=(), payment=(), usb=()'
 	);
-	// Without an explicit policy browsers heuristic-cache the shell, which can
-	// outlive its hashed /_app/immutable/* chunks after a redeploy → white screen.
-	const type = response.headers.get('Content-Type');
-	if (type?.includes('text/html') && !response.headers.has('Cache-Control')) {
-		response.headers.set('Cache-Control', 'no-cache');
+	// Without an explicit policy browsers heuristic-cache an error past its
+	// cause, and the shell past its hashed /_app/immutable/* chunks after a
+	// redeploy → white screen.
+	if (!response.headers.has('Cache-Control')) {
+		if (response.status >= 400) response.headers.set('Cache-Control', 'no-store');
+		else if (response.headers.get('Content-Type')?.includes('text/html')) {
+			response.headers.set('Cache-Control', 'no-cache');
+		}
 	}
 	return response;
 };
