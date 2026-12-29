@@ -33,6 +33,7 @@ from .structures.config import (
     GREEN_BANK,
     HALEAKALA,
     HONEYSUCKLE_CREEK,
+    JUNGFRAUJOCH,
     KITT_PEAK,
     LICK,
     LOWELL_DISCOVERY_TELESCOPE,
@@ -1004,6 +1005,13 @@ _WITHOUT_PAD = (
         ((7.78358, 45.9834),),
         _swissimage(2023, 0.25, ("Q3",)),
         GORNERGRAT,
+    ),
+    ImagerySite(
+        "jungfraujoch",
+        "Jungfraujoch and Sphinx Observatory",
+        ((7.98501, 46.5475),),
+        _swissimage(2024, 0.25, ("Q3",)),
+        JUNGFRAUJOCH,
     ),
 )
 

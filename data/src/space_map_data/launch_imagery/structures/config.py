@@ -2596,3 +2596,30 @@ GORNERGRAT = Structures(
     joined=True,
     steep=True,
 )
+
+JUNGFRAUJOCH = Structures(
+    lidar="swisssurface3d-2022",
+    older_lidar="swisssurface3d-2021",
+    area=(Box.of_tiles(14, 17109, 3954, 17111, 3956),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17106, 3951, 17115, 3958),
+    flights=(
+        Flight(
+            2024,
+            day="2023-09-06",
+            leans=(("863e98ea-94ff-4774-a081-1493af7e010c", 0.02, 0.16),),
+            # The sun at 12:29 there, from the shadow of the Sphinx.
+            shadows=((7.985, 46.5475, -0.33, 0.836),),
+        ),
+    ),
+    unmapped_domes=(
+        ("Sphinx, east dome", 7.9851255, 46.5475107, 7.5),
+        ("Sphinx, middle dome", 7.9849191, 46.5474607, 3.4),
+    ),
+    # Too high up for trees: what passes for them is rock and ice.
+    tree_m=1,
+    fitted=True,
+    hilly=True,
+    joined=True,
+    steep=True,
+)
