@@ -78,8 +78,7 @@ def fetch(agent: str, key: str, box: Box) -> bytes:
 def cells(files: Iterable[Path], box: Box, off: tuple[float, float]) -> np.ndarray:
     """As `lidar.cells`: the metres of the trees, over ground at 0. The files
     have them ``off`` metres east and north of their place."""
-    east, north = off
-    moved = Affine.translation(east / (box.metres * box.shrink), -north / box.metres)
+    moved = Affine.translation(*box.cells(np.array(off)))
     height, width = box.shape
     top = np.zeros(box.shape, np.float32)
     for path in files:

@@ -70,7 +70,7 @@ def write_block(path: Path, bands: np.ndarray, box: Box) -> None:
         height=height,
         count=count,
         dtype="uint8",
-        crs="EPSG:4326",
+        crs=box.crs,
         transform=box.transform,
         tiled=True,
         blockxsize=512,
@@ -324,14 +324,14 @@ class Sources:
         coarser."""
         height, width = box.shape
         out = np.zeros((height, width, len(bands)), np.uint8)
-        side = Box.of_tiles(BLOCK_LEVEL, 0, 0, 0, 0).at(box.level).x1
+        side = box.of_tiles(BLOCK_LEVEL, 0, 0, 0, 0).at(box.level).x1
         step = 1 << (level - box.level)
         for row in range(box.y0 // side, (box.y1 - 1) // side + 1):
             for column in range(box.x0 // side, (box.x1 - 1) // side + 1):
                 path = self._shown_path(kind, column, row)
                 if not path.exists():
                     continue
-                block = Box.of_tiles(BLOCK_LEVEL, column, row, column, row).at(
+                block = box.of_tiles(BLOCK_LEVEL, column, row, column, row).at(
                     box.level
                 )
                 part = block.overlap(box)
@@ -371,7 +371,7 @@ class Sources:
                 json={
                     "collections": [COLLECTION],
                     "datetime": f"{QUARTERS[quarter]}T00:00:00Z",
-                    "bbox": box.bounds,
+                    "bbox": box.edges,
                     "limit": 100,
                 },
                 timeout=120,
@@ -424,7 +424,7 @@ class Sources:
             return
         # Of all blocks: the missing ones alone can lack a sheet of the year.
         columns, rows = zip(*blocks, strict=True)
-        ground = Box.of_tiles(
+        ground = self.wide.of_tiles(
             BLOCK_LEVEL, min(columns), min(rows), max(columns), max(rows)
         )
         photo = self.photo
@@ -436,7 +436,7 @@ class Sources:
             read = aerial.reader(photo, client, ground)
 
         def fetch(block: tuple[int, int]) -> None:
-            tile = Box.of_tiles(BLOCK_LEVEL, *block, *block)
+            tile = ground.of_tiles(BLOCK_LEVEL, *block, *block)
             kinds = self.photo_levels.items()
             for (kind, level), bands in zip(kinds, read(tile), strict=True):
                 write_block(self._block_path(kind, *block), bands, tile.at(level))

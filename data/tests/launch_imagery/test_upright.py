@@ -84,7 +84,7 @@ def _outline(ground: Box, rows: slice, columns: slice) -> shapely.Polygon:
     """Some cells of ``ground``, in degrees."""
     west, _, _, north = ground.bounds
     corners = (columns.start, rows.start, columns.stop, rows.stop)
-    x0, y0, x1, y1 = (value * ground.degrees for value in corners)
+    x0, y0, x1, y1 = (value * ground.step for value in corners)
     return shapely.box(west + x0, north - y1, west + x1, north - y0)
 
 
@@ -142,7 +142,7 @@ def made(tmp_path, monkeypatch) -> Callable[..., Site]:
             }
             for number, house in enumerate(houses)
         ]
-        monkeypatch.setattr(StructureFiles, "outlines", lambda self, kind: rows)
+        monkeypatch.setattr(StructureFiles, "_rows", lambda self, kind: [*rows])
         photo = sites._naip(2025, 16, 0.3, ("Q2",))
         structures = Structures("cloud", (area,), area, FLIGHTS)
         site = ImagerySite("cape", "Cape", ((-80.6, 28.6),), photo, structures)
@@ -819,8 +819,8 @@ class TestSurvey:
     def test_places_move_with_the_photo(self, standing):
         standing.site.store.keep("shift", np.array([3, -2]))
         lon, lat = standing.site.on_map(np.array(-80.6), np.array(28.6))
-        assert (lon + 80.6) / AREA.degrees == pytest.approx(3, abs=1e-3)
-        assert (lat - 28.6) / AREA.degrees == pytest.approx(2, abs=1e-3)
+        assert (lon + 80.6) / AREA.step == pytest.approx(3, abs=1e-3)
+        assert (lat - 28.6) / AREA.step == pytest.approx(2, abs=1e-3)
 
 
 class TestGone:

@@ -345,9 +345,9 @@ def test_a_building_across_the_edge_of_the_photo_has_the_colour_there(tmp_path):
     sources = SimpleNamespace(blocks=SimpleNamespace(box=photo))
     site = Site(sources, store)  # ty: ignore[invalid-argument-type]
     west, south, _, north = photo.bounds
-    lat = np.array([south + 5 * photo.degrees, north - 5 * photo.degrees])
+    lat = np.array([south + 5 * photo.step, north - 5 * photo.step])
     for start, end, colour in ((-3, 2, 0.4), (-9, -4, 0.4), (4, 8, 0.2)):
-        lon = west + np.array([start, end]) * photo.degrees
+        lon = west + np.array([start, end]) * photo.step
         assert site.colour(lon, lat) == pytest.approx([colour] * 3)
 
 

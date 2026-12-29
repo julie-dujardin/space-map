@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 import pytest
 import rasterio
@@ -8,15 +10,16 @@ from rasterio.warp import transform
 
 from space_map_data.ingest.providers.textures.tiles import Cap
 from space_map_data.launch_imagery.aerial import warped
-from space_map_data.launch_imagery.cap import CapBox
-from space_map_data.launch_imagery.grid import Box
+from space_map_data.launch_imagery.cap import CapBox, NorthCap, SouthCap
+from space_map_data.launch_imagery.grid import DEGREE_M, Box
 
 ANDOYA = (15.8, 69.2)
 
 
 def _box(north: bool) -> CapBox:
     lon, lat = ANDOYA
-    return CapBox.around([(lon, lat if north else -lat)], 25000, 10)
+    cap = NorthCap if north else SouthCap
+    return cap.around([(lon, lat if north else -lat)], 25000, 10)
 
 
 @pytest.mark.parametrize("north", [True, False])
@@ -50,9 +53,40 @@ class TestCapBox:
         box = _box(north)
         fine = box.at(11)
         assert fine.chart == box.chart == ("north" if north else "south")
-        assert np.allclose(fine.bounds, box.bounds)
+        assert np.allclose(fine.edges, box.edges)
         assert fine.metres == pytest.approx(box.metres / 2)
         assert 9.5 < fine.metres < 10
+
+    def test_places_are_those_of_its_projection(self, north):
+        box, (lon, lat) = _box(north), ANDOYA
+        lat = lat if north else -lat
+        places = box.place(np.array(lon), np.array(lat))
+        there = transform("EPSG:4326", box.crs, [lon], [lat])
+        assert np.allclose(places, np.ravel(there), atol=0.01)
+        assert np.allclose(box.lonlat(*places), (lon, lat))
+        x, y = box.pixels(*places)
+        assert np.allclose(box.spots(x, y), places)
+        around = box.over(12, *(float(at) + off for off in (-9, 9) for at in places))
+        assert around.chart == box.chart and max(around.shape) <= 5
+
+    def test_east_and_north_are_turned_by_the_longitude(self, north):
+        box = _box(north)
+        left, bottom, right, top = box.bounds
+        middle = np.array([(left + right) / 2, (bottom + top) / 2])
+        lon, lat = box.lonlat(*middle)
+        shrink = math.cos(math.radians(lat))
+        # 100 m east, then 100 m north.
+        ways = np.array([(100.0, 0.0), (0.0, 100.0)])
+        there = np.stack(
+            box.place(
+                lon + ways[:, 0] / DEGREE_M / shrink, lat + ways[:, 1] / DEGREE_M
+            ),
+            -1,
+        )
+        moved = (there - middle) * box.unit
+        assert np.allclose(box.to_chart(ways), moved, atol=0.01)
+        assert np.allclose(box.to_ground(moved), ways, atol=0.01)
+        assert np.allclose(box.cells(ways), moved / box.metres * (1, -1), atol=0.01)
 
 
 def test_a_degree_of_latitude_is_as_long_as_on_the_map():
@@ -62,10 +96,10 @@ def test_a_degree_of_latitude_is_as_long_as_on_the_map():
     assert box.km_from(lon, lat + 0.1)[here] == pytest.approx(11.13, abs=0.05)
 
 
-def test_is_not_whole_where_the_globe_can_draw_the_map():
-    assert not CapBox.around([(16.0, 62.1)], 25000, 10).whole
-    assert not CapBox.around([(180.0, 70.0)], 25000, 10).whole
-    assert not Box.of_tiles(10, 1115, 170, 1118, 176).whole
+def test_is_not_whole_past_the_last_meridian():
+    assert NorthCap.around([(16.0, 60.1)], 25000, 10).whole
+    assert not NorthCap.around([(180.0, 70.0)], 25000, 10).whole
+    assert not Box.of_tiles(10, 2046, 170, 2049, 176).whole
 
 
 def test_reads_a_photo_in_utm_where_it_belongs():

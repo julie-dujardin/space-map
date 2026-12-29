@@ -51,7 +51,7 @@ def sheets(
 ) -> list[Sheet]:
     """The sheets of ``year`` over the bounds of ``ground``."""
     service, layer = product
-    west, south, east, north = zip(*(box.bounds for box in ground), strict=True)
+    west, south, east, north = zip(*(box.edges for box in ground), strict=True)
     query = {
         "SERVICE": "WFS",
         "VERSION": "2.0.0",

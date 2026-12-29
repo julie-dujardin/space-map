@@ -17,7 +17,7 @@ import shapely
 from rasterio.features import rasterize
 from scipy import ndimage
 
-from ..grid import Box, blur, enlarged, grey, shrunk
+from ..grid import DEGREE_M, Box, blur, enlarged, grey, shrunk
 from ..sites import BLOCK_LEVEL
 from ..store import Store, name_of
 from . import lidar
@@ -38,8 +38,8 @@ log = logging.getLogger(__name__)
 
 # Pixels that the margin of a window is a multiple of, for its coarsest arrays.
 _MARGIN_STEP = 256
-# Degrees around an outline that are still the building: many are a metre off.
-_LOOSE_DEG = 1.5e-5
+# Metres around an outline that are still the building: many are one off.
+_LOOSE_M = 1.5e-5 * DEGREE_M
 # The share of an outline that a building fills: on less stand a mast or the
 # rims of a deck.
 _FILLED = 0.5
@@ -113,7 +113,9 @@ class Survey:
     @cached_property
     def area(self) -> Box:
         """The ground of the window, in pixels of the photo."""
-        ground = block_box(self.block, self.sources.photo.level)
+        ground = block_box(
+            self.site.structures.mapped, self.block, self.sources.photo.level
+        )
         margin = MARGIN_M / (ground.metres * ground.shrink)
         return ground.grown(math.ceil(margin / _MARGIN_STEP) * _MARGIN_STEP)
 
@@ -124,20 +126,19 @@ class Survey:
     @property
     def inner(self) -> tuple[slice, slice]:
         """Where the block is on ``box``."""
-        return block_box(self.block, self.box.level).within(self.box)
+        return block_box(self.box, self.block, self.box.level).within(self.box)
 
-    def holds(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
-        """Whether places are on the block. A building belongs to the block of
+    def holds(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+        """Whether places on the chart are on the block. A building belongs to the block of
         its middle."""
-        box = block_box(self.block, BLOCK_LEVEL)
-        column = np.floor((lon + 180) / box.degrees)
-        row = np.floor((90 - lat) / box.degrees)
+        box = block_box(self.box, self.block, BLOCK_LEVEL)
+        column, row = map(np.floor, box.pixels(x, y))
         return (column >= box.x0) & (column < box.x1) & (row >= box.y0) & (row < box.y1)
 
     @cached_property
     def own(self) -> np.ndarray:
         """Which of the site's buildings belong to the block."""
-        return self.holds(*self.site.places)
+        return self.holds(*self.site.middles)
 
     @property
     def heights(self) -> np.ndarray:
@@ -166,7 +167,7 @@ class Survey:
             )
             for block, part in self._surveyed():
                 here = part.within(self.box)
-                there = part.within(block_box(block, part.level))
+                there = part.within(block_box(part, block, part.level))
                 cells[:, *here] = self.site.cells(block)[:, *there]
             if not self.site.structures.lidar:
                 # Trees that hang over a building, or a fault of the model.
@@ -186,7 +187,7 @@ class Survey:
         """The blocks with lidar in the window, and the cells of each there."""
         x0, y0, x1, y1 = self.box.at(BLOCK_LEVEL).tiles()
         return [
-            (block, block_box(block, self.box.level).overlap(self.box))
+            (block, block_box(self.box, block, self.box.level).overlap(self.box))
             for y in range(y0, y1 + 1)
             for x in range(x0, x1 + 1)
             if (block := (x, y)) in self.site.surveyed
@@ -200,13 +201,17 @@ class Survey:
             out[part.within(self.box)] = True
         return out
 
+    @property
+    def _loose(self) -> float:
+        return _LOOSE_M / self.box.unit[1]
+
     @cached_property
     def owner(self) -> np.ndarray:
         """The index in ``site.buildings`` of the one on each cell, or -1."""
 
         def make() -> np.ndarray:
             shapes = [
-                (building["geometry"].buffer(_LOOSE_DEG), number)
+                (building["geometry"].buffer(self._loose), number)
                 for number, building in enumerate(self.site.buildings)
             ]
             return rasterize(
@@ -228,12 +233,12 @@ class Survey:
         site, shapes = self.site, []
         for telescope in site.structures.solar_telescopes:
             (row,) = (row for row in site.buildings if row["id"] == telescope.building)
-            loose = site.terrain.flat(row["geometry"].buffer(_LOOSE_DEG))
+            loose = site.terrain.flat(row["geometry"].buffer(self._loose))
             shapes.append(loose.difference(solar_tower(site.terrain, telescope)))
         for model in site.structures.models:
             if model.pictured:
                 lon, lat, across = model.pictured
-                middle = site.terrain.plane(np.array(lon), np.array(lat))
+                middle = site.terrain.at(np.array(lon), np.array(lat))
                 shapes.append(shapely.Point(middle).buffer(across / 2))
         out = np.zeros(self.box.shape, bool)
         if shapes:
@@ -248,11 +253,12 @@ class Survey:
     def _cells(self, shapes: list[shapely.Geometry]) -> np.ndarray:
         """The number of the shape on each cell, from 1, for ``shapes`` on the
         plane."""
-        degrees = shapely.transform(
-            shapes, lambda points: np.stack(self.site.terrain.degrees(points), -1)
+        on_chart = self.site.terrain.on_chart
+        placed = shapely.transform(
+            shapes, lambda points: np.stack(on_chart(points), -1)
         )
         return rasterize(
-            [(shape, number) for number, shape in enumerate(degrees, 1)],
+            [(shape, number) for number, shape in enumerate(placed, 1)],
             self.box.shape,
             transform=self.box.transform,
             dtype="int32",
@@ -324,7 +330,7 @@ class Survey:
             stood = np.bincount(self.owner[stands], minlength=count)
             shapes = [building["geometry"] for building in self.site.buildings]
             shapes = shapely.clip_by_rect(shapes, *self.box.bounds)
-            outlined = shapely.area(shapes) / self.box.degrees**2
+            outlined = shapely.area(shapes) / self.box.step**2
             # Another outline can lie on a part of it.
             own = np.bincount(
                 self.owner[(self.owner >= 0) & self.known], minlength=count
@@ -471,10 +477,10 @@ class Survey:
     def frame(self, frames: Frames | Unseamed) -> np.ndarray:
         """The frame that shows each cell."""
         coarse = self.box.at(self.box.level - _FRAME_LEVELS)
-        west, _, _, north = coarse.bounds
+        left, _, _, top = coarse.bounds
         down, right = np.indices(coarse.shape) + 0.5
         frame = frames.number(
-            west + right * coarse.degrees, north - down * coarse.degrees
+            *coarse.lonlat(left + right * coarse.step, top - down * coarse.step)
         )
         side = 1 << _FRAME_LEVELS
         return np.repeat(np.repeat(frame, side, 0), side, 1)

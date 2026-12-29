@@ -18,7 +18,7 @@ from rasterio.features import rasterize
 from shapely import Polygon
 from shapely.affinity import translate
 
-from ..grid import DEGREE_M, Box
+from ..grid import Box
 from . import lidar, outlines
 from .files import StructureFiles
 
@@ -51,8 +51,8 @@ class _Search:
     roof: np.ndarray
 
     def best(self, taken: list[Polygon]) -> tuple[float, float, float]:
-        """How well the outline fits at its best place, and the degrees east and
-        north to it: 0 where none is clearly better than that of the map. The
+        """How well the outline fits at its best place, and the way to it on the chart,
+        right and up: 0 where none is clearly better than that of the map. The
         ground of the outlines ``taken`` is not free."""
         transform = self.box.transform
         own = rasterize(
@@ -84,17 +84,17 @@ class _Search:
         better = worth[row, column] - fits[0, 0] >= _BETTER
         if fits[row, column] < _CLEAR or not better:
             return float(fits[0, 0]), 0, 0
-        east, north = right[column] * self.box.degrees, -down[row] * self.box.degrees
-        return float(worth[row, column]), float(east), float(north)
+        way = right[column] * self.box.step, -down[row] * self.box.step
+        return float(worth[row, column]), float(way[0]), float(way[1])
 
     @property
     def _ground(self) -> Polygon:
-        return self.outline.buffer(2 * _REACH_M / (DEGREE_M * self.box.shrink))
+        return self.outline.buffer(2 * _REACH_M / self.box.unit[0])
 
 
 def fitted(files: StructureFiles, rows: list[dict]) -> list[dict]:
     """``rows`` with the outlines where the lidar has their buildings."""
-    rows = _holed(rows)
+    rows = _holed(rows, files.mapped.unit[1])
     structures = files.structures
     known = {name for name, *_ in (*structures.moved, *structures.traced)}
     searches = _searches(
@@ -114,13 +114,12 @@ def fitted(files: StructureFiles, rows: list[dict]) -> list[dict]:
     out, far = list(rows), []
     taken = [row["geometry"] for at, row in enumerate(rows) if at not in searches]
     for number in sorted(first, key=lambda number: -first[number]):
-        _, east, north = searches[number].best(taken)
-        shape = translate(rows[number]["geometry"], east, north)
+        _, right, up = searches[number].best(taken)
+        shape = translate(rows[number]["geometry"], right, up)
         taken.append(shape)
         out[number] = rows[number] | {"geometry": shape}
-        if east or north:
-            shrink = searches[number].box.shrink
-            far.append(np.hypot(east * shrink, north) * DEGREE_M)
+        if right or up:
+            far.append(np.hypot(*np.multiply((right, up), files.mapped.unit)))
     log.info(
         "%d of %d outlines moved to their buildings, half of them more than %.1f m",
         len(far),
@@ -130,9 +129,9 @@ def fitted(files: StructureFiles, rows: list[dict]) -> list[dict]:
     return out
 
 
-def _holed(rows: list[dict]) -> list[dict]:
+def _holed(rows: list[dict], unit_m: float) -> list[dict]:
     """``rows`` with holes for the known domes inside of others. Any other outline in
-    another can be the same roof again."""
+    another can be the same roof again. A unit of the shapes is ``unit_m`` metres."""
     shapes = np.array([row["geometry"] for row in rows], object)
     areas, out = shapely.area(shapes), list(rows)
     pairs = shapely.STRtree(shapes).query(shapes, predicate="intersects")
@@ -141,14 +140,18 @@ def _holed(rows: list[dict]) -> list[dict]:
             continue
         shared = shapely.area(shapely.intersection(shapes[small], shapes[large]))
         if shared > _INSIDE * areas[small]:
-            out[large] = outlines.around(out[large], rows[small])
+            out[large] = outlines.around(out[large], rows[small], unit_m)
     return out
 
 
 def _searches(files: StructureFiles, shapes: dict[int, Polygon]) -> dict[int, _Search]:
     """What says where the building of each outline is, for those where anything
     can."""
-    boxes = {number: box for number, shape in shapes.items() if (box := _around(shape))}
+    boxes = {
+        number: box
+        for number, shape in shapes.items()
+        if (box := _around(files.mapped, shape))
+    }
     # A file of points takes seconds to read.
     near = defaultdict(list)
     for number, box in boxes.items():
@@ -157,7 +160,7 @@ def _searches(files: StructureFiles, shapes: dict[int, Polygon]) -> dict[int, _S
     for numbers in near.values():
         corners = np.array([astuple(boxes[number])[1:] for number in numbers])
         low, high = corners.min(0).tolist(), corners.max(0).tolist()
-        whole = Box(_LEVEL, *low[:2], *high[2:])
+        whole = type(files.mapped)(_LEVEL, *low[:2], *high[2:])
         cells = lidar.cells(files.lidar(whole)[0], whole)
         for number in numbers:
             box = boxes[number]
@@ -171,10 +174,10 @@ def _searches(files: StructureFiles, shapes: dict[int, Polygon]) -> dict[int, _S
     return dict(sorted(out.items()))
 
 
-def _around(outline: Polygon) -> Box | None:
+def _around(chart: Box, outline: Polygon) -> Box | None:
     """The cells to look for its building on, or None for a small one."""
-    box = Box.over(_LEVEL, *outline.bounds)
-    if outline.area / box.degrees**2 * box.metres**2 * box.shrink < _LEAST_M2:
+    box = chart.over(_LEVEL, *outline.bounds)
+    if outline.area / box.step**2 * box.metres**2 * box.shrink < _LEAST_M2:
         return None
     # The places to move to go round, so there is as much room on each side.
     return box.grown(round((_REACH_M + 2 * _AROUND_M) / box.metres / box.shrink))

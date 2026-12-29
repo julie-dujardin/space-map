@@ -125,7 +125,7 @@ class Served:
                 path = own_tile(frame(self.root, quarter, box.chart), box.level, x, y)
                 if not path.exists():
                     continue
-                tile = Box.of_tiles(box.level, x, y, x, y)
+                tile = box.of_tiles(box.level, x, y, x, y)
                 part = tile.overlap(box)
                 out[part.within(box)] = _tile(path)[part.within(tile)]
         return out

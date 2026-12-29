@@ -25,7 +25,7 @@ _PLANNED = "En projet", "En construction"
 
 def fetch(client: httpx.Client, box: Box) -> bytes:
     """The buildings that touch ``box``, as GeoJSON."""
-    found = features(client, "BDTOPO_V3:batiment", "cleabs", box.bounds)
+    found = features(client, "BDTOPO_V3:batiment", "cleabs", box.edges)
     if not found:
         raise DownloadError(f"the {DATASET} has no building on {box}")
     log.info("%d buildings of the %s", len(found), DATASET)

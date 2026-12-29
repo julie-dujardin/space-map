@@ -346,10 +346,10 @@ class SiteBuilder:
         on, and return its patch of the height pyramid."""
         blocks = sorted(standing.surveyed)
         box, metres = relief.raster(
-            blocks, (standing.cells(block)[1] for block in blocks)
+            self.wide, blocks, (standing.cells(block)[1] for block in blocks)
         )
         east, south = self.store.get("shift")
-        degrees = Box(self.sources.photo.level, 0, 0, 1, 1).degrees
+        step = self.wide.at(self.sources.photo.level).step
         heights, out = self.served.heights, self.out / GROUND
         patch = {
             "id": self.site.slug,
@@ -361,7 +361,7 @@ class SiteBuilder:
                 self.site.slug,
                 metres,
                 box,
-                (east * degrees, -south * degrees),
+                (east * step, -south * step),
                 out,
             ),
         }
@@ -447,7 +447,7 @@ class SiteBuilder:
         seen = np.zeros(box.shape, bool)
         east, south = self.store.get("shore-shift")
         for column, row in blocks.all:
-            tile = Box.of_tiles(BLOCK_LEVEL, column, row, column, row)
+            tile = box.of_tiles(BLOCK_LEVEL, column, row, column, row)
             part = tile.at(box.level)
             values, has = sources.read_moved_infrared(
                 tile.at(sources.photo.edge_level), east, south
@@ -510,13 +510,14 @@ class SiteBuilder:
         )
         counts: Counter[tuple[int, str]] = Counter()
         spans = self.sources.blocks.spans
+        root = frame(self.out, quarter, box.chart)
         for level in range(WORK_LEVEL, self.site.first_level - 1, -1):
             spans = coarser(spans)
             own = box.at(level)
             for y, (first, last) in spans.items():
                 for x in range(first, last + 1):
-                    tile = picture[Box.of_tiles(level, x, y, x, y).within(own)]
-                    counts += _saved(frame(self.out, quarter), level, x, y, tile)
+                    tile = picture[own.of_tiles(level, x, y, x, y).within(own)]
+                    counts += _saved(root, level, x, y, tile)
             picture = shrunk(picture, own.at(level - 1).shape)
         self.store.keep(f"under-{quarter}", picture.astype(np.float16))
         return counts
@@ -541,7 +542,7 @@ class SiteBuilder:
                     range(row << up, (row + 1) << up),
                     range(left << up, (right + 1) << up),
                 ):
-                    tile = picture[Box.of_tiles(level, x, y, x, y).within(own)]
+                    tile = picture[own.of_tiles(level, x, y, x, y).within(own)]
                     counts += _saved(root, level, x, y, tile)
             picture = shrunk(picture, own.at(level - 1).shape)
         return counts
@@ -557,15 +558,18 @@ class SiteBuilder:
         def around(level: int, spans: dict[int, tuple[int, int]]) -> tuple[Box, dict]:
             """The rectangle of a patch that does not fill it, and its rows."""
             left, right = zip(*spans.values(), strict=True)
-            box = Box.of_tiles(level, min(left), min(spans), max(right), max(spans))
+            box = self.wide.of_tiles(
+                level, min(left), min(spans), max(right), max(spans)
+            )
             rows = {"level": level, "x": [list(span) for span in spans.values()]}
             return box, {"rows": rows}
 
         def patch(box: Box, level: int, counts: Counter, metres: float) -> dict:
             x0, y0, x1, y1 = box.at(level).tiles()
-            edges = zip(("west", "south", "east", "north"), box.bounds, strict=True)
+            edges = zip(("west", "south", "east", "north"), box.edges, strict=True)
             return {
                 "version": self.version,
+                **({"cap": box.chart} if box.chart else {}),
                 "max_level": level,
                 "x": [x0, x1],
                 "y": [y0, y1],
@@ -598,7 +602,6 @@ class SiteBuilder:
                     "attribution": "Contains modified Copernicus Sentinel data "
                     f"{'–'.join(years)}.",
                     "map_levels": MAP_LEVELS,
-                    **({"cap": self.wide.chart} if self.wide.chart else {}),
                     **patch(box, WIDE_LEVELS[1], wide, _SENTINEL_M),
                     **rows,
                 }
@@ -636,7 +639,7 @@ def _shrunk_photo(sources: Sources) -> tuple[np.ndarray, np.ndarray]:
     seen = np.zeros(box.shape, np.uint8)
     for column, row in sources.blocks.all:
         values = sources.block(column, row)
-        block = Box.of_tiles(BLOCK_LEVEL, column, row, column, row).at(box.level)
+        block = box.of_tiles(BLOCK_LEVEL, column, row, column, row).at(box.level)
         part = block.within(box)
         has = values[..., 3] > 0
         colours[part] = to_srgb(shrunk(to_linear(values[..., :3]), block.shape))

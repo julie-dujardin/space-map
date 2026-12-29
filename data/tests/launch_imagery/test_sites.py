@@ -59,12 +59,13 @@ class TestLaunchSites:
         assert found["hammaguir-bechar"].places == ((-2.3, 31.72),)
         assert found["hammaguir-bechar"].name.endswith("(Bechar)")
 
-    def test_a_site_between_the_charts_or_too_wide_is_left_out(self, found):
+    def test_a_site_that_is_too_wide_is_left_out(self, found):
         assert set(found) - {site.slug for site in sites._WITHOUT_PAD} == {
             "andoya",
             "cape-canaveral",
             "hammaguir",
             "hammaguir-bechar",
+            "kodiak",
             "vandenberg",
         }
 
@@ -190,7 +191,7 @@ class TestPlan:
 
     def test_the_photo_joins_the_pads_and_stops_off_the_shore(self, plan):
         coarse = plan.wide.at(9)
-        lon = coarse.bounds[0] + np.arange(coarse.shape[1]) * coarse.degrees
+        lon = coarse.bounds[0] + np.arange(coarse.shape[1]) * coarse.step
         sea = np.broadcast_to(lon > -80.53, coarse.shape)
         may, must = plan.footprint(sea)
         assert (may | ~must).all()
@@ -207,22 +208,22 @@ class TestPlan:
         assert all(x0 <= x <= x1 and y0 <= y <= y1 for x, y in blocks.all)
 
 
-@pytest.mark.parametrize("place", [(16.0, 60.0), (-180.0, 0.0), (180.0, 70.0)])
-def test_refuses_a_site_that_is_not_whole_on_one_chart(place):
-    assert sites._refused(sites._ground([place])) == "not whole on one chart"
+@pytest.mark.parametrize("place", [(-180.0, 0.0), (180.0, 70.0), (16.0, -89.9)])
+def test_refuses_a_site_at_the_edge_of_its_chart(place):
+    assert sites._refused(sites._ground([place])) == "not in one piece on its chart"
 
 
 @pytest.mark.parametrize(
-    ("lat", "chart"), [(57.0, ""), (63.0, "north"), (-70.0, "south")]
+    ("lat", "chart"), [(59.9, ""), (60.0, "north"), (-59.9, ""), (-60.0, "south")]
 )
-def test_a_site_is_on_the_chart_that_the_globe_draws_there(lat, chart):
+def test_a_site_is_on_a_cap_from_60_degrees(lat, chart):
     ground = sites._ground([(16.0, lat)])
     assert ground.chart == chart
     assert not sites._refused(ground)
 
 
 def test_sites_on_two_charts_share_no_tiles():
-    cap = sites.CapBox.of_tiles(10, 5, 5, 6, 6)
+    cap = sites.NorthCap.of_tiles(10, 5, 5, 6, 6)
     assert sites._apart(cap, Box.of_tiles(10, 5, 5, 6, 6))
     assert not sites._apart(cap, cap)
 

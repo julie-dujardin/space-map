@@ -97,10 +97,11 @@ def beside(row: dict, dome: dict) -> dict:
     }
 
 
-def around(row: dict, dome: dict) -> dict:
-    """``row`` with a hole for the ``dome``, without the slivers past its rim."""
+def around(row: dict, dome: dict, unit_m: float) -> dict:
+    """``row`` with a hole for the ``dome``, without the slivers past its rim. A unit
+    of the shapes is ``unit_m`` metres."""
     parts = shapely.get_parts(row["geometry"].difference(dome["geometry"]))
-    thick = parts[~shapely.is_empty(shapely.buffer(parts, -_THIN_M / DEGREE_M))]
+    thick = parts[~shapely.is_empty(shapely.buffer(parts, -_THIN_M / unit_m))]
     # With nothing left, both are the roof of the dome.
     return row | {"geometry": shapely.MultiPolygon([*thick])} if len(thick) else row
 
@@ -132,7 +133,7 @@ def measured(row: dict) -> datetime | None:
 
 
 def _touches(box: Box, xmin: float, ymin: float, xmax: float, ymax: float) -> bool:
-    west, south, east, north = box.bounds
+    west, south, east, north = box.edges
     return xmin < east and xmax > west and ymin < north and ymax > south
 
 

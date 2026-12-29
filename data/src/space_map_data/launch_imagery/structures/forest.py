@@ -79,9 +79,10 @@ class Forest:
         ``light``. ``cover`` is the greatest height whose shadow falls on each
         cell of the ground. What stands on a cell leans ``lean`` metres east and
         north for a metre of height, and its shadow falls ``shadow`` metres."""
-        size = self.box.metres * self.box.shrink, -self.box.metres
         rows, columns = np.indices(self.there.shape, np.float32)
-        east, south = np.moveaxis((shadow - lean) / size, -1, 0).astype(np.float32)
+        east, south = np.moveaxis(self.box.cells(shadow - lean), -1, 0).astype(
+            np.float32
+        )
         lies = cv2.remap(
             cover,
             columns + east * self.height,

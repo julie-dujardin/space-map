@@ -66,13 +66,14 @@ _LEGS_M = 18
 Block = tuple[int, int]
 
 
-def block_box(block: Block, level: int) -> Box:
-    return Box.of_tiles(BLOCK_LEVEL, *block, *block).at(level)
+def block_box(chart: Box, block: Block, level: int) -> Box:
+    """The ground of ``block`` on the chart of some box."""
+    return chart.of_tiles(BLOCK_LEVEL, *block, *block).at(level)
 
 
-def _reached(building: shapely.Geometry) -> set[Block]:
-    """The blocks that a building can lean over or put in shadow."""
-    box = Box.over(BLOCK_LEVEL, *building.bounds)
+def _reached(chart: Box, building: shapely.Geometry) -> set[Block]:
+    """The blocks that a building on ``chart`` can lean over or put in shadow."""
+    box = chart.over(BLOCK_LEVEL, *building.bounds)
     pixels = MARGIN_M / (box.metres * box.shrink)
     x0, y0, x1, y1 = box.grown(math.ceil(pixels)).tiles()
     return {(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)}
@@ -141,8 +142,8 @@ class StructureFiles:
                 listed = lidar.listing(
                     client,
                     cloud,
-                    [block_box(block, BLOCK_LEVEL) for block in blocks],
-                    self._buildings(),
+                    [block_box(self.mapped, block, BLOCK_LEVEL) for block in blocks],
+                    _shapes(self._rows("building")),
                 )
                 content = json.dumps(listed | self._asked(blocks))
                 write_atomic(self._list(cloud), content.encode())
@@ -176,8 +177,26 @@ class StructureFiles:
             HEIGHTS,
         ]
 
+    @property
+    def mapped(self) -> Box:
+        """The ground whose outlines are there, on the chart of the site."""
+        return self.structures.mapped
+
     def outlines(self, kind: str) -> list[dict]:
-        """The rows of Overture of a kind, with their ``geometry`` in shapely,
+        """The rows of a kind, with their ``geometry`` on the chart of the site."""
+        return self._charted(self._rows(kind))
+
+    def _charted(self, rows: list[dict]) -> list[dict]:
+        def place(points: np.ndarray) -> np.ndarray:
+            return np.stack(self.mapped.place(*points.T), -1)
+
+        shapes = shapely.transform(_shapes(rows), place)
+        return [
+            row | {"geometry": shape} for row, shape in zip(rows, shapes, strict=True)
+        ]
+
+    def _rows(self, kind: str) -> list[dict]:
+        """The rows of Overture of a kind, with their ``geometry`` in degrees,
         and the buildings of the GSI and the towers that it lacks. Those of the BD
         TOPO are in place of the ones on their ground."""
         rows = outlines.read(self._outline(kind))
@@ -238,14 +257,18 @@ class StructureFiles:
     def built(self, blocks: list[Block]) -> list[Block]:
         """Those of ``blocks`` that a building or a dish can lean over or put in
         shadow."""
-        dishes = [shapely.Point(spot.lon, spot.lat) for spot in self.structures.stood]
-        near = set().union(*map(_reached, (*self._buildings(), *dishes)))
+        dishes = [
+            shapely.Point(self.mapped.place(np.array(spot.lon), np.array(spot.lat)))
+            for spot in self.structures.stood
+        ]
+        shapes = *_shapes(self.outlines("building")), *dishes
+        near = set[Block]().union(*(_reached(self.mapped, one) for one in shapes))
         return [block for block in blocks if block in near]
 
     def standing(self, blocks: Collection[Block]) -> list[dict]:
         """The buildings and water towers that can do so to one of
         ``blocks``."""
-        rows = self.outlines("building")
+        rows = self._rows("building")
         rows += [
             outlines.unmapped(
                 tower.work,
@@ -253,7 +276,7 @@ class StructureFiles:
                 *shapely.get_coordinates(row["geometry"].centroid)[0],
                 tower.tank or _LEGS_M,
             )
-            for row in self.outlines("infrastructure")
+            for row in self._rows("infrastructure")
             for tower in self.structures.water_towers
             if tower.has(row)
         ]
@@ -264,11 +287,11 @@ class StructureFiles:
             for tower in self.structures.water_towers
             if tower.place
         ]
-        return [row for row in rows if not _reached(row["geometry"]).isdisjoint(blocks)]
-
-    def _buildings(self) -> np.ndarray:
-        rows = self.outlines("building")
-        return np.array([row["geometry"] for row in rows], object)
+        return [
+            row
+            for row in self._charted(rows)
+            if not _reached(self.mapped, row["geometry"]).isdisjoint(blocks)
+        ]
 
     @property
     def _clouds(self) -> list[str]:
@@ -405,3 +428,7 @@ class StructureFiles:
         there = {path.name for path in self._list(cloud).parent.glob("*")}
         nodes = self._listed(cloud)["nodes"]
         return [node for node in nodes if self._node(cloud, node).name not in there]
+
+
+def _shapes(rows: list[dict]) -> np.ndarray:
+    return np.array([row["geometry"] for row in rows], object)

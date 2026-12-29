@@ -7,7 +7,6 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from ..grid import Box
 from .survey import Survey
 from .terrain import Terrain
 
@@ -90,10 +89,10 @@ class WallPhotos:
         up = height * (1 - (np.arange(down) + 0.5) / down)[:, None, None]
         ground = start + (end - start) * ((np.arange(across) + 0.5) / across)[:, None]
         # Just before the wall: its own roof must not hide it.
-        lon, lat = self.terrain.degrees(ground + lean * up + 0.3 * out)
+        x, y = self.terrain.on_chart(ground + lean * up + 0.3 * out)
         box = self.survey.box
-        west, _, _, north = box.bounds
-        columns, rows = (lon - west) / box.degrees, (north - lat) / box.degrees
+        left, _, _, top = box.bounds
+        columns, rows = (x - left) / box.step, (top - y) / box.step
         cell = tuple(
             np.clip(at.astype(np.int64), 0, side - 1)
             for at, side in zip((rows, columns), box.shape, strict=True)
@@ -132,12 +131,12 @@ class WallPhotos:
         """The middle colour in the photo of places on a building, ``up`` over its
         foot, sRGB 0..1."""
         view, area = self.survey.sights[0], self.survey.area
-        lon, lat = self.terrain.degrees(points + view.found.lean[number] * up[:, None])
-        box = Box.over(area.level, lon.min(), lat.min(), lon.max(), lat.max())
+        x, y = self.terrain.on_chart(points + view.found.lean[number] * up[:, None])
+        box = area.over(area.level, x.min(), y.min(), x.max(), y.max())
         colours, _ = view.sources.read_photo(box)
-        west, _, _, north = box.bounds
-        rows = ((north - lat) / box.degrees).astype(int)
-        columns = ((lon - west) / box.degrees).astype(int)
+        left, _, _, top = box.bounds
+        rows = ((top - y) / box.step).astype(int)
+        columns = ((x - left) / box.step).astype(int)
         light = np.median(colours[rows, columns], 0) / 255
         return _unlit(light)
 

@@ -348,7 +348,7 @@ def _items(
         json={
             "collections": [photo.collection],
             "datetime": f"{photo.year}-01-01/{photo.year}-12-31",
-            "bbox": ground.bounds,
+            "bbox": ground.edges,
             "limit": 250,
         },
         timeout=120,
@@ -521,12 +521,12 @@ def _elements(photo: Photo, client: httpx.Client, ground: Box) -> Files:
         found = re.search(r'href="(https:[^"]+\.zip)"', page)
         return found and found[1]
 
-    west, south, east, north = ground.bounds
+    west, south, east, north = ground.edges
     if not link((west + east) / 2, (south + north) / 2):
         raise DownloadError(f"no {photo.collection} of {photo.year} on {ground}")
 
     def files(tile: Box) -> Iterator[Path]:
-        west, south, east, north = tile.bounds
+        west, south, east, north = tile.edges
         with one:
             links = {link(lon, lat) for lon in (west, east) for lat in (south, north)}
             found = [kept.file(file) for file in sorted(filter(None, links))]
@@ -740,7 +740,7 @@ def _squares(
 def ngs_squares(box: Box) -> list[str]:
     """The names of the NGS's files that ``box`` touches, each that of its
     corner to the north-west, in degrees, minutes and seconds."""
-    west, south, east, north = box.bounds
+    west, south, east, north = box.edges
 
     def named(squares: int, digits: int) -> str:
         minutes, seconds = divmod(squares * 3600 // _NGS_SIDE, 60)
@@ -786,7 +786,7 @@ def _quarters(
 
 def _over(bounds: Sequence[float], tile: Box) -> bool:
     """Whether some bounds in degrees touch ``tile``."""
-    west, south, east, north = tile.bounds
+    west, south, east, north = tile.edges
     left, bottom, right, top = bounds
     return left <= east and right >= west and bottom <= north and top >= south
 
@@ -900,7 +900,8 @@ def _pictures(client: httpx.Client, url: str, asked: dict, box: Box) -> np.ndarr
     out = np.zeros((4, *box.shape), np.uint8)
     for y in range(box.y0, box.y1, _WMS_SIDE):
         for x in range(box.x0, box.x1, _WMS_SIDE):
-            part = Box(box.level, x, y, x + _WMS_SIDE, y + _WMS_SIDE).overlap(box)
+            part = replace(box, x0=x, y0=y, x1=x + _WMS_SIDE, y1=y + _WMS_SIDE)
+            part = part.overlap(box)
             out[:, *part.within(box)] = _picture(client, url, asked, part)
     return out
 
@@ -1034,7 +1035,7 @@ def _layered(
 
 def _ortho_years(client: httpx.Client, ground: Box) -> set[int]:
     """The years of the newest BD ORTHO on ``ground``."""
-    west, south, east, north = ground.bounds
+    west, south, east, north = ground.edges
     corners = (south, west), (south, east), (north, east), (north, west), (south, west)
     ring = ",".join(f"{lat} {lon}" for lat, lon in corners)
     query = {
@@ -1063,7 +1064,7 @@ def _exports(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box],
         "f": "json",
         # The others are overviews.
         "where": f"Project = '{photo.collection}' AND Category = 1",
-        "geometry": ",".join(map(str, ground.bounds)),
+        "geometry": ",".join(map(str, ground.edges)),
         "geometryType": "esriGeometryEnvelope",
         # It ignores the geometry without this.
         "spatialRel": "esriSpatialRelIntersects",

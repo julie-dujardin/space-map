@@ -11,6 +11,7 @@ from pyproj import CRS
 from rasterio.io import MemoryFile
 from rasterio.transform import from_origin
 
+from space_map_data.download.downloader import DownloadError
 from space_map_data.launch_imagery import aerial, sites
 from space_map_data.launch_imagery.grid import Box
 from space_map_data.launch_imagery.squares import PHOTOS
@@ -64,7 +65,7 @@ class _Portal:
             for name in self.contents
             if name.startswith(asked["kaardiruut"])
         )
-        return httpx.Response(200, text="".join(links))
+        return httpx.Response(200, text="".join(links) or "File not found")
 
     def client(self) -> httpx.Client:
         agent = {"User-Agent": "agent"}
@@ -102,6 +103,15 @@ class TestPhotos:
             read = aerial.reader(sites._maaruum(2025, ("Q2",)), client, TORAVERE)
             (colour,) = read(TORAVERE)
         assert (colour == np.array([5, 6, 7, 1])[:, None, None]).all()
+
+    def test_an_error_of_the_portal_is_no_empty_square(self, portal, monkeypatch):
+        def refuse(_request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, text="Error: map sheet numbers are wrong")
+
+        monkeypatch.setattr(_Portal, "__call__", lambda _self, request: refuse(request))
+        with portal.client() as client, pytest.raises(DownloadError, match="did not"):
+            read = aerial.reader(sites._maaruum(2025, ("Q2",)), client, TORAVERE)
+            read(TORAVERE)
 
     def test_a_square_without_a_new_photo_has_the_colours_of_the_one_before(
         self, portal

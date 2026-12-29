@@ -2,7 +2,7 @@ import numpy as np
 
 from space_map_data.download.providers.images.earth_sentinel2 import NODATA
 from space_map_data.launch_imagery import ground
-from space_map_data.launch_imagery.cap import CapBox
+from space_map_data.launch_imagery.cap import NorthCap, SouthCap
 from space_map_data.launch_imagery.grid import Box
 
 
@@ -118,8 +118,8 @@ def test_snow_in_the_sun_is_not_water():
 
 
 def test_a_winter_near_a_pole_has_no_high_sun():
-    north = CapBox.around([(16.0, 69.2)], 25000, 10)
-    south = CapBox.around([(16.0, -69.2)], 25000, 10)
+    north = NorthCap.around([(16.0, 69.2)], 25000, 10)
+    south = SouthCap.around([(16.0, -69.2)], 25000, 10)
     cape = Box.of_tiles(10, 563, 347, 567, 351)
     names = ("2026-Q1", "2026-Q2", "2026-Q3", "2025-Q4")
 

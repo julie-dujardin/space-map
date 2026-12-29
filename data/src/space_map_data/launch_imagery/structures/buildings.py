@@ -21,7 +21,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from shapely import Point, Polygon
 
-from ..grid import TILE, Box, to_linear
+from ..grid import TILE, to_linear
 from . import lidar
 from .config import Cone, Deck, Radome, SolarTelescope, Tower, WaterTower
 from .domes import Dome
@@ -109,6 +109,11 @@ def check(site: Site) -> None:
     works = {_name(row) for row in site.works}
     known = {row["id"] for row in site.works}
     faults = [
+        *(
+            []
+            if structures.mapped.chart == site.sources.wide.chart
+            else ["mapped on another chart than the site"]
+        ),
         *(f"no building {name}" for name, found in towers.items() if not found),
         *(
             f"no deck {deck.name}"
@@ -183,7 +188,7 @@ class Buildings:
     def _holds(self, shape: shapely.Geometry) -> bool:
         """Whether a shape on the plane belongs to the block."""
         middle = shapely.get_coordinates(shape.centroid)
-        return bool(self.survey.holds(*self.terrain.degrees(middle))[0])
+        return bool(self.survey.holds(*self.terrain.on_chart(middle))[0])
 
     @cached_property
     def _pads(self) -> list[_Pad]:
@@ -249,13 +254,16 @@ class Buildings:
         return self._foot(shape.representative_point()) + float(up)
 
     def _thing(self, shape: shapely.Geometry, area: float, height: float) -> Thing:
-        lon, lat = self.terrain.shown(shapely.get_coordinates(shape)[0])
-        return Thing((float(lon), float(lat)), area, height)
+        x, y = self.terrain.shown(shapely.get_coordinates(shape)[0])
+        return Thing((float(x), float(y)), area, height)
 
     def _pieces[G: shapely.Geometry](self, shape: G) -> list[G] | list[Polygon]:
         """``shape``, cut where it reaches more than a tile from its middle: a
         mesh shows the photo of its own tile and of those around it."""
-        tile = np.multiply(self.terrain.degree, TILE * self.survey.area.degrees)
+        box = self.survey.area
+        # The plane can be turned on the grid of the tiles.
+        turned = np.abs(box.to_chart(np.eye(2))).sum(0)
+        tile = np.multiply(self.terrain.box.unit, TILE * box.step) / turned
         middle = shapely.get_coordinates(shape.representative_point())
         reach = np.abs(np.reshape(shape.bounds, (2, 2)) - middle).max(0)
         if (reach <= tile).all():
@@ -386,16 +394,14 @@ class Buildings:
         if not own.any():
             return None
         room = flat.buffer(1)
-        (west, east), (south, north) = self.terrain.degrees(
-            np.reshape(room.bounds, (2, 2))
-        )
-        around = Box.over(box.level, west, south, east, north)
+        x, y = self.terrain.on_chart(shapely.get_coordinates(room))
+        around = box.over(box.level, x.min(), y.min(), x.max(), y.max())
         files, *_ = site.sources.structures.lidar(around)
         parts = [*lidar.points(files, around)]
         if not parts:
             return None
-        lon, lat, heights, _ = map(np.concatenate, zip(*parts, strict=True))
-        places = self.terrain.plane(lon, lat)
+        x, y, heights, _ = map(np.concatenate, zip(*parts, strict=True))
+        places = self.terrain.plane(x, y)
         heights = heights - np.median(self.survey.ground[own])
         there = shapely.contains_xy(room, *places.T) & (heights > _LEAST_M)
         return Dome.of(flat, places[there], heights[there], whole=known)
@@ -442,7 +448,7 @@ class Buildings:
         self, number: int, shape: shapely.Geometry, radome: Radome
     ) -> Iterator[Thing]:
         """The whole building up to its roof, and the ball on that."""
-        middle = self.terrain.plane(*np.array(radome.place))
+        middle = self.terrain.at(*np.array(radome.place))
         spring = radome.roof + radome.wall
         ball, high = radome.across / 2, radome.top - spring
         rim = math.sqrt(high * (2 * ball - high))
@@ -470,7 +476,7 @@ class Buildings:
         rim = max(_RING_M, _RING * math.sqrt(ground.area / math.pi))
         for part in polygons(beside.buffer(-rim).buffer(rim).intersection(beside)):
             outline = shapely.transform(
-                part, lambda points: np.stack(self.terrain.degrees(points), -1)
+                part, lambda points: np.stack(self.terrain.on_chart(points), -1)
             )
             yield from self._roofed(number, foot, self._roofs(outline))
 
@@ -546,7 +552,7 @@ class Buildings:
 
     def _colour(self, outline: Polygon) -> np.ndarray:
         """That of the map around ``outline``, sRGB 0..1."""
-        corners = np.reshape(outline.bounds, (2, 2))
+        corners = shapely.get_coordinates(outline)
         return self.survey.site.colour(*self.terrain.shown(corners))
 
     @cached_property
@@ -556,8 +562,9 @@ class Buildings:
     def _roofs(self, outline: Polygon) -> list[tuple[Polygon, float]]:
         """The flat roofs of a building, on the plane, with their heights; none
         where the lidar has no such building."""
-        cells = Box.over(self.survey.box.level, *outline.bounds).grown(2)
-        if cells.overlap(self.survey.box) != cells:
+        around = self.survey.box
+        cells = around.over(around.level, *outline.bounds).grown(2)
+        if cells.overlap(around) != cells:
             return []
         if not self.survey.known[cells.within(self.survey.box)].all():
             return []

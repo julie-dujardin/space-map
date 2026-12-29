@@ -106,23 +106,23 @@ class Shadows:
         height up to ``high`` that shows it best. ``number`` is that of the
         building."""
         west, _, _, north = self.box.bounds
-        # A cell in metres east and north.
+        # A cell in metres to the right and up.
         cell = np.array((self.box.metres * self.box.shrink, -self.box.metres))
         middles, normals = [], []
-        lines = shapely.segmentize(shapely.boundary(outline), self.box.degrees)
+        lines = shapely.segmentize(shapely.boundary(outline), self.box.step)
         for line in shapely.get_parts(lines):
             points = shapely.get_coordinates(line) - (west, north)
-            points *= (1 / self.box.degrees, -1 / self.box.degrees)
-            east, up = ((points[1:] - points[:-1]) * cell).T
+            points *= (1 / self.box.step, -1 / self.box.step)
+            right, up = ((points[1:] - points[:-1]) * cell).T
             middles.append((points[1:] + points[:-1]) / 2 - 0.5)
             normals.append(
-                np.stack([up, -east], 1) / np.hypot(east, up).clip(1e-6)[:, None]
+                np.stack([up, -right], 1) / np.hypot(right, up).clip(1e-6)[:, None]
             )
         middle, normal = np.concatenate(middles), np.concatenate(normals)
-        dark = blur(self.dark, 1)
+        dark, lean = blur(self.dark, 1), self.box.to_chart(self.lean[number])
 
         def beside(height: float, metres: float) -> np.ndarray:
-            moved = self.lean[number] * height + normal * metres
+            moved = lean * height + normal * metres
             columns, rows = (middle + moved / cell).astype(np.float32).T
             return cv2.remap(
                 dark,
@@ -148,14 +148,14 @@ class Shadows:
         lean, shadow = self.lean[number], self.shadow[number]
         reach = _MOST_M * max(np.hypot(*lean), np.hypot(*shadow))
         reach /= self.box.metres * self.box.shrink
-        around = Box.over(self.box.level, *outline.bounds).grown(1 + int(reach))
+        around = self.box.over(self.box.level, *outline.bounds).grown(1 + int(reach))
         around = around.overlap(self.box)
         foot = rasterize([outline], around.shape, transform=around.transform) > 0
         part = around.within(self.box)
         clear, dark = self.clear[part], self.dark[part]
         found = []
-        for south, east in product((-_OFF_M, 0, _OFF_M), repeat=2):
-            moved = np.roll(foot, self._cells(east, south), (0, 1))
+        for down, right in product((-_OFF_M, 0, _OFF_M), repeat=2):
+            moved = np.roll(foot, self._cells(right, down), (0, 1))
             trace, darker = self._traces(
                 self._least(moved, shadow), self._least(moved, lean), clear, dark
             )
@@ -208,16 +208,16 @@ class Shadows:
             trace = trace if clear else np.full(steps, np.inf)
         return trace, darker
 
-    def _cells(self, east: float, south: float) -> tuple[int, int]:
+    def _cells(self, right: float, down: float) -> tuple[int, int]:
         """The nearest rows and columns to some metres."""
-        return round(south / self.box.metres), round(
-            east / (self.box.metres * self.box.shrink)
+        return round(down / self.box.metres), round(
+            right / (self.box.metres * self.box.shrink)
         )
 
     def _least(self, foot: np.ndarray, way: np.ndarray) -> np.ndarray:
         """The steps of height from which what stands on ``foot`` reaches each
         cell, ``way`` metres east and north for each metre."""
-        steps = round(_MOST_M / _STEP_M)
+        steps, way = round(_MOST_M / _STEP_M), self.box.to_chart(way)
         out = np.full(foot.shape, steps + 1)
         rows, columns = np.nonzero(foot)
         for step in range(steps, -1, -1):

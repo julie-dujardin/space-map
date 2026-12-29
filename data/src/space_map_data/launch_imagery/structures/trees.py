@@ -10,7 +10,7 @@ import shapely
 from rasterio.features import rasterize
 from scipy import ndimage
 
-from ..grid import TILE, blur
+from ..grid import DEGREE_M, TILE, blur
 from .files import block_box
 from .frames import Frames
 from .shapes import Draped
@@ -20,8 +20,8 @@ from .unseamed import Unseamed
 
 # The least height of a tree, and the least area of a group of them.
 _LEAST_M, _LEAST_M2 = 1.8, 25
-# Degrees around an outline where what stands is part of the building.
-_BUILT_DEG = 3e-5
+# Metres around an outline where what stands is part of the building.
+_BUILT_M = 3e-5 * DEGREE_M
 # Squares of the surface along the side of a tile, at every level.
 _SQUARES = 256
 # A tile with fewer squares of trees has none.
@@ -44,7 +44,7 @@ class Trees:
         heights = np.where(tall, 0, cv2.medianBlur(heights, 3))
         near = shapely.box(*box.bounds)
         outlines = [
-            shape.buffer(_BUILT_DEG)
+            shape.buffer(_BUILT_M / box.unit[1])
             for building in self.survey.site.buildings
             if (shape := building["geometry"]).intersects(near)
         ]
@@ -90,11 +90,12 @@ class Trees:
         heights = heights[::step, ::step]
         down, right = np.gradient(blur(heights, 1))
         width = step * box.metres
-        normals = np.stack(
-            [-right / box.shrink, np.full_like(down, 1.6 * width), -down], -1
+        east, north = np.moveaxis(
+            box.to_ground(np.stack([-right / box.shrink, down], -1)), -1, 0
         )
+        normals = np.stack([east, np.full_like(down, 1.6 * width), -north], -1)
         normals /= np.linalg.norm(normals, axis=-1, keepdims=True)
-        x0, y0, x1, y1 = block_box(self.survey.block, level).tiles()
+        x0, y0, x1, y1 = block_box(box, self.survey.block, level).tiles()
         for y in range(y0, y1 + 1):
             for x in range(x0, x1 + 1):
                 rows, columns = (
@@ -129,10 +130,8 @@ class Trees:
         if squares.sum() < _FEWEST:
             return None
         box = self.survey.box
-        lon, lat = np.meshgrid(
-            columns * box.degrees - 180, 90 - rows * box.degrees, indexing="xy"
-        )
-        points = self.terrain.plane(lon, lat).reshape(-1, 2)
+        x, y = np.meshgrid(*box.spots(columns, rows), indexing="xy")
+        points = self.terrain.plane(x, y).reshape(-1, 2)
         tall = heights.ravel()
         ground = self.terrain.ground(points)
         placed = self.terrain.placed(points, ground + np.where(tall > 0, tall, _RIM_M))
@@ -140,7 +139,8 @@ class Trees:
         # The photo shows a crown to the side of its foot, but `canopy` has it
         # where a picture does.
         if self.survey.site.structures.lidar:
-            shown = points + self._leans(lon.ravel(), lat.ravel()) * tall[:, None]
+            lon, lat = box.lonlat(x.ravel(), y.ravel())
+            shown = points + self._leans(lon, lat) * tall[:, None]
         triangles = _triangles(squares, heights)
         edges = _edges(squares)
         under = edges + len(points)

@@ -90,7 +90,7 @@ def _straighten(survey: Survey) -> None:
     pick = _best(survey)
     changed = (pick > 0) | (first.solid > 0) | ~first.lit | survey.repainted
     changed = cv2.dilate(changed.astype(np.uint8), np.ones((7, 7))) > 0
-    block = block_box(survey.block, survey.area.level)
+    block = block_box(survey.area, survey.block, survey.area.level)
     coarse = block.at(photo.photo.edge_level)
     colours = photo.block(*survey.block)
     has_infrared = photo.photo.has_infrared
@@ -101,7 +101,7 @@ def _straighten(survey: Survey) -> None:
         x0, y0, x1, y1 = block.tiles()
         tiles = [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
         for x, y in tiles:
-            box = Box.of_tiles(block.level, x, y, x, y)
+            box = block.of_tiles(block.level, x, y, x, y)
             cells = box.at(survey.box.level)
             new = changed[cells.within(survey.box)]
             if not new.any():

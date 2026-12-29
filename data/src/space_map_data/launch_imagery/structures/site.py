@@ -20,7 +20,7 @@ import shapely
 
 from space_map_data.ingest.providers.textures.earth_quarterly import QUARTERS
 
-from ..grid import Box
+from ..grid import TILE, Box
 from ..sites import BLOCK_LEVEL
 from ..store import Store, name_of
 from . import canopy, lidar, shadows
@@ -114,7 +114,12 @@ class Site:
 
     @cached_property
     def places(self) -> np.ndarray:
-        """The longitudes and the latitudes of the middles of ``buildings``."""
+        """The longitudes and the latitudes of `middles`."""
+        return np.stack(self.structures.mapped.lonlat(*self.middles))
+
+    @cached_property
+    def middles(self) -> np.ndarray:
+        """Where the middles of ``buildings`` are on the chart."""
         shapes = np.array([row["geometry"] for row in self.buildings], object)
         return shapely.get_coordinates(shapely.centroid(shapes)).T
 
@@ -124,33 +129,35 @@ class Site:
         has."""
         shapes = [row["geometry"] for row in (*self.buildings, *self.works)]
         places = shapely.get_coordinates(shapely.centroid(np.array(shapes, object)))
-        side = 360 / (2 << BLOCK_LEVEL)
-        columns = np.floor((places[:, 0] + 180) / side).astype(int).tolist()
-        rows = np.floor((90 - places[:, 1]) / side).astype(int).tolist()
-        there = frozenset(zip(columns, rows, strict=True))
+        there = frozenset(
+            map(tuple, np.floor(self._in_blocks(*places.T)).astype(int).tolist())
+        )
         return there.intersection(self.sources.blocks.all)
 
     @cached_property
     def wooded(self) -> np.ndarray:
         """Which buildings stand under tall trees."""
-        lon, lat = self.places
-        out = np.zeros(len(lon), bool)
+        x, y = self.middles
+        out = np.zeros(len(x), bool)
         for box in self.structures.wooded:
-            west, south, east, north = box.bounds
-            out |= (lon > west) & (lon < east) & (lat > south) & (lat < north)
+            left, bottom, right, top = box.bounds
+            out |= (x > left) & (x < right) & (y > bottom) & (y < top)
         return out
 
     @cached_property
     def homes(self) -> np.ndarray:
         """The index in ``built`` of the block that measures each building: that
         of its middle, or the nearest one where its middle is past the lidar."""
-        side = Box.of_tiles(BLOCK_LEVEL, 0, 0, 0, 0)
-        degrees = side.x1 * side.degrees
-        lon, lat = self.places
-        at = np.stack([(lon + 180) / degrees, (90 - lat) / degrees], -1)
+        at = self._in_blocks(*self.middles)
         first = np.array(self.built)[:, None]
         off = np.maximum(np.maximum(first - at, at - first - 1), 0)
         return np.hypot(*np.moveaxis(off, -1, 0)).argmin(0)
+
+    def _in_blocks(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+        """The column and the row of blocks of places on the chart, with the part of
+        the block."""
+        first = self.structures.mapped.of_tiles(BLOCK_LEVEL, 0, 0, 0, 0)
+        return np.stack(first.pixels(x, y), -1) / TILE
 
     def frames(self, flight: Flight) -> Frames | Unseamed:
         """How ``flight`` sees what stands; ``found`` first makes that of one
@@ -178,11 +185,12 @@ class Site:
         """The ground of the site's own patch of the heights, metres over the sea."""
         if not self.structures.lidar:
             return None
-        return Box(*self.store.get("relief-box").tolist()), self.store.get("relief")
+        box = type(self.structures.mapped)(*self.store.get("relief-box").tolist())
+        return box, self.store.get("relief")
 
     def round(self, spot: Stood) -> shapely.Polygon:
         """The ground under a dish, on the plane."""
-        middle = self.terrain.plane(np.array(spot.lon), np.array(spot.lat))
+        middle = self.terrain.at(np.array(spot.lon), np.array(spot.lat))
         return shapely.Point(middle).buffer(spot.across / 2)
 
     @cached_property
@@ -198,8 +206,9 @@ class Site:
 
     def _see_unseamed(self) -> None:
         """Keep what ``frames`` needs of each flight without seams."""
-        side = 360 / (2 << BLOCK_LEVEL)
-        middles = (np.array(self.built).reshape(-1, 2) + 0.5) * side
+        first = self.structures.mapped.of_tiles(BLOCK_LEVEL, 0, 0, 0, 0)
+        middles = (np.array(self.built).reshape(-1, 2).T + 0.5) * TILE
+        blocks = np.stack(first.lonlat(*first.spots(*middles)), -1)
         for flight in self.structures.flights:
             year = flight.year
             if flight.seams or self.store.path(f"{_UNSEAMED[-1]}-{year}").exists():
@@ -218,7 +227,7 @@ class Site:
                 flight,
                 np.concatenate(own, 1).T,
                 np.concatenate(leans),
-                np.stack([middles[:, 0] - 180, 90 - middles[:, 1]], -1),
+                blocks,
                 np.stack(shadows),
                 np.hstack([self.places[:, list(by_eye)].T, [*by_eye.values()]])
                 if by_eye
@@ -306,7 +315,7 @@ class Site:
         """`lidar.cells` of one block."""
 
         def make() -> np.ndarray:
-            box = block_box(block, self.sources.photo.level - 1)
+            box = block_box(self.structures.mapped, block, self.sources.photo.level - 1)
             if files := self.sources.structures.canopy:
                 return canopy.cells(files, box, self.structures.canopy_off or (0, 0))
             first, *others = self.sources.structures.lidar(box)
@@ -336,18 +345,18 @@ class Site:
             for _ in pool.map(do, blocks):
                 pass
 
-    def on_map(self, lon: np.ndarray, lat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Where the served photo shows a place. The whole photo is moved onto
+    def on_map(self, x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Where the served photo shows a place of the chart. The whole photo is moved onto
         Sentinel-2, and what stands on it must move too."""
         east, south = self.store.get("shift")
-        degrees = Box(self.sources.photo.level, 0, 0, 1, 1).degrees
-        return lon + east * degrees, lat - south * degrees
+        step = self.structures.mapped.at(self.sources.photo.level).step
+        return x + east * step, y - south * step
 
-    def colour(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+    def colour(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
         """The middle colour that the map has over the year on the box around
-        some of its places, sRGB 0..1. Past the photo it is that of its edge."""
+        some places of the chart, sRGB 0..1. Past the photo it is that of its edge."""
         photo = self.sources.blocks.box
-        box = Box.over(photo.level, lon.min(), lat.min(), lon.max(), lat.max())
+        box = photo.over(photo.level, x.min(), y.min(), x.max(), y.max())
         height, width = photo.shape
         part = np.ix_(
             np.clip(np.arange(box.y0, box.y1) - photo.y0, 0, height - 1),

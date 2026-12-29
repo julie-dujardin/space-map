@@ -4,13 +4,13 @@ import numpy as np
 
 from space_map_data.download.providers.images.earth_sentinel2 import NODATA
 from space_map_data.launch_imagery import water
-from space_map_data.launch_imagery.cap import CapBox
+from space_map_data.launch_imagery.cap import NorthCap
 from space_map_data.launch_imagery.grid import Box
 from space_map_data.launch_imagery.ground import noon_sun
 
 # Four tiles of the map's first site level: the rim takes 3 km of each side.
 BOX = Box(11, 0, 1024 * 1024, 1024, 1024 * 1024 + 1024)
-_CAP = CapBox.around([(16.0, 69.2)], 1000, 11)
+_CAP = NorthCap.around([(16.0, 69.2)], 1000, 11)
 NORTH = replace(_CAP, x1=_CAP.x0 + 1024, y1=_CAP.y0 + 1024)
 QUARTERS = ("2026-Q1", "2026-Q2", "2026-Q3", "2025-Q4")
 POND, WALL, DRY = np.s_[500:520, 500:520], np.s_[600:604, 600:640], (800, 800)

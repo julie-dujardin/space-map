@@ -142,6 +142,7 @@ def _write(site: Site, out: Path) -> None:
         "lat": lat,
         "lon": lon,
         "top": top,
+        **({"cap": chart} if (chart := site.structures.mapped.chart) else {}),
         "error": {str(level): rule.error for level, rule in _LEVELS.items()},
         "tiles": tiles,
     }
@@ -198,7 +199,8 @@ def _joined_tiles(
     """Write a tile of the coarsest level and those under it to ``folder``, and
     return what `pack.pack` says of them."""
     shutil.rmtree(folder, ignore_errors=True)
-    ground = Box.of_tiles(min(_LEVELS), *top, *top).at(BLOCK_LEVEL)
+    chart = site.structures.mapped
+    ground = chart.of_tiles(min(_LEVELS), *top, *top).at(BLOCK_LEVEL)
     x0, y0, x1, y1 = ground.tiles()
     things, surfaces = [], {}
     for y in range(y0 - 1, y1 + 2):
@@ -206,18 +208,22 @@ def _joined_tiles(
             things += [
                 thing
                 for thing in _kept(site, "things", (x, y))
-                if tile_of(min(_LEVELS), *thing.place) == top
+                if tile_of(chart, min(_LEVELS), *thing.place) == top
             ]
             if x0 <= x <= x1 and y0 <= y <= y1:
                 surfaces |= dict(_kept(site, "trees", (x, y)))
     placed = [tuple(model["tile"]) for model in models]
-    standing = standing_on(things, surfaces, placed)
+    standing = standing_on(chart, things, surfaces, placed)
     if not standing:
         return {}
     for (level, x, y), there in standing.items():
         write(
             folder / "raw" / str(level) / str(x) / f"{y}.glb",
-            _meshes(level, (x, y), surfaces.get((level, x, y)), there),
+            _meshes(
+                chart.of_tiles(level, x, y, x, y),
+                surfaces.get((level, x, y)),
+                there,
+            ),
         )
     tiles = pack.pack(folder / "raw", folder / "packed", models)
     shutil.rmtree(folder / "raw")
@@ -225,7 +231,7 @@ def _joined_tiles(
 
 
 def standing_on(
-    things: list[Thing], grown: Collection[Tile], placed: Collection[Tile]
+    chart: Box, things: list[Thing], grown: Collection[Tile], placed: Collection[Tile]
 ) -> dict[Tile, list[Thing]]:
     """The things on each tile to write: every one that has things or a model or is
     of ``grown``, but none under a tile that already has all as the finest level
@@ -246,7 +252,7 @@ def standing_on(
     for level, rule in sorted(_LEVELS.items()):
         there = defaultdict(list)
         for thing in things:
-            there[level, *tile_of(level, *thing.place)].append(thing)
+            there[level, *tile_of(chart, level, *thing.place)].append(thing)
         shown = {tile for tile in (*grown, *modelled) if tile[0] == level}
         for tile in there.keys() | shown:
             _, x, y = tile
@@ -261,24 +267,18 @@ def standing_on(
     return out
 
 
-def tile_of(level: int, lon: float, lat: float) -> tuple[int, int]:
-    x, y = _on_grid(level, np.array(lon), np.array(lat))
-    return int(x), int(y)
+def tile_of(chart: Box, level: int, x: float, y: float) -> tuple[int, int]:
+    """The tile of a level with a place on the ``chart`` of some box."""
+    column, row = chart.of_tiles(level, 0, 0, 0, 0).pixels(np.array(x), np.array(y))
+    return int(column // TILE), int(row // TILE)
 
 
-def _on_grid(level: int, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
-    """Columns and rows of tiles from the corner of the map."""
-    return np.stack([(lon + 180) / 180, (90 - lat) / 180]) * 2**level
-
-
-def photo_places(
-    level: int, tile: tuple[int, int], lon: np.ndarray, lat: np.ndarray
-) -> np.ndarray:
-    """Where the photo shows a place, in tiles from the corner of ``tile``: from
-    -1 to 2, packed in 0 to 1."""
-    places = (_on_grid(level, lon, lat).T - tile + 1) / 3
+def photo_places(tile: Box, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Where the photo shows places on the chart, in tiles from the corner of
+    ``tile``: from -1 to 2, packed in 0 to 1."""
+    places = (np.stack(tile.pixels(x, y), -1) / TILE - tile.tiles()[:2] + 1) / 3
     if places.min() < 0 or places.max() > 1:
-        raise ValueError(f"tile {level}/{tile[0]}/{tile[1]} reaches past its neighbour")
+        raise ValueError(f"{tile} reaches past its neighbour")
     return places
 
 
@@ -311,7 +311,7 @@ def with_parents(tiles: dict[str, dict]) -> dict[str, dict]:
 def _placed(model: Model, site: Site) -> dict:
     """A model for ``pack``."""
     terrain = site.terrain
-    spot = terrain.plane(np.array(model.lon), np.array(model.lat))
+    spot = terrain.at(np.array(model.lon), np.array(model.lat))
     angle = math.radians(model.heading)
     east, north = math.sin(angle), math.cos(angle)
     matrix = np.eye(4)
@@ -323,10 +323,10 @@ def _placed(model: Model, site: Site) -> dict:
         height = terrain.ground(spot[None])[0] + model.raised
     matrix[:3, 3] = terrain.placed(spot, height)
     finest = max(_LEVELS)
-    lon, lat = terrain.shown(spot)
+    x, y = terrain.shown(spot)
     return {
         "path": str(site.sources.structures.model(model.file)),
-        "tile": [finest, *tile_of(finest, float(lon), float(lat))],
+        "tile": [finest, *tile_of(terrain.box, finest, float(x), float(y))],
         "matrix": matrix.T.ravel().tolist(),
         "tip": model.tip,
         "alone": model.alone,
@@ -334,12 +334,10 @@ def _placed(model: Model, site: Site) -> dict:
     }
 
 
-def _meshes(
-    level: int, tile: tuple[int, int], trees: Draped | None, things: list[Thing]
-) -> list[Mesh]:
+def _meshes(tile: Box, trees: Draped | None, things: list[Thing]) -> list[Mesh]:
     roofs = [part for thing in things for part in thing.draped]
     out = [
-        _draped(name, level, tile, parts)
+        _draped(name, tile, parts)
         for name, parts in (("trees", [trees] if trees else []), ("photo", roofs))
         if parts
     ]
@@ -349,20 +347,18 @@ def _meshes(
             part for thing in things if thing.casts == casts for part in thing.painted
         ]
         if painted:
-            out.append(_painted(name, painted, _LEVELS[level].pictures))
+            out.append(_painted(name, painted, _LEVELS[tile.level].pictures))
     return out
 
 
-def _draped(name: str, level: int, tile: tuple[int, int], parts: list[Draped]) -> Mesh:
-    lon, lat = (
-        np.concatenate([getattr(p, at) for p in parts]) for at in ("lon", "lat")
-    )
+def _draped(name: str, tile: Box, parts: list[Draped]) -> Mesh:
+    x, y = (np.concatenate([getattr(p, at) for p in parts]) for at in ("x", "y"))
     return Mesh(
         name,
         {
             "POSITION": np.concatenate([part.points for part in parts]),
             "NORMAL": np.concatenate([part.normals for part in parts]),
-            "TEXCOORD_0": photo_places(level, tile, lon, lat),
+            "TEXCOORD_0": photo_places(tile, x, y),
         },
         _joined(parts),
     )

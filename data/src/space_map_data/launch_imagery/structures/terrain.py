@@ -17,7 +17,7 @@ from scipy import ndimage
 from space_map_data.download.providers.images.earth_glo90 import FULL_FILE
 from space_map_data.utils.paths import SOURCES_TEXTURES_DIR
 
-from ..grid import DEGREE_M, Box
+from ..grid import Box
 
 # The heights that the renderer displaces the globe by.
 HEIGHTS = SOURCES_TEXTURES_DIR / "displacement" / "earth" / FULL_FILE
@@ -30,42 +30,49 @@ class Terrain:
     """The ground of ``box``, whose middle is the origin."""
 
     box: Box
-    # Where the map shows a longitude and a latitude.
+    # Where the photo shows a place on the chart, on which it was moved.
     on_map: Callable[[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]
-    # Metres over the sea on the part of the map that has finer heights, if any.
+    # Metres over the sea on the part of the chart that has finer heights, if any.
     relief: Callable[[], tuple[Box, np.ndarray] | None] | None = None
 
     @cached_property
     def origin(self) -> tuple[float, float]:
         """Longitude and latitude."""
-        west, south, east, north = self.box.bounds
-        return (west + east) / 2, (south + north) / 2
+        lon, lat = self.box.lonlat(*np.array(self._middle))
+        return float(lon), float(lat)
 
-    @property
-    def degree(self) -> tuple[float, float]:
-        """Metres of a degree, to the east and to the north."""
-        return DEGREE_M * self.box.shrink, DEGREE_M
+    @cached_property
+    def _middle(self) -> tuple[float, float]:
+        left, bottom, right, top = self.box.bounds
+        return (left + right) / 2, (bottom + top) / 2
 
-    def plane(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
-        return (np.stack([lon, lat], -1) - self.origin) * self.degree
+    def plane(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+        """Where places on the chart are on the plane."""
+        away = (np.stack([x, y], -1) - self._middle) * self.box.unit
+        return self.box.to_ground(away)
+
+    def at(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+        """Where places in degrees are on the plane."""
+        return self.plane(*self.box.place(lon, lat))
 
     def flat[G: shapely.Geometry](self, shape: G) -> G:
-        """``shape``, in degrees, on the plane."""
+        """``shape``, on the chart, on the plane."""
         return shapely.transform(shape, lambda points: self.plane(*points.T))
 
-    def degrees(self, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """The longitude and latitude of places on the plane."""
-        places = np.asarray(points, np.float64) / self.degree + self.origin
+    def on_chart(self, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Where places on the plane are on the chart."""
+        away = self.box.to_chart(np.asarray(points, np.float64))
+        places = away / self.box.unit + self._middle
         return places[..., 0], places[..., 1]
 
     def shown(self, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Where the map shows them."""
-        return self.on_map(*self.degrees(points))
+        """Where the photo shows them on the chart."""
+        return self.on_map(*self.on_chart(points))
 
     @cached_property
     def _heights(self) -> tuple[np.ndarray, rasterio.Affine]:
         """The heights around ``box``, and from where they go."""
-        west, south, east, north = self.box.bounds
+        west, south, east, north = self.box.edges
         with rasterio.open(HEIGHTS) as file:
             # Room for what is moved or stands across the edge.
             top, left = (at - 20 for at in file.index(west, north))
@@ -75,13 +82,13 @@ class Terrain:
 
     def ground(self, points: np.ndarray) -> np.ndarray:
         """Metres over the sea of the ground that the renderer draws there."""
-        lon, lat = self.shown(points)
-        found = _sampled(*self._heights, lon, lat)
+        x, y = self.shown(points)
+        found = _sampled(*self._heights, *self.box.lonlat(x, y))
         if self._relief:
             box, fine = self._relief
-            west, south, east, north = box.bounds
-            here = (lon > west) & (lon < east) & (lat > south) & (lat < north)
-            found = np.where(here, _sampled(fine, box.transform, lon, lat), found)
+            left, bottom, right, top = box.bounds
+            here = (x > left) & (x < right) & (y > bottom) & (y < top)
+            found = np.where(here, _sampled(fine, box.transform, x, y), found)
         return np.maximum(found, 0)
 
     @cached_property
@@ -92,7 +99,8 @@ class Terrain:
         """Metres east, up and south from the origin, of places at ``height``
         over the sea."""
         start, axes = self._axes
-        return (_fixed(*self.shown(points), height) - start) @ axes.T
+        places = self.box.lonlat(*self.shown(points))
+        return (_fixed(*places, height) - start) @ axes.T
 
     @cached_property
     def _axes(self) -> tuple[np.ndarray, np.ndarray]:
@@ -106,10 +114,10 @@ class Terrain:
 
 
 def _sampled(
-    heights: np.ndarray, at: rasterio.Affine, lon: np.ndarray, lat: np.ndarray
+    heights: np.ndarray, at: rasterio.Affine, x: np.ndarray, y: np.ndarray
 ) -> np.ndarray:
     # The middle of a cell has its height.
-    cells = (lat - at.f) / at.e - 0.5, (lon - at.c) / at.a - 0.5
+    cells = (y - at.f) / at.e - 0.5, (x - at.c) / at.a - 0.5
     return ndimage.map_coordinates(heights, cells, np.float64, order=1, mode="nearest")
 
 

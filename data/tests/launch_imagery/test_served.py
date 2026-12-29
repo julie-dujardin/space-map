@@ -8,7 +8,7 @@ import pytest
 
 from space_map_data.export.sidecar_io import write_atomic
 from space_map_data.ingest.providers.textures.earth_quarterly import QUARTERS
-from space_map_data.launch_imagery.cap import CapBox
+from space_map_data.launch_imagery.cap import NorthCap
 from space_map_data.launch_imagery.grid import TILE, Box
 from space_map_data.launch_imagery.served import (
     Served,
@@ -401,7 +401,7 @@ class TestCap:
         assert abs(int(shown[100, 100, 0]) - 200) < 4
         assert abs(int(shown[100, 900, 0]) - 60) < 4
         assert abs(int(_tile(root / "9/0/0.webp")[100, 100, 0]) - 40) < 4
-        box = CapBox.of_tiles(9, 0, 0, 0, 0)
+        box = NorthCap.of_tiles(9, 0, 0, 0, 0)
         assert abs(int(served.read(QUARTERS[0], box)[100, 100, 0]) - 60) < 4
 
     def test_has_no_tile_in_common_with_a_site_of_the_map(self, served, tmp_path):

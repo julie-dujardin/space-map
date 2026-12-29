@@ -240,8 +240,8 @@ class TestLidar:
         for row in range(40):
             for column in range(40):
                 place = (
-                    west + (column + 0.5) * box.degrees,
-                    north - (row + 0.5) * box.degrees,
+                    west + (column + 0.5) * box.step,
+                    north - (row + 0.5) * box.step,
                 )
                 roof = 10 <= row < 20 and 10 <= column < 20
                 points.append((*place, 15.0 if roof else 5.0, 6 if roof else 2))
@@ -313,7 +313,7 @@ class TestLidar:
     def test_the_overlap_of_two_strips_is_a_top_and_no_ground(self, tmp_path):
         box = Box(15, AREA.at(15).x0, AREA.at(15).y0, AREA.at(15).x1, AREA.at(15).y1)
         west, _, _, north = box.bounds
-        place = west + 0.5 * box.degrees, north - 0.5 * box.degrees
+        place = west + 0.5 * box.step, north - 0.5 * box.step
         _cloud(tmp_path / "a.laz", [(*place, 5.0, 2), (*place, 15.0, 12)])
         top, low = lidar.cells([tmp_path / "a.laz"], box)
         assert top[0, 0] == pytest.approx(15) and low[0, 0] == pytest.approx(5)
@@ -337,7 +337,10 @@ def test_an_older_cloud_is_for_the_ground_that_the_new_one_lacks():
 
 
 def test_a_height_of_the_photo_is_before_that_of_the_map(tmp_path, monkeypatch):
-    rows = [{"id": "frame", "height": 116.0}, {"id": "other", "height": 7.0}]
+    rows = [
+        {"id": name, "height": height, "geometry": shapely.Point(-80.6, 28.6)}
+        for name, height in (("frame", 116.0), ("other", 7.0))
+    ]
     monkeypatch.setattr(outlines, "read", lambda _path: rows)
     structures = replace(CAPE_CANAVERAL, towers=(), heights=(("frame", 20),))
     found = StructureFiles(structures, tmp_path).outlines("building")
@@ -526,7 +529,7 @@ class TestStructureFiles:
         files = replace(
             files, structures=replace(files.structures, water_towers=towers)
         )
-        monkeypatch.setattr(StructureFiles, "outlines", lambda _self, _kind: [*rows])
+        monkeypatch.setattr(StructureFiles, "_rows", lambda _self, _kind: [*rows])
         mapped, tower, unmapped = files.standing({(9042, 5589)})
         assert mapped == rows[0]
         assert unmapped["id"] == "Unmapped" and unmapped["height"] == 80

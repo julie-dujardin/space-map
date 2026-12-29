@@ -35,9 +35,9 @@ class Draped:
 
     points: np.ndarray
     normals: np.ndarray
-    # The longitudes and the latitudes that its points show.
-    lon: np.ndarray
-    lat: np.ndarray
+    # The places on the chart that its points show.
+    x: np.ndarray
+    y: np.ndarray
     triangles: np.ndarray
 
 
@@ -58,7 +58,7 @@ class Painted:
 class Thing:
     """What a tile has whole or not at all."""
 
-    # Its longitude and latitude on the map.
+    # Where the photo shows it on the chart.
     place: tuple[float, float]
     # Square metres of ground, and metres of height.
     area: float
@@ -250,14 +250,14 @@ def crossed(
 
 def solar_tower(terrain: Terrain, shape: SolarTelescope) -> Polygon:
     """The outline of the tower of a solar telescope."""
-    middle = Point(terrain.plane(*np.array(shape.place)))
+    middle = Point(terrain.at(*np.array(shape.place)))
     square = middle.buffer(shape.width / math.sqrt(2), quad_segs=1)
     return rotate(square, -shape.heading)
 
 
 def solar_tube(terrain: Terrain, foot: float, shape: SolarTelescope) -> list[Painted]:
     """The tube of a solar telescope, and its mirror on the tower."""
-    foot_at = np.array([*terrain.plane(*np.array(shape.place)), foot])
+    foot_at = np.array([*terrain.at(*np.array(shape.place)), foot])
     heading, slope = math.radians(shape.heading), math.radians(shape.slope)
     way = np.array([math.sin(heading), math.cos(heading), 0])
     along = way * math.cos(slope) - (0, 0, math.sin(slope))
@@ -375,7 +375,7 @@ def cone_ring(terrain: Terrain, cone: Cone, share: float) -> np.ndarray:
     turn += math.radians(cone.turn)
     across = cone.foot + share * (cone.top - cone.foot)
     radius = across / 2 / math.cos(math.pi / cone.sides)
-    middle = terrain.plane(*np.array(cone.place)) + share * np.array(cone.over)
+    middle = terrain.at(*np.array(cone.place)) + share * np.array(cone.over)
     return middle + radius * np.column_stack([np.sin(turn), np.cos(turn)])
 
 

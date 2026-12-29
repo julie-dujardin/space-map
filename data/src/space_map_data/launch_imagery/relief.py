@@ -26,7 +26,8 @@ from scipy import ndimage
 from space_map_data.export.sidecar_io import write_atomic
 from space_map_data.ingest.providers.textures import config, patches, tiles
 
-from .grid import Box
+from .cap import RADIUS_M, CapBox, NorthCap, SouthCap
+from .grid import CAP_LAT, Box
 from .structures import lidar
 from .structures.files import Block, block_box
 
@@ -49,13 +50,13 @@ _OWN_DIR = ".sites"
 
 
 def raster(
-    blocks: Sequence[Block], lows: Iterable[np.ndarray]
+    chart: Box, blocks: Sequence[Block], lows: Iterable[np.ndarray]
 ) -> tuple[Box, np.ndarray]:
-    """Metres over the sea of the ground on ``blocks``, and where that is: NaN
+    """Metres over the sea of the ground on ``blocks`` of a chart, and where that is: NaN
     past the survey. ``lows`` are the lowest points of the ground on each block
     (`lidar.cells`), of a finer level."""
-    boxes = [block_box(block, _RASTER_LEVEL) for block in blocks]
-    whole = Box(
+    boxes = [block_box(chart, block, _RASTER_LEVEL) for block in blocks]
+    whole = type(boxes[0])(
         _RASTER_LEVEL,
         min(box.x0 for box in boxes),
         min(box.y0 for box in boxes),
@@ -109,39 +110,32 @@ class Heights:
         out: Path,
     ) -> dict:
         """Write the tiles of a patch to ``out`` and return what the descriptor
-        says of them. ``ground`` is a `raster` on ``box``, which the map shows
-        ``shift`` degrees further east and north."""
+        says of them. ``ground`` is a `raster` on ``box``, which the chart shows
+        ``shift`` of its units further to the right and up."""
         info = self.info
         shutil.rmtree(out, ignore_errors=True)
-        west, south, east, north = box.bounds
-        right, up = shift
-        layer = tiles.Layer(
-            tiles.Region(
-                ground / 1000,
-                west + right,
-                east + right,
-                north + up,
-                south + up,
-                blank=np.nan,
-            ),
-            tiles.Placement(),
-            to_values=np.asarray,
-        )
         builder = patches.PatchBuilder(
             f"{name} ground",
-            self.root,
+            self.root / box.chart,
             info["max_level"],
-            [layer],
-            out,
+            [_layer(ground / 1000, box, shift)],
+            out / box.chart,
             _SIGMA,
             LEVEL,
             _coding(info),
         )
+        # A vertex on the other side takes its heights from the other chart.
+        past = [abs(lat) >= CAP_LAT for lat in (builder.south, builder.north)]
+        if past != 2 * [bool(box.chart)]:
+            raise ValueError(
+                f"{name}: its ground is on both sides of {CAP_LAT} degrees"
+            )
         stats = builder.build()
         x0, x1, y0, y1 = builder.tile_range(LEVEL)
         return {
             "builder": BUILDER,
             "pyramid": info["version"],
+            **({"cap": box.chart} if box.chart else {}),
             "max_level": LEVEL,
             "map_levels": 0,
             "x": [x0, x1],
@@ -157,14 +151,15 @@ class Heights:
 
     def drawn(self, out: Path, patch: dict) -> tuple[Box, np.ndarray]:
         """The finest tiles of a patch in ``out``, as one: metres over the sea."""
+        chart, root = _chart(patch), out / patch.get("cap", "")
         (x0, x1), (y0, y1) = patch["x"], patch["y"]
         coding = _coding(self.info)
-        box = Box.of_tiles(LEVEL, x0, y0, x1, y1)
+        box = chart.of_tiles(LEVEL, x0, y0, x1, y1)
         metres = np.empty(box.shape, np.float32)
         for x in range(x0, x1 + 1):
             for y in range(y0, y1 + 1):
-                pixels = _pixels(out / str(LEVEL) / str(x) / f"{y}.webp")
-                part = Box.of_tiles(LEVEL, x, y, x, y).within(box)
+                pixels = _pixels(root / str(LEVEL) / str(x) / f"{y}.webp")
+                part = chart.of_tiles(LEVEL, x, y, x, y).within(box)
                 metres[part] = coding.unpack(pixels) * 1000
         return box, metres
 
@@ -178,7 +173,7 @@ class Heights:
                 f"{info['version']} is served: build it again"
             )
         for other in _others(info):
-            if not other.get("cap") and _share(info, patch, other):
+            if _share(info, patch, other):
                 raise ValueError(
                     f"the ground of {patch['id']} shares tiles with {other['id']}"
                 )
@@ -235,14 +230,14 @@ class Heights:
         if not others:
             write_atomic(shown, first.read_bytes())
             return
-        level, x, y = int(name.parts[0]), int(name.parts[1]), int(name.stem)
-        tile = Box.of_tiles(level, x, y, x, y)
+        level, x, y = int(name.parts[-3]), int(name.parts[-2]), int(name.stem)
+        tile = _chart(sites[0]).of_tiles(level, x, y, x, y)
         pixels = _pixels(first).copy()
         # Past its own blocks, each site has the map.
         for site, path in zip(sites[1:], others, strict=True):
             theirs = _pixels(path)
             for block in site["blocks"]:
-                part = block_box(tuple(block), level).overlap(tile)
+                part = block_box(tile, tuple(block), level).overlap(tile)
                 if part.x0 < part.x1 and part.y0 < part.y1:
                     pixels[part.within(tile)] = theirs[part.within(tile)]
         out = io.BytesIO()
@@ -275,11 +270,39 @@ def _names(base: int, patch: dict) -> set[Path]:
     (x0, x1), (y0, y1) = patch["x"], patch["y"]
     top = patch["max_level"]
     return {
-        Path(str(level), str(x), f"{y}.webp")
+        Path(patch.get("cap", ""), str(level), str(x), f"{y}.webp")
         for level in range(base + 1, top + 1)
         for x in range(x0 >> top - level, (x1 >> top - level) + 1)
         for y in range(y0 >> top - level, (y1 >> top - level) + 1)
     }
+
+
+def _chart(patch: dict) -> type[Box]:
+    return {"north": NorthCap, "south": SouthCap}.get(patch.get("cap", ""), Box)
+
+
+def _layer(
+    values: np.ndarray, box: Box, shift: tuple[float, float]
+) -> tiles.Layer | tiles.PolarRegionLayer:
+    """``values`` on ``box``, moved by ``shift``, as `PatchBuilder` reads them."""
+    left, bottom, right, top = box.bounds
+    across, up = shift
+    if isinstance(box, CapBox):
+        place = tiles.PolarPlacement(
+            north=box.pole > 0,
+            left_m=left + across,
+            top_m=top + up,
+            step_m=box.step,
+            meridian_deg=-90,
+            scale=1,
+            radius_m=RADIUS_M,
+        )
+        polar = tiles.PolarRegion(values, place, blank=np.nan)
+        return tiles.PolarRegionLayer(polar, to_values=np.asarray)
+    region = tiles.Region(
+        values, left + across, right + across, top + up, bottom + up, blank=np.nan
+    )
+    return tiles.Layer(region, tiles.Placement(), to_values=np.asarray)
 
 
 def _coding(info: dict) -> tiles.HeightCoding:
@@ -290,6 +313,8 @@ def _coding(info: dict) -> tiles.HeightCoding:
 
 def _share(info: dict, a: dict, b: dict) -> bool:
     """Whether two patches have a tile in common."""
+    if a.get("cap") != b.get("cap"):
+        return False
     first = (
         patches.first_range(info["max_level"], p["max_level"], p["x"], p["y"])
         for p in (a, b)

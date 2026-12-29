@@ -118,6 +118,7 @@ class Edges:
     ) -> np.ndarray:
         """The sum for each building of how steep the picture is across its
         edges, with each cell ``moved`` metres east and north."""
+        moved = self.box.to_chart(moved)
         place = (
             self.rows - moved[:, 1] / self.box.metres,
             self.columns + moved[:, 0] / (self.box.metres * self.box.shrink),

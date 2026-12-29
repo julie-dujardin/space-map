@@ -40,7 +40,7 @@ _CUT_DEG = 2e-7
 
 def fetch(client: httpx.Client, box: Box) -> bytes:
     """The buildings that touch ``box``, as GeoJSON, with the ``code`` of each."""
-    west, south, east, north = box.bounds
+    west, south, east, north = box.edges
     (x0, y0), (x1, y1) = _tile(west, north), _tile(east, south)
     pieces: dict[int, list[shapely.Polygon]] = {}
     for y in range(int(y0), int(y1) + 1):

@@ -2,69 +2,57 @@
 
 import math
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
+from typing import ClassVar, Self
 
 import numpy as np
-from rasterio.transform import Affine
 
-from .grid import CAP_LAT, DEGREE_M, TILE, Box
+from .grid import DEGREE_M, TILE, Box
 
 # A cap's sides touch latitude 45°: the tangent of half that colatitude.
 _EDGE = math.tan(math.pi / 8)
-_RADIUS_M = math.degrees(DEGREE_M)
+RADIUS_M = math.degrees(DEGREE_M)
 # From the pole to the middle of a side, on the plane of `crs`.
-_HALF_M = 2 * _RADIUS_M * _EDGE
+_HALF_M = 2 * RADIUS_M * _EDGE
 
 
 @dataclass(frozen=True)
 class CapBox(Box):
-    """A pixel window of a level of a cap, which is 512 * 2**level wide."""
+    """A pixel window of a level of a cap, which is 512 * 2**level wide. Places on it
+    are in metres of the ground at its pole."""
 
-    north: bool = True
+    corner: ClassVar[tuple[float, float]] = (-_HALF_M, _HALF_M)
+    # 1 at the north pole, -1 at the south pole.
+    pole: ClassVar[int]
 
     @classmethod
     def around(
         cls, places: Iterable[tuple[float, float]], metres: float, level: int
-    ) -> CapBox:
-        """The whole tiles with the ground up to ``metres`` from each place,
-        on the cap of their hemisphere."""
-        lon, lat = np.radians(np.array(list(places))).T
-        north = bool(lat[0] > 0)
-        turn = 1 if north else -1
-        half = cls(level, 0, 0, 0, 0, north)._half
-        # A place's distance from the pole, and the pixels in a metre there.
-        reach = np.tan(np.pi / 4 - turn * lat / 2) / _EDGE * half
-        per_metre = half / _HALF_M * 2 / (1 + np.abs(np.sin(lat)))
-        x, y = half + reach * np.cos(lon), half - turn * reach * np.sin(lon)
+    ) -> Self:
+        """The whole tiles with the ground up to ``metres`` from each place."""
+        lon, lat = np.array(list(places)).T
+        plane = cls(level, 0, 0, 0, 0)
+        x, y = plane.pixels(*plane.place(lon, lat))
+        per_metre = 2 / (1 + np.abs(np.sin(np.radians(lat)))) / plane.step
         # The scale changes by less than 1% on the way.
         away = metres * per_metre * 1.01
         first = [int((v - away).min() // TILE) for v in (x, y)]
         last = [int((v + away).max() // TILE) for v in (x, y)]
-        return replace(cls.of_tiles(level, *first, *last), north=north)
+        return cls.of_tiles(level, first[0], first[1], last[0], last[1])
 
     @property
     def chart(self) -> str:
-        return "north" if self.north else "south"
+        return "north" if self.pole > 0 else "south"
 
     @property
     def crs(self) -> str:
         # The pyramid takes the geodetic latitudes as those of a sphere. The
         # prime meridian is to the right.
-        pole = 90 if self.north else -90
-        return f"+proj=stere +lat_0={pole} +lon_0=-90 +R={_RADIUS_M} +no_defs"
+        return f"+proj=stere +lat_0={90 * self.pole} +lon_0=-90 +R={RADIUS_M} +no_defs"
 
     @property
-    def _plane_m(self) -> float:
-        """Size of a pixel on the plane of ``crs``, and on the ground at the
-        pole."""
-        return _HALF_M / self._half
-
-    @property
-    def transform(self) -> Affine:
-        size = self._plane_m
-        return Affine(
-            size, 0, self.x0 * size - _HALF_M, 0, -size, _HALF_M - self.y0 * size
-        )
+    def step(self) -> float:
+        return 4 * _HALF_M / (TILE << self.level)
 
     @property
     def shrink(self) -> float:
@@ -72,46 +60,72 @@ class CapBox(Box):
         return 1.0
 
     @property
-    def metres(self) -> float:
-        """Ground size of a pixel, in the middle."""
-        _, lat = self._degrees_at(
-            np.array((self.x0 + self.x1) / 2), np.array((self.y0 + self.y1) / 2)
-        )
-        return self._plane_m * (1 + math.sin(math.radians(abs(float(lat))))) / 2
+    def unit(self) -> tuple[float, float]:
+        _, lat = self._middle
+        metres = (1 + math.sin(math.radians(abs(lat)))) / 2
+        return metres, metres
 
     @property
-    def bounds(self) -> tuple[float, float, float, float]:
-        """West, south, east, north of the ground along its edge."""
+    def edges(self) -> tuple[float, float, float, float]:
         x = np.linspace(self.x0, self.x1, 65)
         y = np.linspace(self.y0, self.y1, 65)
-        lon, lat = self._degrees_at(
-            np.concatenate([x, x, np.full(65, self.x0), np.full(65, self.x1)]),
-            np.concatenate([np.full(65, self.y0), np.full(65, self.y1), y, y]),
+        lon, lat = self.lonlat(
+            *self.spots(
+                np.concatenate([x, x, np.full(65, self.x0), np.full(65, self.x1)]),
+                np.concatenate([np.full(65, self.y0), np.full(65, self.y1), y, y]),
+            )
         )
         return float(lon.min()), float(lat.min()), float(lon.max()), float(lat.max())
 
     @property
     def whole(self) -> bool:
-        west, south, east, north = self.bounds
+        west, _, east, _ = self.edges
         # Only past the pole or the 180° meridian is it this wide.
-        return min(abs(south), abs(north)) >= CAP_LAT and east - west < 180
+        return east - west < 180
+
+    def place(self, lon: np.ndarray, lat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        away = 2 * RADIUS_M * np.tan(np.radians(90 - self.pole * lat) / 2)
+        angle = np.radians(lon)
+        return away * np.cos(angle), self.pole * away * np.sin(angle)
+
+    def lonlat(self, x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        away = np.degrees(2 * np.arctan(np.hypot(x, y) / (2 * RADIUS_M)))
+        return np.degrees(np.arctan2(self.pole * y, x)), self.pole * (90 - away)
+
+    def to_chart(self, metres: np.ndarray) -> np.ndarray:
+        return metres @ self._axes
+
+    def to_ground(self, metres: np.ndarray) -> np.ndarray:
+        return metres @ self._axes.T
 
     def km_from(self, lon: float, lat: float) -> np.ndarray:
-        turn = 1 if self.north else -1
-        reach = math.tan(math.radians(90 - turn * lat) / 2) / _EDGE * self._half
-        angle = math.radians(lon)
-        x = self._half + reach * math.cos(angle) - self.x0
-        y = self._half - turn * reach * math.sin(angle) - self.y0
+        x, y = self.pixels(*self.place(np.array(lon), np.array(lat)))
         rows, columns = np.ogrid[: self.shape[0], : self.shape[1]]
-        return np.hypot(columns + 0.5 - x, rows + 0.5 - y) * self.metres / 1000
+        away = np.hypot(columns + 0.5 - (x - self.x0), rows + 0.5 - (y - self.y0))
+        return away * self.metres / 1000
 
     @property
-    def _half(self) -> float:
-        """Pixels from the pole to a side of the cap."""
-        return (TILE << (self.level - 1)) / 2
+    def _middle(self) -> tuple[float, float]:
+        """The longitude and the latitude."""
+        left, bottom, right, top = self.bounds
+        lon, lat = self.lonlat(
+            np.array((left + right) / 2), np.array((bottom + top) / 2)
+        )
+        return float(lon), float(lat)
 
-    def _degrees_at(self, x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, ...]:
-        right, up = x / self._half - 1, 1 - y / self._half
-        turn = 1 if self.north else -1
-        away = np.degrees(2 * np.arctan(np.hypot(right, up) * _EDGE))
-        return np.degrees(np.arctan2(turn * up, right)), turn * (90 - away)
+    @property
+    def _axes(self) -> np.ndarray:
+        """East and north in its middle, each to the right and up."""
+        angle = math.radians(self._middle[0])
+        cos, sin = math.cos(angle), math.sin(angle)
+        return np.array([[-sin, self.pole * cos], [-self.pole * cos, -sin]])
+
+
+@dataclass(frozen=True)
+class NorthCap(CapBox):
+    pole: ClassVar[int] = 1
+
+
+@dataclass(frozen=True)
+class SouthCap(CapBox):
+    pole: ClassVar[int] = -1

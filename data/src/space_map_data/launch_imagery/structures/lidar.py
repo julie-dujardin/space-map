@@ -121,7 +121,7 @@ def listing(
         return {"dataset": dataset, "nodes": _sheets(client, dataset, ground)}
     root = f"{_BUCKET}/{dataset}"
     bounds = json.loads(fetched(client, f"{root}/ept.json"))["bounds"]
-    wide = _tree([shapely.box(*box.bounds) for box in ground])
+    wide = _tree([shapely.box(*box.edges) for box in ground])
     fine = _tree(shapely.buffer(built, _BESIDE_DEG))
     counts: dict[str, int] = {}
     found, todo = [], ["0-0-0-0"]
@@ -205,7 +205,7 @@ def _named(dataset: str, box: Box) -> list[str]:
 def nodes_over(listed: dict, box: Box) -> list[str]:
     """Those of a `listing` that can have points on ``box``."""
     if "places" in listed:
-        here, places = shapely.box(*box.bounds), listed["places"]
+        here, places = shapely.box(*box.edges), listed["places"]
         return [
             node
             for node in listed["nodes"]
@@ -215,7 +215,7 @@ def nodes_over(listed: dict, box: Box) -> list[str]:
         return product.over(listed["nodes"], box)
     if "dataset" in listed:
         return sorted({*listed["nodes"]}.intersection(_named(listed["dataset"], box)))
-    ground = _tree([shapely.box(*box.bounds)])
+    ground = _tree([shapely.box(*box.edges)])
     squares = [_square(listed["bounds"], node) for node in listed["nodes"]]
     return [listed["nodes"][index] for index in np.unique(ground.query(squares)[0])]
 
@@ -241,8 +241,8 @@ def _tree(shapes: Sequence[shapely.Geometry] | np.ndarray) -> shapely.STRtree:
 def points(
     files: Iterable[Path], box: Box
 ) -> Iterator[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
-    """The points on ``box`` that are no noise, some at a time: the longitude and
-    the latitude, the metres over the sea, and whether each is of the ground."""
+    """The points on ``box`` that are no noise, some at a time: their places on its
+    chart, the metres over the sea, and whether each is of the ground."""
     west, south, east, north = box.bounds
     for path in files:
         # The folder has the name of the cloud.
@@ -251,9 +251,9 @@ def points(
         with laspy.open(path) as file:
             said = None if product.bare else file.header.parse_crs()
             crs = said or product.crs
-            to_degrees = Transformer.from_crs(crs, box.crs, always_xy=True)
-            # To bring all of a file to degrees takes ten times as long as to read it.
-            left, bottom, right, top = to_degrees.transform_bounds(
+            to_chart = Transformer.from_crs(crs, box.crs, always_xy=True)
+            # To bring all of a file to the chart takes ten times as long as to read it.
+            left, bottom, right, top = to_chart.transform_bounds(
                 *box.bounds, direction=TransformDirection.INVERSE
             )
             room = _ROOM * max(right - left, top - bottom)
@@ -261,14 +261,14 @@ def points(
                 x, y = np.asarray(part.x), np.asarray(part.y)
                 near = (x > left - room) & (x < right + room)
                 part = part[near & (y > bottom - room) & (y < top + room)]
-                lon, lat = to_degrees.transform(np.asarray(part.x), part.y)
+                x, y = to_chart.transform(np.asarray(part.x), part.y)
                 kind = np.asarray(part.classification)
-                keep = (lat > south) & (lat <= north) & ~np.isin(kind, product.noise)
-                keep &= (lon >= west) & (lon < east)
+                keep = (y > south) & (y <= north) & ~np.isin(kind, product.noise)
+                keep &= (x >= west) & (x < east)
                 height = np.asarray(part.z, np.float32)
                 yield (
-                    lon[keep],
-                    lat[keep],
+                    x[keep],
+                    y[keep],
                     height[keep],
                     np.isin(kind[keep], product.ground),
                 )
@@ -280,13 +280,11 @@ def cells(files: Iterable[Path], box: Box) -> np.ndarray:
     top = np.full(box.shape, -np.inf, np.float32)
     low = np.full(box.shape, np.inf, np.float32)
     west, _, _, north = box.bounds
-    for lon, lat, height, ground in points(files, box):
+    for x, y, height, ground in points(files, box):
         # The rounding of a place on the edge can take it past the last cell.
         column, row = (
-            np.floor(off / box.degrees).astype(np.int64).clip(0, side - 1)
-            for off, side in zip(
-                (lon - west, north - lat), box.shape[::-1], strict=True
-            )
+            np.floor(off / box.step).astype(np.int64).clip(0, side - 1)
+            for off, side in zip((x - west, north - y), box.shape[::-1], strict=True)
         )
         np.maximum.at(top, (row, column), height)
         np.minimum.at(low, (row[ground], column[ground]), height[ground])

@@ -45,7 +45,7 @@ def days_of(time: datetime) -> float:
 def fetch(client: httpx.Client, seams: Seams, box: Box) -> bytes:
     """The parts of a mosaic that touch ``box``, as GeoJSON in degrees."""
     query = {
-        "geometry": ",".join(map(str, box.bounds)),
+        "geometry": ",".join(map(str, box.edges)),
         "geometryType": "esriGeometryEnvelope",
         "inSR": 4326,
         "outSR": 4326,

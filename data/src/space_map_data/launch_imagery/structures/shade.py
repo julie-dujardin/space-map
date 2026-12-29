@@ -28,8 +28,7 @@ def lying(
     solid: np.ndarray, owner: np.ndarray, lean: np.ndarray, box: Box
 ) -> np.ndarray:
     """Cells to the east and to the south that each roof lies from its place."""
-    cells = lean / (box.metres * box.shrink, -box.metres)
-    return (cells[np.maximum(owner, 0)] * solid[..., None]).astype(np.float32)
+    return (box.cells(lean)[np.maximum(owner, 0)] * solid[..., None]).astype(np.float32)
 
 
 def righted(
@@ -73,7 +72,7 @@ def covered(
     out = np.zeros(solid.shape, np.float32)
     whose = np.full(solid.shape, -1, np.int32)
     for number, (down, across), heights in _parts(solid, owner):
-        x, y = lean[number] / (box.metres * box.shrink, -box.metres)
+        x, y = box.cells(lean[number])
         # Less than a cell of ground for each step, so that nothing is left out.
         step = min(1, 0.75 / max(np.hypot(x, y), 0.01))
         foot, most = 0.0, heights.max()

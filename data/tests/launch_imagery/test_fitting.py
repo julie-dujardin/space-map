@@ -34,7 +34,7 @@ def moved(monkeypatch):
     def cells(_files: object, box: Box) -> np.ndarray:
         west, _, _, north = box.bounds
         rows, columns = np.indices(box.shape) + 0.5
-        lon, lat = west + columns * box.degrees, north - rows * box.degrees
+        lon, lat = west + columns * box.step, north - rows * box.step
         roof = np.zeros(box.shape, bool)
         for house in (HOUSE, SHED):
             roof |= shapely.contains_xy(house, lon, lat)
@@ -46,7 +46,9 @@ def moved(monkeypatch):
 
     monkeypatch.setattr(lidar, "cells", cells)
     known = SimpleNamespace(moved=(("known", 1, 1),), traced=(("drawn", ()),))
-    files: Any = SimpleNamespace(structures=known, lidar=lambda _box: [[]])
+    files: Any = SimpleNamespace(
+        structures=known, mapped=Box(0, 0, 0, 0, 0), lidar=lambda _box: [[]]
+    )
 
     def fit(*outlines: shapely.Polygon, **extra) -> list[tuple[float, float]]:
         rows = [
@@ -111,7 +113,7 @@ class TestFitted:
 class TestHoled:
     def _offices(self, dome: shapely.Polygon, *, domed: bool = True) -> Any:
         rows = [{"geometry": HOUSE}, {"geometry": dome, "domed": domed}]
-        offices, kept = (row["geometry"] for row in fitting._holed(rows))
+        offices, kept = (row["geometry"] for row in fitting._holed(rows, DEGREE_M))
         assert kept == dome
         return offices
 

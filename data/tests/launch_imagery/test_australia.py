@@ -49,8 +49,8 @@ def test_puts_each_tile_of_the_photo_on_the_ground_it_shows():
     assert colour.shape == (4, *box.shape)
     row = box.shape[0] * 3 // 4
     columns = np.arange(0, box.shape[1], 100)
-    lon = west + (columns + 0.5) * box.degrees
-    lat = np.full(lon.shape, north - (row + 0.5) * box.degrees)
+    lon = west + (columns + 0.5) * box.step
+    lat = np.full(lon.shape, north - (row + 0.5) * box.step)
     eastings, _ = to_grid.transform(lon, lat)
     expected = (eastings - middle[0]) / 10 + 128
     assert np.abs(colour[0, row, columns] - expected).max() < 2

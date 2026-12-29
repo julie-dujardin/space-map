@@ -139,6 +139,7 @@ class _Fit:
         metres off its foot for a metre of height."""
         edges, box, cells = self.edges, self.edges.box, self.cells
         height = edges.height[cells]
+        east, north = box.to_chart(np.array([east, north]))
         columns = edges.columns[cells] + height * east / (box.metres * box.shrink)
         rows = edges.rows[cells] - height * north / box.metres
         # OpenCV takes no more than 32767 columns.

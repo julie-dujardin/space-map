@@ -14,6 +14,7 @@ import shapely
 from PIL import Image
 from rasterio.transform import from_origin
 
+from space_map_data.launch_imagery.cap import NorthCap, SouthCap
 from space_map_data.launch_imagery.grid import Box
 from space_map_data.launch_imagery.sites import (
     _NGS_2026,
@@ -83,7 +84,7 @@ GREEN = (80, 110, 70)
 def _square(row: int, column: int, side: int) -> shapely.Polygon:
     """Some cells of the survey, in degrees."""
     west, _, _, north = CELLS.bounds
-    x, y, across = (value * CELLS.degrees for value in (column, row, side))
+    x, y, across = (value * CELLS.step for value in (column, row, side))
     return shapely.box(west + x, north - y - across, west + x + across, north - y)
 
 
@@ -127,7 +128,7 @@ class _Site(SimpleNamespace):
             newer=np.zeros(len(buildings), bool),
             renewed=np.zeros(len(buildings), bool),
             shaded=np.zeros(len(buildings), bool),
-            sources=SimpleNamespace(structures=files),
+            sources=SimpleNamespace(structures=files, wide=MAPPED),
             surveyed={BLOCK},
             mapped={BLOCK},
             terrain=Terrain(MAPPED, self.on_map),
@@ -148,7 +149,7 @@ class _Site(SimpleNamespace):
     @staticmethod
     def on_map(lon: np.ndarray, lat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         east, south = SHIFT
-        return lon + east * PIXEL.degrees, lat - south * PIXEL.degrees
+        return lon + east * PIXEL.step, lat - south * PIXEL.step
 
 
 # A flight from the east, that sees the east walls.
@@ -162,6 +163,7 @@ class _Survey(SimpleNamespace):
     """The same of a window."""
 
     _cells = Survey._cells
+    _loose = Survey._loose
     dishes = property(Survey.dishes.func)
 
     def __init__(self, buildings=(), works=(), **structures) -> None:
@@ -210,11 +212,10 @@ class _Survey(SimpleNamespace):
         return there
 
 
-@pytest.fixture(autouse=True)
-def ground(tmp_path, monkeypatch) -> None:
-    """Heights that rise by 1 m for each cell to the south, from 2 m."""
-    west, _, _, north = MAPPED.grown(8_000).bounds
-    path = tmp_path / "heights.tif"
+def _write_heights(path: Path, box: Box) -> None:
+    """Heights that rise by 1 m for each cell to the south, from 2 m, over ``box`` and
+    around it."""
+    west, _, _, north = box.grown(8_000).bounds
     rows = 2 + np.arange(400, dtype=np.float32)
     with rasterio.open(
         path,
@@ -228,6 +229,12 @@ def ground(tmp_path, monkeypatch) -> None:
         transform=from_origin(west, north, 1 / 1200, 1 / 1200),
     ) as file:
         file.write(np.repeat(rows[:, None], 400, 1), 1)
+
+
+@pytest.fixture(autouse=True)
+def ground(tmp_path, monkeypatch) -> None:
+    path = tmp_path / "heights.tif"
+    _write_heights(path, MAPPED)
     monkeypatch.setattr(terrain, "HEIGHTS", path)
 
 
@@ -240,6 +247,42 @@ def _facing(points: np.ndarray, triangles: np.ndarray) -> np.ndarray:
     a, b, c = np.moveaxis(points[triangles], 1, 0)
     out = np.cross(b - a, c - a)
     return out / np.linalg.norm(out, axis=1)[:, None]
+
+
+KIRUNA = np.array(20.41), np.array(67.84)
+
+
+@pytest.mark.parametrize("cap", [NorthCap, SouthCap])
+class TestTerrainOfACap:
+    """The chart is turned by the longitude, and the plane is not."""
+
+    PLACES = np.array([(0, 0), (900, 0), (0, 900), (-700, 400)], np.float64)
+
+    @pytest.fixture
+    def polar(self, cap, tmp_path, monkeypatch) -> Terrain:
+        middle = (20.41, 67.84 * cap.pole)
+        box = cap.around([middle], 1500, 14)
+        path = tmp_path / "cap.tif"
+        _write_heights(path, Box.over(14, *middle, *middle))
+        monkeypatch.setattr(terrain, "HEIGHTS", path)
+        return Terrain(box, lambda x, y: (x, y))
+
+    def test_the_plane_is_metres_east_and_north(self, polar):
+        east, up, south = polar.placed(self.PLACES, 0).T
+        assert np.allclose(np.stack([east, -south], -1), self.PLACES, atol=1)
+        assert np.abs(up).max() < 0.1
+
+    def test_a_place_in_degrees_is_the_same_place(self, polar):
+        chart = np.stack(polar.on_chart(self.PLACES))
+        assert np.allclose(polar.plane(*chart), self.PLACES)
+        assert np.allclose(polar.at(*polar.box.lonlat(*chart)), self.PLACES)
+
+    def test_the_ground_is_that_of_its_latitude(self, polar):
+        places = np.array([(0.0, 0.0), (0.0, 700.0)])
+        _, lat = polar.box.lonlat(*polar.on_chart(places))
+        with rasterio.open(terrain.HEIGHTS) as file:
+            rows = (file.transform.f - lat) / -file.transform.e - 0.5
+        assert np.allclose(polar.ground(places), 2 + rows, atol=0.01)
 
 
 class TestTerrain:
@@ -261,7 +304,7 @@ class TestTerrain:
         flat = Terrain(MAPPED, lambda lon, lat: (lon, lat))
         spot = np.array([(30.0, 70.0)])
         rises = land.ground(spot) - flat.ground(spot)
-        assert rises == pytest.approx(SHIFT[1] * PIXEL.degrees * 1200, rel=1e-3)
+        assert rises == pytest.approx(SHIFT[1] * PIXEL.step * 1200, rel=1e-3)
 
     def test_finer_ground_replaces_that_of_the_map(self, land):
         lon, lat = land.origin
@@ -503,9 +546,12 @@ class TestBuildings:
         survey.site.shaded[1] = True
         things = self._things(survey, land)
         assert [thing.casts for thing in things] == [True, False]
-        names = [mesh.name for mesh in tiles._meshes(16, (0, 0), None, things)]
+        names = [
+            mesh.name
+            for mesh in tiles._meshes(Box.of_tiles(16, 0, 0, 0, 0), None, things)
+        ]
         assert names == ["walls", "frames"]
-        both = tiles._meshes(16, (0, 0), None, things[:1] * 2)
+        both = tiles._meshes(Box.of_tiles(16, 0, 0, 0, 0), None, things[:1] * 2)
         assert [mesh.name for mesh in both] == ["walls"]
 
     def test_only_what_the_photo_has_no_shadow_of_casts_one(self, land):
@@ -546,7 +592,8 @@ class TestBuildings:
         assert {round(thing.area) for thing in things} == {round(land.flat(wide).area)}
         covered = 0
         for part, place in ((p, one.place) for one in things for p in one.draped):
-            tiles.photo_places(16, tiles.tile_of(16, *place), part.lon, part.lat)
+            x, y = tiles.tile_of(MAPPED, 16, *place)
+            tiles.photo_places(MAPPED.of_tiles(16, x, y, x, y), part.x, part.y)
             a, b, c = np.moveaxis(part.points[part.triangles], 1, 0)
             covered += np.linalg.norm(np.cross(b - a, c - a), axis=1).sum() / 2
         assert covered == pytest.approx(land.flat(wide).area, rel=0.01)
@@ -581,7 +628,7 @@ class TestTelescopes:
         points += flat.bounds[:2]
         far = np.hypot(*(points - flat.centroid.coords[0]).T)
         up = 112 + np.sqrt(np.maximum(64 - far**2, 0))
-        cloud = [(*land.degrees(points), up, np.zeros(len(up), bool))]
+        cloud = [(*land.on_chart(points), up, np.zeros(len(up), bool))]
         monkeypatch.setattr(lidar, "points", lambda _files, _box: iter(cloud))
 
         def made(*, domes: bool, outline: shapely.Polygon = hall) -> _Survey:
@@ -640,7 +687,7 @@ class TestTelescopes:
     ):
         middle = land.flat(_square(200, 200, 60)).centroid
         round_one = shapely.transform(
-            middle.buffer(radius), lambda points: np.stack(land.degrees(points), -1)
+            middle.buffer(radius), lambda points: np.stack(land.on_chart(points), -1)
         )
         (dome,) = self._things(observatory(domes=True, outline=round_one), land)
         assert dome.height == pytest.approx(20, abs=0.3)
@@ -652,7 +699,7 @@ class TestTelescopes:
     def test_a_known_dome_needs_no_search_of_the_site(self, land, observatory):
         middle = land.flat(_square(200, 200, 60)).centroid
         round_one = shapely.transform(
-            middle.buffer(8), lambda points: np.stack(land.degrees(points), -1)
+            middle.buffer(8), lambda points: np.stack(land.on_chart(points), -1)
         )
         survey = observatory(domes=False, outline=round_one)
         survey.site.buildings[0]["domed"] = True
@@ -722,7 +769,7 @@ class TestTelescopes:
             assert np.linalg.norm(low[:, None] - walls, axis=2).min(1).max() < 0.02
 
     def test_a_cone_can_be_turned(self, land):
-        cone = Cone("id", land.degrees(np.zeros(2)), 4, 20, 6, 2, 40, turn=30)
+        cone = Cone("id", land.on_chart(np.zeros(2)), 4, 20, 6, 2, 40, turn=30)
         first, *_ = cone_ring(land, cone, 0) - land.plane(*cone.place)
         # The corner after the side that faces 30 degrees.
         assert np.degrees(np.arctan2(*first)) == pytest.approx(75)
@@ -960,10 +1007,10 @@ class TestTrees:
     def test_show_the_crowns_beside_their_feet(self, survey, land):
         parts = [part for _, part in Trees(survey, land).tiles(16)]
         west, _, _, _ = CELLS.bounds
-        lon = np.concatenate([part.lon for part in parts])
+        lon = np.concatenate([part.x for part in parts])
         x = np.concatenate([part.points[:, 0] for part in parts])
         feet = land.placed(land.plane(np.array([west]), np.array([28.6])), 0)[0, 0]
-        shown = (lon - west) / CELLS.degrees * CELLS.metres * CELLS.shrink
+        shown = (lon - west) / CELLS.step * CELLS.metres * CELLS.shrink
         east = SHIFT[0] * PIXEL.metres * PIXEL.shrink
         leans = shown - (x - feet) - east
         assert leans.max() == pytest.approx(5, abs=0.6)
@@ -971,7 +1018,7 @@ class TestTrees:
 
     def test_lean_as_their_own_crowns_say(self, survey, land):
         def shown() -> np.ndarray:
-            return np.concatenate([p.lon for _, p in Trees(survey, land).tiles(16)])
+            return np.concatenate([p.x for _, p in Trees(survey, land).tiles(16)])
 
         before = shown()
         west, _, east, _ = CELLS.bounds
@@ -979,14 +1026,14 @@ class TestTrees:
         first = replace(structures.flights[0], crowns=((west, -0.2), (east, -0.2)))
         survey.site.structures = replace(structures, flights=(first,))
         # From half a metre east to a fifth of one west, for each of the 10 metres.
-        moved = (shown() - before) / CELLS.degrees * CELLS.metres * CELLS.shrink
+        moved = (shown() - before) / CELLS.step * CELLS.metres * CELLS.shrink
         assert moved.min() == pytest.approx(-7, abs=0.6)
 
     def test_without_lidar_they_lie_where_the_model_has_them(self, survey, land):
-        leaning = np.concatenate([p.lon for _, p in Trees(survey, land).tiles(16)])
+        leaning = np.concatenate([p.x for _, p in Trees(survey, land).tiles(16)])
         survey.site.structures = replace(survey.site.structures, lidar=None)
-        upright = np.concatenate([p.lon for _, p in Trees(survey, land).tiles(16)])
-        east_m = (leaning - upright) / CELLS.degrees * CELLS.metres * CELLS.shrink
+        upright = np.concatenate([p.x for _, p in Trees(survey, land).tiles(16)])
+        east_m = (leaning - upright) / CELLS.step * CELLS.metres * CELLS.shrink
         assert east_m.max() == pytest.approx(5, abs=0.6)
 
     def test_a_dish_in_the_lidar_is_none(self, survey, land):
@@ -1005,22 +1052,35 @@ class TestTrees:
 
 class TestPhotoPlaces:
     def test_packs_the_tile_and_its_neighbours(self):
-        west, south, east, north = Box.of_tiles(16, 36168, 22356, 36168, 22356).bounds
+        tile = Box.of_tiles(16, 36168, 22356, 36168, 22356)
+        west, south, east, north = tile.bounds
         lon = np.array([west, east, west - (east - west)])
         lat = np.array([north, south, south - (north - south)])
-        places = tiles.photo_places(16, (36168, 22356), lon, lat)
+        places = tiles.photo_places(tile, lon, lat)
         assert np.allclose(places, [(1 / 3, 1 / 3), (2 / 3, 2 / 3), (0, 1)])
 
+    def test_a_place_on_a_cap_is_in_its_tile_there(self):
+        x, y = map(float, NorthCap(0, 0, 0, 1, 1).place(*KIRUNA))
+        column, row = tiles.tile_of(NorthCap(14, 0, 0, 1, 1), 16, x, y)
+        tile = NorthCap.of_tiles(16, column, row, column, row)
+        left, bottom, right, top = tile.bounds
+        assert left < x < right and bottom < y < top
+        places = tiles.photo_places(tile, np.array([left, x]), np.array([top, y]))
+        assert np.allclose(places[0], 1 / 3)
+        share = (x - left) / (right - left), (top - y) / (top - bottom)
+        assert np.allclose(places[1] * 3 - 1, share)
+
     def test_refuses_what_reaches_further(self):
-        with pytest.raises(ValueError, match="16/36168/22356"):
-            tiles.photo_places(16, (36168, 22356), np.array([0.0]), np.array([0.0]))
+        tile = Box.of_tiles(16, 36168, 22356, 36168, 22356)
+        with pytest.raises(ValueError, match="reaches past its neighbour"):
+            tiles.photo_places(tile, np.array([0.0]), np.array([0.0]))
 
 
 class TestStandingOn:
     """Which tiles are written, and what is on them."""
 
     WEST, SOUTH, _, NORTH = MAPPED.bounds
-    TILE = MAPPED.at(16).degrees * 1024
+    TILE = MAPPED.at(16).step * 1024
 
     def _thing(self, column: float, height: float, picture=False) -> Thing:
         """In a tile of level 16, counted from the corner of one of level 14."""
@@ -1035,7 +1095,7 @@ class TestStandingOn:
         """How many things each tile of a level has."""
         out = {}
         for (level, _, _), found in sorted(
-            tiles.standing_on(things, grown, placed).items()
+            tiles.standing_on(MAPPED, things, grown, placed).items()
         ):
             out.setdefault(level, []).append(len(found))
         return out
@@ -1048,7 +1108,7 @@ class TestStandingOn:
         }
 
     def test_a_model_has_a_tile_at_every_level_though_it_stands_alone(self):
-        tile = tiles.tile_of(16, *self._thing(0.5, 0).place)
+        tile = tiles.tile_of(MAPPED, 16, *self._thing(0.5, 0).place)
         placed = [(16, *tile)]
         assert self._levels([], placed=placed) == {13: [0], 14: [0], 15: [0], 16: [0]}
 
@@ -1065,7 +1125,7 @@ class TestStandingOn:
     )
     def test_trees_and_models_keep_what_is_under_them(self, column, grown, placed):
         things = [self._thing(0.5, 40), self._thing(1.5, 40)]
-        spot = {(16, *tiles.tile_of(16, *self._thing(column, 1).place))}
+        spot = {(16, *tiles.tile_of(MAPPED, 16, *self._thing(column, 1).place))}
         above = {13: [2], 14: [2], 15: [2]}
         assert self._levels(things, grown=spot) == above | grown
         assert self._levels(things, placed=spot) == above | placed
@@ -1181,7 +1241,7 @@ class TestCut:
         east = _Survey(site.buildings)
         east.site, east.block = site, (BLOCK[0] + 1, BLOCK[1])
         west, _, _, _ = CELLS.bounds
-        join = west + 2048 * CELLS.degrees
+        join = west + 2048 * CELLS.step
         middles = np.array([row["geometry"].centroid.x for row in site.buildings])
         survey.own, east.own = middles < join, middles >= join
         east.box = Box(15, CELLS.x1 - 8, CELLS.y0, CELLS.x1 + 2048, CELLS.y1)

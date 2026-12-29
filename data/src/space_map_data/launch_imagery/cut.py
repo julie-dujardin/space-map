@@ -11,7 +11,7 @@ import os
 import shutil
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 from pathlib import Path
 
@@ -102,7 +102,7 @@ class Cutter:
         self, block: tuple[int, int]
     ) -> tuple[Counter[tuple[int, str]], list[str]]:
         cv2.setNumThreads(1)
-        tile = Box.of_tiles(BLOCK_LEVEL, *block, *block)
+        tile = self.sources.wide.of_tiles(BLOCK_LEVEL, *block, *block)
         box = tile.at(self.sources.photo.level)
         edge = tile.at(self.sources.photo.edge_level).grown(water.SHARP_MARGIN)
         picture = None
@@ -173,7 +173,7 @@ class Cutter:
         counts: Counter[tuple[int, str]] = Counter()
         for path in folder.glob("*/*/*.webp"):
             name = path.relative_to(folder)
-            target = frame(self.out, quarter) / name
+            target = frame(self.out, quarter, tile.chart) / name
             target.parent.mkdir(parents=True, exist_ok=True)
             # A stopped build can have left one.
             target.unlink(missing_ok=True)
@@ -192,7 +192,13 @@ class Cutter:
 def _before(box: Box, shift: Iterable[int]) -> Box:
     """Where ``box`` was before a photo moved."""
     east, south = (int(v) for v in shift)
-    return Box(box.level, box.x0 - east, box.y0 - south, box.x1 - east, box.y1 - south)
+    return replace(
+        box,
+        x0=box.x0 - east,
+        y0=box.y0 - south,
+        x1=box.x1 - east,
+        y1=box.y1 - south,
+    )
 
 
 def _drawn(

@@ -35,7 +35,7 @@ def _client(answer) -> httpx.Client:
     ],
 )
 def test_a_place_in_new_zealand_is_on_its_sheet(lon, lat, scale, sheet):
-    degrees = Box(20, 0, 0, 1, 1).degrees
+    degrees = Box(20, 0, 0, 1, 1).step
     x, y = int((lon + 180) / degrees), int((90 - lat) / degrees)
     assert aerial.nz_sheets(Box(20, x, y, x + 1, y + 1), scale) == [sheet]
 
@@ -406,7 +406,7 @@ def test_a_photo_without_infrared_has_its_alpha_last(tmp_path, monkeypatch):
         count=4,
         dtype="uint8",
         crs="EPSG:4326",
-        transform=from_origin(west, north, MAHIA.degrees * 2, MAHIA.degrees * 2),
+        transform=from_origin(west, north, MAHIA.step * 2, MAHIA.step * 2),
         photometric="RGB",
         alpha="yes",
     ) as file:
@@ -428,9 +428,9 @@ def test_a_square_of_the_ngs_has_the_name_of_its_north_west_corner():
     side = 1 / aerial._NGS_SIDE
     west, north = -97.175, 26.0
     box = SimpleNamespace(
-        bounds=(west + side / 4, north - side / 2, west + side * 1.5, north - side / 4)
+        edges=(west + side / 4, north - side / 2, west + side * 1.5, north - side / 4)
     )
-    assert aerial.ngs_squares(box) == ["0971030w260000n", "0970945w260000n"]  # ty: ignore[invalid-argument-type] -- only its bounds are read
+    assert aerial.ngs_squares(box) == ["0971030w260000n", "0970945w260000n"]  # ty: ignore[invalid-argument-type] -- only its edges are read
 
 
 def test_an_infrared_that_says_it_is_alpha_is_a_band(tmp_path):

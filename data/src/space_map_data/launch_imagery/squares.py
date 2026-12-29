@@ -131,7 +131,7 @@ class Product:
     def files(self, client: httpx.Client, *ground: Box) -> list[File]:
         """Those on ``ground``, of every year."""
         squares = set().union(*map(self.squares, ground))
-        west, south, east, north = zip(*(box.bounds for box in ground), strict=True)
+        west, south, east, north = zip(*(box.edges for box in ground), strict=True)
         bounds = min(west), min(south), max(east), max(north)
         found = {}
         for url in self.links(client, bounds):
@@ -307,6 +307,9 @@ def _estonia(
             )
         url = f"{_MAARUUM}&plugin_act=otsing&andmetyyp={kind}&kaardiruut={sheet}"
         page = fetched(client, url).decode()
+        # An error comes with a 200 too, and would be a hole.
+        if not re.search(rf"f={sheet}_|(File|Map sheet) not found", page):
+            raise DownloadError(f"{url} did not list its files: {page[:200]}")
         for file, day in re.findall(rf"f=({sheet}_{name})", page):
             yield f"{url}&dl=1&f={file}#{x}_{y}_{day}"
 

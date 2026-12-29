@@ -3,6 +3,7 @@ filled, and its sea in the tone of the map."""
 
 import warnings
 from collections.abc import Mapping
+from dataclasses import replace
 
 import cv2
 import numpy as np
@@ -59,7 +60,7 @@ def is_water(colour: np.ndarray, infrared: np.ndarray) -> np.ndarray:
 def noon_sun(quarter: str, box: Box) -> float:
     """Height of the sun at noon over ``box`` in the middle of ``quarter``, in
     degrees."""
-    _, south, _, north = box.bounds
+    _, south, _, north = box.edges
     return 90 - abs((south + north) / 2 - _SUN_LAT[quarter[-2:]])
 
 
@@ -70,7 +71,7 @@ def has_high_sun(quarter: str, box: Box) -> bool:
 
 
 def can_snow(box: Box) -> bool:
-    _, south, _, north = box.bounds
+    _, south, _, north = box.edges
     return max(-south, north) >= _SNOW_LAT
 
 
@@ -252,8 +253,12 @@ def ground(
             )
             colours = to_srgb(values / 10000)
             if unseen.any():
-                part = Box(
-                    box.level, box.x0 + x0, box.y0 + y0, box.x0 + x1, box.y0 + y1
+                part = replace(
+                    box,
+                    x0=box.x0 + x0,
+                    y0=box.y0 + y0,
+                    x1=box.x0 + x1,
+                    y1=box.y0 + y1,
                 )
                 colours[unseen] = enlarged(served[..., :3], coarse, part)[unseen]
             inner = np.s_[top - y0 : top - y0 + _BLOCK, left - x0 : left - x0 + _BLOCK]

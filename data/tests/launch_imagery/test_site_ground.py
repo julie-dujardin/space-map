@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from space_map_data.launch_imagery.cap import NorthCap, SouthCap
 from space_map_data.launch_imagery.grid import TILE, Box
 from space_map_data.launch_imagery.relief import (
     LEVEL,
@@ -21,24 +22,27 @@ from space_map_data.launch_imagery.structures.files import Block, block_box
 # Metres over the sea: the map has treetops and no bowl.
 MAP_M, LAND_M, BOWL_M = 320.0, 300.0, 70.0
 BASE = 8
+MAP = Box(0, 0, 0, 0, 0)
 BLOCKS = [(x, y) for x in range(10305, 10308) for y in range(6520, 6523)]
 # On the same tile of level 9, and of level 12.
 BESIDE = [(x + 3, y) for x, y in BLOCKS]
 
 
-def _lows(blocks: list[Block], middle: Block) -> list[np.ndarray]:
+def _lows(blocks: list[Block], middle: Block, chart: Box = MAP) -> list[np.ndarray]:
     """Flat land, with a bowl of 150 m around the middle of a block."""
-    box = block_box(middle, 14)
-    west, south, east, north = box.bounds
+    box = block_box(chart, middle, 14)
+    left, bottom, right, top = box.bounds
+    x, y = np.array((left + right) / 2), np.array((bottom + top) / 2)
+    lon, lat = (float(at) for at in box.lonlat(x, y))
     lows = []
     for block in blocks:
-        away = block_box(block, 14).km_from((west + east) / 2, (south + north) / 2)
+        away = block_box(chart, block, 14).km_from(lon, lat)
         lows.append((LAND_M - BOWL_M * (away < 0.15)).astype(np.float32))
     return lows
 
 
 def _patch(heights: Heights, name: str, blocks: list[Block], out: Path) -> dict:
-    box, metres = raster(blocks, _lows(blocks, blocks[4]))
+    box, metres = raster(MAP, blocks, _lows(blocks, blocks[4]))
     says = {"id": name, "version": f"{name}-1", "blocks": blocks}
     return says | heights.build(name, metres, box, (0, 0), out)
 
@@ -107,7 +111,7 @@ def _install(served: Served, *names: str) -> None:
 
 def _metres(heights: Heights, block: Block, level: int) -> np.ndarray:
     """The served heights on a block."""
-    box = block_box(block, level)
+    box = block_box(MAP, block, level)
     [x, _, y, _] = np.array(box.tiles())[[0, 2, 1, 3]]
     with Image.open(heights.root / str(level) / str(x) / f"{y}.webp") as tile:
         pixels = np.asarray(tile.convert("RGB"))
@@ -126,17 +130,17 @@ class TestRaster:
         # A lake of 400 m, and a side that was not flown.
         lows[4][300:700, 300:700] = np.inf
         lows[0][:, :600] = np.inf
-        box, ground = raster(BLOCKS, lows)
-        lake = ground[block_box(BLOCKS[4], box.level).within(box)]
-        side = ground[block_box(BLOCKS[0], box.level).within(box)]
+        box, ground = raster(MAP, BLOCKS, lows)
+        lake = ground[block_box(MAP, BLOCKS[4], box.level).within(box)]
+        side = ground[block_box(MAP, BLOCKS[0], box.level).within(box)]
         assert np.isfinite(lake).all()
         assert np.isnan(side[:400, :200]).all()
         assert np.isfinite(side[:, 300:]).all()
 
     def test_has_nothing_past_its_blocks(self):
         blocks = [BLOCKS[0], BLOCKS[4]]
-        box, ground = raster(blocks, _lows(blocks, BLOCKS[4]))
-        assert np.isnan(ground[block_box(BLOCKS[1], box.level).within(box)]).all()
+        box, ground = raster(MAP, blocks, _lows(blocks, BLOCKS[4]))
+        assert np.isnan(ground[block_box(MAP, BLOCKS[1], box.level).within(box)]).all()
 
 
 class TestHeights:
@@ -147,13 +151,13 @@ class TestHeights:
         )
         patch = json.loads((built / "a/ground.json").read_text())
         box, metres = heights.drawn(built / "a" / GROUND, patch)
-        middle = metres[block_box(BLOCKS[4], LEVEL).within(box)]
+        middle = metres[block_box(MAP, BLOCKS[4], LEVEL).within(box)]
         # Its land is as high as the map, and the rest is from the lidar but for
         # what the blur has of the bowl.
         assert middle[10, 10] == pytest.approx(MAP_M, abs=2)
         assert middle[10, 10] - middle[128, 128] == pytest.approx(BOWL_M, abs=2)
         # Without a step at the edge.
-        edge = metres[block_box(BLOCKS[0], LEVEL).within(box)]
+        edge = metres[block_box(MAP, BLOCKS[0], LEVEL).within(box)]
         assert np.abs(edge[:, 0] - MAP_M).max() < 0.5
         assert np.abs(np.diff(edge, axis=1)).max() < 1
 
@@ -194,6 +198,61 @@ class TestHeights:
         heights.descriptor.write_text(json.dumps(info | {"version": "newer"}))
         with pytest.raises(ValueError, match="build it again"):
             _install(served, "a")
+
+
+@pytest.mark.parametrize("cap", [NorthCap, SouthCap])
+def test_a_bowl_on_a_cap_is_in_its_place(cap, tmp_path):
+    info = {
+        "version": "map",
+        "max_level": BASE,
+        "displacement_bias_km": -0.4,
+        "displacement_scale_km": 9.0,
+    }
+    heights = Heights(tmp_path / "heights", tmp_path / "metadata.json")
+    heights.descriptor.write_text(json.dumps(info))
+    middle = cap.around([(20.41, 67.84 * cap.pole)], 1, 14)
+    x, y, _, _ = middle.tiles()
+    blocks = [(x + i, y + j) for j in (-1, 0, 1) for i in (-1, 0, 1)]
+    pixels = _coding(info).pack(np.full((TILE, TILE), MAP_M / 1000))
+    left, top, _, _ = middle.at(BASE).tiles()
+    for column in range(left - 1, left + 2):
+        folder = heights.root / middle.chart / str(BASE) / str(column)
+        folder.mkdir(parents=True)
+        for row in range(top - 1, top + 2):
+            Image.fromarray(pixels).save(folder / f"{row}.webp", lossless=True)
+    box, metres = raster(middle, blocks, _lows(blocks, blocks[4], middle))
+    # Two pixels to the right and three up, so that a flip shows.
+    shift = 2 * box.step, 3 * box.step
+    says = heights.build("a", metres, box, shift, tmp_path / "out")
+    patch = {"id": "a", "version": "a-1", "blocks": blocks, **says}
+    drawn, metres = heights.drawn(tmp_path / "out", patch)
+    assert patch["cap"] == drawn.chart == middle.chart
+    low = np.argwhere(metres < metres.min() + BOWL_M / 2).mean(0) + 0.5
+    wanted = np.array([middle.y0 + middle.y1, middle.x0 + middle.x1]) / 2
+    wanted = wanted / 2 ** (14 - LEVEL) - (drawn.y0, drawn.x0) + (-3 / 2, 2 / 2)
+    assert np.allclose(low, wanted, atol=0.3)
+    aside = heights.aside("a")
+    shutil.copytree(tmp_path / "out", aside)
+    heights.settle(["a"], patch)
+    assert (heights.root / middle.chart / str(LEVEL)).exists()
+    assert not (heights.root / str(LEVEL)).exists()
+    heights.settle(["a"], None)
+    assert not [*(heights.root / middle.chart / str(LEVEL)).rglob("*.webp")]
+
+
+def test_refuses_ground_on_both_sides_of_the_charts(tmp_path):
+    heights = Heights(tmp_path / "heights", tmp_path / "metadata.json")
+    info = {
+        "version": "map",
+        "max_level": BASE,
+        "displacement_bias_km": -0.4,
+        "displacement_scale_km": 9.0,
+    }
+    heights.descriptor.write_text(json.dumps(info))
+    box = Box.over(13, 20, 59.99, 20.02, 60.01)
+    ground = np.zeros(box.shape, np.float32)
+    with pytest.raises(ValueError, match="both sides of 60"):
+        heights.build("a", ground, box, (0, 0), tmp_path / "out")
 
 
 class TestServed:

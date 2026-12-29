@@ -20,7 +20,7 @@ from space_map_data.constants.earth_sats.launch_sites import (
 )
 from space_map_data.utils.paths import SOURCES_POSITION_DIR
 
-from .cap import CapBox
+from .cap import NorthCap, SouthCap
 from .grid import CAP_LAT, DEGREE_M, TILE, Box, shrunk
 from .structures.config import (
     ALGONQUIN,
@@ -1442,7 +1442,7 @@ def _shares(site: ImagerySite, others: list[ImagerySite]) -> str | None:
 def _refused(box: Box) -> str | None:
     """Why the ground of a site cannot be a patch."""
     if not box.whole:
-        return "not whole on one chart"
+        return "not in one piece on its chart"
     x0, y0, x1, y1 = box.tiles()
     if (count := (x1 - x0 + 1) * (y1 - y0 + 1)) > _MAX_TILES:
         return f"{count} tiles are too many"
@@ -1450,12 +1450,12 @@ def _refused(box: Box) -> str | None:
 
 
 def _ground(places: Sequence[tuple[float, float]]) -> Box:
-    """The whole tiles of the first level around ``places``, on the chart that
-    the globe shows there."""
+    """The whole tiles of the first level around ``places``, on their chart."""
     coarse = WIDE_LEVELS[0]
     if min(abs(lat) for _, lat in places) >= CAP_LAT:
-        return CapBox.around(places, _WIDE_KM * 1000, coarse)
-    degrees = Box(coarse, 0, 0, 1, 1).degrees * TILE
+        cap = NorthCap if places[0][1] > 0 else SouthCap
+        return cap.around(places, _WIDE_KM * 1000, coarse)
+    degrees = Box(coarse, 0, 0, 1, 1).step * TILE
     north_south = _WIDE_KM * 1000 / DEGREE_M
     columns, rows = [], []
     for lon, lat in places:
@@ -1559,7 +1559,7 @@ class Plan:
 
         step = BLOCK_LEVEL - PHOTO_LEVEL
         x, y = touched(fine) >> step
-        box = Box.of_tiles(PHOTO_LEVEL, x.min(), y.min(), x.max(), y.max())
+        box = wide.of_tiles(PHOTO_LEVEL, x.min(), y.min(), x.max(), y.max())
         spans: dict[int, tuple[int, int]] = {}
         for column, row in touched(cv2.dilate(fine, np.ones((5, 5)))).T.tolist():
             if x.min() <= column >> step <= x.max() and (

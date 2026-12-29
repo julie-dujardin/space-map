@@ -2,7 +2,7 @@
 
 import math
 from dataclasses import dataclass, replace
-from typing import Self
+from typing import ClassVar, Self
 
 import cv2
 import numpy as np
@@ -17,15 +17,20 @@ from space_map_data.ingest.providers.textures.encoding import (
 
 # Metres of a degree of latitude.
 DEGREE_M = 111320
-# Up to the first latitude the globe always draws the map, and from the second
-# on always a cap. Between them it can draw either (`cameraChart` of the
-# frontend).
-MAP_LAT, CAP_LAT = 58.0, 62.0
+# The latitude from which a site is on a cap. Near a site the globe draws its chart
+# (`cameraChart` of the frontend), and vertices take their heights by this latitude.
+CAP_LAT = 60.0
 
 
 @dataclass(frozen=True)
 class Box:
-    """A pixel window of a level, whose map is 2048 * 2**level wide."""
+    """A pixel window of a level of a chart: here of the map, 2048 * 2**level wide.
+
+    Places on a chart are in the units of its ``crs``: longitudes and latitudes on
+    the map. Its class is the chart, so `of_tiles` and `over` of a box stay on it."""
+
+    # The place of the corner that the pixels are counted from.
+    corner: ClassVar[tuple[float, float]] = (-180, 90)
 
     level: int
     x0: int
@@ -40,16 +45,18 @@ class Box:
 
     @classmethod
     def over(
-        cls, level: int, west: float, south: float, east: float, north: float
+        cls, level: int, left: float, bottom: float, right: float, top: float
     ) -> Self:
-        """The whole pixels that some ground touches."""
-        degrees = 360 / (2 * TILE << level)
+        """The whole pixels that some places on the chart touch."""
+        columns, rows = cls(level, 0, 0, 0, 0).pixels(
+            np.array([left, right]), np.array([top, bottom])
+        )
         return cls(
             level,
-            math.floor((west + 180) / degrees),
-            math.floor((90 - north) / degrees),
-            math.ceil((east + 180) / degrees),
-            math.ceil((90 - south) / degrees),
+            math.floor(columns[0]),
+            math.floor(rows[0]),
+            math.ceil(columns[1]),
+            math.ceil(rows[1]),
         )
 
     @property
@@ -62,13 +69,19 @@ class Box:
         return "EPSG:4326"
 
     @property
-    def degrees(self) -> float:
+    def step(self) -> float:
+        """Size of a pixel on the chart."""
         return 360 / (2 * TILE << self.level)
 
     @property
+    def unit(self) -> tuple[float, float]:
+        """Metres on the ground of a unit of the chart, to the right and up."""
+        return DEGREE_M * self.shrink, DEGREE_M
+
+    @property
     def metres(self) -> float:
-        """Ground size of a pixel from north to south."""
-        return self.degrees * DEGREE_M
+        """Ground size of a pixel from its top to its foot."""
+        return self.step * self.unit[1]
 
     @property
     def shape(self) -> tuple[int, int]:
@@ -76,18 +89,24 @@ class Box:
 
     @property
     def bounds(self) -> tuple[float, float, float, float]:
-        """West, south, east, north."""
+        """Left, bottom, right and top on the chart."""
+        left, top = self.corner
         return (
-            self.x0 * self.degrees - 180,
-            90 - self.y1 * self.degrees,
-            self.x1 * self.degrees - 180,
-            90 - self.y0 * self.degrees,
+            self.x0 * self.step + left,
+            top - self.y1 * self.step,
+            self.x1 * self.step + left,
+            top - self.y0 * self.step,
         )
 
     @property
+    def edges(self) -> tuple[float, float, float, float]:
+        """West, south, east and north of its ground, in degrees."""
+        return self.bounds
+
+    @property
     def transform(self) -> Affine:
-        west, _, _, north = self.bounds
-        return Affine(self.degrees, 0, west, 0, -self.degrees, north)
+        left, _, _, top = self.bounds
+        return Affine(self.step, 0, left, 0, -self.step, top)
 
     @property
     def shrink(self) -> float:
@@ -97,15 +116,47 @@ class Box:
 
     @property
     def whole(self) -> bool:
-        """Whether the globe always shows all its ground on its chart."""
-        west, south, east, north = self.bounds
-        return max(-south, north) <= MAP_LAT and west >= -180 and east <= 180
+        """Whether its chart has all its ground in one piece."""
+        west, _, east, _ = self.bounds
+        return west >= -180 and east <= 180
+
+    def spots(
+        self, columns: np.ndarray, rows: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Where on the chart some pixels of the level are, counted from its corner."""
+        left, top = self.corner
+        return columns * self.step + left, top - rows * self.step
+
+    def pixels(self, x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The columns and the rows of `spots`."""
+        left, top = self.corner
+        return (x - left) / self.step, (top - y) / self.step
+
+    def place(self, lon: np.ndarray, lat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Where the chart has places in degrees."""
+        return lon, lat
+
+    def lonlat(self, x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The longitudes and the latitudes of places on the chart."""
+        return x, y
+
+    def to_chart(self, metres: np.ndarray) -> np.ndarray:
+        """Metres east and north, as metres to the right and up."""
+        return metres
+
+    def to_ground(self, metres: np.ndarray) -> np.ndarray:
+        """Metres to the right and up, as metres east and north."""
+        return metres
+
+    def cells(self, metres: np.ndarray) -> np.ndarray:
+        """Metres east and north, as pixels to the right and down."""
+        return self.to_chart(metres) / (self.metres * self.shrink, -self.metres)
 
     def km_from(self, lon: float, lat: float) -> np.ndarray:
         """How far each pixel is from a place."""
         west, _, _, north = self.bounds
-        east = west + (np.arange(self.shape[1]) + 0.5) * self.degrees - lon
-        up = north - (np.arange(self.shape[0]) + 0.5) * self.degrees - lat
+        east = west + (np.arange(self.shape[1]) + 0.5) * self.step - lon
+        up = north - (np.arange(self.shape[0]) + 0.5) * self.step - lat
         return np.hypot(east[None] * self.shrink, up[:, None]) * DEGREE_M / 1000
 
     def at(self, level: int) -> Box:
