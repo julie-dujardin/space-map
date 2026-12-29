@@ -108,10 +108,14 @@ def merged(rows: list[dict], own: list[dict]) -> list[dict]:
         if floors and not row["num_floors"]:
             row = row | {"num_floors": max(floors)}
         out.append(row)
-    mapped = shapely.union_all([row["geometry"] for row in rows])
-    shapes = [row["geometry"] for row in own]
-    shared = shapely.area(shapely.intersection(shapes, mapped)) / shapely.area(shapes)
-    return out + [row for row, share in zip(own, shared, strict=True) if share < _SAME]
+    mapped = shapely.STRtree([row["geometry"] for row in rows])
+    for row in own:
+        shape = row["geometry"]
+        # The union of a whole city would take hours.
+        near = mapped.geometries.take(mapped.query(shape, predicate="intersects"))
+        if shape.intersection(shapely.union_all(near)).area < _SAME * shape.area:
+            out.append(row)
+    return out
 
 
 def _tile(lon: float, lat: float) -> tuple[float, float]:
@@ -129,7 +133,9 @@ def _place(x: float, y: float) -> tuple[float, float]:
 def _joined(shapes: list[shapely.Polygon]) -> list[shapely.Polygon]:
     """The shapes that tiles cut, whole again."""
     wide = shapely.buffer(shapes, _CUT_DEG, join_style="mitre")
-    whole = shapely.union_all(wide).buffer(-_CUT_DEG, join_style="mitre")
+    # One by one: all at once takes most of an hour in a city.
+    parts = shapely.get_parts(shapely.union_all(wide))
+    whole = shapely.buffer(parts, -_CUT_DEG, join_style="mitre")
     return [part for part in shapely.get_parts(whole).tolist() if part.area]
 
 
