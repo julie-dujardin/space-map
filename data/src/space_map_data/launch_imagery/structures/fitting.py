@@ -64,7 +64,8 @@ class _Search:
         if not own.any():
             return 0, 0, 0
         free = self.roof
-        if near := [shape for shape in taken if shape.intersects(self._ground)]:
+        ground = self._ground
+        if near := [shape for shape in taken if shape.intersects(ground)]:
             there = rasterize(near, self.box.shape, transform=transform) > 0
             free = np.where(there, 0, free)
         light = np.fft.rfft2(free)
