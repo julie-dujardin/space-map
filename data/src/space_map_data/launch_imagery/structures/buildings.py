@@ -29,6 +29,7 @@ from .shapes import (
     Thing,
     cone_faces,
     cone_ring,
+    crossed,
     cupola,
     framework,
     polygons,
@@ -246,11 +247,13 @@ class Buildings:
         thing = self._thing(middle, shape.area, height)
         thing.casts = not self.survey.site.shaded[number]
         foot = self._foot(middle)
-        if isinstance(tower, Tower):
-            parts = framework(self.terrain, shape, foot, height, tower)
-        else:
-            at = shapely.get_coordinates(middle)[0]
+        at = shapely.get_coordinates(middle)[0]
+        if isinstance(tower, WaterTower):
             parts = water_tower(self.terrain, at, foot, height, tower)
+        elif tower.cross:
+            parts = crossed(self.terrain, at, foot, tower.cross)
+        else:
+            parts = framework(self.terrain, shape, foot, height, tower)
         thing.painted += parts
         self._found["towers"] += 1
         return thing

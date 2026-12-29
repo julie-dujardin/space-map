@@ -24,6 +24,7 @@ from .cap import CapBox
 from .grid import CAP_LAT, DEGREE_M, TILE, Box, shrunk
 from .structures.config import (
     APACHE_POINT,
+    ARECIBO,
     CAPE_CANAVERAL,
     GREEN_BANK,
     HALEAKALA,
@@ -809,6 +810,17 @@ _WITHOUT_PAD = (
         _naip(2024, 16, 0.3, ("Q2",)),
         VLA,
         near_km=1.5,
+    ),
+    ImagerySite(
+        "arecibo",
+        "Arecibo Observatory",
+        (
+            # The dish of 305 m and that of 12 m.
+            (-66.75270, 18.34422),
+            (-66.75157, 18.34833),
+        ),
+        _naip(2022, 16, 0.3, ("Q4",)),
+        ARECIBO,
     ),
 )
 

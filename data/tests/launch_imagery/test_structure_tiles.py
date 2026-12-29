@@ -32,6 +32,7 @@ from space_map_data.launch_imagery.structures.buildings import (
 )
 from space_map_data.launch_imagery.structures.config import (
     Cone,
+    Cross,
     Deck,
     Flight,
     Model,
@@ -53,6 +54,7 @@ from space_map_data.launch_imagery.structures.shapes import (
     Painted,
     Thing,
     beams,
+    crossed,
     framework,
     roof,
     sides,
@@ -312,6 +314,24 @@ class TestShapes:
         assert np.ptp(points[:, 0]) < 3
         assert sum(len(part.triangles) for part in parts) < 10_000
 
+    def test_a_tower_of_concrete_has_shorter_arms_at_each_step(self, land):
+        cross = Cross(30, 2, ((6, 20), (4, 40)), slab=(16, 3))
+        parts = crossed(land, np.array((50, 10)), 0, cross)
+        middle = land.placed(np.array([(50, 10)]), 0)[0]
+        for part in parts:
+            facing = _facing(part.points, part.triangles)
+            normals = part.normals[part.triangles[:, 0]]
+            assert np.allclose(facing, normals, atol=0.02)
+        lids = [part.points - middle for part in parts[1::2]]
+        assert [lid[:, 1].mean() for lid in lids] == pytest.approx([3, 20, 40], abs=0.1)
+        heading = np.radians(30)
+        along = [lid[:, [0, 2]] @ (np.sin(heading), -np.cos(heading)) for lid in lids]
+        assert [one.max() for one in along] == pytest.approx([8, 6, 4], abs=0.15)
+        # Each step goes on from the one below.
+        assert [part.points[:, 1].min() for part in parts[2::2]] == pytest.approx(
+            [middle[1] + 3, middle[1] + 20], abs=0.1
+        )
+
     @pytest.mark.parametrize("pillar", [False, True])
     def test_a_water_tower_has_its_tank_on_legs_or_on_a_pillar(self, land, pillar):
         tower = WaterTower("id", 40, tank=26, pillar=pillar)
@@ -395,6 +415,13 @@ class TestBuildings:
             for thing in (plain, tapers)
         ]
         assert tops[1] - tops[0] == pytest.approx(30, abs=1)
+
+    def test_a_tower_can_be_a_cross_of_concrete(self, land):
+        cross = Cross(0, 2, ((6, 20), (4, 40)), slab=(16, 3))
+        tower = Tower("id", 40, cross=cross)
+        survey = _Survey([_row(_square(-300, -300, 20))], towers=(tower,))
+        (thing,) = self._things(survey, land)
+        assert thing.height == 40 and not thing.draped and len(thing.painted) == 6
 
     def test_a_tower_can_have_a_height_that_the_map_lacks(self, land):
         rows = [_row(_square(-300, -300, 20), height=12)]

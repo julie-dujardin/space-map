@@ -105,6 +105,7 @@ _LATER = {
     "pictured",
     "tip",
     "stood",
+    "cross",
 }
 
 

@@ -9,10 +9,10 @@ import numpy as np
 import shapely
 from PIL import Image
 from shapely import Point, Polygon
-from shapely.affinity import rotate
+from shapely.affinity import rotate, translate
 
 from ..grid import to_linear
-from .config import Cone, SolarTelescope, Tower, WaterTower
+from .config import Cone, Cross, SolarTelescope, Tower, WaterTower
 from .domes import Dome
 from .terrain import Terrain
 
@@ -75,6 +75,7 @@ def paint(red: float, green: float, blue: float) -> np.ndarray:
 
 
 STEEL, WHITE = paint(0.55, 0.55, 0.55), paint(0.82, 0.82, 0.8)
+CONCRETE = paint(0.8, 0.78, 0.74)
 _MAST = paint(0.8, 0.8, 0.8)
 
 
@@ -215,6 +216,35 @@ def framework(
     if tower.mast:
         top = np.array([*middle, foot + height])
         out.append(beams(terrain, top, top + (0, 0, tower.mast), 1.5, _MAST))
+    return out
+
+
+def crossed(
+    terrain: Terrain, middle: np.ndarray, foot: float, cross: Cross
+) -> list[Painted]:
+    """A tower of concrete with four arms, on its slab."""
+    across, low = cross.slab
+    octagon = Point(middle).buffer(across / 2 / math.cos(math.pi / 8), quad_segs=2)
+    parts = [(rotate(octagon, 22.5), -_SUNK_M, low)]
+    for reach, top in cross.steps:
+        arm = shapely.box(-reach, -cross.arm / 2, reach, cross.arm / 2)
+        arms = arm | rotate(arm, 90, origin=(0, 0))
+        parts.append((translate(arms, *middle), low, top))
+        low = top
+    out = []
+    for shape, low, top in parts:
+        turned = rotate(shape, -cross.heading, origin=tuple(middle))
+        outline = shapely.geometry.polygon.orient(turned)
+        walls = [
+            _wall(
+                terrain, np.stack(edge), np.full(2, foot + low), np.full(2, foot + top)
+            )
+            for edge in pairwise(shapely.get_coordinates(outline))
+        ]
+        points, normals = (np.concatenate(part) for part in zip(*walls, strict=True))
+        out.append(Painted(points, normals, CONCRETE, _quads(len(walls))))
+        lid = roof(terrain, outline, lambda at, up=foot + top: np.full(len(at), up))
+        out.append(Painted(lid.points, lid.normals, CONCRETE, lid.triangles))
     return out
 
 

@@ -62,8 +62,23 @@ class Flight:
 
 
 @dataclass(frozen=True)
+class Cross:
+    """A tower of concrete with four arms, which get shorter at each of its steps."""
+
+    # Where one of its arms points, in degrees from north to east.
+    heading: float
+    # Metres across its arms.
+    arm: float
+    # From its foot up: metres from its middle to the ends of the arms, and over its
+    # foot to their top.
+    steps: tuple[tuple[float, float], ...]
+    # Metres across and to the top of the slab with eight sides that it stands on.
+    slab: tuple[float, float]
+
+
+@dataclass(frozen=True)
 class Tower:
-    """A frame of steel beams."""
+    """A frame of steel beams, or a ``cross``."""
 
     # Its name or its id in Overture.
     building: str
@@ -78,6 +93,7 @@ class Tower:
     mast: float = 0
     # The first year that it stood in.
     since: int = 0
+    cross: Cross | None = None
 
     def has(self, row: dict) -> bool:
         """Whether it is a building of the outlines."""
@@ -1503,4 +1519,120 @@ VLA = Structures(
         for lon, lat in arm[places]
     ),
     fitted=True,
+)
+
+ARECIBO = Structures(
+    # Of 2018, when the platform still hung over the dish.
+    lidar="USGS_LPC_PR_PRVI_D_2018",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 10304, 6518, 10311, 6525),
+    flights=(
+        Flight(
+            2022,
+            day="2022-10-18",
+            # The sun at 9:21 there, from the shadows of the towers.
+            shadows=((-66.7527, 18.3442, -1.06, 0.61),),
+            # From the steps of the towers.
+            leans=(
+                ("Tower 12", 0, -0.2),
+                ("Tower 4", 0, 0.17),
+                ("Tower 8", 0, 0.18),
+            ),
+        ),
+    ),
+    # The steps are those of the lidar, up to where the photo shows that the towers
+    # broke when the platform fell.
+    towers=(
+        Tower(
+            "Tower 12",
+            height=60.5,
+            foot=(-66.7525954, 18.3461443, 7.8),
+            cross=Cross(
+                heading=3,
+                arm=2.2,
+                steps=((3.9, 22.5), (3, 41.5), (2.2, 60.5)),
+                slab=(13, 3.5),
+            ),
+        ),
+        Tower(
+            "Tower 4",
+            height=60.8,
+            foot=(-66.7509960, 18.3431750, 7.8),
+            cross=Cross(
+                heading=34.5,
+                arm=2.2,
+                steps=((3.9, 22.8), (2.9, 41.8), (2.2, 60.8)),
+                slab=(13, 3.8),
+            ),
+        ),
+        Tower(
+            "Tower 8",
+            height=78.3,
+            foot=(-66.7544877, 18.3433362, 11.4),
+            cross=Cross(
+                heading=-26,
+                arm=2.2,
+                steps=((5.7, 22.3), (4.7, 41), (3.8, 59.8), (2.9, 78.3)),
+                slab=(16, 3.8),
+            ),
+        ),
+    ),
+    bare=(
+        "987384da-2e1c-48ee-8e28-2c336e176686",  # what is left of the dish
+        "04b9b17c-2835-494e-88cd-62c9fb0a346b",  # the dish of 12 m
+        # The slabs of the towers.
+        "ca04d2eb-ffe1-40b8-aa30-f91f94ffd381",
+        "64940787-9e1b-4df1-ba62-6e4bb96796a2",
+        "80487c8a-5d02-473d-a61b-99ed1208c65e",
+        "7bd109cc-23ea-4506-8763-1df5574664be",  # a part of the offices again
+        # Trees, where the photo and the lidar have no building.
+        "20177a41-5037-4c73-abc4-7c423002ce96",
+        "5b52bb8f-956c-496d-9730-f7ee4419e141",
+        "609e110a-dfe5-4986-a06a-651935c3a5aa",
+        "76afde6e-e287-40ea-9b44-3234044a1377",
+        "91d615e1-6db0-40b1-9ab3-c7570fb08199",
+        "c62d2a70-a2b4-468b-8745-8ba8d76d7dbd",
+    ),
+    # A narrow roof that the search takes for the trees beside it.
+    moved=(("3a2dbb52-2f4a-49ac-a8a0-23059cd205b2", 0.5, -0.5),),
+    # The dish of 12 m, with the place from the lidar and the pose from the photo.
+    models=(
+        Model(
+            _DSN_34M,
+            lon=-66.751566,
+            lat=18.348325,
+            height=None,
+            heading=206,
+            scale=12 / 34,
+            tip=60,
+        ),
+    ),
+    stood=(
+        Stood(2022, -66.7525954, 18.3461443, across=9, height=61),
+        Stood(2022, -66.7509960, 18.3431750, across=9, height=61),
+        Stood(2022, -66.7544877, 18.3433362, across=12, height=79),
+        Stood(2022, -66.751578, 18.348300, across=14, height=11),
+        # The dish and the platform, in the lidar alone.
+        Stood(2018, -66.752695, 18.344222, across=314, height=170),
+        # Where its cables, and the way to it, hung as low as trees.
+        *(
+            Stood(2018, lon, lat, across=across, height=40)
+            for lon, lat, across in (
+                (-66.755014, 18.343075, 18),
+                (-66.755234, 18.342919, 15),
+                (-66.755320, 18.342890, 14),
+                (-66.752522, 18.346739, 11),
+                (-66.752742, 18.345820, 13),
+                (-66.752742, 18.345920, 13),
+                (-66.750776, 18.343032, 6),
+                (-66.750626, 18.342954, 6),
+                (-66.750524, 18.342874, 6),
+                (-66.750182, 18.342638, 13),
+            )
+        ),
+    ),
+    tree_m=40,
+    fitted=True,
+    hilly=True,
 )
