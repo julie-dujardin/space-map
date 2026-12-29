@@ -40,6 +40,7 @@ from .structures.config import (
     MASSEYS,
     MAUNAKEA,
     MCDONALD,
+    MONT_MEGANTIC,
     MOUNT_GRAHAM,
     MOUNT_LEMMON,
     MOUNT_STROMLO,
@@ -975,6 +976,13 @@ _WITHOUT_PAD = (
         ),
         _naip(2025, 16, 0.6, ("Q3",)),
         MOUNT_LEMMON,
+    ),
+    ImagerySite(
+        "mont-megantic",
+        "Mont-Mégantic Observatory",
+        ((-71.1527, 45.45575),),
+        _ESTRIE_2023,
+        MONT_MEGANTIC,
     ),
     ImagerySite(
         "snolab",

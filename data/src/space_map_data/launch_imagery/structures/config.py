@@ -2365,6 +2365,59 @@ MOUNT_LEMMON = Structures(
     hilly=True,
 )
 
+# The domes of the 1.6 m telescope and of the public observatory. Each stands in the
+# middle of a wider base: a round one and one with eight sides.
+_OMM, _ASTROLAB = (-71.152671, 45.455758), (-71.149271, 45.455665)
+
+MONT_MEGANTIC = Structures(
+    lidar="hrdem_GrandMtl",
+    area=(Box.of_tiles(14, 9906, 4053, 9908, 4055),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 9903, 4051, 9912, 4057),
+    flights=(
+        Flight(
+            2023,
+            # That of the whole sheet which begins 200 m south of the dome. Its own
+            # sheet has 8 and 9 May too.
+            day="2023-05-06",
+            # From the domes of the lidar to those of the photo.
+            leans=(
+                ("901e26ca-c836-4e86-9c30-5011a430a463", -0.07, 0.11),
+                ("2c04c82d-b5b0-4b10-9675-30117bd966b3", -0.07, 0.11),
+            ),
+            # That of the dome. The sun at 8:35 there.
+            shadows=((-71.1527, 45.4558, -1.61, 0.24),),
+        ),
+    ),
+    moved=(
+        ("901e26ca-c836-4e86-9c30-5011a430a463", 0, 0, 13.2),
+        ("2c04c82d-b5b0-4b10-9675-30117bd966b3", 0, 0, 6.6),
+    ),
+    traced=(
+        (
+            "901e26ca-c836-4e86-9c30-5011a430a463",
+            tuple(_behind(*_OMM, turn, 9.5) for turn in range(0, 360, 15)),
+        ),
+        (
+            "2c04c82d-b5b0-4b10-9675-30117bd966b3",
+            tuple(_behind(*_ASTROLAB, turn + 22.5, 5.8) for turn in range(0, 360, 45)),
+        ),
+    ),
+    annexed=(
+        "901e26ca-c836-4e86-9c30-5011a430a463",
+        "2c04c82d-b5b0-4b10-9675-30117bd966b3",
+    ),
+    # The wires of a power line, which the surface model has as a wall.
+    stood=tuple(
+        Stood(2018, -71.15039 + step * 6.34e-5, 45.455838 + step * 6.2e-6, 6, 12)
+        for step in range(22)
+    ),
+    tree_m=32,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
+
 SNOLAB = Structures(
     lidar="ON_Sudbury_UTM17_2023",
     area=(Box.of_tiles(14, 8993, 3961, 8995, 3963),),
