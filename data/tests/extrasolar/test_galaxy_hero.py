@@ -113,13 +113,14 @@ def test_a_hero_is_cut_to_the_images_edge(tmp_path):
     assert side == pytest.approx(SIDE / 2 - 5, abs=1)
 
 
-def test_saturated_pixels_take_their_brightest_neighbours(tmp_path):
+def test_a_masked_core_is_white_and_a_capped_edge_the_sky(tmp_path):
     y, x = np.mgrid[0:SIDE, 0:SIDE]
     r = np.full((SIDE, SIDE), 0.01) + np.exp(-np.hypot(x - 300, y - 300) * PIXEL / 10)
     bits = np.zeros((SIDE, SIDE), int)
-    # A capped core 40 pixels wide: a bright star's, at the galaxy's centre.
-    r[280:320, 280:320] = 10.0
-    bits[280:320, 280:320] = 0x8
+    # A core 40 pixels wide that every exposure masks (ALLMASK_R), so it
+    # holds no light: a bright star's, at the galaxy's centre.
+    r[280:320, 280:320] = 0.0
+    bits[280:320, 280:320] = 0x40
     # A capped row along the bottom edge, among the sky.
     r[0:2, :] = 10.0
     bits[0:2, :] = 0x4
@@ -130,6 +131,20 @@ def test_saturated_pixels_take_their_brightest_neighbours(tmp_path):
     # The image is north up: its bottom rows are the last.
     edge = picture[-1].astype(int)
     assert edge.max() < 60
+
+
+@pytest.mark.parametrize("rows", [slice(3, 6), slice(6, 9)])
+def test_a_patch_and_its_fringe_take_the_light_about_them_smoothly(rows):
+    # Red rises from west to east; a patch of noise (at the south edge, or
+    # not) with a blue fringe pixel beside it.
+    rgb = np.full((9, 9, 3), 0.5, np.float32)
+    rgb[..., 0] = np.linspace(0.1, 0.9, 9)
+    expected = rgb.copy()
+    rgb[rows, 3:6] = (1.0, 0.0, 0.2)
+    rgb[rows.start + 1, 2] = (0.0, 0.0, 1.0)
+    holes = np.zeros((9, 9), bool)
+    holes[rows, 3:6] = True
+    assert hero._filled(rgb, holes) == pytest.approx(expected, abs=1e-6)
 
 
 @pytest.mark.parametrize("turn", [0.0, 35.0])
