@@ -2099,7 +2099,7 @@ WHIPPLE = Structures(
 
 CANBERRA_DSCC = Structures(
     lidar="ACT2015",
-    area=(Box.of_tiles(14, 29943, 11413, 29945, 11415),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 29940, 11410, 29948, 11418),
     flights=(
@@ -2175,7 +2175,7 @@ CANBERRA_DSCC = Structures(
 
 HONEYSUCKLE_CREEK = Structures(
     lidar="ACT2015",
-    area=(Box.of_tiles(14, 29943, 11430, 29944, 11431),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 29940, 11427, 29948, 11434),
     flights=(
@@ -2261,7 +2261,7 @@ HONEYSUCKLE_CREEK = Structures(
 
 MOUNT_STROMLO = Structures(
     lidar="ACT2015",
-    area=(Box.of_tiles(14, 29945, 11405, 29947, 11407),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 29942, 11403, 29950, 11410),
     # The sun is where it was a quarter of an hour before the photo of Canberra.
@@ -2290,7 +2290,7 @@ MOUNT_STROMLO = Structures(
 
 EFFELSBERG = Structures(
     lidar="3dm_nw",
-    area=(Box.of_tiles(14, 17009, 3592, 17011, 3594),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17005, 3589, 17015, 3596),
     flights=(
@@ -2320,7 +2320,7 @@ EFFELSBERG = Structures(
 
 STOCKERT = Structures(
     lidar="3dm_nw",
-    area=(Box.of_tiles(14, 16994, 3588, 16996, 3590),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 16991, 3585, 17000, 3592),
     flights=(
@@ -2390,7 +2390,7 @@ STOCKERT = Structures(
 
 TIRA = Structures(
     lidar="3dm_nw",
-    area=(Box.of_tiles(14, 17031, 3583, 17033, 3585),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17028, 3581, 17037, 3588),
     flights=(
@@ -2747,7 +2747,7 @@ MOUNT_LEMMON = Structures(
 
 DAVID_DUNLAP = Structures(
     lidar="GTA_2023",
-    area=(Box.of_tiles(14, 9153, 4198, 9155, 4200),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 9150, 4196, 9159, 4202),
     flights=(
@@ -2781,7 +2781,7 @@ _OMM, _ASTROLAB = (-71.152671, 45.455758), (-71.149271, 45.455665)
 
 MONT_MEGANTIC = Structures(
     lidar="hrdem_GrandMtl",
-    area=(Box.of_tiles(14, 9906, 4053, 9908, 4055),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 9903, 4051, 9912, 4057),
     flights=(
@@ -2830,7 +2830,7 @@ MONT_MEGANTIC = Structures(
 
 SNOLAB = Structures(
     lidar="ON_Sudbury_UTM17_2023",
-    area=(Box.of_tiles(14, 8993, 3961, 8995, 3963),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 8989, 3958, 8998, 3965),
     flights=(Flight(2021, day="2021-05-19"),),
@@ -2910,7 +2910,7 @@ SNOLAB = Structures(
 
 ALGONQUIN = Structures(
     lidar="fri_spl-2019",
-    area=(Box.of_tiles(14, 9276, 4008, 9278, 4010),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 9273, 4005, 9282, 4012),
     flights=(
@@ -2982,7 +2982,7 @@ ALGONQUIN = Structures(
 GORNERGRAT = Structures(
     lidar="swisssurface3d-2021",
     older_lidar="swisssurface3d-2022",
-    area=(Box.of_tiles(14, 17091, 4005, 17093, 4007),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17087, 4003, 17096, 4009),
     flights=(
@@ -3009,7 +3009,7 @@ GORNERGRAT = Structures(
 JUNGFRAUJOCH = Structures(
     lidar="swisssurface3d-2022",
     older_lidar="swisssurface3d-2021",
-    area=(Box.of_tiles(14, 17109, 3954, 17111, 3956),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17106, 3951, 17115, 3958),
     flights=(
@@ -3034,7 +3034,7 @@ JUNGFRAUJOCH = Structures(
 
 ZIMMERWALD = Structures(
     lidar="swisssurface3d-2023",
-    area=(Box.of_tiles(14, 17062, 3924, 17064, 3926),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17058, 3921, 17068, 3928),
     flights=(Flight(2024, day="2024-04-13"),),
@@ -3055,7 +3055,7 @@ ZIMMERWALD = Structures(
 
 SAUVERNY = Structures(
     lidar="swisssurface3d-2025",
-    area=(Box.of_tiles(14, 16941, 3975, 16943, 3977),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 16937, 3973, 16947, 3980),
     # Nobody says the day: the sun was as high and as far east as on it at 11:08.
@@ -4018,7 +4018,7 @@ JHU_APL = Structures(
 
 ONDREJOV = Structures(
     lidar="dmpok_cz-2025",
-    area=(Box.of_tiles(14, 17728, 3647, 17730, 3650),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17724, 3645, 17734, 3652),
     flights=(
@@ -4110,7 +4110,7 @@ ONDREJOV = Structures(
 
 KLET = Structures(
     lidar="dmpok_cz-2025",
-    area=(Box.of_tiles(14, 17683, 3743, 17685, 3745),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17679, 3740, 17688, 3747),
     flights=(
@@ -4150,10 +4150,7 @@ _TORUN_15M = 18.561072, 53.095497
 
 TORUN = Structures(
     lidar="laser_pl-2024",
-    area=(
-        Box.of_tiles(14, 18072, 3358, 18074, 3360),
-        Box.of_tiles(14, 18071, 3358, 18073, 3360),
-    ),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 18067, 3355, 18078, 3362),
     flights=(Flight(2025, day="2025-08-14"),),
@@ -4196,7 +4193,7 @@ TORUN = Structures(
 
 BOROWIEC = Structures(
     lidar="laser_pl-2024",
-    area=(Box.of_tiles(14, 17937, 3432, 17939, 3434),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17933, 3430, 17943, 3437),
     flights=(Flight(2025, day="2025-04-26"),),
@@ -4742,7 +4739,7 @@ _ONSALA_13M = (11.91894, 57.393092), (11.919741, 57.393613)
 
 ONSALA = Structures(
     lidar="laserdata_skog-2019",
-    area=(Box.of_tiles(14, 17467, 2966, 17470, 2968),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17463, 2963, 17475, 2971),
     flights=(
@@ -4917,11 +4914,7 @@ ONSALA = Structures(
 
 URANIBORG = Structures(
     lidar="laserdata_skog-2025",
-    # In the south-west is open sea.
-    area=(
-        Box.of_tiles(14, 17537, 3102, 17540, 3103),
-        Box.of_tiles(14, 17538, 3104, 17540, 3104),
-    ),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17534, 3099, 17545, 3106),
     flights=(
@@ -5120,7 +5113,7 @@ URANIBORG = Structures(
 
 TARTU_OBSERVATORY = Structures(
     lidar="maaruum_tava-2023",
-    area=(Box.of_tiles(14, 18791, 2887, 18793, 2889),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 18786, 2885, 18798, 2891),
     flights=(Flight(2025, day="2025-06-15"), Flight(2023, day="2023-04-20")),
@@ -5135,7 +5128,7 @@ TARTU_OBSERVATORY = Structures(
 
 EISCAT_KIRUNA = Structures(
     lidar="laserdata_skog-2022",
-    area=(NorthCap.of_tiles(14, 5907, 3419, 5911, 3421),),
+    area=None,
     # The photo and a block on each side.
     mapped=NorthCap.of_tiles(14, 5906, 3418, 5913, 3423),
     flights=(Flight(2025, day="2025-07-13"),),
@@ -6259,7 +6252,7 @@ WHITE_SANDS_GROUND_TERMINAL = Structures(
 
 PIC_DU_MIDI = Structures(
     lidar="LHD_FXX",
-    area=(Box.of_tiles(14, 16395, 4282, 16397, 4284),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 16392, 4280, 16401, 4287),
     flights=(
@@ -6291,7 +6284,7 @@ PIC_DU_MIDI = Structures(
 
 HAUTE_PROVENCE = Structures(
     lidar="LHD_FXX",
-    area=(Box.of_tiles(14, 16902, 4192, 16905, 4194),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 16899, 4189, 16908, 4196),
     flights=(Flight(2024, day="2024-07-09"),),
@@ -6303,7 +6296,7 @@ HAUTE_PROVENCE = Structures(
 
 NANCAY = Structures(
     lidar="LHD_FXX",
-    area=(Box.of_tiles(14, 16582, 3878, 16585, 3881),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 16579, 3875, 16588, 3883),
     flights=(
@@ -6323,7 +6316,7 @@ NANCAY = Structures(
 
 CALERN = Structures(
     lidar="LHD_FXX",
-    area=(Box.of_tiles(14, 17013, 4208, 17015, 4210),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17009, 4206, 17018, 4212),
     flights=(Flight(2023, day="2023-07-10"),),
@@ -6360,7 +6353,7 @@ _NOEMA_DISHES = _dishes(
 
 NOEMA = Structures(
     lidar="LHD_FXX",
-    area=(Box.of_tiles(14, 16920, 4128, 16922, 4130),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 16917, 4125, 16926, 4132),
     flights=(
@@ -6407,7 +6400,7 @@ def _cut(
 
 BRORFELDE = Structures(
     lidar="dhm_dk",
-    area=(Box.of_tiles(14, 17445, 3128, 17446, 3129),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17440, 3125, 17451, 3132),
     flights=(
@@ -6972,7 +6965,7 @@ MEUDON_OBSERVATORY = Structures(
 
 NICE_OBSERVATORY = Structures(
     lidar="LHD_FXX",
-    area=(Box.of_tiles(14, 17047, 4210, 17049, 4212),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17046, 4209, 17050, 4213),
     flights=(Flight(2023, day="2023-06-26"),),
@@ -7003,7 +6996,7 @@ _AUSSAGUEL_DISHES = _dishes(
 
 AUSSAGUEL = Structures(
     lidar="LHD_FXX",
-    area=(Box.of_tiles(14, 16519, 4238, 16521, 4240),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 16515, 4235, 16524, 4242),
     flights=(Flight(2025, day="2025-06-16"),),
@@ -7079,7 +7072,7 @@ AUSSAGUEL = Structures(
 
 LES_MAKES = Structures(
     lidar="LHD_REU",
-    area=(Box.of_tiles(14, 21426, 10120, 21428, 10122),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 21423, 10118, 21431, 10125),
     flights=(Flight(2025, day="2025-08-27"),),
@@ -7101,7 +7094,7 @@ LES_MAKES = Structures(
 
 WENDELSTEIN = Structures(
     lidar="laser_by",
-    area=(Box.of_tiles(14, 17476, 3848, 17478, 3850),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17472, 3846, 17482, 3853),
     flights=(
@@ -7137,7 +7130,7 @@ _WETTZELL_DISHES = _dishes(
 
 WETTZELL = Structures(
     lidar="laser_by",
-    area=(Box.of_tiles(14, 17555, 3717, 17557, 3719),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17551, 3715, 17560, 3722),
     flights=(Flight(2026, day="2026-05-02"),),
@@ -7195,10 +7188,7 @@ _RAISTING_DISHES = _dishes(
 
 WEILHEIM_RAISTING = Structures(
     lidar="laser_by",
-    area=(
-        Box.of_tiles(14, 17391, 3832, 17393, 3834),
-        Box.of_tiles(14, 17394, 3830, 17396, 3832),
-    ),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17388, 3828, 17400, 3837),
     flights=(Flight(2024, day="2024-08-31"),),
@@ -7250,7 +7240,7 @@ WEILHEIM_RAISTING = Structures(
 
 GEO600 = Structures(
     lidar="dom1_ni",
-    area=(Box.of_tiles(14, 17275, 3435, 17278, 3437),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17271, 3432, 17282, 3440),
     flights=(Flight(2025, day="2025-03-07"),),
@@ -7262,7 +7252,7 @@ GEO600 = Structures(
 
 BERGEDORF = Structures(
     lidar="dom1_hh",
-    area=(Box.of_tiles(14, 17315, 3323, 17317, 3325),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17311, 3320, 17321, 3327),
     flights=(Flight(2024, day="2024-05-01"),),
@@ -7308,7 +7298,7 @@ _WESTERBORK_DISHES = _dishes(
 
 WESTERBORK = Structures(
     lidar="AHN6-2025",
-    area=(Box.of_tiles(14, 16983, 3374, 16987, 3376),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 16978, 3372, 16992, 3379),
     flights=(
@@ -7386,7 +7376,7 @@ _DWINGELOO_DISH = _dishes(
 
 DWINGELOO = Structures(
     lidar="AHN6-2025",
-    area=(Box.of_tiles(14, 16965, 3383, 16967, 3385),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 16961, 3381, 16971, 3388),
     flights=(
@@ -7411,7 +7401,7 @@ DWINGELOO = Structures(
 
 LOFAR = Structures(
     lidar="AHN6-2025",
-    area=(Box.of_tiles(14, 17008, 3374, 17010, 3376),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17004, 3372, 17014, 3379),
     flights=(
@@ -7430,7 +7420,7 @@ LOFAR = Structures(
 
 ESTEC = Structures(
     lidar="AHN5",
-    area=(Box.of_tiles(14, 16785, 3438, 16787, 3440),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 16781, 3435, 16791, 3442),
     flights=(Flight(2025, day="2025-03-21"),),
@@ -7569,7 +7559,7 @@ UCCLE = Structures(
 
 GARCHING = Structures(
     lidar="laser_by",
-    area=(Box.of_tiles(14, 17445, 3798, 17447, 3800),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17441, 3795, 17451, 3802),
     flights=(Flight(2024, day="2024-08-30"),),
@@ -7581,7 +7571,7 @@ GARCHING = Structures(
 
 ESOC = Structures(
     lidar="dom1_he",
-    area=(Box.of_tiles(14, 17167, 3651, 17169, 3653),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17164, 3649, 17173, 3656),
     flights=(Flight(2025, day="2025-06-20"),),
@@ -7591,7 +7581,7 @@ ESOC = Structures(
 
 TELEGRAFENBERG = Structures(
     lidar="als_bb",
-    area=(Box.of_tiles(14, 17572, 3423, 17574, 3425),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17568, 3420, 17578, 3427),
     flights=(Flight(2024, day="2024-04-30"),),
@@ -7621,7 +7611,7 @@ TELEGRAFENBERG = Structures(
 
 FIGL = Structures(
     lidar="bev_als",
-    area=(Box.of_tiles(14, 17832, 3814, 17834, 3816),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17828, 3811, 17837, 3818),
     flights=(
@@ -7653,7 +7643,7 @@ FIGL = Structures(
 
 VIENNA_OBSERVATORY = Structures(
     lidar="bev_als",
-    area=(Box.of_tiles(14, 17869, 3800, 17871, 3802),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 17866, 3798, 17875, 3805),
     flights=(
