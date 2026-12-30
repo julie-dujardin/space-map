@@ -53,7 +53,7 @@ def _parts(
         if window is None:
             continue
         heights = np.where(owner[window] == number, solid[window], 0)
-        if heights.any():
+        if (heights > 0).any():
             yield number, window, heights
 
 

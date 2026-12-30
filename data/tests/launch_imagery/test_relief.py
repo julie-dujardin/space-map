@@ -46,6 +46,14 @@ class TestCovered:
         past = 59 + round(25 / CELL_M)
         assert not flat[95, past] and cover[95, past] > 0
 
+    def test_is_nothing_for_a_roof_below_its_ground(self):
+        solid = np.zeros(BOX.shape, np.float32)
+        solid[90, 50] = -0.1
+        owner = np.where(solid < 0, 0, -1)
+        ground = np.full(BOX.shape, 2000.0)
+        cover, _ = covered(solid, owner, np.array([(1.0, 0)]), BOX, ground)
+        assert not cover.any()
+
 
 def test_a_roof_among_the_ground_is_none_where_the_site_says_so():
     seen = np.full((2, TILE, TILE), 100, np.float32)
