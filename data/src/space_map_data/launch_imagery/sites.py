@@ -29,6 +29,7 @@ from .structures.config import (
     ANDERSON_MESA,
     APACHE_POINT,
     ARECIBO,
+    AUSSAGUEL,
     BIG_BEAR,
     BOROWIEC,
     BRORFELDE,
@@ -1705,6 +1706,13 @@ _WITHOUT_PAD = (
         NICE_OBSERVATORY,
         host="calern",
         near_km=1.2,
+    ),
+    ImagerySite(
+        "aussaguel",
+        "Issus Aussaguel Ground Station",
+        ((1.49778, 43.42889),),
+        _bd_ortho(2025, ("Q2",)),
+        AUSSAGUEL,
     ),
 )
 

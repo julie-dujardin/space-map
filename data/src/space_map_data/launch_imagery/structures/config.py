@@ -6984,3 +6984,95 @@ NICE_OBSERVATORY = Structures(
     hilly=True,
     domes=True,
 )
+
+_AUSSAGUEL_DISHES = _dishes(
+    "Aussaguel",
+    2025,
+    2022,
+    (
+        ((1.497, 43.428195), 14, 7.2, 176, 53),
+        ((1.49731, 43.428177), 14, 7.2, 166, 52),
+        ((1.49751, 43.428334), 13.2, 7.2, 144, 57),
+        ((1.497211, 43.429277), 13.3, 7.2, 152, 54),
+        ((1.497855, 43.429261), 13.4, 7.6, 150, 55),
+        ((1.496726, 43.42804), 6.7, 3.6, 239, 53),
+        ((1.496925, 43.428028), 7.8, 4.1, 142, 63),
+        ((1.497162, 43.428), 7.4, 4.3, 226, 58),
+    ),
+)
+
+AUSSAGUEL = Structures(
+    lidar="LHD_FXX",
+    area=(Box.of_tiles(14, 16519, 4238, 16521, 4240),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16515, 4235, 16524, 4242),
+    flights=(Flight(2025, day="2025-06-16"),),
+    bare=(
+        # The dishes.
+        "7048c46e-f61c-42b9-b281-0e41c971e282",
+        "c9ad1e30-8654-4b77-9971-691fbe0c0b14",
+        "df83e0ff-d577-4c97-badb-2eebff4f4030",
+        "d8a9ea20-1664-4609-b32b-c83c8a97950e",
+        "dea5d360-3892-499e-b7d8-0e1c46846959",
+        # A low ring of a wall, and boxes under trees.
+        "BATIMENT0000000347634829",
+        "253cefc2-a0f8-48a1-8ebc-79b839417b7a",
+        "e5ef6918-3499-4148-9418-35f3b3054aa1",
+    ),
+    cones=_AUSSAGUEL_DISHES.cones,
+    radomes=(
+        Radome(
+            "8fb513c2-8d02-4142-af20-08a32645d463",
+            (1.498014, 43.427238),
+            across=8,
+            top=8.1,
+            roof=0.5,
+        ),
+        Radome(
+            "6ff4629f-b11a-483b-acb3-23bdd94e20bc",
+            (1.499053, 43.42798),
+            across=8,
+            top=8,
+            roof=0.5,
+        ),
+        Radome(
+            "Aussaguel, east radome",
+            (1.498833, 43.427558),
+            across=8,
+            top=8.1,
+            roof=0.5,
+        ),
+        # Newer than the heights: their size is that of the photo.
+        Radome(
+            "Aussaguel, south radome",
+            (1.498613, 43.427138),
+            across=8,
+            top=8.1,
+            roof=0.5,
+        ),
+        Radome(
+            "Aussaguel, small radome",
+            (1.497546, 43.427523),
+            across=5.6,
+            top=9.4,
+            roof=4,
+        ),
+    ),
+    models=_AUSSAGUEL_DISHES.models,
+    stood=(
+        *_AUSSAGUEL_DISHES.stood,
+        # What stood in the place of two radomes.
+        Stood(2022, 1.497551, 43.427526, 9, 10),
+        Stood(2022, 1.498605, 43.427138, 9, 10),
+    ),
+    unmapped_domes=(
+        *_AUSSAGUEL_DISHES.feet,
+        ("Aussaguel, small radome", 1.497546, 43.427523, 3.5),
+        ("Aussaguel, east radome", 1.498833, 43.427558, 3.5),
+        ("Aussaguel, south radome", 1.498613, 43.427138, 3.5),
+    ),
+    bdtopo=True,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
