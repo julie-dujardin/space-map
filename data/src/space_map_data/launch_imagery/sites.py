@@ -44,6 +44,7 @@ from .structures.config import (
     EISCAT_KIRUNA,
     ESRANGE,
     ESTEC,
+    GARCHING,
     GEO600,
     GODDARD_GEOPHYSICAL_OBSERVATORY,
     GORNERGRAT,
@@ -1819,6 +1820,14 @@ _WITHOUT_PAD = (
         _omz(2024, ("Q3",)),
         UCCLE,
         near_km=0.6,
+    ),
+    ImagerySite(
+        "garching",
+        "ESO Headquarters",
+        ((11.67111, 48.26),),
+        _bavaria(2024, ("Q3",)),
+        GARCHING,
+        host="weilheim-raisting",
     ),
 )
 

@@ -7566,3 +7566,15 @@ UCCLE = Structures(
         ("24d7f98a-63dd-4ea2-9f20-b74b1635a837", 8),
     ),
 )
+
+GARCHING = Structures(
+    lidar="laser_by",
+    area=(Box.of_tiles(14, 17445, 3798, 17447, 3800),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17441, 3795, 17451, 3802),
+    flights=(Flight(2024, day="2024-08-30"),),
+    # A lawn in the photo.
+    bare=("d9e6c18e-45e0-4abd-a29c-d68f4bad9be3",),
+    fitted=True,
+    domes=True,
+)
