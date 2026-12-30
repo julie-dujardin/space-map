@@ -7282,3 +7282,99 @@ BERGEDORF = Structures(
     hilly=True,
     domes=True,
 )
+
+# As the lidar of the same day has them.
+_WESTERBORK_DISHES = _dishes(
+    "Westerbork",
+    2025,
+    0,
+    (
+        ((6.59177, 52.915257), 25, 14.2, 181, 7),
+        ((6.593926, 52.915277), 25, 15.3, 147, 59),
+        ((6.59605, 52.915256), 25, 14.2, 180, 1),
+        ((6.598191, 52.915257), 25, 14.3, 180, 7),
+        ((6.600331, 52.915257), 25, 14.2, 179, 7),
+        ((6.602473, 52.915257), 25, 14.1, 181, 7),
+        ((6.604612, 52.915255), 25, 14.1, 180, 0),
+        ((6.606756, 52.915258), 25, 14.1, 165, 7),
+        ((6.608897, 52.915257), 25, 14.2, 185, 7),
+        ((6.611023, 52.915263), 25, 14.2, 178, 14),
+        ((6.611526, 52.91527), 25, 13.4, 285, 39),
+        ((6.612372, 52.915258), 25, 14.5, 179, 7),
+        ((6.630835, 52.915274), 25, 16.4, 179, 71),
+        ((6.631904, 52.915253), 25, 14.6, 180, 1),
+    ),
+)
+
+WESTERBORK = Structures(
+    lidar="AHN6-2025",
+    area=(Box.of_tiles(14, 16983, 3374, 16987, 3376),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16978, 3372, 16992, 3379),
+    flights=(
+        Flight(
+            2025,
+            day="2025-03-09",
+            # At the dishes: of their rims, from the lidar to the photo.
+            leans=(
+                ("Westerbork, foot 1", 0.106, 0.127),
+                ("Westerbork, foot 2", 0.05, 0.14),
+                ("Westerbork, foot 3", -0.015, 0.14),
+                ("Westerbork, foot 4", 0.11, 0.14),
+                ("Westerbork, foot 5", 0.08, 0.15),
+                ("Westerbork, foot 6", 0.01, 0.16),
+                ("Westerbork, foot 7", -0.04, 0.155),
+                ("Westerbork, foot 8", 0.1, 0.14),
+                ("Westerbork, foot 9", 0.05, 0.15),
+                ("Westerbork, foot 10", 0, 0.15),
+                ("Westerbork, foot 11", 0.04, 0.155),
+                ("Westerbork, foot 12", 0.08, 0.165),
+                ("Westerbork, foot 13", 0.01, 0.2),
+                ("Westerbork, foot 14", 0.01, 0.2),
+                ("665c4a80-3d5c-4bfe-ae41-ea6d149d2b31", 0.02, 0.14),
+                ("bced0657-696b-4921-babb-ef2932016c2b", 0, 0.16),
+                ("f1ca19c0-7fec-4141-b562-e5ae89982c8c", -0.02, 0.155),
+            ),
+            # The sun at 13:15 UTC there.
+            shadows=((6.6034, 52.915, 0.779, 1.572),),
+        ),
+    ),
+    bare=(
+        # Along the road, where the photo has grass.
+        "b887fe05-2864-4cb6-b29e-b9b34a8739fc",
+        "0aceac5d-596b-422b-acc1-dade88771941",
+        "35a2e020-550d-47ed-8fa8-7e5e1158e6c9",
+        "7113855c-358b-4419-98d4-171c82a6a343",
+        "9f06d6e4-5b73-4a8b-83fb-81339d1cdf29",
+        "23012983-3699-448c-9423-a2c2e5e53d54",
+        # Slabs.
+        "47ba209f-e6b9-47b9-8dbd-76b3a2dc6054",
+        "ff5fe1b6-a588-46ba-93f3-fcdf1072230d",
+        "65c95760-552f-4f90-9b01-30dd665a0391",
+    ),
+    cones=(
+        *_WESTERBORK_DISHES.cones,
+        # A hut under the fourth dish, whose height it takes from the lidar: kept low.
+        Cone(
+            "9acf5ba5-fa42-4e34-974d-d1a75fedb14b",
+            (6.59813, 52.915276),
+            4,
+            3.6,
+            3.6,
+            0.3,
+            0.5,
+        ),
+    ),
+    models=_WESTERBORK_DISHES.models,
+    stood=_WESTERBORK_DISHES.stood,
+    unmapped_domes=_WESTERBORK_DISHES.feet,
+    # Huts under crowns.
+    wooded=(
+        Box.over(14, 6.5925, 52.9164, 6.5928, 52.9168),
+        Box.over(14, 6.5938, 52.9176, 6.594, 52.9178),
+        Box.over(14, 6.5949, 52.9138, 6.5952, 52.914),
+        Box.over(14, 6.6045, 52.9146, 6.6047, 52.9148),
+    ),
+    fitted=True,
+    domes=True,
+)

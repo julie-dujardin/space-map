@@ -119,6 +119,7 @@ from .structures.config import (
     WALLOPS,
     WEILHEIM_RAISTING,
     WENDELSTEIN,
+    WESTERBORK,
     WETTZELL,
     WHIPPLE,
     WHITE_SANDS_GROUND_TERMINAL,
@@ -1768,6 +1769,13 @@ _WITHOUT_PAD = (
         ((10.241, 53.4805),),
         _hamburg(2024, ("Q2",)),
         BERGEDORF,
+    ),
+    ImagerySite(
+        "westerbork",
+        "Westerbork Synthesis Radio Telescope",
+        ((6.5917, 52.9153), (6.6034, 52.9148), (6.6318, 52.9153)),
+        _ortho_hr(2025, ("Q1",)),
+        WESTERBORK,
     ),
 )
 
