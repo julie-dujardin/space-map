@@ -387,6 +387,9 @@ _ONDREJOV_10M = 14.782603, 49.913361
 
 _ONDREJOV_7M = 14.779724, 49.908578
 
+# The axis of the dish of 25 m, whose rim is 10.9 m from its hinge.
+_HANCOCK_25M = -71.98658, 42.933602
+
 CAPE_CANAVERAL = Structures(
     lidar="FL_Peninsular_FDEM_Brevard_2018",
     area=None,
@@ -4890,4 +4893,58 @@ EISCAT_KIRUNA = Structures(
     stood=(Stood(2022, 20.43387, 67.86063, across=44, height=40),),
     fitted=True,
     domes=True,
+)
+
+VLBA_HANCOCK = Structures(
+    lidar="USGS_LPC_CT_River_Lot6_Winnipesaulee_2015_LAS_2017",
+    area=None,
+    mapped=Box.of_tiles(14, 9827, 4280, 9835, 4287),
+    flights=(
+        Flight(
+            2023,
+            Seams("2023_New_Hampshire_Image_Dates", "America/New_York"),
+            height_km=5.5,
+        ),
+        Flight(
+            2025,
+            day="2025-08-11",
+            leans=(("4aa85384-f304-4190-b25c-530fbedcd8e4", 0.07, 0.07),),
+            shadows=((-71.98658, 42.9336, -1.56, 0.31),),
+        ),
+        Flight(
+            2021,
+            Seams("Seamlines_NH33_2021", "America/New_York"),
+            height_km=8,
+        ),
+        Flight(
+            2018,
+            Seams("NewHampshire2018Seamlines", "UTC"),
+            height_km=5.5,
+        ),
+    ),
+    bare=(
+        "75f6ddca-80e9-4942-8540-1d4eb8a14749",  # the dish, which turns
+    ),
+    models=(
+        Model(
+            _DSN_34M,
+            *_HANCOCK_25M,
+            height=None,
+            heading=319.5,
+            scale=25 / 34,
+            tip=82,
+            raised=0.7,
+        ),
+    ),
+    stood=(
+        *_tipped(2023, _HANCOCK_25M, 25, 13.7, 10.9, 319.5, 82),
+        Stood(2025, *_HANCOCK_25M, across=27, height=30),
+        *_tipped(2021, _HANCOCK_25M, 25, 13.7, 10.9, 225, 35),
+        Stood(2018, *_HANCOCK_25M, across=27, height=30),
+        # In the lidar.
+        *_tipped(2015, _HANCOCK_25M, 25, 13.7, 10.9, 207, 67),
+    ),
+    tree_m=36,
+    fitted=True,
+    hilly=True,
 )

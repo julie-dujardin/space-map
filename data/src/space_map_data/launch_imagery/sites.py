@@ -80,6 +80,7 @@ from .structures.config import (
     USNO_WASHINGTON,
     VILLAFRANCA,
     VLA,
+    VLBA_HANCOCK,
     WALLOPS,
     WHIPPLE,
     YEBES,
@@ -1339,6 +1340,13 @@ _WITHOUT_PAD = (
         EISCAT_KIRUNA,
         # The photo of that year goes no further north and east.
         near_km=1.7,
+    ),
+    ImagerySite(
+        "vlba-hancock",
+        "Hancock VLBA Station",
+        ((-71.98658, 42.933602),),
+        _naip(2023, 16, 0.3, ("Q3",)),
+        VLBA_HANCOCK,
     ),
 )
 
