@@ -205,11 +205,12 @@
     - slug: mauna-loa-solar-observatory
       name: Mauna Loa Solar Observatory
       qid: Q6792516
-      lat: 19.536
-      lon: -155.576
+      lat: 19.53551
+      lon: -155.57658
       kind: solar
       aperture_m: 0.2
       sources:
+        position: set by hand
         aperture_m: "https://en.wikipedia.org/wiki/Mauna_Loa_Solar_Observatory"
 - slug: vlba-mauna-kea
   name: Mauna Kea VLBA Station
@@ -226,8 +227,8 @@
 - slug: kokee-park
   name: Kokee Park Geophysical Observatory
   type: observatory
-  lat: 22.1263
-  lon: -159.665
+  lat: 22.1266
+  lon: -159.66508
   country: US
   sources:
     position: set by hand
