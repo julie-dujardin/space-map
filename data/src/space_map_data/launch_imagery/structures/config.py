@@ -7076,3 +7076,24 @@ AUSSAGUEL = Structures(
     hilly=True,
     domes=True,
 )
+
+LES_MAKES = Structures(
+    lidar="LHD_REU",
+    area=(Box.of_tiles(14, 21426, 10120, 21428, 10122),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 21423, 10118, 21431, 10125),
+    flights=(Flight(2025, day="2025-08-27"),),
+    # Two domes that the map has square.
+    moved=(
+        ("f5c02655-0723-4b27-9e4d-7efba2d40773", 0.7, -2.2, 3.6),
+        ("635b5acc-8007-4e06-9449-77bc669b8956", 0.6, -0.6, 3.8),
+    ),
+    unmapped_domes=(
+        ("Les Makes, west dome", 55.409685, -21.199076, 3.7),
+        ("Les Makes, east dome", 55.409819, -21.199072, 3.5),
+    ),
+    bdtopo=True,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)

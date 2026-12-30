@@ -56,6 +56,7 @@ from .structures.config import (
     KITT_PEAK,
     KLET,
     KOKEE_PARK,
+    LES_MAKES,
     LICK,
     LIGO_HANFORD,
     LIGO_LIVINGSTON,
@@ -1713,6 +1714,13 @@ _WITHOUT_PAD = (
         ((1.49778, 43.42889),),
         _bd_ortho(2025, ("Q2",)),
         AUSSAGUEL,
+    ),
+    ImagerySite(
+        "les-makes",
+        "Makes Observatory",
+        ((55.40974, -21.19904),),
+        _bd_ortho(2025, ("Q3",)),
+        LES_MAKES,
     ),
 )
 
