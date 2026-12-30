@@ -82,6 +82,7 @@ from .structures.config import (
     TORUN,
     UCHINOURA,
     URANIBORG,
+    USNO_FLAGSTAFF,
     USNO_WASHINGTON,
     VILLAFRANCA,
     VLA,
@@ -1064,6 +1065,19 @@ _WITHOUT_PAD = (
         _naip(2025, 16, 0.6, ("Q2",)),
         ANDERSON_MESA,
         host="lowell",
+    ),
+    ImagerySite(
+        "usno-flagstaff",
+        "US Naval Observatory Flagstaff Station",
+        (
+            (-111.74064, 35.18406),  # the Strand
+            (-111.73822, 35.18436),  # the east dome
+        ),
+        _naip(2025, 16, 0.6, ("Q2",)),
+        USNO_FLAGSTAFF,
+        host="lowell",
+        # Further, it would share a tile with the photo of Mars Hill.
+        near_km=2.6,
     ),
     ImagerySite(
         "mount-lemmon",

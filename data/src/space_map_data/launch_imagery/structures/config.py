@@ -2612,6 +2612,55 @@ ANDERSON_MESA = Structures(
     hilly=True,
 )
 
+USNO_FLAGSTAFF = Structures(
+    # That of the observatory first. The other has the houses in the east.
+    lidar="USGS_LPC_AZ_VerdeKaibab_B1_2018_LAS_2019",
+    older_lidar="AZ_Coconino_B1_2019",
+    area=None,
+    mapped=Box.of_tiles(14, 6209, 4985, 6217, 4992),
+    flights=(
+        Flight(
+            2025,
+            day="2025-06-18",
+            # As the Strand dome leans.
+            leans=(
+                ("Strand dome", 0.38, -0.05),
+                ("d28f01c9-d9cf-4d51-a009-0280a61c2dec", 0.38, -0.05),
+                ("6d3546fc-b39e-4200-bd82-d56e35a7f29e", 0.38, -0.05),
+            ),
+            # A seam is at -111.729.
+            crowns=(
+                (-111.763, 0.1),
+                (-111.7291, 0.52),
+                (-111.7289, -0.47),
+                (-111.71, -0.24),
+            ),
+        ),
+        Flight(
+            2023,
+            Seams("2023_Arizona_Image_Dates", _ARIZONA),
+            height_km=8,
+            exposures=True,
+            east_west=True,
+            cost=0.3,
+        ),
+        Flight(2021, Seams("Seamlines_AZ4_2021", _ARIZONA), height_km=5.25, cost=0.5),
+        Flight(
+            2019,
+            Seams("AZ_Seamlines2019", _ARIZONA),
+            height_km=6.5,
+            off_km=-0.4,
+            cost=0.7,
+        ),
+    ),
+    unmapped_domes=(
+        ("Strand dome", -111.740636, 35.184056, 20),
+        ("East dome", -111.738223, 35.18436, 7.1),
+    ),
+    fitted=True,
+    hilly=True,
+)
+
 MOUNT_LEMMON = Structures(
     lidar="AZ_PimaCo_2_2021",
     area=None,
