@@ -38,6 +38,7 @@ from .structures.config import (
     GORNERGRAT,
     GREEN_BANK,
     HALEAKALA,
+    HAYSTACK,
     HONEYSUCKLE_CREEK,
     JAVALAMBRE,
     JHU_APL,
@@ -1347,6 +1348,18 @@ _WITHOUT_PAD = (
         ((-71.98658, 42.933602),),
         _naip(2023, 16, 0.3, ("Q3",)),
         VLBA_HANCOCK,
+    ),
+    ImagerySite(
+        "haystack",
+        "Haystack Observatory",
+        (
+            (-71.48816, 42.62329),  # 37 m
+            (-71.49125, 42.61958),  # Millstone Hill, 46 m
+            (-71.49379, 42.61294),  # Westford
+        ),
+        _naip(2023, 16, 0.3, ("Q3",)),
+        HAYSTACK,
+        host="vlba-hancock",
     ),
 )
 

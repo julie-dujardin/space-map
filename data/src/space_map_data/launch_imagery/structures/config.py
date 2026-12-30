@@ -4948,3 +4948,297 @@ VLBA_HANCOCK = Structures(
     fitted=True,
     hilly=True,
 )
+
+# Millstone Hill: where the dish of 46 m stands in the photo and its axis, the middle
+# of the fixed dish, and the axes of the radar and of a small dish.
+_MILLSTONE_46M, _MILLSTONE_46M_AXIS = (
+    (-71.4912184, 42.6195929),
+    (-71.4912465, 42.6195839),
+)
+_MILLSTONE_ZENITH = -71.4912709, 42.6190134
+_MILLSTONE_RADAR = -71.4909034, 42.6174354
+_MILLSTONE_SMALL = -71.4937313, 42.617945
+
+HAYSTACK = Structures(
+    lidar="MA_CentralEastern_1_2021",
+    area=None,
+    mapped=Box.of_tiles(14, 9872, 4308, 9881, 4316),
+    flights=(
+        Flight(
+            2023,
+            Seams("2023_Massachusetts_Image_Dates", "America/New_York"),
+            height_km=5.5,
+        ),
+        Flight(
+            2025,
+            Seams("2025_Massachusetts_Image_Dates", "America/New_York"),
+            height_km=8.5,
+            off_km=0.8,
+        ),
+        Flight(
+            2021,
+            Seams("Seamlines_MA25_2021", "America/New_York"),
+            height_km=6,
+            off_km=0.8,
+        ),
+        Flight(
+            2018,
+            Seams("Massachusetts2018Seamlines", "UTC"),
+            height_km=4.5,
+            off_km=0.2,
+        ),
+    ),
+    towers=(
+        # Between the dish of 46 m and the fixed one.
+        Tower(
+            "Millstone Hill mast",
+            height=28.5,
+            foot=(-71.4912526, 42.6193337, 1.8),
+        ),
+    ),
+    cones=(
+        Cone(
+            "Millstone Hill radar",
+            _MILLSTONE_RADAR,
+            sides=24,
+            foot=7.8,
+            top=4.4,
+            start=11.9,
+            height=20,
+        ),
+        Cone(
+            "Millstone Hill radar",
+            _MILLSTONE_RADAR,
+            sides=24,
+            foot=4.2,
+            top=4.2,
+            start=20,
+            height=25.6,
+        ),
+        # As wide as its shadow in 2018.
+        Cone(
+            "Millstone Hill, small dish",
+            _MILLSTONE_SMALL,
+            sides=12,
+            foot=1.5,
+            top=1.5,
+            start=0.5,
+            height=8,
+        ),
+    ),
+    radomes=(
+        # The dish of 37 m, and that of Westford: the lidar has the ground under the
+        # ball up to where their foot is drawn.
+        Radome(
+            "Haystack radome",
+            (-71.4881596, 42.6232878),
+            across=45.6,
+            top=47,
+            roof=10.2,
+        ),
+        Radome(
+            "Westford radome",
+            (-71.4937918, 42.6129381),
+            across=28.7,
+            top=34.7,
+            roof=9.5,
+        ),
+        Radome(
+            "Haystack auxiliary radome",
+            (-71.4871949, 42.6227983),
+            across=20.4,
+            top=17.5,
+            roof=0.5,
+        ),
+    ),
+    bare=(
+        "671d2307-db85-4148-9c1e-eb6f62bbfdc0",  # the fixed dish
+    ),
+    models=(
+        # Its mount is lower than NASA's.
+        Model(
+            _DSN_34M,
+            *_MILLSTONE_46M,
+            height=None,
+            heading=60,
+            scale=46 / 34,
+            raised=-5.5,
+        ),
+        # So high that its middle is over the ground.
+        Model(
+            _DSN_34M,
+            *_MILLSTONE_ZENITH,
+            height=None,
+            heading=0,
+            scale=2.03,
+            alone=True,
+            raised=-44.9,
+        ),
+        # Beside the axis: its hinge is.
+        Model(
+            _DSN_34M,
+            -71.4908875,
+            42.6174467,
+            height=None,
+            heading=46.5,
+            scale=25.9 / 34,
+            tip=44.5,
+            alone=True,
+            raised=14.35,
+        ),
+        # Its rim is further from its axis than NASA's.
+        Model(
+            _DSN_34M,
+            -71.4937472,
+            42.6179442,
+            height=None,
+            heading=266,
+            scale=8.8 / 34,
+            tip=80,
+            alone=True,
+            raised=3.5,
+        ),
+    ),
+    stood=(
+        Stood(2023, *_MILLSTONE_46M, across=48, height=32),
+        Stood(2023, *_MILLSTONE_46M, across=20, height=48),
+        Stood(2021, *_MILLSTONE_46M_AXIS, across=54, height=32),
+        Stood(2021, *_MILLSTONE_46M_AXIS, across=26, height=48),
+        # To the horizon, in the north.
+        Stood(2025, *_MILLSTONE_46M_AXIS, across=50, height=45),
+        Stood(2018, *_MILLSTONE_46M_AXIS, across=50, height=45),
+        *(
+            Stood(year, *_MILLSTONE_ZENITH, across=73, height=10)
+            for year in (2023, 2025, 2021, 2018)
+        ),
+        *_tipped(2023, _MILLSTONE_RADAR, 26, 27.4, 7.5, 46.5, 44.5),
+        Stood(2025, *_MILLSTONE_RADAR, across=28, height=41),
+        Stood(2021, *_MILLSTONE_RADAR, across=28, height=41),
+        *_tipped(2018, _MILLSTONE_RADAR, 26, 27.4, 7.5, 200, 85),
+        *(
+            Stood(year, *_MILLSTONE_SMALL, across=11, height=14)
+            for year in (2023, 2025, 2021, 2018)
+        ),
+    ),
+    unmapped_domes=(
+        ("Haystack radome", -71.4881596, 42.6232878, 36),
+        ("Westford radome", -71.4937918, 42.6129381, 19),
+        ("Haystack auxiliary radome", -71.4871949, 42.6227983, 15.4),
+        ("Millstone Hill radar", *_MILLSTONE_RADAR, 7.8),
+        ("Millstone Hill, small dish", *_MILLSTONE_SMALL, 1.5),
+        ("Firepond, dome", -71.49233, 42.6175678, 9.1),
+        ("Firepond, west dome", -71.4926535, 42.6175258, 5.8),
+    ),
+    unmapped_buildings=(
+        (
+            "Haystack, entrance",
+            (
+                (-71.4880680, 42.6231198),
+                (-71.4880241, 42.6230686),
+                (-71.4879350, 42.6231108),
+                (-71.4879777, 42.6231584),
+            ),
+        ),
+        (
+            "Firepond, tower",
+            (
+                (-71.4924305, 42.6176013),
+                (-71.4922865, 42.6176426),
+                (-71.4922181, 42.6175339),
+                (-71.4923609, 42.6174926),
+            ),
+        ),
+    ),
+    # Without their radomes, domes and towers.
+    traced=(
+        (
+            "b8af0117-6ce5-4454-bbdc-1daa7c92e17b",
+            (
+                (-71.4887065, 42.6236399),
+                (-71.4883256, 42.6238268),
+                (-71.4880326, 42.6235034),
+                (-71.4880839, 42.6234396),
+                (-71.4881596, 42.6234495),
+                (-71.4882353, 42.6234396),
+                (-71.4883012, 42.6234118),
+                (-71.4883500, 42.6233686),
+                (-71.4883757, 42.6233156),
+                (-71.4883757, 42.6232600),
+                (-71.4883500, 42.6232070),
+                (-71.4883391, 42.6231504),
+                (-71.4882707, 42.6230722),
+                (-71.4883623, 42.6230273),
+                (-71.4883354, 42.6229976),
+                (-71.4882316, 42.6230497),
+                (-71.4880949, 42.6228988),
+                (-71.4883610, 42.6227677),
+                (-71.4884892, 42.6229078),
+                (-71.4884111, 42.6229464),
+                (-71.4884489, 42.6229878),
+                (-71.4885478, 42.6229393),
+                (-71.4886235, 42.6230228),
+                (-71.4885100, 42.6230794),
+                (-71.4885380, 42.6231108),
+                (-71.4886540, 42.6230533),
+                (-71.4886772, 42.6230794),
+                (-71.4888286, 42.6230057),
+                (-71.4888970, 42.6230812),
+                (-71.4887932, 42.6231324),
+                (-71.4888432, 42.6231872),
+                (-71.4889446, 42.6231378),
+                (-71.4890142, 42.6232141),
+                (-71.4888359, 42.6233013),
+                (-71.4887993, 42.6233192),
+                (-71.4886699, 42.6231764),
+                (-71.4885783, 42.6232213),
+                (-71.4887419, 42.6234010),
+                (-71.4886626, 42.6234396),
+                (-71.4885649, 42.6233336),
+                (-71.4884343, 42.6233974),
+                (-71.4884953, 42.6234648),
+                (-71.4885344, 42.6234459),
+            ),
+        ),
+        (
+            "16619a48-298f-4934-894b-3b140510bb31",
+            (
+                (-71.4936038, 42.6132848),
+                (-71.4938370, 42.6132327),
+                (-71.4937576, 42.6130639),
+                (-71.4936160, 42.6129830),
+                (-71.4935135, 42.6130073),
+                (-71.4936099, 42.6132292),
+                (-71.4935769, 42.6132363),
+            ),
+        ),
+        # Firepond.
+        (
+            "5a407008-9c74-4195-a38a-73ba0651b9e4",
+            (
+                (-71.4923780, 42.6177648),
+                (-71.4922999, 42.6176399),
+                (-71.4924305, 42.6176013),
+                (-71.4923609, 42.6174926),
+                (-71.4922303, 42.6175286),
+                (-71.4921986, 42.6174432),
+                (-71.4924794, 42.6173588),
+                (-71.4925062, 42.6174091),
+                (-71.4925538, 42.6173965),
+                (-71.4925819, 42.6174513),
+                (-71.4925343, 42.6174639),
+                (-71.4925734, 42.6174675),
+                (-71.4926210, 42.6175600),
+                (-71.4926332, 42.6175914),
+                (-71.4926600, 42.6176175),
+                (-71.4925953, 42.6176364),
+                (-71.4926088, 42.6176750),
+                (-71.4925257, 42.6176974),
+                (-71.4925416, 42.6177271),
+                (-71.4924305, 42.6177576),
+            ),
+        ),
+    ),
+    tree_m=39,
+    fitted=True,
+    hilly=True,
+)
