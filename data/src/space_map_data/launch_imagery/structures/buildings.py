@@ -487,15 +487,19 @@ class Buildings:
             whole = self.terrain.flat(row["geometry"])
             if not self._holds(whole):
                 continue
-            for flat in polygons(whole):
+            given = self.survey.site.structures.given.get(row["id"])
+            for outline in polygons(row["geometry"]):
+                flat = self.terrain.flat(outline)
                 if self._of_water_tower(flat):
                     continue
                 across = 2 * math.sqrt(flat.area / math.pi)
-                height = row["height"] or min(max(0.7 * across, 3), 14)
+                guess = row["height"] or min(max(0.7 * across, 3), 14)
                 self._found["tanks"] += 1
                 foot = self._foot(flat.representative_point())
-                # The building on its outline casts it, or the photo has it.
-                yield from self._solids(flat, foot, height, casts=False)
+                known = [(flat, given)] if given else self._roofs(outline)
+                for part, height in known or [(flat, guess)]:
+                    # The building on its outline casts it, or the photo has it.
+                    yield from self._solids(part, foot, height, casts=False)
 
     def _solids(
         self,

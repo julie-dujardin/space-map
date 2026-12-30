@@ -562,6 +562,17 @@ class TestBuildings:
         things = self._things(survey, land)
         assert [thing.casts for thing in things] == [True, False, False]
 
+    @pytest.mark.parametrize("given", [(), (("tank", 11),)])
+    def test_a_tank_has_the_height_of_the_lidar_or_a_given_one(self, land, given):
+        height = dict(given).get("tank", 31)
+        tank = _row(
+            _square(100, 100, 40), id="tank", height=height, **{"class": "storage_tank"}
+        )
+        survey = _Survey([], [tank], heights=given)
+        survey.heights[100:140, 100:140] = 8
+        (thing,) = self._things(survey, land)
+        assert thing.height == pytest.approx(11 if given else 8, abs=0.2)
+
     def test_one_in_the_lidar_casts_none_if_the_photo_has_its_shadow(self, land):
         survey = _Survey([_row(_square(100, 100, 40))])
         survey.heights[100:140, 100:140] = 12
