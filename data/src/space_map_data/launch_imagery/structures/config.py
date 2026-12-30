@@ -7247,3 +7247,15 @@ WEILHEIM_RAISTING = Structures(
     fitted=True,
     domes=True,
 )
+
+GEO600 = Structures(
+    lidar="dom1_ni",
+    area=(Box.of_tiles(14, 17275, 3435, 17278, 3437),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17271, 3432, 17282, 3440),
+    flights=(Flight(2025, day="2025-03-07"),),
+    # A hedge beside it draws it west.
+    moved=(("f06abd30-48d9-4b94-a4ac-60e9a90ae7d6", 1, -0.5),),
+    fitted=True,
+    domes=True,
+)

@@ -41,6 +41,7 @@ from .structures.config import (
     EFFELSBERG,
     EISCAT_KIRUNA,
     ESRANGE,
+    GEO600,
     GODDARD_GEOPHYSICAL_OBSERVATORY,
     GORNERGRAT,
     GREEN_BANK,
@@ -1748,6 +1749,17 @@ _WITHOUT_PAD = (
         ),
         _bavaria(2024, ("Q3",)),
         WEILHEIM_RAISTING,
+    ),
+    ImagerySite(
+        "geo600",
+        "GEO600",
+        (
+            (9.80739, 52.24506),
+            (9.80328, 52.25003),
+            (9.81535, 52.24714),
+        ),
+        _lower_saxony(2025, ("Q1",)),
+        GEO600,
     ),
 )
 
