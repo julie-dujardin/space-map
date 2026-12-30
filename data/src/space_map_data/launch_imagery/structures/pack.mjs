@@ -23,6 +23,8 @@ const TREES = { ratio: 0.3, error: 0.0025 };
 /** The same for a model, for each level above the finest. */
 const MODEL = { ratio: 0.5, error: 0.002 };
 const MODEL_TEXTURE = 2048;
+/** Metres that the mount stays behind the mirror, in those of the file. */
+const MIRROR_GAP_M = 0.8;
 const QUALITY = 84;
 
 if (!process.argv[2]) process.exit();
@@ -78,7 +80,10 @@ async function addModel(document, { path: file, matrix, up, tip, alone, faceted,
 		dish.traverse((node) => own.add(node));
 		for (const node of root.listNodes()) if (!own.has(node)) node.setMesh(null);
 	}
-	if (tip) dish.setRotation([Math.sin(tip * HALF_TURN), 0, 0, Math.cos(tip * HALF_TURN)]);
+	if (tip) {
+		dish.setRotation([Math.sin(tip * HALF_TURN), 0, 0, Math.cos(tip * HALF_TURN)]);
+		clearMirror(root, dish);
+	}
 	fn.mergeDocuments(document, model);
 	const [scene, extra] = document.getRoot().listScenes();
 	const node = place();
@@ -86,6 +91,62 @@ async function addModel(document, { path: file, matrix, up, tip, alone, faceted,
 	scene.addChild(node);
 	extra.dispose();
 	added.set(pose, node);
+}
+
+/** Drops the triangles of the mount that reach the mirror of a tipped `dish`: NASA's have
+ *  platforms in the way of the lowest poses. */
+function clearMirror(root, dish) {
+	const own = new Set();
+	dish.traverse((node) => own.add(node));
+	const [origin, axes] = [dish.getWorldTranslation(), dish.getWorldMatrix()];
+	// How far from the axis of the dish a corner is, and how far along it.
+	const placed = (node) => {
+		const m = node.getWorldMatrix();
+		return ([x, y, z]) => {
+			const away = [0, 1, 2].map(
+				(i) => m[i] * x + m[i + 4] * y + m[i + 8] * z + m[i + 12] - origin[i]
+			);
+			const [across, along, ahead] = [0, 4, 8].map(
+				(i) => axes[i] * away[0] + axes[i + 1] * away[1] + axes[i + 2] * away[2]
+			);
+			return [Math.hypot(across, ahead), along];
+		};
+	};
+	// The back of the mirror, for each metre from the axis.
+	const back = [];
+	for (const node of own) {
+		if (!node.getMesh() || !node.getName().startsWith('dish')) continue;
+		const at = placed(node);
+		for (const primitive of node.getMesh().listPrimitives()) {
+			const corners = primitive.getAttribute('POSITION');
+			for (let i = 0; i < corners.getCount(); i++) {
+				const [far, along] = at(corners.getElement(i, []));
+				const ring = Math.round(far);
+				back[ring] = Math.min(back[ring] ?? Infinity, along);
+			}
+		}
+	}
+	for (let ring = 1; ring < back.length; ring++) back[ring] ??= back[ring - 1];
+	for (const node of root.listNodes()) {
+		if (own.has(node) || !node.getMesh()) continue;
+		const at = placed(node);
+		for (const primitive of node.getMesh().listPrimitives()) {
+			const corners = primitive.getAttribute('POSITION');
+			const reaches = Array.from({ length: corners.getCount() }, (_, i) => {
+				const [far, along] = at(corners.getElement(i, []));
+				return along > back[Math.floor(far)] - MIRROR_GAP_M;
+			});
+			const indices = primitive.getIndices();
+			const kept = [];
+			for (let i = 0; i < indices.getCount(); i += 3) {
+				const triangle = [0, 1, 2].map((corner) => indices.getScalar(i + corner));
+				if (!triangle.some((corner) => reaches[corner])) kept.push(...triangle);
+			}
+			if (kept.length < indices.getCount()) {
+				primitive.setIndices(indices.clone().setArray(new Uint32Array(kept)));
+			}
+		}
+	}
 }
 
 /** A node and those under it, with the same meshes. */
