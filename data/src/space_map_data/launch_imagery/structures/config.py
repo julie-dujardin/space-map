@@ -8086,3 +8086,103 @@ CALAR_ALTO = Structures(
     hilly=True,
     domes=True,
 )
+
+# The middle of its tower, and of its elevation axis for NASA's dish, whose own is
+# nearer to its rim.
+_IRAM_TOWER = -3.392605, 37.06614
+_IRAM_30M = -3.392541, 37.066086
+
+SIERRA_NEVADA = Structures(
+    lidar="rediam_2020",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16071, 4814, 16079, 4821),
+    flights=(
+        Flight(
+            2025,
+            # The catalogue says June.
+            day="2025-06-15",
+            leans=(
+                ("4c27c9b5-6579-4aeb-9b4e-98dd4257da7e", 0, 0),
+                ("dda5b793-eccc-4554-86ed-af96d5dae0d7", 0, -0.43),
+            ),
+            # The sun at 13:30 UTC there.
+            shadows=((-3.3893, 37.0645, 0.32, 0.223),),
+        ),
+    ),
+    cones=(
+        Cone(
+            "IRAM, tower",
+            _IRAM_TOWER,
+            sides=16,
+            foot=19,
+            top=12,
+            start=14,
+            height=19,
+        ),
+    ),
+    models=(
+        Model(
+            _DSN_34M,
+            *_IRAM_30M,
+            height=None,
+            heading=136,
+            scale=30 / 34,
+            tip=88,
+            alone=True,
+            raised=5.9,
+        ),
+    ),
+    stood=(
+        *_tipped(2025, _IRAM_30M, 30, 21, 8.7, 136, 88),
+        Stood(2020, *_IRAM_TOWER, 44, 40),
+    ),
+    # The domes of the 1.5 m and the 0.9 m, which the lidar lacks. The top of the
+    # first is that of the IGN's surface of 5 m.
+    radomes=(
+        Radome(
+            "dda5b793-eccc-4554-86ed-af96d5dae0d7",
+            (-3.386037, 37.062877),
+            across=8.4,
+            top=9.8,
+            roof=6,
+        ),
+        Radome(
+            "Sierra Nevada, east half",
+            (-3.385826, 37.06287),
+            across=7.7,
+            top=9.5,
+            roof=6,
+        ),
+    ),
+    traced=(
+        (
+            "dda5b793-eccc-4554-86ed-af96d5dae0d7",
+            (
+                (-3.386093, 37.062825),
+                (-3.385932, 37.062825),
+                (-3.385932, 37.062924),
+                (-3.386093, 37.062924),
+            ),
+        ),
+    ),
+    unmapped_buildings=(
+        (
+            "Sierra Nevada, east half",
+            (
+                (-3.385932, 37.062825),
+                (-3.385793, 37.062825),
+                (-3.385793, 37.062924),
+                (-3.385932, 37.062924),
+            ),
+        ),
+    ),
+    unmapped_domes=(("IRAM, tower", *_IRAM_TOWER, 19),),
+    by_eye=(
+        ("dda5b793-eccc-4554-86ed-af96d5dae0d7", 6),
+        ("Sierra Nevada, east half", 6),
+    ),
+    fitted=True,
+    hilly=True,
+    domes=True,
+)

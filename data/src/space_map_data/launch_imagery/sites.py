@@ -106,6 +106,7 @@ from .structures.config import (
     ROQUE_DE_LOS_MUCHACHOS,
     SAGAMIHARA,
     SAUVERNY,
+    SIERRA_NEVADA,
     SNOLAB,
     STARBASE,
     STOCKERT,
@@ -1942,6 +1943,16 @@ _WITHOUT_PAD = (
         ),
         _pnoa(2025, 0.15, ("Q2",), PNOA_NEWEST),
         CALAR_ALTO,
+    ),
+    ImagerySite(
+        "sierra-nevada",
+        "Sierra Nevada Observatory",
+        (
+            (-3.3926, 37.06614),  # IRAM, 30 m
+            (-3.38594, 37.06287),  # the domes
+        ),
+        _pnoa(2025, 0.15, ("Q2",), PNOA_NEWEST),
+        SIERRA_NEVADA,
     ),
 )
 
