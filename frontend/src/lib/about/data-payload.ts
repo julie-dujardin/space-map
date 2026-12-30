@@ -243,6 +243,39 @@ export interface AboutData {
 	models: DataModels;
 }
 
+const BLACK_HOLE = 'black_hole';
+const SUPERMASSIVE = 'supermassive_black_hole';
+
+/** A row of the objects table. */
+export interface ObjectRow extends ObjectKind {
+	/** The objects that `part_of` also counts, where that is not all of them. */
+	shared?: number;
+}
+
+/** The kinds as the table lists them. The export counts the supermassive black
+ *  holes in the row of the black holes, but their bytes and the sources of
+ *  their pages only in their own. */
+export function objectRows(kinds: readonly ObjectKind[]): ObjectRow[] {
+	const holes = kinds.find((kind) => kind.id === BLACK_HOLE);
+	const supermassive = kinds.find((kind) => kind.id === SUPERMASSIVE);
+	if (!supermassive || !holes?.part_of?.includes(SUPERMASSIVE)) return [...kinds];
+	const listed = new Set(holes.sources.map((source) => source.key));
+	const merged: ObjectRow = {
+		...holes,
+		size_bytes: holes.size_bytes + supermassive.size_bytes,
+		part_of: holes.part_of.filter((id) => id !== SUPERMASSIVE),
+		shared: holes.count - supermassive.count,
+		sources: [
+			...holes.sources,
+			...supermassive.sources.filter((source) => !listed.has(source.key))
+		].sort((a, b) => b.objects - a.objects)
+	};
+	return kinds.flatMap((kind) => {
+		if (kind === supermassive) return [];
+		return kind === holes ? [merged] : [kind];
+	});
+}
+
 /** What the row of a map states. Patches are rows of their own. */
 export interface MapFigures {
 	m_per_px?: number;

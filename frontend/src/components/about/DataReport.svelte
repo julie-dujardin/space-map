@@ -4,6 +4,8 @@
   component takes the payload already resolved.
 -->
 <script lang="ts">
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+	import * as Collapsible from '#lib/components/ui/collapsible/index.js';
 	import { layerMapName } from '#lib/format/surface-map.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { formatIsoDate } from '#lib/format/date.ts';
@@ -23,6 +25,7 @@
 		listedSources,
 		mapFigures,
 		modelFigures,
+		objectRows,
 		patchesBySource,
 		totals,
 		type AboutData,
@@ -60,6 +63,8 @@
 		tag?: string;
 		/** Lines under the name. */
 		notes?: string[];
+		/** A long line under the row, across its whole width. */
+		list?: string;
 		resolution: string;
 		/** Absent for a row that states none. */
 		extent?: string;
@@ -71,7 +76,9 @@
 		sources: Credit[];
 		/** The name takes the column of the world too. */
 		wide?: boolean;
-		/** Rows of the areas inside this one. */
+		/** The row of the sharper sites of a map. */
+		sites?: Line;
+		/** The rows that this one sums up. They start closed. */
 		children?: Line[];
 	}
 
@@ -93,7 +100,7 @@
 	const NAME = 'min-w-0 flex-1 2xl:w-60 2xl:flex-none';
 	// The columns of the world and of the name, with the gap between them.
 	const WIDE_NAME = 'min-w-0 flex-1 2xl:w-92 2xl:flex-none';
-	const RESOLUTION = 'w-20 shrink-0 text-end sm:w-24';
+	const RESOLUTION = 'w-20 shrink-0 text-end sm:w-28';
 	const EXTENT = 'hidden w-48 shrink-0 text-end lg:block';
 	const COUNT = 'hidden w-20 shrink-0 text-end sm:block';
 	const SIZE = 'w-20 shrink-0 text-end';
@@ -215,49 +222,96 @@
 		return [made, facts].filter((line) => line.length > 0).map((line) => line.join(' · '));
 	}
 
-	function patchLine(patch: MapPatch): Line {
+	/** "0.249 – 10 m". */
+	function resolutionRange(patches: MapPatch[]): string {
+		const metres = patches.flatMap(({ m_per_px }) => (m_per_px === undefined ? [] : [m_per_px]));
+		if (metres.length === 0) return EM_DASH;
+		const low = Number(Math.min(...metres).toPrecision(3));
+		const high = Number(Math.max(...metres).toPrecision(3));
+		if (low === high) return distance(low);
+		if (high >= 1000) return `${distance(low)} – ${distance(high)}`;
+		return ltrIsolate(`${formatNumber(low)} – ${formatNumber(high)}\u00a0${formatUnit('metre')}`);
+	}
+
+	function siteNames(patches: MapPatch[]): string[] {
+		const collator = new Intl.Collator(getLocale());
+		return [...new Set(patches.map((patch) => patch.name))].sort(collator.compare);
+	}
+
+	function sitesCount(n: number): string {
+		return m.about_data_sites_count({ count: count(n) });
+	}
+
+	function tileFigures(
+		parts: { tiles: number; size_bytes: number }[]
+	): Pick<Line, 'count' | 'countStated' | 'size'> {
+		const tiles = count(parts.reduce((sum, part) => sum + part.tiles, 0));
 		return {
-			key: patch.id,
-			name: patch.name,
-			resolution: resolution(patch.m_per_px),
-			extent: ground(patch),
-			count: count(patch.tiles),
-			countStated: m.about_data_tiles_count({ count: count(patch.tiles) }),
-			size: formatBytes(patch.size_bytes),
-			sources: [patch]
+			count: tiles,
+			countStated: m.about_data_tiles_count({ count: tiles }),
+			size: formatBytes(parts.reduce((sum, part) => sum + part.size_bytes, 0))
 		};
 	}
 
-	/** The one row of many sites that a source shows at the same sharpness. */
-	function sitesLine(patches: MapPatch[]): Line {
-		const tiles = patches.reduce((sum, patch) => sum + patch.tiles, 0);
-		const collator = new Intl.Collator(getLocale());
-		const names = patches.map((patch) => patch.name).sort(collator.compare);
+	/** The sites that a source shows at the same sharpness. */
+	function patchesLine(patches: MapPatch[]): Line {
+		const names = siteNames(patches);
 		return {
 			key: patches[0].id,
-			name: ucfirst(m.about_data_sites_count({ count: count(patches.length) })),
-			notes: [new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(names)],
+			...(names.length > 1
+				? { name: ucfirst(sitesCount(names.length)), list: formatList(names) }
+				: { name: names[0] }),
 			resolution: resolution(patches[0].m_per_px),
-			count: count(tiles),
-			countStated: m.about_data_tiles_count({ count: count(tiles) }),
-			size: formatBytes(patches.reduce((sum, patch) => sum + patch.size_bytes, 0)),
+			extent: patches.length === 1 ? ground(patches[0]) : undefined,
+			...tileFigures(patches),
 			sources: [patches[0]]
 		};
 	}
 
-	function structuresLine({ id, name, structures }: MapPatch): Line[] {
-		if (!structures) return [];
-		const tiles = count(structures.tiles);
+	function formatList(names: string[]): string {
+		return new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(names);
+	}
+
+	function sitesLine(patches: MapPatch[]): Line | undefined {
+		if (patches.length === 0) return undefined;
+		const names = siteNames(patches);
+		const children = patchesBySource(patches).map(patchesLine);
+		if (children.length === 1) return children[0];
+		return {
+			key: 'sites',
+			name: ucfirst(sitesCount(names.length)),
+			list: formatList(names),
+			resolution: resolutionRange(patches),
+			...tileFigures(patches),
+			sources: [],
+			children
+		};
+	}
+
+	/** The buildings and trees that stand on the sites of a world. */
+	function structuresLine({ maps }: World): Line[] {
+		const collator = new Intl.Collator(getLocale());
+		const built = maps
+			.flatMap((map) => map.tiles?.patches ?? [])
+			.flatMap(({ id, name, structures }) => (structures ? [{ id, name, structures }] : []))
+			.sort((a, b) => collator.compare(a.name, b.name));
+		if (built.length === 0) return [];
 		return [
 			{
-				key: `${id}/structures`,
+				key: 'structures',
 				name: ucfirst(m.settings_graphics_structures()),
-				notes: [name],
+				tag: sitesCount(built.length),
+				list: formatList(built.map((site) => site.name)),
 				resolution: EM_DASH,
-				count: tiles,
-				countStated: m.about_data_tiles_count({ count: tiles }),
-				size: formatBytes(structures.size_bytes),
-				sources: structures.credits
+				...tileFigures(built.map((site) => site.structures)),
+				sources: [],
+				children: built.map(({ id, name, structures }) => ({
+					key: id,
+					name,
+					resolution: EM_DASH,
+					...tileFigures([structures]),
+					sources: structures.credits
+				}))
 			}
 		];
 	}
@@ -283,10 +337,7 @@
 				tiles === undefined ? undefined : m.about_data_tiles_count({ count: count(tiles) }),
 			size: formatBytes(figures.size_bytes),
 			sources: [map],
-			children: patchesBySource(map.tiles?.patches ?? []).flatMap((patches) => [
-				patches.length === 1 ? patchLine(patches[0]) : sitesLine(patches),
-				...patches.flatMap(structuresLine)
-			])
+			sites: sitesLine(map.tiles?.patches ?? [])
 		};
 	}
 
@@ -473,7 +524,17 @@
 {#snippet line(row: Line, indent = false)}
 	<div class="flex flex-wrap items-baseline gap-x-4">
 		<div class="{row.wide ? WIDE_NAME : NAME} wrap-anywhere {indent ? 'ps-4' : ''}">
-			{#if row.href}
+			{#if row.children}
+				<Collapsible.Trigger
+					class="group inline-flex cursor-pointer items-center gap-1 text-start hover:underline underline-offset-2"
+				>
+					{row.name}
+					<ChevronDownIcon
+						class="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
+						aria-hidden="true"
+					/>
+				</Collapsible.Trigger>
+			{:else if row.href}
 				<a href={row.href} class="hover:underline underline-offset-2"><bdi>{row.name}</bdi></a>
 			{:else}
 				<bdi>{row.name}</bdi>
@@ -495,12 +556,42 @@
 		<div class="{EXTENT} text-muted-foreground tabular-nums">{row.extent ?? EM_DASH}</div>
 		<div class="{COUNT} text-muted-foreground tabular-nums">{row.count}</div>
 		<div class="{SIZE} text-muted-foreground tabular-nums">{row.size}</div>
-		<div class="{SOURCE} flex flex-col gap-1 {indent ? 'ps-4 2xl:ps-0' : ''}">
-			{#each row.sources as credit (credit)}
-				{@render source(credit)}
-			{/each}
-		</div>
+		{#if row.sources.length}
+			<div class="{SOURCE} flex flex-col gap-1 {indent ? 'ps-4 2xl:ps-0' : ''}">
+				{#each row.sources as credit (credit)}
+					{@render source(credit)}
+				{/each}
+			</div>
+		{/if}
+		{#if row.list}
+			<!-- The rows that open name the same sites. -->
+			<div
+				class="w-full text-xs text-muted-subtle {indent ? 'ps-4' : ''} {row.children
+					? 'group-data-[state=open]/entry:hidden'
+					: ''}"
+			>
+				{row.list}
+			</div>
+		{/if}
 	</div>
+{/snippet}
+
+<!-- A row, and those that it opens to. -->
+{#snippet entry(row: Line, indent = false)}
+	{#if row.children}
+		<Collapsible.Root class="group/entry">
+			{@render line(row, indent)}
+			<Collapsible.Content>
+				<ul class="flex flex-col gap-1.5 pt-1.5">
+					{#each row.children as child (child.key)}
+						<li>{@render line(child, true)}</li>
+					{/each}
+				</ul>
+			</Collapsible.Content>
+		</Collapsible.Root>
+	{:else}
+		{@render line(row, indent)}
+	{/if}
 {/snippet}
 
 <!-- The rows of one world. `id` is absent for a row that stands for many.
@@ -519,13 +610,9 @@
 		<ul class="flex min-w-0 flex-1 flex-col gap-2.5">
 			{#each lines as row (row.key)}
 				<li>
-					{@render line(row)}
-					{#if row.children?.length}
-						<ul class="mt-1.5 flex flex-col gap-1.5">
-							{#each row.children as child (child.key)}
-								<li>{@render line(child, true)}</li>
-							{/each}
-						</ul>
+					{@render entry(row)}
+					{#if row.sites}
+						<div class="mt-1.5">{@render entry(row.sites, true)}</div>
 					{/if}
 				</li>
 			{/each}
@@ -568,7 +655,7 @@
 
 	{@render section('objects', m.about_data_objects())}
 	<div class={TABLE}>
-		<ObjectTable kinds={data.objects} />
+		<ObjectTable kinds={objectRows(data.objects)} />
 	</div>
 
 	{@render section('maps', m.about_data_maps(), m.about_data_maps_intro())}
@@ -586,7 +673,7 @@
 					{@render world(
 						body.id,
 						body.name,
-						body.maps.map((map) => mapLine(body, map)),
+						[...body.maps.map((map) => mapLine(body, map)), ...structuresLine(body)],
 						true
 					)}
 				{/each}

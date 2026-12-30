@@ -6,6 +6,7 @@ import {
 	listedSources,
 	mapFigures,
 	modelFigures,
+	objectRows,
 	patchesBySource,
 	totals,
 	type AboutData,
@@ -54,6 +55,44 @@ function model(overrides: Partial<Model> = {}): Model {
 		...overrides
 	};
 }
+
+describe('objectRows', () => {
+	it('lists the supermassive black holes in the row of the black holes', () => {
+		const star = { id: 'star', count: 9, size_bytes: 900, sources: [] };
+		const supermassive = {
+			id: 'supermassive_black_hole',
+			count: 218,
+			size_bytes: 40,
+			sources: [
+				{ key: 'van-den-bosch-2016', objects: 165 },
+				{ key: 'wikidata', objects: 2 }
+			]
+		};
+		const holes = {
+			id: 'black_hole',
+			count: 368,
+			size_bytes: 2,
+			part_of: ['star', 'supermassive_black_hole'],
+			sources: [
+				{ key: 'van-den-bosch-2016', objects: 165 },
+				{ key: 'blackcat', objects: 5 }
+			]
+		};
+		expect(objectRows([supermassive, star, holes])).toEqual([
+			star,
+			{
+				...holes,
+				size_bytes: 42,
+				part_of: ['star'],
+				shared: 150,
+				sources: [...holes.sources, { key: 'wikidata', objects: 2 }]
+			}
+		]);
+		// Before their family holds them, the supermassive ones keep their row.
+		const apart = [supermassive, star, { ...holes, count: 150, part_of: ['star'] }];
+		expect(objectRows(apart)).toEqual(apart);
+	});
+});
 
 describe('mapFigures', () => {
 	it('states the pyramid where a map has one, and counts the images in its size', () => {

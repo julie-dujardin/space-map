@@ -30,10 +30,10 @@
 		CAT_SURFACE_FEATURES
 	} from '#lib/fetch/groups/registry.ts';
 	import { groupHref } from '#lib/state/page-href.ts';
-	import type { ObjectKind } from '#lib/about/data-payload.ts';
+	import type { ObjectKind, ObjectRow } from '#lib/about/data-payload.ts';
 
 	interface Props {
-		kinds: ObjectKind[];
+		kinds: ObjectRow[];
 	}
 
 	let { kinds }: Props = $props();
@@ -100,12 +100,13 @@
 		return kind.localized ? share(kind.localized[language] ?? 0, kind.count) : '—';
 	}
 
-	function notes(kind: ObjectKind): string[] {
+	function notes(kind: ObjectRow): string[] {
 		const out: string[] = [];
 		if (kind.part_of?.length) {
 			const kinds = kind.part_of.map(kindName);
 			const list = new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(kinds);
-			out.push(m.about_data_part_of({ kinds: list }));
+			const shared = kind.shared === undefined ? '' : ` (${count(kind.shared)})`;
+			out.push(m.about_data_part_of({ kinds: list + shared }));
 		}
 		if (kind.systems !== undefined)
 			out.push(m.about_data_systems_count({ count: count(kind.systems) }));
