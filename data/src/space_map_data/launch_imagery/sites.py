@@ -40,6 +40,7 @@ from .structures.config import (
     GORNERGRAT,
     GREEN_BANK,
     HALEAKALA,
+    HAUTE_PROVENCE,
     HAYSTACK,
     HONEYSUCKLE_CREEK,
     JAVALAMBRE,
@@ -1527,6 +1528,18 @@ _WITHOUT_PAD = (
         ),
         _bd_ortho(2025, ("Q2",)),
         PIC_DU_MIDI,
+    ),
+    ImagerySite(
+        "haute-provence",
+        "Haute-Provence Observatory",
+        (
+            # The telescopes of 1.93, 1.52 and 1.2 m.
+            (5.71243, 43.93148),
+            (5.71163, 43.93336),
+            (5.71515, 43.93175),
+        ),
+        _bd_ortho(2024, ("Q3",)),
+        HAUTE_PROVENCE,
     ),
 )
 

@@ -6287,3 +6287,15 @@ PIC_DU_MIDI = Structures(
     hilly=True,
     domes=True,
 )
+
+HAUTE_PROVENCE = Structures(
+    lidar="LHD_FXX",
+    area=(Box.of_tiles(14, 16902, 4192, 16905, 4194),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16899, 4189, 16908, 4196),
+    flights=(Flight(2024, day="2024-07-09"),),
+    bdtopo=True,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
