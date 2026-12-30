@@ -68,6 +68,7 @@ from .structures.config import (
     MOUNT_STROMLO,
     MOUNT_WILSON,
     NANCAY,
+    NOEMA,
     OAK_RIDGE,
     ONDREJOV,
     ONSALA,
@@ -1563,6 +1564,13 @@ _WITHOUT_PAD = (
         ((6.9226, 43.75294),),
         _bd_ortho(2023, ("Q3",)),
         CALERN,
+    ),
+    ImagerySite(
+        "noema",
+        "Northern Extended Millimeter Array",
+        ((5.90792, 44.63389),),
+        _bd_ortho(2025, ("Q2",)),
+        NOEMA,
     ),
 )
 

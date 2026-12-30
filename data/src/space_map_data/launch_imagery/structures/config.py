@@ -6332,3 +6332,52 @@ CALERN = Structures(
     hilly=True,
     domes=True,
 )
+
+_NOEMA_DISHES = _dishes(
+    "NOEMA",
+    2025,
+    2021,
+    (
+        *(
+            (place, 15, 7.7, 35, 44)
+            for place in (
+                (5.906617, 44.634895),
+                (5.906639, 44.634607),
+                (5.906655, 44.634319),
+                (5.906686, 44.633816),
+                (5.905514, 44.63386),
+                (5.905906, 44.633798),
+                (5.906202, 44.633749),
+                (5.907089, 44.633609),
+                (5.907679, 44.633515),
+            )
+        ),
+        # Tipped to the horizon.
+        ((5.906667, 44.634031), 15, 7.7, 0, 85),
+    ),
+)
+
+NOEMA = Structures(
+    lidar="LHD_FXX",
+    area=(Box.of_tiles(14, 16920, 4128, 16922, 4130),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16917, 4125, 16926, 4132),
+    flights=(
+        Flight(
+            2025,
+            day="2025-06-11",
+            # The hall, for the dishes too.
+            leans=(("BATIMENT0000000075688843", -0.16, -0.175),),
+            # The sun at 11:15 UTC there.
+            shadows=((5.9079, 44.6339, -0.091, 0.393),),
+        ),
+    ),
+    cones=_NOEMA_DISHES.cones,
+    models=_NOEMA_DISHES.models,
+    stood=_NOEMA_DISHES.stood,
+    unmapped_domes=_NOEMA_DISHES.feet,
+    bdtopo=True,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
