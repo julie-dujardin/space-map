@@ -2575,6 +2575,43 @@ LOWELL = Structures(
     hilly=True,
 )
 
+ANDERSON_MESA = Structures(
+    lidar="AZ_Coconino_B1_2019",
+    area=None,
+    mapped=Box.of_tiles(14, 6227, 4993, 6235, 5000),
+    flights=(
+        Flight(
+            2025,
+            day="2025-06-18",
+            crowns=((-111.57, -0.15), (-111.515, 0.5)),
+        ),
+        Flight(
+            2023,
+            Seams("2023_Arizona_Image_Dates", _ARIZONA),
+            height_km=8,
+            exposures=True,
+            east_west=True,
+            cost=0.3,
+        ),
+        Flight(2021, Seams("Seamlines_AZ4_2021", _ARIZONA), height_km=5.25, cost=0.5),
+        Flight(
+            2019,
+            Seams("AZ_Seamlines2019", _ARIZONA),
+            height_km=6.5,
+            off_km=-0.4,
+            cost=0.7,
+        ),
+    ),
+    # The pipes and the arms of NPOI, a metre high.
+    bare=(
+        "ad6bb992-900c-4ed4-942c-20dba98a2b69",
+        "5968fcde-a761-41e1-a6db-85cbfcb08b1c",
+    ),
+    fitted=True,
+    domes=True,
+    hilly=True,
+)
+
 MOUNT_LEMMON = Structures(
     lidar="AZ_PimaCo_2_2021",
     area=None,

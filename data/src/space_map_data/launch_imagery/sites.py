@@ -24,6 +24,7 @@ from .cap import NorthCap, SouthCap
 from .grid import CAP_LAT, DEGREE_M, TILE, Box, shrunk
 from .structures.config import (
     ALGONQUIN,
+    ANDERSON_MESA,
     APACHE_POINT,
     ARECIBO,
     BIG_BEAR,
@@ -1052,6 +1053,17 @@ _WITHOUT_PAD = (
         LOWELL,
         host="lowell-discovery-telescope",
         near_km=2,
+    ),
+    ImagerySite(
+        "anderson-mesa",
+        "Anderson Mesa Station",
+        (
+            (-111.534, 35.0959),  # NPOI
+            (-111.53678, 35.09706),  # the Perkins
+        ),
+        _naip(2025, 16, 0.6, ("Q2",)),
+        ANDERSON_MESA,
+        host="lowell",
     ),
     ImagerySite(
         "mount-lemmon",
