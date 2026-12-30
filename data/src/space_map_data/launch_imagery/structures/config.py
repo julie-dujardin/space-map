@@ -530,6 +530,85 @@ CAPE_CANAVERAL = Structures(
             scale=48.8,
         ),
     ),
+    heights=(
+        # Tanks from after the lidar, as high as their shadows of 2025 say, to about 1 m.
+        *(
+            (tank, 11)
+            for tank in (
+                "303b210f-d41d-33f5-941d-657a7d583849",
+                "235fb9b9-a72f-37aa-abce-1f8b48094e16",
+            )
+        ),
+        *(
+            (tank, 8.5)
+            for tank in (
+                "c3f2fa0e-c595-31c9-b5cf-871ca3048ea5",
+                "d40d71cf-2b38-367f-8b7c-062423e1e5ea",
+            )
+        ),
+        *(
+            (tank, 7.5)
+            for tank in (
+                "a4f82247-fc88-3f2d-9f1b-33829199c140",
+                "ffd61be6-ab98-3286-937e-7569e68731c1",
+                "4d74bc0d-eb09-39b9-a595-6fe9733a903d",
+            )
+        ),
+        *(
+            (tank, 6.5)
+            for tank in (
+                "25637460-322e-3d66-adcd-ffc25d35ba51",
+                "b7248b8e-c30e-3dd4-a689-946d3135f97b",
+                "06eb7d22-a999-36e2-9fcc-409f5ecfa7cc",
+                "d9e56c98-5ec8-3ac1-9227-33b55502a953",
+            )
+        ),
+        *(
+            (tank, 6)
+            for tank in (
+                "cee7817c-0292-3f28-a1f7-952d43582ba5",
+                "b191b252-dbc9-3408-8066-8929bc9d29c2",
+            )
+        ),
+        *(
+            (tank, 15)
+            for tank in (
+                "b56bd2df-fb35-3340-b615-066d4ea19f3b",
+                "212e3730-025f-365e-8af0-12bd0c607f52",
+            )
+        ),
+        # Here the lidar has a hall that is gone.
+        *(
+            (tank, 4)
+            for tank in (
+                "c2bc6406-ea3e-357f-a98a-a704945f4550",
+                "b9c8a182-8fbe-33c2-9b7c-588ae85cc482",
+            )
+        ),
+        # Whole banks as one outline.
+        ("2afd00d0-cc08-3eb4-9bc0-e893c8fa9d4b", 8),
+        ("61485d4c-bfbc-39f0-820c-c239085a590f", 2.5),
+        ("2f3ed6fd-de74-37cb-9f0a-543e0040d462", 2),
+        # A ball, by the middle of its roof as the lidar has the others.
+        ("af3910b4-eefd-367a-a900-2faa25b12d9a", 21),
+        # The photo has only their footings: like the built ones with the same outline.
+        *(
+            (tank, 11)
+            for tank in (
+                "23561311-3ac6-30f6-9556-bb468d4d5daf",
+                "8ce9b07a-695d-3f0e-9290-414f479451b1",
+                "6bc1ca59-4814-32d9-be8d-87b9d5df5665",
+                "ae2cae41-7f29-31f4-b1e0-3c553f25538f",
+            )
+        ),
+        *(
+            (tank, 8.5)
+            for tank in (
+                "8c98e94b-7665-3eb7-b4e0-1d1afbec6150",
+                "f5fadf90-da82-3689-94f1-1a07d8dab01a",
+            )
+        ),
+    ),
 )
 
 WALLOPS = Structures(
@@ -794,6 +873,54 @@ STARBASE = Structures(
         "26431d37-0971-4d74-93ed-cb5846dfb20f",
     ),
     heights=(
+        # Tanks from after the lidar, as high as their shadows of 2026 say, to 1 or 2 m.
+        *(
+            (tank, 8)
+            for tank in (
+                "4008d81f-0345-3f8b-b864-66fb304c7f1f",
+                "beb3fc86-4a2e-3c2d-bc7f-4fe37a313555",
+                "f99d90d6-241f-3d0c-8ac3-3d948f2a6a9a",
+                "c3ee5c0d-14b7-3fee-893f-5c16c7ad1fa7",
+                "d493469e-cc4a-32df-88b6-98ff82ee575d",
+                "d9dfb132-0189-3cba-88b5-831558002c58",
+                "8e09ed9e-3d19-3283-b0b4-a084bb36ab7c",
+                "d39deb32-756e-3510-aa28-5f34113a0a31",
+                "4eb752f8-b822-3da3-a847-4d533e441ceb",
+                "625796ba-82a9-3ef6-8ce0-8d2d960703c8",
+                "c35ff2f8-85d0-307a-8bfa-cf40646e55ea",
+                "9304ba46-2eea-39d4-9d04-ad70f27eabad",
+                "de6fd691-ae70-3e1e-9249-3770781e935d",
+            )
+        ),
+        *(
+            (tank, 6)
+            for tank in (
+                "a8314b16-8001-3766-a70f-1b9918821520",
+                "88a2870d-b26b-31c9-ba9b-232b75f8eee6",
+                "d9e04b0b-28d2-3df0-89f3-96d741a0a1cc",
+                "6260fc2b-8767-38b2-90ad-ca76fb78de6d",
+                "3c2eb4a6-59b8-3a32-98a9-0bb3369ab8bb",
+                "7aea97e7-59b3-3db6-8fdb-f9aa9b221917",
+                "cc47fc19-4d4e-34a8-af39-1c279c34205a",
+                "0da31c24-03a4-3313-a3e3-d857511d6766",
+                "d63e28c0-ef42-3045-be44-6a4fb104238a",
+                "420e73fa-6c84-3223-bf6f-eba5c36520aa",
+                "9eb6b030-5419-3b03-8612-f0bba8fd6583",
+            )
+        ),
+        *(
+            (tank, 9.5)
+            for tank in (
+                "a2781c59-0ca7-3581-9865-5009957a5453",
+                "4db9a281-e052-3a7e-82ea-536049eda23d",
+            )
+        ),
+        ("05e4abd4-d5ff-36bf-bca1-e5bd393561de", 13),
+        # Probably of the bank that the lidar has, beside this outline.
+        ("8ad281d6-30b7-3245-91c5-ea61552afd58", 5.6),
+        # Not in the photo, and the lidar has taller tanks that are gone: as that bank.
+        ("4c5b213b-b392-3f1b-8993-8f6697d5a306", 5.6),
+        ("dafc72e2-ecfa-3ca0-a203-2fed46276a58", 5.6),
         # Gigabay: the decks of its frame of steel, which is to be 116 m high.
         ("98cd8a79-81b2-4b7c-961e-178b5794792c", 20),
     ),
@@ -810,6 +937,31 @@ MASSEYS = Structures(
         # Open frames, as high as their shadows of 2024 are long.
         Tower("Crush Test Stand", height=28, since=2023),
         Tower("Nosecone Testing Cage", height=20, since=2023),
+    ),
+    heights=(
+        # Tanks from after the lidar, as high as their shadows of 2024 say, to about 1 m.
+        *(
+            (tank, 9.5)
+            for tank in (
+                "ef1768b7-e1d2-3bc2-a0f2-1038d200d240",
+                "9d4f0c39-08cb-3b63-8607-76e5926e0931",
+                "a490c99f-d55f-35aa-aa6f-2b9f8cb3b9c3",
+                "8ad8aca9-5f2d-3ad1-9b2e-4414030a8b76",
+                "0d9223c0-fd98-3788-baf3-afa6c302ca36",
+            )
+        ),
+        *(
+            (tank, 7)
+            for tank in (
+                "c216ad2c-b73a-37ef-8ee5-4314131bb479",
+                "1489489e-4de4-38c9-b7ae-82332fa97ac9",
+                "23b8e8e9-6dea-3872-8453-4ef409d51e94",
+                "e1bb0abf-07e8-3d3b-933d-3d6c1b590d7a",
+                "99e5f3cd-0db2-34eb-837f-f131dc25bf34",
+                "46cab467-17fc-3bb5-91ec-5b8b210db291",
+            )
+        ),
+        ("b9883c5a-5cfe-3916-9ec1-3c989cc1c832", 4.5),
     ),
 )
 

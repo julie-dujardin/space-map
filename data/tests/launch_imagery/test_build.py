@@ -88,8 +88,10 @@ class TestVersion:
         assert _builder(site).version == signature_version(signature)
 
     def test_what_only_some_sites_have_is_signed_only_there(self):
-        said = asdict(CAPE_CANAVERAL, dict_factory=build._said)
+        plain = replace(CAPE_CANAVERAL, heights=())
+        said = asdict(plain, dict_factory=build._said)
         assert "rebuilt" not in said and "heights" not in said
+        assert asdict(CAPE_CANAVERAL, dict_factory=build._said)["heights"]
         for flight in CAPE_CANAVERAL.flights:
             assert "leans" not in asdict(flight, dict_factory=build._said)
         other = replace(CAPE_CANAVERAL, rebuilt=True)
