@@ -65,6 +65,7 @@ from .structures.config import (
     MAHIA,
     MALLORCA_OBSERVATORY,
     MASSEYS,
+    MAUNA_LOA,
     MAUNAKEA,
     MCDONALD,
     MONT_MEGANTIC,
@@ -1640,6 +1641,19 @@ _WITHOUT_PAD = (
         HARVARD_COLLEGE_OBSERVATORY,
         host="haystack",
         near_km=0.6,
+    ),
+    ImagerySite(
+        "mauna-loa",
+        "Mauna Loa Observatory",
+        (
+            (-155.57658, 19.53551),  # the Solar Observatory
+            (-155.57612, 19.5361),
+        ),
+        _naip(2022, 16, 0.6, ("Q1",), NAIP_HAWAII),
+        MAUNA_LOA,
+        host="maunakea",
+        near_km=2.5,
+        lava=True,
     ),
 )
 

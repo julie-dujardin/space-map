@@ -6821,3 +6821,44 @@ HARVARD_COLLEGE_OBSERVATORY = Structures(
     wooded=(Box.over(16, -71.12845, 42.38122, -71.12835, 42.38126),),
     fitted=True,
 )
+
+MAUNA_LOA = Structures(
+    lidar="HI_Hawaii_Island_2017",
+    area=None,
+    mapped=Box.of_tiles(14, 2219, 6410, 2226, 6417),
+    flights=(
+        Flight(
+            2022,
+            day="2022-01-06",
+            # The sun at 20:55 UTC there.
+            shadows=((-155.5763, 19.5358, -0.544, 0.956),),
+        ),
+    ),
+    unmapped_domes=(
+        ("Mauna Loa Solar Observatory", -155.576585, 19.535511, 6),
+        ("Mauna Loa Solar Observatory, south dome", -155.576584, 19.535448, 3.8),
+        ("Ground Winds dome", -155.575996, 19.536427, 3.6),
+    ),
+    moved=(
+        ("0d528d77-7222-4727-a341-cefd0cf58380", 3.7, 0.1, 5.5),  # the solar dome
+    ),
+    traced=(
+        # The tent of AMiBA, without its yard.
+        (
+            "3f997a26-8793-4de1-8a6a-1d15fa050080",
+            (
+                (-155.575344, 19.536221),
+                (-155.575322, 19.536253),
+                (-155.575275, 19.536275),
+                (-155.575217, 19.536267),
+                (-155.575179, 19.536244),
+                (-155.575173, 19.536165),
+                (-155.575227, 19.536142),
+                (-155.575265, 19.536133),
+                (-155.57533, 19.536133),
+            ),
+        ),
+    ),
+    fitted=True,
+    hilly=True,
+)
