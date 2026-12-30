@@ -97,9 +97,11 @@ takes its point's name, as the binary's name replaces it on the point. Where
 another source gives the point its stars, the binary is the pair at its
 measured period, and the point and its stars keep that source's names
 (`_on_tree`).
-The pair's orbit is `elements.xray_elements`, from its period, its two masses
-and its disk's plane, else the catalogue's typical ones, where no other
-source gives one.
+The pair's orbit is a model, `elements.xray_elements`, from its period, its two
+masses and its disk's plane, else the catalogue's typical ones, where no other
+source gives one. A velocity orbit has a measured P, e, ω and epoch, but no
+inclination. The model then gives only the plane and the masses
+(`elements.with_model`).
 The point of a resolved binary pulsar (`pulsars.binaries`) holds the pulsar
 and its companion (`match_pulsars`) in the same way: the pulsar with no
 name, the companion of the class that ATNF gives and with its point's name.
@@ -146,6 +148,7 @@ from space_map_data.extrasolar.systems.elements import (
     catalogue_elements,
     gaia_elements,
     typical_xray,
+    with_model,
     xray_elements,
 )
 from space_map_data.extrasolar.systems.nodes import (
@@ -180,7 +183,7 @@ from space_map_data.extrasolar.tables import (
 
 logger = logging.getLogger(__name__)
 
-# Papers and pulsar timing come first. X-ray models are whole-orbit fallbacks.
+# Papers and pulsar timing come first, X-ray models last.
 DRAW_SOURCES = (
     LITERATURE,
     ATNF_PSRCAT,
@@ -1185,10 +1188,21 @@ class Drawer:
         for item in sorted(pair.orbits, key=_order):
             (xray if item.source in X_RAY_BINARIES else regular).append(item)
         found = self._orbit(number, pair, at, regular)
-        # A model's epoch and separation depend on its own period and geometry.
         if isinstance(found, str):
-            for item in xray:
-                found = self._orbit(number, pair, at, [item])
+            for model in xray:
+                binary = self.compact_binaries[pair.second]
+                period = binary.measured_period
+                same = [
+                    i
+                    for i in regular
+                    if period and i.period and same_period(i.period, period)
+                ]
+                if completed := with_model(same, model, binary):
+                    found = self._orbit(number, pair, at, completed)
+                    if isinstance(found, dict):
+                        self.counts["pairs drawn, a measured orbit on a model"] += 1
+                        break
+                found = self._orbit(number, pair, at, [model])
                 if isinstance(found, dict):
                     break
         if isinstance(found, str):
@@ -1356,12 +1370,17 @@ class Drawer:
         self, pair: _Pair, items: list[Elements]
     ) -> tuple[float | None, tuple[str, str] | None, float | None, str | None]:
         """The barycentre's share of the separation and what gave it (an
-        item of MASS_RATIO_SOURCES), and the total mass with its source."""
-        if items and items[0].source in X_RAY_BINARIES:
-            item = items[0]
-            assert item.mass1 is not None and item.mass2 is not None
-            total = item.mass1 + item.mass2
-            return item.mass2 / total, (item.source, MASSES), total, item.source
+        item of MASS_RATIO_SOURCES), and the total mass with its source. An
+        X-ray model alone gives both. With other orbits, it gives what they
+        lack."""
+        model = modelled = None
+        if items and items[-1].source in X_RAY_BINARIES:
+            model = items[-1]
+            assert model.mass1 is not None and model.mass2 is not None
+            modelled = model.mass1 + model.mass2
+            if len(items) == 1:
+                share = model.mass2 / modelled
+                return share, (model.source, MASSES), modelled, model.source
         ratio = ratio_from = None
         for name, kind in MASS_RATIO_SOURCES:
             if kind == VELOCITIES:
@@ -1381,6 +1400,11 @@ class Drawer:
             if (masses := self._two_masses(pair, items, name)) is not None:
                 total, total_source = sum(masses), name
                 break
+        if model is not None and modelled is not None:
+            if ratio is None and model.mass2 is not None:
+                ratio, ratio_from = model.mass2 / modelled, (model.source, MASSES)
+            if total is None:
+                total, total_source = modelled, model.source
         return ratio, ratio_from, total, total_source
 
     # Held stars

@@ -2536,6 +2536,64 @@ class TestOrbit:
             assert orbit["epoch_source"] is None
             assert orbit["period"] == pytest.approx(9.74 / 24)
 
+    @staticmethod
+    def with_velocities(monkeypatch, catalogue_e: float | None = 0.26, **values):
+        """The orbit of a donor of 15 M☉ and a neutron star of 1.4 M☉, with a
+        velocity orbit of their pair, as the MSC's of γ Cas."""
+        item = elements.Elements(
+            source="msc", row=0, references=("velocities",), period=203.59,
+            a_au=None, a_arcsec=None, eccentricity=0.26, inclination=None,
+            node=None, node_ascending=False, arg_periastron=203.0,
+            omega_fixed=True, epoch=2450576.0, mean_anomaly=0.0,
+            phase=elements.PERIASTRON, k1=7.0,
+        )._replace(**values)  # fmt: skip # the elements side by side
+
+        def match(drawer):
+            drawer._add(next(iter(drawer.pairs)), item, False)
+
+        monkeypatch.setattr(drawn.Drawer, "match_catalogues", match)
+        orbit = _orbit(
+            Compact="NS", Mx=1.4, Mo=15.0, Period=203.371 * 24, Eccentricity=catalogue_e
+        )
+        assert orbit is not None
+        return orbit
+
+    def test_a_velocity_orbit_takes_the_plane_and_the_masses(self, monkeypatch):
+        orbit = self.with_velocities(monkeypatch)
+        names = ("period", "eccentricity", "arg_periastron", "epoch")
+        assert [orbit[name] for name in names] == [203.59, 0.26, 203.0, 2450576.0]
+        assert {orbit[f"{name}_source"] for name in names} == {"msc"}
+        assert (orbit["inclination"], orbit["inclination_source"]) == (
+            60.0,
+            "fortin-lmxb",
+        )
+        years = 203.59 / 365.25
+        assert orbit["semi_major_axis"] == pytest.approx((16.4 * years**2) ** (1 / 3))
+        assert orbit["barycentre"] == pytest.approx(1.4 / 16.4)
+        assert orbit["assumed"] == ["inclination", "node"]
+        assert orbit["references"] == [{"source": "msc", "reference": "velocities"}]
+
+    def test_the_velocities_of_the_compact_object_turn_the_orbit(self, monkeypatch):
+        """K1 of the neutron star is about 10 times that of the donor."""
+        orbit = self.with_velocities(monkeypatch, k1=75.0)
+        assert orbit["arg_periastron"] == 23.0
+
+    @pytest.mark.parametrize(
+        "values",
+        [
+            {"period": 150.0},
+            {"eccentricity": 0.5},
+            {"epoch": None, "mean_anomaly": None, "phase": None},
+            {"assumed": frozenset({"arg_periastron"})},
+            {"catalogue_e": None},
+        ],
+    )
+    def test_another_or_a_partial_solution_leaves_the_model(self, monkeypatch, values):
+        orbit = self.with_velocities(monkeypatch, **values)
+        assert orbit["period_source"] == orbit["arg_periastron_source"] == "fortin-lmxb"
+        assert orbit["period"] == pytest.approx(203.371)
+        assert "epoch" in orbit["assumed"]
+
     @pytest.mark.parametrize("kind", [Kind.ORBIT, Kind.JET])
     def test_a_jet_is_a_proxy_for_the_orbital_node(self, monkeypatch, kind):
         key = (*LMXB_CATALOGUE, "XRB TEST-1")

@@ -51,7 +51,7 @@ MAX_PARSEC = 2.0
 # of pairs at 6-8 km/s and 26% at 8-12, against 87% in El-Badry's sample.
 MAX_EXCESS = 8.0
 EXCESS_SIGMA = 3.0
-# km/s for 1 mas/yr at 1 kpc.
+# km/s for 1 mas/yr at 1 kpc, which is 1 AU per year.
 KMS = 4.74047
 # AU, for two members of one star cluster. G·M/σ² for a pair is 8,000-12,000 AU
 # in M67, Praesepe and the Pleiades, and 84-90% of member pairs at 10,000-18,000

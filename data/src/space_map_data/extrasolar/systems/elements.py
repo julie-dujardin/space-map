@@ -73,6 +73,7 @@ from space_map_data.extrasolar.systems.orbits import (
     SBX,
     TRANSIT,
 )
+from space_map_data.extrasolar.systems.parallax import KMS
 from space_map_data.extrasolar.tables import ATNF_PSRCAT
 
 if TYPE_CHECKING:
@@ -89,6 +90,9 @@ PHASE_TOLERANCE = 0.1
 PHASE_CHECK = 2462502.5
 # A secondary in front of the primary is at this ω + ν.
 IN_FRONT = 270.0
+# How far the e of a measured orbit can be from the measured e of an X-ray
+# model: a larger difference is an older solution of the binary.
+SAME_ECCENTRICITY = 0.05
 # ω of a circular orbit, which draws the same for any value.
 CIRCULAR_OMEGA = 90.0
 # G M☉ / c³ in s, and the AU in light-seconds.
@@ -590,6 +594,76 @@ def xray_elements(binary: XrayBinary, at: int, typical: Typical) -> Elements | N
         mass2=compact,
         assumed=frozenset(assumed) | shape,
     )
+
+
+def with_model(
+    orbits: Iterable[Elements], model: Elements, binary: XrayBinary
+) -> list[Elements]:
+    """The usable `orbits`, each at the period of `binary`, then the plane and
+    the masses of its X-ray `model`. Empty when no orbit is usable.
+
+    P, e, ω and the epoch are one solution, so a usable orbit measures all four:
+    a circular orbit has no ω. Its e is also the one that the binary's catalogue
+    measures: with none there, an old eccentric solution of a circular orbit
+    would pass. An orbit of the compact object's own velocities is turned round
+    (`_of_compact`).
+    """
+    if "eccentricity" in model.assumed or model.eccentricity is None:
+        return []
+    found = []
+    for item in orbits:
+        if (
+            not item.eccentricity
+            or item.arg_periastron is None
+            or item.epoch is None
+            or item.assumed & {"eccentricity", "arg_periastron"}
+        ):
+            continue
+        if abs(item.eccentricity - model.eccentricity) > SAME_ECCENTRICITY:
+            continue
+        found.append(item.flipped() if _of_compact(item, model) else item)
+    if not found:
+        return []
+    # The model's references name the works of its period too.
+    period_work = binary.facts.get("orbital_period_reference")
+    others = {
+        binary.facts.get(f"{name}_reference")
+        for name in ("compact_mass", "donor_mass", "inclination")
+    }
+    plane = model._replace(
+        period=None,
+        eccentricity=None,
+        arg_periastron=None,
+        epoch=None,
+        mean_anomaly=None,
+        phase=None,
+        references=tuple(
+            work for work in model.references if work != period_work or work in others
+        ),
+        assumed=model.assumed - {"period", "eccentricity", "arg_periastron"},
+    )
+    return [*found, plane]
+
+
+def _of_compact(item: Elements, model: Elements) -> bool:
+    """Whether the first star of a velocity orbit is the compact object, the
+    second star of `model`: K1 is nearer to the speed that the model's masses
+    and plane give the compact object than to the donor's."""
+    m1, m2, inclination = model.mass1, model.mass2, model.inclination
+    if not item.k1 or not item.period or not m1 or not m2 or inclination is None:
+        return False
+    if item.k2:
+        speed = item.k1 + item.k2
+    else:
+        years = item.period / DAYS_PER_YEAR
+        a = ((m1 + m2) * years * years) ** (1 / 3)
+        e = item.eccentricity or 0.0
+        speed = 2 * math.pi * a / years * KMS
+        speed *= math.sin(math.radians(inclination)) / math.sqrt(1 - e * e)
+    if speed <= 0:
+        return False
+    donor, compact = (speed * m / (m1 + m2) for m in (m2, m1))
+    return abs(math.log(item.k1 / compact)) < abs(math.log(item.k1 / donor))
 
 
 def companion_mass(f: float, sin_i: float, mass1: float) -> float:
