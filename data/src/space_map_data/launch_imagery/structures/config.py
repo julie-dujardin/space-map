@@ -7480,3 +7480,89 @@ REDU = Structures(
     stood=_REDU_DISHES.stood,
     unmapped_domes=_REDU_DISHES.feet,
 )
+
+UCCLE = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16775, 3564, 16785, 3571),
+    flights=(
+        Flight(
+            2024,
+            day="2024-08-13",
+            leans=tuple(
+                (building, 0, 0.42)
+                for building in (
+                    "a44e1f00-c335-4d0d-b2d2-42ba088873c7",
+                    "8e1b88f8-e6f1-405b-9805-2bfd395794ff",
+                    "ea4ea3c5-b9a6-400b-89a1-36c5ba7148e8",
+                    "68f8e51f-b56b-4ff8-b62e-e7451ce8d9d9",
+                    "be81af2e-1ea5-4957-942b-39e2b0a1c284",
+                    "aa8bd9af-4619-414c-bf4b-3bf52b450f5d",
+                    "a25d6b64-53c8-4990-afab-42b78112f9bc",
+                )
+            ),
+            # The sun at 13:00 UTC there.
+            shadows=((4.3586, 50.7982, 0.39, 0.718),),
+        ),
+    ),
+    # Their heights are from how far they lean in the photo.
+    radomes=(
+        Radome(
+            "8e1b88f8-e6f1-405b-9805-2bfd395794ff",
+            (4.358968, 50.798085),
+            across=11,
+            top=12.5,
+            roof=6,
+            wall=1,
+        ),
+        Radome(
+            "ea4ea3c5-b9a6-400b-89a1-36c5ba7148e8",
+            (4.358531, 50.798075),
+            across=8,
+            top=13,
+            roof=7,
+            wall=2,
+        ),
+        # The Carte du Ciel.
+        Radome(
+            "68f8e51f-b56b-4ff8-b62e-e7451ce8d9d9",
+            (4.35875, 50.797607),
+            across=8.7,
+            top=10.3,
+            roof=5,
+            wall=1,
+        ),
+        # The Schmidt telescope.
+        Radome(
+            "be81af2e-1ea5-4957-942b-39e2b0a1c284",
+            (4.357894, 50.797526),
+            across=10,
+            top=11,
+            roof=5.5,
+            wall=0.5,
+        ),
+        # The double astrograph.
+        Radome(
+            "aa8bd9af-4619-414c-bf4b-3bf52b450f5d",
+            (4.357631, 50.797976),
+            across=8.3,
+            top=9.7,
+            roof=5,
+            wall=0.5,
+        ),
+        # The Sun's telescope.
+        Radome(
+            "a25d6b64-53c8-4990-afab-42b78112f9bc",
+            (4.359493, 50.79859),
+            across=6.3,
+            top=9.2,
+            roof=6,
+        ),
+    ),
+    # From how far their roofs lean.
+    by_eye=(
+        ("a44e1f00-c335-4d0d-b2d2-42ba088873c7", 12),
+        ("24d7f98a-63dd-4ea2-9f20-b74b1635a837", 8),
+    ),
+)

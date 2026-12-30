@@ -107,6 +107,7 @@ from .structures.config import (
     TELESCOPE_ARRAY,
     TIRA,
     TORUN,
+    UCCLE,
     UCHINOURA,
     URANIBORG,
     USNO_FLAGSTAFF,
@@ -1810,6 +1811,14 @@ _WITHOUT_PAD = (
         ((5.14666, 50.00189),),
         _printemps(2026, ("Q2",)),
         REDU,
+    ),
+    ImagerySite(
+        "uccle",
+        "Royal Observatory of Belgium",
+        ((4.35863, 50.79818),),
+        _omz(2024, ("Q3",)),
+        UCCLE,
+        near_km=0.6,
     ),
 )
 
