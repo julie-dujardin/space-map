@@ -195,11 +195,13 @@ class Survey:
 
     @cached_property
     def known(self) -> np.ndarray:
-        """The cells with lidar."""
-        out = np.zeros(self.box.shape, bool)
-        for _, part in self._surveyed():
-            out[part.within(self.box)] = True
-        return out
+        """The cells that the lidar covers: it can end inside a block."""
+        there = np.zeros(self.box.shape, bool)
+        for block, part in self._surveyed():
+            _, low = self.site.cells(block)
+            own = part.within(block_box(part, block, part.level))
+            there[part.within(self.box)] = np.isfinite(low[own])
+        return lidar.reached(there, self.box.metres)
 
     @property
     def _loose(self) -> float:

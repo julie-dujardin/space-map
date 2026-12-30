@@ -21,7 +21,6 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from scipy import ndimage
 
 from space_map_data.export.sidecar_io import write_atomic
 from space_map_data.ingest.providers.textures import config, patches, tiles
@@ -44,8 +43,6 @@ LEVEL = 12
 _SIGMA = 8.0
 # The level that the lidar is read at.
 _RASTER_LEVEL = LEVEL + 1
-# Metres from the last point of the ground to where the survey ends.
-_REACH_M = 100
 _OWN_DIR = ".sites"
 
 
@@ -74,9 +71,7 @@ def raster(
         part = box.within(whole)
         ground[part] = np.where(count > 0, total / np.maximum(count, 1), np.inf)
         surveyed[part] = True
-    away = ndimage.distance_transform_edt(~np.isfinite(ground))
-    # A roof or a lake can be wider, and has the survey all around it.
-    inside = ndimage.binary_fill_holes(away * whole.metres <= _REACH_M)
+    inside = lidar.reached(np.isfinite(ground), whole.metres)
     ground = np.where(inside & surveyed, lidar.ground(ground), np.nan)
     return whole, ground.astype(np.float32)
 

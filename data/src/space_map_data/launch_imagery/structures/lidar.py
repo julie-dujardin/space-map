@@ -62,6 +62,8 @@ _LEAST_NODE_M, _BESIDE_DEG = 100, 3e-4
 _REACH = 6
 # Cells from a point past which a survey ends.
 _GAP = 25
+# Metres from the last point of the ground to where that of a site ends.
+_REACH_M = 100
 
 
 def fetch(client: httpx.Client, dataset: str, listed: dict, node: str) -> bytes:
@@ -310,6 +312,15 @@ def ground(low: np.ndarray) -> np.ndarray:
         ~np.isfinite(low), return_distances=False, return_indices=True
     )
     return blur(cv2.medianBlur(low[tuple(nearest)], 5), 3)
+
+
+def reached(there: np.ndarray, metres: float) -> np.ndarray:
+    """The cells, of ``metres`` each, that a survey with ground ``there`` covers."""
+    if not there.any():
+        return there
+    away = ndimage.distance_transform_edt(~there)
+    # A roof or a lake can be wider, and has the survey all around it.
+    return ndimage.binary_fill_holes(away * metres <= _REACH_M)
 
 
 def heights(top: np.ndarray, ground: np.ndarray) -> np.ndarray:

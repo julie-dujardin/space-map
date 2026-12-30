@@ -926,6 +926,19 @@ class TestRaised:
     def test_without_a_shadow_there_is_none(self, raised):
         assert raised(shown=False) == -1
 
+    def test_past_the_lidar_no_shadow_says_nothing(self, raised, standing):
+        assert raised(shown=False) == -1
+        site = standing.site
+        top, low = site.cells(BLOCK).copy()
+        _, columns = np.nonzero(standing.owner[standing.inner] >= 0)
+        end = columns.min() - round(110 / CELLS.metres)
+        assert end > 0
+        top[:, end:], low[:, end:] = -np.inf, np.inf
+        site.store.keep(name_of("lidar", BLOCK), np.stack([top, low]))
+        folder = site.store.folder / "ends"
+        folder.mkdir()
+        assert _raised(Survey(site, BLOCK, Store(folder))) == 0
+
     def test_what_the_configuration_gives_a_height_is_there(
         self, raised, standing, monkeypatch
     ):
