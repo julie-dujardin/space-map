@@ -64,6 +64,7 @@ from .structures.config import (
     LIGO_HANFORD,
     LIGO_LIVINGSTON,
     LINCOLN_LABORATORY_TEST_SITE,
+    LOFAR,
     LOWELL,
     LOWELL_DISCOVERY_TELESCOPE,
     MADRID_DEEP_SPACE,
@@ -1784,6 +1785,14 @@ _WITHOUT_PAD = (
         ((6.39611, 52.81194),),
         _ortho_hr(2025, ("Q2",)),
         DWINGELOO,
+        host="westerbork",
+    ),
+    ImagerySite(
+        "lofar",
+        "LOFAR",
+        ((6.8698, 52.915),),
+        _ortho_hr(2025, ("Q1",)),
+        LOFAR,
         host="westerbork",
     ),
 )

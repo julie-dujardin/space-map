@@ -7408,3 +7408,22 @@ DWINGELOO = Structures(
     fitted=True,
     domes=True,
 )
+
+LOFAR = Structures(
+    lidar="AHN6-2025",
+    area=(Box.of_tiles(14, 17008, 3374, 17010, 3376),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17004, 3372, 17014, 3379),
+    flights=(
+        Flight(
+            2025,
+            day="2025-03-09",
+            # A field of antennas: nothing there is tall enough to show a lean.
+            leans=(("0d9b407c-d563-4eb5-822b-5e0854dc239f", 0, 0),),
+            # The sun at 13:00 UTC there.
+            shadows=((6.8698, 52.915, 0.646, 1.565),),
+        ),
+    ),
+    fitted=True,
+    domes=True,
+)
