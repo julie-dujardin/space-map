@@ -24,6 +24,7 @@ from .cap import NorthCap, SouthCap
 from .grid import CAP_LAT, DEGREE_M, TILE, Box, shrunk
 from .structures.config import (
     ALGONQUIN,
+    ALLEN_TELESCOPE_ARRAY,
     ANDERSON_MESA,
     APACHE_POINT,
     ARECIBO,
@@ -1582,6 +1583,13 @@ _WITHOUT_PAD = (
         ),
         _geodanmark(2026, ("Q2",)),
         BRORFELDE,
+    ),
+    ImagerySite(
+        "allen-telescope-array",
+        "Allen Telescope Array",
+        ((-121.469, 40.8171),),
+        _naip(2024, 16, 0.6, ("Q3",)),
+        ALLEN_TELESCOPE_ARRAY,
     ),
 )
 

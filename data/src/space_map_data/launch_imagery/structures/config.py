@@ -6445,3 +6445,93 @@ BRORFELDE = Structures(
     domes=True,
     hilly=True,
 )
+
+# Where their axes are in the photo.
+_ATA_PLACES = (
+    (-121.471938, 40.816847),
+    (-121.471862, 40.817042),
+    (-121.471815, 40.816443),
+    (-121.471775, 40.817152),
+    (-121.471632, 40.817287),
+    (-121.471522, 40.816308),
+    (-121.471520, 40.817059),
+    (-121.471517, 40.817339),
+    (-121.471512, 40.816125),
+    (-121.471318, 40.816729),
+    (-121.471222, 40.817346),
+    (-121.471164, 40.816133),
+    (-121.471028, 40.816727),
+    (-121.470995, 40.817795),
+    (-121.470992, 40.816036),
+    (-121.470899, 40.817731),
+    (-121.470849, 40.817329),
+    (-121.470717, 40.816002),
+    (-121.470712, 40.817840),
+    (-121.470711, 40.817445),
+    (-121.470674, 40.818316),
+    (-121.470623, 40.816577),
+    (-121.470567, 40.818380),
+    (-121.470493, 40.817103),
+    (-121.470440, 40.817351),
+    (-121.470410, 40.818350),
+    (-121.470399, 40.817940),
+    (-121.470335, 40.818138),
+    (-121.470085, 40.818175),
+    (-121.470073, 40.818560),
+    (-121.470028, 40.816910),
+    (-121.469925, 40.818326),
+    (-121.469851, 40.817737),
+    (-121.469821, 40.816936),
+    (-121.469793, 40.818324),
+    (-121.469543, 40.818003),
+    (-121.469006, 40.817970),
+    (-121.468973, 40.818088),
+    (-121.468888, 40.818247),
+    (-121.468812, 40.818093),
+    (-121.468685, 40.818019),
+)
+# All face as in the photo, but the first, which looks along the ground.
+_ATA_DISHES = _dishes(
+    "Allen Telescope Array",
+    2024,
+    2022,
+    (
+        ((-121.470987, 40.817689), 6.4, 4.9, 267, 90),
+        *((place, 6.4, 4.1, 186, 72) for place in _ATA_PLACES),
+    ),
+)
+
+ALLEN_TELESCOPE_ARRAY = Structures(
+    lidar="CA_NorthernCA_4_B22",
+    area=None,
+    mapped=Box.of_tiles(14, 5323, 4473, 5331, 4480),
+    flights=(
+        Flight(2024, Seams("2024_California_Image_Dates", _CALIFORNIA), height_km=6.5),
+        Flight(2022, Seams("Seamlines_ca06_2022", _CALIFORNIA), height_km=4, cost=0.3),
+        Flight(
+            2020,
+            Seams("2020_California_Image_Dates", _CALIFORNIA),
+            height_km=8.5,
+            cost=0.5,
+        ),
+        Flight(
+            2018,
+            Seams("2018_California_Image_Dates", _CALIFORNIA),
+            height_km=5,
+            cost=0.6,
+        ),
+    ),
+    cones=_ATA_DISHES.cones,
+    models=_ATA_DISHES.models,
+    stood=(
+        *_ATA_DISHES.stood,
+        *(
+            Stood(year, model.lon, model.lat, across=10, height=9)
+            for year in (2020, 2018)
+            for model in _ATA_DISHES.models
+        ),
+    ),
+    unmapped_domes=_ATA_DISHES.feet,
+    fitted=True,
+    hilly=True,
+)
