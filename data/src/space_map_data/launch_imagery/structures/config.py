@@ -5138,6 +5138,193 @@ KIRUNA_STATION = Structures(
     fitted=True,
 )
 
+_ESRANGE_DISHES = _dishes(
+    "Esrange",
+    2021,
+    2022,
+    (
+        ((21.064408, 67.875749), 12.4, 9.3, 210, 80),
+        ((21.061634, 67.875190), 12.4, 9.9, 210, 80),
+        ((21.061701, 67.877261), 7.7, 9.6, 0, 4),
+        ((21.061706, 67.878648), 7.9, 5.1, 150, 85),
+        ((21.063382, 67.878152), 9.3, 7.4, 294, 72),
+        ((21.052537, 67.888332), 7.6, 6.4, 222, 80),
+        ((21.055617, 67.888806), 8, 7.4, 277, 72),
+        ((21.077932, 67.885234), 11.3, 6.4, 197, 75),
+        ((21.078347, 67.885191), 9.2, 5, 197, 75),
+        ((21.078740, 67.885156), 6.8, 4.6, 190, 72),
+        ((21.065631, 67.889542), 12.9, 9, 194, 86),
+        ((21.063070, 67.890412), 12.9, 9.9, 218, 78),
+        ((21.067899, 67.882118), 10.1, 9, 5, 73),
+        ((21.06045, 67.883189), 10.2, 8.6, 9, 88),
+        ((21.063349, 67.883671), 10.2, 9, 6, 73),
+        ((21.065494, 67.882772), 10.2, 9.2, 7, 73),
+        ((21.060768, 67.884232), 5.8, 6, 8, 78),
+        ((21.059911, 67.884355), 7.3, 4.9, 332, 83),
+        ((21.057383, 67.891890), 13.3, 10.8, 359, 76),
+        ((21.061335, 67.891727), 7.3, 8.3, 8, 80),
+        ((21.050486, 67.891634), 12.9, 9.9, 249, 78),
+        ((21.059241, 67.889017), 13.6, 10.4, 359, 84),
+        ((21.053243, 67.889527), 12.9, 10, 63, 78),
+        ((21.074768, 67.894580), 9.3, 5, 199, 75),
+        ((21.037985, 67.879040), 11.8, 10.8, 175, 90),
+        ((21.030834, 67.878679), 12.6, 9.8, 17, 74),
+        ((21.031036, 67.880575), 12.9, 10.4, 20, 72),
+    ),
+)
+_SKYLARK = "e54af043-47b1-478c-9e11-d02e89832bf1"
+_BIG_RADOME = "86b5ff61-0d90-48dd-bc52-1da9d20397bd"
+
+ESRANGE = Structures(
+    lidar="laserdata_skog-2022",
+    area=None,
+    # The photo and a block on each side.
+    mapped=NorthCap.of_tiles(14, 5894, 3394, 5903, 3404),
+    flights=(
+        Flight(
+            2021,
+            day="2021-07-04",
+            leans=(
+                ("3dac4e37-0ee8-41e9-82ce-a5d0b784e3bb", 0.05, -0.03),
+                ("8200cb51-c9d8-48f5-93d7-564eef49bf91", 0.13, -0.03),
+                ("911641c2-93bb-4364-9a80-6c2f45c1cffc", 0.16, -0.05),
+                (_BIG_RADOME, 0.165, -0.05),
+                ("98e3cc18-b6d2-4f8c-8d59-61add09f5d4a", 0.2, -0.05),
+                ("7eda7e2b-bbfd-42cc-8a1e-866eaf60474d", 0.24, -0.05),
+                ("3eac4bdd-78bd-4823-8bbf-e2c33930eee7", 0.25, -0.06),
+                ("e6d8f715-ab72-4046-928d-c427ad1f03b9", 0.25, -0.06),
+                (_SKYLARK, 0.32, -0.05),
+                ("c25d32c3-1417-4401-99cd-6bf4efbbe959", 0.33, -0.04),
+                ("73885d2b-4b70-4270-a790-94d4d024759c", 0.35, -0.06),
+                # Theirs are not seen well: those of what is near.
+                ("521ccc9b-3bd3-402f-80dd-d709d46846b1", 0.05, -0.03),
+                ("bdef71c1-c512-4218-affc-0e3275f9ae7f", 0.16, -0.05),
+                ("e51ca918-5679-4594-a788-376e7ac02773", 0.18, -0.05),
+                ("66662728-1548-4741-b077-f0eced525b0c", 0.25, -0.06),
+                ("07549f7f-2763-43e7-9c35-f9d257d4aa92", 0.32, -0.05),
+                ("432d66cf-0a82-4331-a96f-4db3224e26f1", 0.32, -0.05),
+                ("c7979908-89ef-4218-a483-2d5178e81ce1", 0.32, -0.05),
+                ("e29616f0-096d-4a88-b2d7-102381901b59", 0.32, -0.05),
+                ("e4ec6a3a-d729-4a3a-b76d-3e9a8fd4fa75", 0.32, -0.05),
+                ("ea7458f4-2622-4eab-9ecb-9ba66b724714", 0.32, -0.05),
+            ),
+            # The sun at 10:20 UTC there.
+            shadows=((21.08, 67.886, -0.11, 1),),
+        ),
+    ),
+    towers=(
+        Tower("Esrange weather mast", 101.7, (21.10562, 67.892826, 2.5)),
+        Tower("Esrange station mast", 42.6, (21.061114, 67.879308, 2), taper=0.6),
+        Tower("Esrange mast by LC1", 31.8, (21.10944, 67.893337, 0.8)),
+        Tower("Esrange mast by the station", 21.5, (21.062657, 67.879499, 0.9)),
+    ),
+    bare=(
+        # The dishes, which turn.
+        "0bbca69c-a500-44a0-a162-66484944d880",
+        "28a285a3-8d40-4288-857c-68b76e5f614b",
+        "5e649085-2f8b-4c0c-9ed7-d4105726e934",
+        "f9b9f0f8-2ce3-4226-aefa-39c9786d08fe",
+        "c7103b40-f35d-4a76-b99c-6e8a90555f16",
+        "1b6b1b79-7100-44f1-836e-b639453f57a2",
+        "897b3010-4c0b-4005-bae2-0c2f246d6c03",
+        "46efc514-3036-419a-b150-7adca77a0353",
+        "4eb72533-8a7c-4b66-a678-c1babf866560",
+        "ff4e601c-432b-46ef-a5c9-39f705e310b4",
+        "75801d62-ff23-48ce-8dff-b216c970f1c7",
+        "77a60572-94d1-4b24-8218-9dda991a1e17",
+        "897ef90e-b8f9-420b-83e0-f4ccda3aff38",
+        "e913fb91-bd38-47c2-9ed2-86bb85d1d71b",
+        "d74cd957-804c-409c-8705-a552be38ef0d",
+        "e69611c0-c0db-439f-b264-010ad70833e7",
+        "553efec5-662f-4f9c-a598-5a4d50b1e834",
+        # Newer than the photo: the hall of LC3, a warehouse and its shed.
+        "c774ce90-f6c6-4bcf-abf3-a50f5773169b",
+        "1e136b47-e5a5-4ede-bdb7-2f7ab0922802",
+        "58e6b3db-e6d4-420b-b271-b5387f0a09b4",
+        # Newer than the lidar too.
+        "aaa84bda-5309-4b54-811c-75d51e5de17c",
+        "d892bc0a-bd75-4125-80fc-9901f597f675",
+        # Nothing in the photo.
+        "72e817cc-de82-47ee-b7b1-c45fb137cac2",
+        "7fb140ea-1d0a-4d3e-9127-eebaad07ec75",
+        "46d32db3-c170-4068-a5ef-d819bb3decef",
+        "3562d874-87ff-44e7-baa6-0728b56580e4",
+        "f04c84f4-3fd7-4f2d-b50d-bdb4bb0385de",
+        "a98faf36-ede6-48bb-95fc-4aba34d45bc3",
+        "f93038e4-f54a-4176-998b-a72b9ef5a64e",
+        "02cecfee-3c2e-4c61-ba83-13e325005d8e",
+        "fd8e7c7f-bc71-496d-a501-9ab6de2b72ff",
+        "b9645a5b-c9a4-4cdf-9ab8-32e207cd429e",
+        "1c70f899-0ab1-4caa-838f-0b7b94b7476c",
+        "638ea96f-f3f1-48f9-b85d-ebf54f023712",
+        "7cce20df-fc41-44d5-a16c-545fc8677301",
+        "51975558-f811-4dc2-b862-7d9ce9198e58",
+        "a1f44356-d9e6-4b8e-9c17-839b0ea8236f",
+        "7ba09785-9734-496e-b871-1f99eedf5ac3",
+        "bcb2b535-c5fb-4ecd-871b-4a18e38bb3d2",
+        "20613ffc-2552-47bc-9c61-268a78606373",
+        "8974d56c-a825-4373-aaeb-e293895fb6b5",
+        "fbd335ab-136c-4989-b61e-ed9f63ed96dd",
+    ),
+    cones=(
+        *_ESRANGE_DISHES.cones,
+        # The Skylark tower: a roof with six sides, then two drums.
+        Cone(
+            _SKYLARK,
+            (21.1068819, 67.8932679),
+            sides=6,
+            foot=21.4,
+            top=7.4,
+            start=4,
+            height=20.2,
+        ),
+        *(
+            Cone(
+                _SKYLARK,
+                (21.1068824, 67.8932638),
+                sides=24,
+                foot=across,
+                top=across,
+                start=height - 0.1,
+                height=height,
+            )
+            for across, height in ((7.2, 22.5), (6.4, 31.3))
+        ),
+    ),
+    radomes=(
+        Radome(_BIG_RADOME, (21.06234, 67.876534), across=16.4, top=15.5, roof=1.6),
+        Radome(
+            "Esrange, radome on the roof",
+            (21.061404, 67.879436),
+            across=5.7,
+            top=11,
+            roof=5.9,
+        ),
+        Radome(
+            "Esrange, small radome",
+            (21.062205, 67.876996),
+            across=4.3,
+            top=3.7,
+            roof=0.5,
+        ),
+    ),
+    models=_ESRANGE_DISHES.models,
+    stood=(
+        *_ESRANGE_DISHES.stood,
+        # Two small radomes that are only in the photo.
+        *(Stood(year, 21.050925, 67.88832, 7, 6) for year in (2021, 2022)),
+    ),
+    moved=((_BIG_RADOME, -2.9, 1.6, 11.8),),
+    unmapped_domes=(
+        *_ESRANGE_DISHES.feet,
+        ("Esrange, radome on the roof", 21.061404, 67.879436, 3.8),
+        ("Esrange, small radome", 21.062205, 67.876996, 3.6),
+        ("Esrange, west silo", 21.07792, 67.894821, 3.4),
+        ("Esrange, east silo", 21.078023, 67.894771, 3.4),
+    ),
+    fitted=True,
+)
+
 VLBA_HANCOCK = Structures(
     lidar="USGS_LPC_CT_River_Lot6_Winnipesaulee_2015_LAS_2017",
     area=None,

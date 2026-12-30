@@ -34,6 +34,7 @@ from .structures.config import (
     DAVID_DUNLAP,
     EFFELSBERG,
     EISCAT_KIRUNA,
+    ESRANGE,
     GODDARD_GEOPHYSICAL_OBSERVATORY,
     GORNERGRAT,
     GREEN_BANK,
@@ -1353,6 +1354,20 @@ _WITHOUT_PAD = (
         host="eiscat-kiruna",
         # Further, it would share a tile with the photo of Esrange.
         near_km=1,
+    ),
+    ImagerySite(
+        "esrange",
+        "Esrange Space Center",
+        (
+            (21.062, 67.8793),  # the satellite station
+            (21.081, 67.892),  # the main base
+            (21.1052, 67.8932),  # LC1
+            (21.1655, 67.877),  # LC3
+        ),
+        _lantmateriet(2021, ("Q3",), "ortofoto-se-40"),
+        ESRANGE,
+        host="eiscat-kiruna",
+        near_km=2.7,
     ),
     ImagerySite(
         "vlba-hancock",
