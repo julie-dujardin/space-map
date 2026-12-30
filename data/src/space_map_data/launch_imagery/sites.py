@@ -42,6 +42,7 @@ from .structures.config import (
     DWINGELOO,
     EFFELSBERG,
     EISCAT_KIRUNA,
+    ESOC,
     ESRANGE,
     ESTEC,
     GARCHING,
@@ -1828,6 +1829,13 @@ _WITHOUT_PAD = (
         _bavaria(2024, ("Q3",)),
         GARCHING,
         host="weilheim-raisting",
+    ),
+    ImagerySite(
+        "esoc",
+        "European Space Operations Centre",
+        ((8.62278, 49.87111),),
+        _hesse(2025, ("Q2",)),
+        ESOC,
     ),
 )
 

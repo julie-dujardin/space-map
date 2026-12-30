@@ -7578,3 +7578,13 @@ GARCHING = Structures(
     fitted=True,
     domes=True,
 )
+
+ESOC = Structures(
+    lidar="dom1_he",
+    area=(Box.of_tiles(14, 17167, 3651, 17169, 3653),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17164, 3649, 17173, 3656),
+    flights=(Flight(2025, day="2025-06-20"),),
+    fitted=True,
+    domes=True,
+)
