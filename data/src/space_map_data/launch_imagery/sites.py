@@ -39,6 +39,7 @@ from .structures.config import (
     CAPE_CANAVERAL,
     CEBREROS,
     DAVID_DUNLAP,
+    DWINGELOO,
     EFFELSBERG,
     EISCAT_KIRUNA,
     ESRANGE,
@@ -1776,6 +1777,14 @@ _WITHOUT_PAD = (
         ((6.5917, 52.9153), (6.6034, 52.9148), (6.6318, 52.9153)),
         _ortho_hr(2025, ("Q1",)),
         WESTERBORK,
+    ),
+    ImagerySite(
+        "dwingeloo",
+        "Dwingeloo Radio Observatory",
+        ((6.39611, 52.81194),),
+        _ortho_hr(2025, ("Q2",)),
+        DWINGELOO,
+        host="westerbork",
     ),
 )
 

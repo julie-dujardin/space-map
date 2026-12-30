@@ -7378,3 +7378,33 @@ WESTERBORK = Structures(
     fitted=True,
     domes=True,
 )
+
+# As in the lidar of the same day.
+_DWINGELOO_DISH = _dishes(
+    "Dwingeloo", 2025, 0, (((6.39635, 52.812145), 25, 13.3, 210, 60),)
+)
+
+DWINGELOO = Structures(
+    lidar="AHN6-2025",
+    area=(Box.of_tiles(14, 16965, 3383, 16967, 3385),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16961, 3381, 16971, 3388),
+    flights=(
+        Flight(
+            2025,
+            day="2025-04-02",
+            # Of the rim of the dish, from the lidar to the photo.
+            leans=(("43e033a9-7e9c-47b9-9e63-e43264b035ae", -0.097, -0.065),),
+            # The sun at 9:10 UTC there.
+            shadows=((6.3963, 52.8121, -1.088, 1.052),),
+        ),
+    ),
+    # The dish.
+    bare=("c08a8c78-73ba-42dc-9bd2-067ce8d200d8",),
+    cones=_DWINGELOO_DISH.cones,
+    models=_DWINGELOO_DISH.models,
+    stood=_DWINGELOO_DISH.stood,
+    unmapped_domes=_DWINGELOO_DISH.feet,
+    fitted=True,
+    domes=True,
+)
