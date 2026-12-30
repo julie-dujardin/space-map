@@ -4,15 +4,21 @@ Walks `missions/`, `landed_missions/`, and the generic-kernel tree under
 `kernels/`, applying the active include patterns and the recon/predict
 precedence rule. `enumerate_probes` yields one record per spacecraft NAIF
 ID with its furnish-ready kernel list. `spk_segments` gives the bodies and
-time spans each SPK holds.
+time spans each SPK holds, `segment_digests` the content of each segment.
+`dense_kernels` and `write_spk_windows` cut an SPK too long for SPICE to
+search.
 """
 
+import hashlib
 import json
 import logging
 import math
 import re
+import struct
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import NamedTuple
 
 import spiceypy
 
@@ -301,3 +307,105 @@ def _read_spk_segments(path: Path) -> list[list] | None:
     if not all(math.isfinite(v) for row in rows for v in row[2:]):
         return None
     return rows
+
+
+class SegmentDigest(NamedTuple):
+    body: int
+    start_et: float
+    end_et: float
+    digest: bytes
+
+
+def segment_digests(path: Path) -> list[SegmentDigest] | None:
+    """A digest per segment of an SPK, in file order, over its descriptor and
+    data. The segment's name and address are left out: a new issue changes
+    both for an arc it repeats. None for a file that cannot be read as an SPK.
+    """
+    descriptors = []
+    try:
+        if spiceypy.getfat(str(path)) != ("DAF", "SPK"):
+            return None
+        handle = spiceypy.dafopr(str(path))
+        try:
+            spiceypy.dafbfs(handle)
+            while spiceypy.daffna():
+                (start, end), ints = spiceypy.dafus(spiceypy.dafgs(), 2, 6)
+                descriptors.append((float(start), float(end), [int(i) for i in ints]))
+        finally:
+            spiceypy.dafcls(handle)
+        out: list[SegmentDigest] = []
+        with path.open("rb") as f:
+            for start, end, (*kind, first, last) in descriptors:
+                h = hashlib.blake2b(digest_size=16)
+                h.update(struct.pack("<2d4q", start, end, *kind))
+                f.seek((first - 1) * 8)
+                h.update(f.read((last - first + 1) * 8))
+                out.append(SegmentDigest(kind[0], start, end, h.digest()))
+    except spiceypy.exceptions.SpiceyError, OSError:
+        return None
+    return out
+
+
+# SPICE keeps 100,000 segments of all furnished SPKs in memory. Past that it
+# rereads the file on each call (~100 ms). Its search is linear in the count,
+# so the limit is well below.
+_DENSE_SEGMENTS = 10_000
+_DAF_RECORD_BYTES = 1024
+_SPK_SUMMARY_DOUBLES = 5
+
+
+def dense_kernels(paths: list[Path]) -> set[Path]:
+    """Those of `paths` with more segments than SPICE searches fast."""
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        counts = ex.map(_segment_count, paths)
+        return {
+            p for p, n in zip(paths, counts, strict=True) if n and n > _DENSE_SEGMENTS
+        }
+
+
+def _segment_count(path: Path) -> int | None:
+    """Read from the DAF summary records: the SPICE calls are not thread-safe."""
+    try:
+        with path.open("rb") as f:
+            head = f.read(_DAF_RECORD_BYTES)
+            if not head.startswith(b"DAF/SPK"):
+                return None
+            order = ">" if head[88:96] == b"BIG-IEEE" else "<"
+            (record,) = struct.unpack_from(f"{order}i", head, 76)
+            count = 0
+            while record:
+                f.seek((record - 1) * _DAF_RECORD_BYTES)
+                following, _, n = struct.unpack(f"{order}3d", f.read(24))
+                count += int(n)
+                record = int(following)
+    except OSError, struct.error:
+        return None
+    return count
+
+
+def write_spk_windows(
+    path: Path, windows: list[tuple[float, float]], out: Path
+) -> bool:
+    """Copy to `out`, whole and in file order, the segments of `path` that
+    touch one of `windows`. SPICE gives the same states from both files there.
+    False, with no file, when there are none.
+    """
+    source = spiceypy.dafopr(str(path))
+    try:
+        segments = []
+        spiceypy.dafbfs(source)
+        while spiceypy.daffna():
+            summary = spiceypy.dafgs(_SPK_SUMMARY_DOUBLES)
+            if any(summary[0] <= hi and summary[1] >= lo for lo, hi in windows):
+                segments.append((summary, spiceypy.dafgn()))
+        if not segments:
+            return False
+        target = spiceypy.spkopn(str(out), "window", 0)
+        try:
+            for summary, name in segments:
+                spiceypy.spksub(source, summary, name, summary[0], summary[1], target)
+        finally:
+            spiceypy.dafcls(target)
+    finally:
+        spiceypy.dafcls(source)
+    return True

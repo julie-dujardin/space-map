@@ -25,6 +25,7 @@ import json
 import logging
 import math
 import multiprocessing
+import tempfile
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -33,8 +34,18 @@ from pathlib import Path
 import spiceypy
 from tqdm import tqdm
 
+from space_map_data.download.providers.spice.probes.mission_patterns import (
+    MISSION_LATEST_ONLY,
+)
 from space_map_data.export.position.probes import fit_cache, sidecar
-from space_map_data.export.position.probes.kernels import Segments, spk_segments
+from space_map_data.export.position.probes.kernels import (
+    SegmentDigest,
+    Segments,
+    dense_kernels,
+    segment_digests,
+    spk_segments,
+    write_spk_windows,
+)
 from space_map_data.export.position.probes.landed import (
     fit_landed_chunk,
     sited_landed_chunk,
@@ -89,17 +100,17 @@ def _claim_order(
     )
 
 
-def _read_spans(
+def _read_craft(
     plan: ProbePlan, segments: dict[Path, Segments | None]
-) -> list[list[tuple[float, float]] | None]:
-    """Per kernel of `plan`, the spans of its segments the fit can read: every
-    natural body, and each spacecraft or site in the centre chain of the
-    plan's NAIF. None where the kernel is unreadable."""
+) -> set[int] | None:
+    """The spacecraft and sites the fit of `plan` can read: the centre chain
+    of its NAIF. None for all of them. Every natural body is read as well."""
     rows_by_kernel = [segments.get(k) for k in plan.kernels]
     # An unreadable kernel can extend the chain to any body.
-    readable = all(rows is not None for rows in rows_by_kernel)
+    if any(rows is None for rows in rows_by_kernel):
+        return None
     chain = {plan.naif_id}
-    grew = readable
+    grew = True
     while grew:
         grew = False
         for rows in rows_by_kernel:
@@ -107,15 +118,25 @@ def _read_spans(
                 if body in chain and center < 0 and center not in chain:
                     chain.add(center)
                     grew = True
+    return chain
+
+
+def _is_read(body: int, craft: set[int] | None) -> bool:
+    return body >= 0 or craft is None or body in craft
+
+
+def _read_spans(
+    plan: ProbePlan, segments: dict[Path, Segments | None]
+) -> list[list[tuple[float, float]] | None]:
+    """Per kernel of `plan`, the spans of its segments the fit can read. None
+    where the kernel is unreadable."""
+    rows_by_kernel = [segments.get(k) for k in plan.kernels]
+    craft = _read_craft(plan, segments)
     return [
         None
         if rows is None
         else merge_intervals(
-            [
-                (s, e)
-                for body, _, s, e in rows
-                if body >= 0 or body in chain or not readable
-            ]
+            [(s, e) for body, _, s, e in rows if _is_read(body, craft)]
         )
         for rows in rows_by_kernel
     ]
@@ -157,6 +178,28 @@ def _kernels_by_key(
     return {key: sorted(idx) for key, idx in out.items()}
 
 
+def _reissue_entry(
+    digests: list[SegmentDigest],
+    craft: set[int] | None,
+    zone_key: str,
+    chunk_idx: int,
+    anchor_et: float,
+) -> dict:
+    """What the fit of one chunk reads of a kernel that each issue replaces
+    whole. The file name is not in it, so an arc the next issue repeats keeps
+    its fits."""
+    zone = ZONES_BY_KEY[zone_key]
+    chunk_s = zone.chunk_days * S_PER_DAY
+    reach = truth_reach_s(zone.kepler_subchunk_days * S_PER_DAY)
+    lo = anchor_et + chunk_idx * chunk_s - reach
+    hi = anchor_et + (chunk_idx + 1) * chunk_s + reach
+    h = hashlib.sha256()
+    for seg in digests:
+        if seg.start_et <= hi and seg.end_et >= lo and _is_read(seg.body, craft):
+            h.update(seg.digest)
+    return {"segments": h.hexdigest()[:32]}
+
+
 def _classify_hash(
     contributions: list[ChunkContribution],
     system_intervals: list[tuple[float, float, int]],
@@ -183,13 +226,20 @@ def expected_fit_sigs(
     chunk, in claim order. An entry has the NAIF the plan fits, a hash of its
     classify output on the chunk, and the kernels with a segment in the span
     the fit reads. A kernel with no segment in that span does not change the
-    signature.
+    signature. A kernel of a `MISSION_LATEST_ONLY` mission is keyed on the
+    segments in that span, any other on the stamp of its file.
     """
     events_hash = sidecar.events_files_hash()
     anchor_et = jd_to_et(start_jd)
     paths = list(dict.fromkeys(k for p in plans for k in p.kernels))
     segments = spk_segments(paths)
     kernel_entries = {k: sidecar.kernel_entry(k, download_dir) for k in paths}
+    reissued = {
+        k: digests
+        for k in paths
+        if k.parent.name in MISSION_LATEST_ONLY
+        and (digests := segment_digests(k)) is not None
+    }
     plans_by_probe: dict[int, list[ProbePlan]] = defaultdict(list)
     for p in plans:
         plans_by_probe[p.probe_id].append(p)
@@ -209,6 +259,7 @@ def expected_fit_sigs(
                 by_key[(c.zone_key, c.chunk_idx)].append(c)
                 kinds[(c.zone_key, c.chunk_idx)].add(c.kind)
             reaching = _kernels_by_key(plan, segments, list(by_key), anchor_et)
+            craft = _read_craft(plan, segments)
             for key, contributions in by_key.items():
                 zone_key, chunk_idx = key
                 intervals: list[tuple[float, float, int]] = []
@@ -222,8 +273,10 @@ def expected_fit_sigs(
                     {
                         "naif_id": plan.naif_id,
                         "kernels": [
-                            kernel_entries[plan.kernels[i]]
-                            for i in reaching.get(key, [])
+                            _reissue_entry(reissued[k], craft, *key, anchor_et)
+                            if k in reissued
+                            else kernel_entries[k]
+                            for k in (plan.kernels[i] for i in reaching.get(key, []))
                         ],
                         "classify": _classify_hash(contributions, intervals),
                     }
@@ -266,12 +319,37 @@ def _fit_worker_init(
     generic_spk_paths: list[str],
     start_jd: float,
     candidates_by_zone: dict[str, list[FitCenterCandidate]],
+    dense: set[Path],
+    window_dir: str,
 ) -> None:
     for p in lsk_pck_paths:
         spiceypy.furnsh(p)
     _worker_ctx["generic"] = generic_spk_paths
     _worker_ctx["start_jd"] = start_jd
     _worker_ctx["candidates"] = candidates_by_zone
+    _worker_ctx["dense"] = dense
+    _worker_ctx["window_dir"] = window_dir
+
+
+def _cut_dense(plan: ProbePlan, stale_keys: set[tuple[str, int]]) -> list[str]:
+    """`plan.kernels`, with each dense one cut to the spans the fits of
+    `stale_keys` read."""
+    dense: set[Path] = _worker_ctx.get("dense", set())
+    windows = []
+    for c in plan.contributions:
+        if (c.zone_key, c.chunk_idx) in stale_keys:
+            sub_s = ZONES_BY_KEY[c.zone_key].kepler_subchunk_days * S_PER_DAY
+            reach = truth_reach_s(sub_s)
+            windows.append((c.c_start_et - reach, c.c_end_et + reach))
+    out: list[str] = []
+    for kernel in plan.kernels:
+        if kernel in dense:
+            cut = Path(tempfile.mkdtemp(dir=_worker_ctx["window_dir"])) / kernel.name
+            if write_spk_windows(kernel, merge_intervals(windows), cut):
+                out.append(str(cut))
+        else:
+            out.append(str(kernel))
+    return out
 
 
 def _furnish(paths: list[str]) -> None:
@@ -345,7 +423,7 @@ def _fit_probe_keys(
 
     for plan_idx, plan in enumerate(plans_for_probe):
         # Generic SPKs last, so they win over a mission kernel on a shared target.
-        _furnish([*map(str, plan.kernels), *generic_spk_paths])
+        _furnish([*_cut_dense(plan, stale_keys), *generic_spk_paths])
         for c in plan.contributions:
             key = (c.zone_key, c.chunk_idx)
             if key not in stale_keys:
@@ -614,17 +692,29 @@ def build_fits(
     for probe_id, _ in tasks:
         pending_tasks[probe_id] += 1
 
+    dense = dense_kernels(
+        list(
+            dict.fromkeys(
+                k for ps in sorted_plans.values() for p in ps for k in p.kernels
+            )
+        )
+    )
     n_workers = max(1, min(12, multiprocessing.cpu_count() - 2))
-    with ProcessPoolExecutor(
-        max_workers=n_workers,
-        initializer=_fit_worker_init,
-        initargs=(
-            [str(p) for p in lsk_pck_paths],
-            [str(p) for p in generic_spk_paths],
-            start_jd,
-            candidates_by_zone,
-        ),
-    ) as ex:
+    with (
+        tempfile.TemporaryDirectory(prefix="spk-windows-") as window_dir,
+        ProcessPoolExecutor(
+            max_workers=n_workers,
+            initializer=_fit_worker_init,
+            initargs=(
+                [str(p) for p in lsk_pck_paths],
+                [str(p) for p in generic_spk_paths],
+                start_jd,
+                candidates_by_zone,
+                dense,
+                window_dir,
+            ),
+        ) as ex,
+    ):
         futures = [
             ex.submit(
                 _fit_worker, probe_id, _task_plans(sorted_plans[probe_id], keys), keys
