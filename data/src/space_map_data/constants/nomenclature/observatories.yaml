@@ -2921,10 +2921,12 @@
     - slug: calar-alto-2-2m
       name: Calar Alto 2.2 m Telescope
       qid: Q123915625
-      lat: 37.22314
-      lon: -2.54619
+      lat: 37.223167
+      lon: -2.54607
       kind: optical
       aperture_m: 2.2
+      sources:
+        position: set by hand
     - slug: calar-alto-1-5m
       name: Calar Alto 1.5 m Telescope
       lat: 37.225
@@ -2950,8 +2952,8 @@
   name: Sierra Nevada Observatory
   type: observatory
   qid: Q526841
-  lat: 37.0645
-  lon: -3.389
+  lat: 37.06287
+  lon: -3.38594
   country: ES
   opened: 1981
   mpc_code: J86
@@ -2962,8 +2964,8 @@
     - slug: iram-30m
       name: IRAM 30 m Telescope
       qid: Q139994
-      lat: 37.06605
-      lon: -3.39263
+      lat: 37.06614
+      lon: -3.392605
       kind: radio
       light: [millimetre]
       aperture_m: 30
@@ -3534,11 +3536,13 @@
   name: Astronomical Observatory of Lisbon
   type: observatory
   qid: Q2065139
-  lat: 38.71054
-  lon: -9.18751
+  lat: 38.710518
+  lon: -9.187434
   country: PT
   opened: 1878
   mpc_code: "971"
+  sources:
+    position: set by hand
 - slug: santa-maria-station
   name: Santa Maria Station
   type: ground-station
