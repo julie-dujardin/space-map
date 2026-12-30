@@ -7618,3 +7618,35 @@ TELEGRAFENBERG = Structures(
     hilly=True,
     domes=True,
 )
+
+FIGL = Structures(
+    lidar="bev_als",
+    area=(Box.of_tiles(14, 17832, 3814, 17834, 3816),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17828, 3811, 17837, 3818),
+    flights=(
+        Flight(
+            2023,
+            # One of those between 29 June and 23 July.
+            day="2023-07-05",
+            leans=(
+                ("a3e99aa1-8c15-457c-8e48-32049c12006d", -0.04, 0.28),
+                ("0397b046-588e-4ece-8e18-fcba98b396a6", -0.04, 0.28),
+            ),
+            # The sun at 09:15 UTC there: too few buildings say it.
+            shadows=((15.9207, 48.0825, -0.489, 0.423),),
+        ),
+    ),
+    # The gallery around it draws the great dome's building west.
+    moved=(
+        ("a3e99aa1-8c15-457c-8e48-32049c12006d", 0.1, 1.4),
+        ("0397b046-588e-4ece-8e18-fcba98b396a6", 0, 0.5),
+    ),
+    unmapped_domes=(
+        ("Leopold Figl Observatory, great dome", 15.920745, 48.082547, 11.8),
+        ("Leopold Figl Observatory, small dome", 15.921337, 48.082514, 4),
+    ),
+    fitted=True,
+    hilly=True,
+    domes=True,
+)

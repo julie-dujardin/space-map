@@ -45,6 +45,7 @@ from .structures.config import (
     ESOC,
     ESRANGE,
     ESTEC,
+    FIGL,
     GARCHING,
     GEO600,
     GODDARD_GEOPHYSICAL_OBSERVATORY,
@@ -1844,6 +1845,13 @@ _WITHOUT_PAD = (
         ((13.06361, 52.37889),),
         _brandenburg(2024, ("Q2",)),
         TELEGRAFENBERG,
+    ),
+    ImagerySite(
+        "figl",
+        "Leopold Figl Observatory",
+        ((15.92065, 48.08257),),
+        _bev("bev-2023250", 2023, ("Q2", "Q3")),
+        FIGL,
     ),
 )
 
