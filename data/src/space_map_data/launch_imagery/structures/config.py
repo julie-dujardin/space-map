@@ -2206,7 +2206,7 @@ STOCKERT = Structures(
             _DSN_34M,
             6.721962,
             50.56947,
-            height=440,
+            height=444.8,
             heading=311,
             scale=25 / 34,
             alone=True,
