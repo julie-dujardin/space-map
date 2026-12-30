@@ -17,17 +17,17 @@ import { effectiveRadiusKm } from '#lib/types/objects.ts';
 import type { BodyObjects, TilePatch, TilesBlock } from '#lib/scene/types.ts';
 import { gridChart } from '#lib/scene/relief/grid-heights.ts';
 import { groundRadius } from './ground-in-view';
-import { MAP, chartColumns, chartPoint, chartRows, deepestLevel } from './tile-window';
+import { chartPoint, deepestLevel } from './tile-window';
 import {
 	BASE_WIDTH_PX,
 	COARSE_SEGS,
 	type GridArrays,
 	MARGIN,
 	SIN_FLOOR,
-	type SiteGround,
 	buildGridArrays,
 	nestedStepLevel,
-	planNestedGrid
+	planNestedGrid,
+	siteGround
 } from './terrain-grid';
 
 /**
@@ -179,33 +179,6 @@ function gridLevel(tiles: TilesBlock, theta: number, phi: number, radius: number
 	const floatStep = 2 ** (Math.floor(Math.log2(radius)) - 23);
 	const cells = (2 * Math.PI * radius) / (CELL_FLOAT_STEPS * floatStep);
 	return Math.max(tiles.max_level, Math.min(deepest, Math.floor(Math.log2(cells / BASE_WIDTH_PX))));
-}
-
-/** The ground of a patch with meshes. Undefined where the heights have no patch. */
-function siteGround(tiles: TilesBlock, { x, y, max_level }: TilePatch): SiteGround | undefined {
-	const columns = chartColumns(MAP, max_level);
-	const rows = chartRows(MAP, max_level);
-	const middleX = (x[0] + x[1] + 1) / 2 / columns;
-	const middleY = (y[0] + y[1] + 1) / 2 / rows;
-	const ground = tiles.patches?.find((patch) => {
-		if (patch.cap) return false;
-		const across = middleX * chartColumns(MAP, patch.max_level);
-		const down = middleY * chartRows(MAP, patch.max_level);
-		return (
-			across >= patch.x[0] &&
-			across <= patch.x[1] + 1 &&
-			down >= patch.y[0] &&
-			down <= patch.y[1] + 1
-		);
-	});
-	if (!ground) return undefined;
-	const turn = (2 * Math.PI) / columns;
-	const tilt = Math.PI / rows;
-	return {
-		theta: [y[0] * tilt, (y[1] + 1) * tilt],
-		phi: [x[0] * turn, (x[1] + 1) * turn],
-		minLevel: ground.min_level ?? tiles.max_level + 1
-	};
 }
 
 /** Hand the heights back to the shader. */

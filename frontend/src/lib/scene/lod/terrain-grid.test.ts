@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { COARSE_SEGS, buildGridArrays, nestedStepLevel, planNestedGrid } from './terrain-grid';
+import {
+	COARSE_SEGS,
+	buildGridArrays,
+	nestedStepLevel,
+	planNestedGrid,
+	siteGround
+} from './terrain-grid';
+import { type PatchRange, chartDirection, chartPoint, patchChart } from './tile-window';
 
 const MAX_LEVEL = 6;
 const PIXEL = (2 * Math.PI) / (2048 * 2 ** MAX_LEVEL);
@@ -254,6 +261,150 @@ describe('planNestedGrid on the ground of a site', () => {
 				const { rows, columns } = around(away, away / 2, up, boxAround(MIDDLE.phi, 5.5));
 				expect(rows.at.length * columns.at.length).toBeLessThan(350_000);
 			}
+		}
+	});
+});
+
+describe('planNestedGrid on a site of any width', () => {
+	it('stays under the most vertices, and as fine near the camera', () => {
+		const metre = 1 / 6.371e6;
+		for (const km of [15, 25, 60, 200]) {
+			const half = (km * 1000 * metre) / 2;
+			const site = {
+				theta: [1 - half, 1 + half] as [number, number],
+				phi: [2 - half * 1.2, 2 + half * 1.2] as [number, number],
+				minLevel: 9
+			};
+			for (const up of [2, 300, 3000]) {
+				const step = nestedStepLevel(up * metre, 12, 16, undefined, 4);
+				const grid = (ground?: typeof site) =>
+					planNestedGrid(1, 2, up * metre, 0.0014, 12, 16, step, 4, ground, up * metre);
+				const { rows, columns } = grid(site);
+				expect(rows.at.length * columns.at.length).toBeLessThanOrEqual(350_000);
+				expect(Math.min(...steps(rows.at))).toBeLessThanOrEqual(
+					Math.min(...steps(grid().rows.at)) * 1.001
+				);
+			}
+		}
+	});
+});
+
+describe('siteGround', () => {
+	const RAD = Math.PI / 180;
+	const direction = (lat: number, lon: number) =>
+		({
+			x: Math.cos(lat * RAD) * Math.cos(lon * RAD),
+			y: Math.sin(lat * RAD),
+			z: -Math.cos(lat * RAD) * Math.sin(lon * RAD)
+		}) as const;
+
+	/** Tiles `[-1, 1]` around a place at a level of its chart. */
+	function patchAt(cap: PatchRange['cap'], level: number, lat: number, lon: number): PatchRange {
+		const chart = patchChart({ cap });
+		const { x, y, z } = direction(lat, lon);
+		const at = chartPoint(chart, x, y, z);
+		const across = chart ? 2 ** (level - 1) : 2 ** (level + 1);
+		const down = chart ? across : across / 2;
+		const [column, row] = [Math.floor(at.x * across), Math.floor(at.y * down)];
+		return { cap, max_level: level, x: [column - 1, column + 1], y: [row - 1, row + 1] };
+	}
+
+	const angles = ({ x, y, z }: { x: number; y: number; z: number }) => ({
+		theta: Math.acos(y),
+		phi: Math.atan2(z, -x)
+	});
+
+	it.each([
+		['north', 67.85, 20.43],
+		['south', -77.85, 166.67],
+		// On the seam of the map, and beside the middle line of the cap.
+		['north', 68, 179.999],
+		['south', -70, -179.999],
+		['north', 72, 0.0001],
+		['north', 72, 90]
+	] as const)('has every point of a site on the %s cap at %d, %d', (cap, lat, lon) => {
+		const site = patchAt(cap, 14, lat, lon);
+		const ground = siteGround({ max_level: 8, patches: [patchAt(cap, 12, lat, lon)] }, site)!;
+		const count = 2 ** 13;
+		const [thetas, phis]: number[][] = [[], []];
+		for (let i = 0; i <= 12; i++) {
+			for (let j = 0; j <= 12; j++) {
+				const at = chartDirection(
+					patchChart(site),
+					(site.x[0] + i / 4) / count,
+					(site.y[0] + j / 4) / count
+				);
+				const { theta, phi } = angles(at);
+				thetas.push(theta);
+				const middle = (ground.phi[0] + ground.phi[1]) / 2;
+				phis.push(phi + 2 * Math.PI * Math.round((middle - phi) / (2 * Math.PI)));
+			}
+		}
+		// Twelve steps a side miss the nearest point to the pole by a hair.
+		expect(ground.theta[0]).toBeCloseTo(Math.min(...thetas), 7);
+		expect(ground.theta[1]).toBeCloseTo(Math.max(...thetas), 10);
+		expect(ground.phi[0]).toBeCloseTo(Math.min(...phis), 10);
+		expect(ground.phi[1]).toBeCloseTo(Math.max(...phis), 10);
+		expect(ground.minLevel).toBe(9);
+	});
+
+	it('goes all the way round where a site has the pole', () => {
+		const site = patchAt('south', 14, -90, 0);
+		const { theta, phi } = siteGround({ max_level: 8, patches: [site] }, site)!;
+		expect(theta[1]).toBeCloseTo(Math.PI, 12);
+		expect(phi).toEqual([0, 2 * Math.PI]);
+	});
+
+	it('is the rectangle of the tiles on the map', () => {
+		const site: PatchRange = { max_level: 12, x: [100, 103], y: [900, 901] };
+		const { theta, phi } = siteGround({ max_level: 8, patches: [site] }, site)!;
+		const tile = Math.PI / 2 ** 12;
+		for (const [is, tiles] of [
+			[theta[0], 900],
+			[theta[1], 902],
+			[phi[0], 100],
+			[phi[1], 104]
+		]) {
+			expect(is).toBeCloseTo(tiles * tile, 10);
+		}
+	});
+
+	it('counts only heights on the chart of the site', () => {
+		const site = patchAt('north', 14, 67.85, 20.43);
+		// The same tiles, which on the map or the other cap are another place.
+		const patches: PatchRange[] = [
+			{ ...site, cap: undefined },
+			{ ...site, cap: 'south' }
+		];
+		expect(siteGround({ max_level: 8, patches }, site)).toBeUndefined();
+		const own = { ...site, min_level: 10 };
+		expect(siteGround({ max_level: 8, patches: [...patches, own] }, site)?.minLevel).toBe(10);
+	});
+
+	it('gives fine cells and heights on both sides of the seam', () => {
+		const metre = 1 / 6.371e6;
+		const site = patchAt('north', 12, 68, 180);
+		const ground = siteGround({ max_level: 8, patches: [site] }, site)!;
+		for (const phi of [1e-5, 2 * Math.PI - 1e-5]) {
+			const theta = 22 * RAD + 1500 * metre;
+			const step = nestedStepLevel(2 * metre, 12, 16, undefined, 4);
+			const { columns } = planNestedGrid(
+				theta,
+				phi,
+				500 * metre,
+				0.0014,
+				12,
+				16,
+				step,
+				4,
+				ground,
+				2 * metre
+			);
+			for (const side of [columns.at.slice(0, 4), columns.at.slice(-4)]) {
+				expect(((side[3] - side[0]) / 3) * Math.sin(theta)).toBeLessThan(40 * metre);
+			}
+			expect(columns.level[2]).toBeGreaterThanOrEqual(9);
+			expect(columns.level.at(-3)).toBeGreaterThanOrEqual(9);
 		}
 	});
 });

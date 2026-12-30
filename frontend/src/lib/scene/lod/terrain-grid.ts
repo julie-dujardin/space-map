@@ -15,6 +15,16 @@
  * meshes stand on the finest heights of the patch at every distance.
  */
 
+import {
+	MAP,
+	type PatchRange,
+	chartColumns,
+	chartDirection,
+	chartRows,
+	patchAwayRad,
+	patchChart
+} from './tile-window.ts';
+
 /** Global grid density outside the window (matches the top sphere-LOD tier). */
 export const COARSE_SEGS = 128;
 
@@ -47,11 +57,57 @@ export interface NestedGrid {
 
 /** The ground under a site's meshes, as a box of the map. */
 export interface SiteGround {
-	/** First and last θ, then first and last φ. */
+	/** First and last θ, then first and last φ. A box across the seam of the map
+	 *  starts below 0 or ends past 2π. */
 	theta: [number, number];
 	phi: [number, number];
 	/** Coarsest level of the patch that has the ground. */
 	minLevel: number;
+}
+
+/** The ground of a patch with meshes. Undefined where the heights have no patch. */
+export function siteGround(
+	{ max_level, patches }: { max_level: number; patches?: readonly PatchRange[] },
+	site: PatchRange
+): SiteGround | undefined {
+	const chart = patchChart(site);
+	const columns = chartColumns(chart, site.max_level);
+	const rows = chartRows(chart, site.max_level);
+	const [west, east] = [site.x[0] / columns, (site.x[1] + 1) / columns];
+	const [north, south] = [site.y[0] / rows, (site.y[1] + 1) / rows];
+	const [x, y] = [(west + east) / 2, (north + south) / 2];
+	// The heights can have a gap in the middle of a site.
+	const ground = patches?.find(
+		(patch) => !patchAwayRad({ ...patch, rows: undefined }, chart, x, y)
+	);
+	if (!ground) return undefined;
+
+	const turn = 2 * Math.PI;
+	const angles = (atX: number, atY: number) => {
+		const dir = chartDirection(chart, atX, atY);
+		return { theta: Math.acos(dir.y), phi: Math.atan2(dir.z, -dir.x) };
+	};
+	const middle = angles(x, y).phi;
+	const start = middle < 0 ? middle + turn : middle;
+	const corners = [
+		angles(west, north),
+		angles(east, north),
+		angles(west, south),
+		angles(east, south)
+	];
+	const phis = corners.map(({ phi }) => {
+		const off = phi - middle;
+		return start + off - turn * Math.round(off / turn);
+	});
+	// On a cap a side can come nearer to the pole than its two corners do.
+	const inner = [Math.min(Math.max(0.5, west), east), Math.min(Math.max(0.5, north), south)];
+	const thetas = [...corners, angles(inner[0], inner[1])].map(({ theta }) => theta);
+	const hasPole = chart !== MAP && inner[0] === 0.5 && inner[1] === 0.5;
+	return {
+		theta: [Math.min(...thetas), Math.max(...thetas)],
+		phi: hasPole ? [0, turn] : [Math.min(...phis), Math.max(...phis)],
+		minLevel: ground.min_level ?? max_level + 1
+	};
 }
 
 interface Band {
@@ -163,6 +219,10 @@ const SITE_SHARPER = 2;
  *  keeps: one in this. They are behind the horizon. */
 const SITE_SPARSE = 4;
 
+/** With more vertices than this the fine cells of a site reach less far: a very
+ *  wide site would pass what a grid may have. */
+const SITE_MAX_VERTS = 350_000;
+
 /** The part of `[lo, hi]` that is within `reach` of the camera, which is at 0
  *  and `aside` of it across the axis. */
 function within(
@@ -184,7 +244,8 @@ function outside([lo, hi]: [number, number]): number {
 /** Raise the levels of the axis over the ground of the site. */
 function sharpen(axis: GridAxis, [lo, hi]: [number, number], least: number, most: number): void {
 	axis.at.forEach((p, i) => {
-		if (p < lo || p > hi) return;
+		const turns = Math.ceil((lo - p) / (2 * Math.PI)) * 2 * Math.PI;
+		if (p + turns > hi) return;
 		axis.level[i] = Math.min(Math.max(axis.level[i] + SITE_SHARPER, least), most);
 	});
 }
@@ -271,50 +332,57 @@ export function planNestedGrid(
 		});
 	}
 
-	let near = false;
-	if (site) {
-		// The way around the globe on which the site is nearer.
-		const turn = Math.round((site.phi[0] - centrePhi) / (2 * Math.PI)) * 2 * Math.PI;
-		const across = site.phi.map((phi) => (phi - turn - centrePhi) * sinTheta) as [number, number];
-		const down = site.theta.map((theta) => theta - centreTheta) as [number, number];
-		near = Math.hypot(outside(across), outside(down)) < reach;
-		const rowAside = Math.hypot(outside(across), clearance);
-		const columnAside = Math.hypot(outside(down), clearance);
-		for (let exponent = 0; near && pixel * 2 ** exponent < rowStep / 2; exponent++) {
+	const finish = (rows: Band[], columns: Band[], sparse: number) => ({
+		rows: mergeBands(Math.PI, rows, rowStep, sparse),
+		columns: mergeBands(2 * Math.PI, columns, columnStep, sparse),
+		stepLevel,
+		innerRadius: inner * pixel * 2 ** stepLevel
+	});
+	if (!site) return finish(rowBands, columnBands, 1);
+
+	// The way around the globe on which the site is nearer.
+	const turn = 2 * Math.PI;
+	const turns = turn * Math.round(((site.phi[0] + site.phi[1]) / 2 - centrePhi) / turn);
+	const across = site.phi.map((phi) => (phi - turns - centrePhi) * sinTheta) as [number, number];
+	const down = site.theta.map((theta) => theta - centreTheta) as [number, number];
+	if (Math.hypot(outside(across), outside(down)) >= reach) return finish(rowBands, columnBands, 1);
+	const rowAside = Math.hypot(outside(across), clearance);
+	const columnAside = Math.hypot(outside(down), clearance);
+	const least = Math.min(site.minLevel, maxLevel);
+	for (let share = 1; ; share *= 0.85) {
+		const siteRows: Band[] = [];
+		const siteColumns: Band[] = [];
+		for (let exponent = 0; pixel * 2 ** exponent < rowStep / 2; exponent++) {
 			const level = Math.max(maxLevel - exponent, 0);
 			const step = pixel * 2 ** exponent;
-			const rows = within(down, siteReach(step), rowAside);
+			const rows = within(down, share * siteReach(step), rowAside);
 			if (rows) {
 				const intervals: [number, number][] = [[centreTheta + rows[0], centreTheta + rows[1]]];
-				rowBands.push({ intervals, step, level });
+				siteRows.push({ intervals, step, level });
 			}
 			const width = step * 2 ** widen;
-			const columns = within(across, siteReach(width * sinTheta), columnAside);
+			const columns = within(across, share * siteReach(width * sinTheta), columnAside);
 			if (columns) {
 				const half = (columns[1] - columns[0]) / 2 / sinTheta;
 				const middle = centrePhi + (columns[0] + columns[1]) / 2 / sinTheta;
-				const phi = (middle + 2 * Math.PI) % (2 * Math.PI);
-				columnBands.push({ intervals: arcIntervals(phi, half), step: width, level });
+				siteColumns.push({
+					intervals: arcIntervals((middle + turn) % turn, half),
+					step: width,
+					level
+				});
 			}
 		}
-		rowBands.sort((a, b) => a.step - b.step);
-		columnBands.sort((a, b) => a.step - b.step);
+		const byStep = (a: Band, b: Band) => a.step - b.step;
+		const grid = finish(
+			[...rowBands, ...siteRows].sort(byStep),
+			[...columnBands, ...siteColumns].sort(byStep),
+			SITE_SPARSE
+		);
+		if (grid.rows.at.length * grid.columns.at.length > SITE_MAX_VERTS && share > 0.1) continue;
+		sharpen(grid.rows, site.theta, least, maxLevel);
+		sharpen(grid.columns, site.phi, least, maxLevel);
+		return grid;
 	}
-
-	const sparse = near ? SITE_SPARSE : 1;
-	const rows = mergeBands(Math.PI, rowBands, rowStep, sparse);
-	const columns = mergeBands(2 * Math.PI, columnBands, columnStep, sparse);
-	if (site && near) {
-		const least = Math.min(site.minLevel, maxLevel);
-		sharpen(rows, site.theta, least, maxLevel);
-		sharpen(columns, site.phi, least, maxLevel);
-	}
-	return {
-		rows,
-		columns,
-		stepLevel,
-		innerRadius: inner * pixel * 2 ** stepLevel
-	};
 }
 
 export interface GridArrays {
