@@ -4,6 +4,7 @@ import {
 	CanvasTexture,
 	Color,
 	CubeTexture,
+	type DepthTexture,
 	DirectionalLight as DirectionalLightClass,
 	type DirectionalLight,
 	Group,
@@ -1773,18 +1774,20 @@ export class SceneRenderer {
 		// Only when the camera is inside a shell (surface zoom): supplies the
 		// opaque depth those shells clamp their march to, so haze stops at
 		// foreground terrain instead of painting over it.
+		let groundDepth: DepthTexture | null = null;
 		if (atmoState.insideShell) {
-			this.atmoDepthPass.run(
+			groundDepth = this.atmoDepthPass.run(
 				this.renderer,
 				this.scene,
 				this.camera,
 				this.bodyObjects,
-				SceneRenderer.ATMO_DEPTH_LAYER
+				SceneRenderer.ATMO_DEPTH_LAYER,
+				sceneSettings().showClouds && !!cloudVolumePlan()
 			);
 		}
 
-		// After the depth prepass, which the march stops at.
-		this.updateCloudVolume(starPointLight, atmoState.insideShell);
+		// After the depth prepass, which the march reads.
+		this.updateCloudVolume(starPointLight, groundDepth);
 		// Once the clouds' windows and the volume's shadow are this frame's.
 		for (const bo of this.bodyObjects.values()) updateCloudShadow(bo);
 
@@ -1845,8 +1848,11 @@ export class SceneRenderer {
 	}
 
 	/** March the volumetric clouds. Free them when their option is off or the
-	 *  GPU cannot draw them. `depthReady`: the air's prepass ran. */
-	private updateCloudVolume(starPointLight: PointLight | undefined, depthReady: boolean): void {
+	 *  GPU cannot draw them. `groundDepth`: from the air's prepass, if it ran. */
+	private updateCloudVolume(
+		starPointLight: PointLight | undefined,
+		groundDepth: DepthTexture | null
+	): void {
 		const plan = cloudVolumePlan();
 		const support = plan && cloudVolumeSupport(this.renderer);
 		if (!plan || !support) {
@@ -1871,7 +1877,7 @@ export class SceneRenderer {
 			ambient: this._cloudAmbient.copy(ambient.color).multiplyScalar(ambient.intensity),
 			plan,
 			showClouds: sceneSettings().showClouds,
-			depthReady,
+			groundDepth,
 			invalidate: this.invalidate
 		});
 	}

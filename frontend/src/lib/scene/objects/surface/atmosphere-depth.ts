@@ -25,10 +25,13 @@ import { shareCameraRelative } from './camera-relative';
  *
  * Only the bodies whose shell the camera is inside can sit in front of that
  * haze, so the pass draws just their meshes, with a depth-only material that
- * keeps the surface displacement.
+ * keeps the surface displacement. The clouds also need the ground's depth
+ * alone, to see past the models on it.
  */
 export class AtmosphereDepthPass {
 	#target: WebGLRenderTarget;
+	/** The ground without its models; null until a model stands on one. */
+	#ground: WebGLRenderTarget | null = null;
 	readonly #forward = new Vector3();
 	readonly #size = new Vector2();
 	/** Depth-only twin per surface material; displacement is re-synced each pass. */
@@ -43,31 +46,37 @@ export class AtmosphereDepthPass {
 		this.#target.dispose();
 		this.#target.depthTexture?.dispose();
 		this.#target = makeTarget(width, height);
+		this.#dropGround();
 	}
 
 	/** Render the depth of every body the camera is inside the shell of, on
-	 *  `layer` alone, and bind it onto every atmosphere material. */
+	 *  `layer` alone, and bind it onto every atmosphere material. Returns the
+	 *  depth of the ground alone with `groundAlone`, else that same depth. */
 	run(
 		renderer: WebGLRenderer,
 		scene: Scene,
 		camera: PerspectiveCamera,
 		bodyObjects: Map<string, BodyObjects>,
-		layer: number
-	): void {
+		layer: number,
+		groundAlone: boolean
+	): DepthTexture {
 		const swapped = this.#swapped;
+		const models: Mesh[] = [];
 		for (const bo of bodyObjects.values()) {
 			// `updateAtmosphereShaders` flips a shell to BackSide once the camera is inside it.
 			if (bo.atmosphere?.material.side !== BackSide) continue;
 			if (bo.mesh) this.#stage(bo.mesh, layer);
 			bo.structures?.group.traverse((o) => {
-				if ((o as Mesh).isMesh) this.#stage(o as Mesh, layer);
+				if ((o as Mesh).isMesh) models.push(o as Mesh);
 			});
 			if (bo.model && bo.model.parent === bo.modelRoot) {
 				bo.model.traverse((o) => {
-					if ((o as Mesh).isMesh) this.#stage(o as Mesh, layer);
+					if ((o as Mesh).isMesh) models.push(o as Mesh);
 				});
 			}
 		}
+
+		if (!groundAlone) for (const mesh of models) this.#stage(mesh, layer);
 
 		const prevTarget = renderer.getRenderTarget();
 		const prevMask = camera.layers.mask;
@@ -77,6 +86,17 @@ export class AtmosphereDepthPass {
 		renderer.setRenderTarget(this.#target);
 		renderer.clear();
 		renderer.render(scene, camera);
+		let ground = this.#target.depthTexture!;
+		if (groundAlone && models.length) {
+			ground = this.#copyDepth(renderer);
+			for (const { mesh } of swapped) mesh.layers.disable(layer);
+			for (const mesh of models) this.#stage(mesh, layer);
+			const prevAutoClear = renderer.autoClear;
+			renderer.autoClear = false;
+			renderer.setRenderTarget(this.#target);
+			renderer.render(scene, camera);
+			renderer.autoClear = prevAutoClear;
+		}
 		renderer.setRenderTarget(prevTarget);
 		scene.background = prevBackground;
 		camera.layers.mask = prevMask;
@@ -99,6 +119,24 @@ export class AtmosphereDepthPass {
 			u.uCameraFar.value = camera.far;
 			(u.uResolution.value as Vector2).copy(this.#size);
 		}
+		return ground;
+	}
+
+	#copyDepth(renderer: WebGLRenderer): DepthTexture {
+		const { width, height } = this.#target;
+		if (!this.#ground) {
+			this.#ground = makeTarget(width, height);
+			renderer.initRenderTarget(this.#ground);
+		}
+		const depth = this.#ground.depthTexture!;
+		renderer.copyTextureToTexture(this.#target.depthTexture!, depth);
+		return depth;
+	}
+
+	#dropGround(): void {
+		this.#ground?.depthTexture?.dispose();
+		this.#ground?.dispose();
+		this.#ground = null;
 	}
 
 	/** Put `mesh` on the pass layer with its depth-only material. */
@@ -133,6 +171,7 @@ export class AtmosphereDepthPass {
 	}
 
 	dispose(): void {
+		this.#dropGround();
 		this.#target.depthTexture?.dispose();
 		this.#target.dispose();
 	}

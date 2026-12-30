@@ -119,7 +119,10 @@ import {
  * - Order: the composite tests the clouds' depth, so terrain in front hides
  *   them. It writes no depth: as with the flat shell, transparents drawn later
  *   show through. The air past that depth counts by what the clouds let through.
- *   Inside the air's shell the march stops at the terrain's depth.
+ *   Inside the air's shell the march stops at the depth of the terrain and the
+ *   models. A ray that is clear up to there goes on, through a model and past a
+ *   ridge at its texel: the composite's taps would else spread the hole over the
+ *   cloud beside it. Not on into the ground, where columns hold cloud too.
  * - Passes: one a frame, each with another jitter and place in the texel,
  *   blends into the average of the last ones (`cloud-history.ts`). At rest the
  *   march stops once the average has settled.
@@ -205,6 +208,8 @@ const TINT_SPAN_KM = 2;
 /** Passes that the average holds: more is smoother, but blurs more in motion and
  *  keeps more of it once the camera rests. */
 const AVERAGE_PASSES = 8;
+/** Light that a ray keeps up to the terrain or a model for the way there to be clear. */
+const CLEAR = 0.998;
 /** Share of a march texel that the camera moves, or the view and the Sun turn,
  *  before the average needs to settle again. */
 const POSE_MOVE = 0.5;
@@ -283,6 +288,7 @@ uniform float uTexelAngle;
 uniform vec3 uSunLight;
 uniform vec3 uAmbient;
 uniform sampler2D uSceneDepth;
+uniform sampler2D uGroundDepth;
 uniform float uUseDepth;
 uniform float uReversedDepth;
 uniform float uCameraNear;
@@ -552,6 +558,16 @@ float cloudAtCamera() {
 	return smoothstep( 0.0, ${glslFloat(NEAR_FULL)}, sigma );
 }
 
+// Distance (km) of the scene's depth z on a ray at cosine fwd to the view; far where nothing is.
+float solidAt( float z, float fwd ) {
+	bool hit = uReversedDepth > 0.5 ? z > 0.0 : z < 1.0;
+	if ( ! hit || fwd <= 1e-4 ) return 1e9;
+	float w = uReversedDepth > 0.5
+		? uCameraNear * uCameraFar / ( z * ( uCameraFar - uCameraNear ) + uCameraNear )
+		: ${logDepthToEyeGlsl('z', 'uCameraFar')};
+	return w / fwd / uScenePerKm;
+}
+
 void main() {
 	outColor = vec4( 0.0 );
 	outDepth = vec4( 0.0 );
@@ -562,21 +578,31 @@ void main() {
 	vec3 d = dq / dqLen;
 	vec2 span = slabSpan( uCamQ, d, uCamAlt, uRadius, CLOUD_SLAB_BASE_KM, CLOUD_SLAB_TOP_KM );
 	if ( span.x >= span.y ) return;
-	// Before the terrain cuts the ray: a ridge must not change the steps before it.
 	float evenKm = ( span.y - span.x ) / dqLen / float( STEPS );
 
+	float nextKm = span.x / dqLen;
+	float endKm = span.y / dqLen;
+	float solidKm = 1e9;
+	float farKm = 1e9;
 	if ( uUseDepth > 0.5 ) {
-		float z = texture( uSceneDepth, gl_FragCoord.xy * uTexel ).x;
-		bool hit = uReversedDepth > 0.5 ? z > 0.0 : z < 1.0;
 		float fwd = dot( rdWorld, uCamForward );
-		if ( hit && fwd > 1e-4 ) {
-			float w = uReversedDepth > 0.5
-				? uCameraNear * uCameraFar / ( z * ( uCameraFar - uCameraNear ) + uCameraNear )
-				: ${logDepthToEyeGlsl('z', 'uCameraFar')};
-			span.y = min( span.y, w / fwd / uScenePerKm * dqLen );
-			if ( span.x >= span.y ) return;
+		vec2 at = gl_FragCoord.xy * uTexel;
+		solidKm = solidAt( texture( uSceneDepth, at ).x, fwd );
+		// The farthest ground that the composite's taps can take this texel for.
+		float z = texture( uGroundDepth, at ).x;
+		for ( int y = - 1; y <= 1; y ++ ) {
+			for ( int x = - 1; x <= 1; x ++ ) {
+				float zBy = texture( uGroundDepth, at + 1.5 * vec2( x, y ) * uTexel ).x;
+				z = uReversedDepth > 0.5 ? min( z, zBy ) : max( z, zBy );
+			}
+		}
+		farKm = solidAt( z, fwd );
+		if ( solidKm <= nextKm ) {
+			solidKm = 1e9;
+			endKm = min( endKm, farKm );
 		}
 	}
+	if ( nextKm >= endKm ) return;
 
 	ivec2 cell = ivec2( gl_FragCoord.xy ) & ${BLUE_NOISE_SIZE - 1};
 	float jitter = fract( texelFetch( uNoise, cell, 0 ).r + uJitter );
@@ -596,10 +622,23 @@ void main() {
 	vec3 skySlope = vec3( 0.0 );
 	vec4 winds = vec4( 0.0 );
 	bool windy = false;
-	float nextKm = span.x / dqLen;
-	float endKm = span.y / dqLen;
+	bool cut = false;
+	float cutKm = 0.0;
 	for ( int i = 0; i < ${STEP_LIMIT} * STEPS && nextKm < endKm; i ++ ) {
+		if ( cut ) {
+			if ( transmit < ${glslFloat(CLEAR)} ) break;
+			// The whole step again, so the steps are those of the texels beside the silhouette.
+			cut = false;
+			solidKm = 1e9;
+			endKm = min( endKm, farKm );
+			nextKm = cutKm;
+		}
 		float dtKm = min( marchStep( nextKm, evenKm, float( STEPS ) ), endKm - nextKm );
+		if ( nextKm + dtKm > solidKm ) {
+			cut = true;
+			cutKm = nextKm;
+			dtKm = solidKm - nextKm;
+		}
 		float s = ( nextKm + jitter * dtKm ) * dqLen;
 		nextKm += dtKm;
 		vec3 p = uCamQ + d * s;
@@ -981,8 +1020,8 @@ export interface CloudVolumeFrame {
 	plan: CloudVolumePlan;
 	/** Whether clouds draw at all. */
 	showClouds: boolean;
-	/** Whether the air's depth prepass ran this frame. */
-	depthReady: boolean;
+	/** The ground's depth without the models on it, where the air's prepass ran this frame. */
+	groundDepth: Texture | null;
 	invalidate: () => void;
 }
 
@@ -1201,7 +1240,7 @@ export class CloudVolume {
 		u.uTopKm.value = topKm;
 		u.uCloudTierGrey.value = cloudTierGrey(node);
 
-		this.bindDepth(bo, camera, frame.depthReady);
+		this.bindDepth(bo, camera, frame.groundDepth);
 		this.setView(camera);
 		this.castShadow(node, share);
 		this.bindNight(bo, radiusKm);
@@ -1305,6 +1344,7 @@ export class CloudVolume {
 				uSunLight: { value: new Vector3() },
 				uAmbient: { value: new Vector3() },
 				uSceneDepth: { value: null },
+				uGroundDepth: { value: null },
 				uUseDepth: { value: 0 },
 				uReversedDepth: { value: this.reversed ? 1 : 0 },
 				uCameraNear: { value: 1 },
@@ -1446,13 +1486,14 @@ export class CloudVolume {
 		if (i >= 0) list.splice(i, 1);
 	}
 
-	/** The terrain's depth, where the air's prepass drew it this frame. */
-	private bindDepth(bo: BodyObjects, camera: PerspectiveCamera, ready: boolean): void {
+	/** The scene's depth and the ground's, where the air's prepass drew them this frame. */
+	private bindDepth(bo: BodyObjects, camera: PerspectiveCamera, ground: Texture | null): void {
 		const u = this.march!.uniforms;
 		const air = bo.atmosphere!.material.uniforms;
-		const inside = ready && air.uUseDepth?.value > 0.5;
+		const inside = !!ground && air.uUseDepth?.value > 0.5;
 		u.uUseDepth.value = inside ? 1 : 0;
 		u.uSceneDepth.value = inside ? (air.uSceneDepth.value as Texture) : null;
+		u.uGroundDepth.value = inside ? ground : null;
 		u.uCameraNear.value = camera.near;
 		u.uCameraFar.value = camera.far;
 		(u.uCamForward.value as Vector3).copy(camera.getWorldDirection(_forward));
