@@ -38,6 +38,17 @@ function composite(lookup: InverseLookup, base: RasterImage, detail: DetailRaste
 	];
 }
 
+describe('compositeLayers', () => {
+	it('gives a greyscale picture its hue, and stops at white', () => {
+		const lookup = new InverseLookup(viewportOf('equalEarth', {}, 1, [0, 0]), WIDTH, HEIGHT);
+		const target = { data: new Uint8ClampedArray(WIDTH * HEIGHT * 4) } as ImageData;
+		const image = plain(8, 4, [200, 200, 200]);
+		compositeLayers(lookup, [{ image, opacity: 1, blend: 'normal', gain: [1.5, 1, 0.5] }], target);
+		const middle = ((HEIGHT / 2) * WIDTH + WIDTH / 2) * 4;
+		expect([...target.data.slice(middle, middle + 4)]).toEqual([255, 200, 100, 255]);
+	});
+});
+
 /** Where each pixel of a frame reads from. */
 describe('InverseLookup', () => {
 	it('gives the place of each pixel, as an offset from the middle of the frame', () => {

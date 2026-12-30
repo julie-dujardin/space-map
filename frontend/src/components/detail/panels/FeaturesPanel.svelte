@@ -2,7 +2,7 @@
 	import ObjectDescription from '../sections/ObjectDescription.svelte';
 	import FeatureTypeFilter from '../sections/FeatureTypeFilter.svelte';
 	import PaginatedMemberList from '../members/PaginatedMemberList.svelte';
-	import SourcesFooter from '../sections/SourcesFooter.svelte';
+	import SourcesFooter, { type Source } from '../sections/SourcesFooter.svelte';
 	import { EARTH_FEATURE_CREDITS, FEATURE_LIST_CREDITS } from '#lib/credits/feature-sources.ts';
 	import { EARTH_ID } from '#lib/constants.ts';
 	import type { SurfaceState } from '../state/surface-state.svelte';
@@ -13,9 +13,11 @@
 		body: PositionedBody | null;
 		surface: SurfaceState;
 		appState: AppState;
+		/** The credit of the hero's map, where the scene does not give it. */
+		mapCredits: Source[];
 	}
 
-	let { body, surface, appState }: Props = $props();
+	let { body, surface, appState, mapCredits }: Props = $props();
 </script>
 
 <div class="flex flex-col gap-4">
@@ -54,5 +56,6 @@
 		global={null}
 		featureCredits={body?.data.id === EARTH_ID ? EARTH_FEATURE_CREDITS : FEATURE_LIST_CREDITS.iau}
 		wikipediaLicensed={!!surface.quadText?.extract}
+		imagery={mapCredits}
 	/>
 </div>

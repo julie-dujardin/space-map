@@ -198,6 +198,14 @@ class TestCheckLayer:
             with pytest.raises(ValueError, match="fallback_only"):
                 check_layer(good | bad, "x")
 
+    def test_a_flat_only_map_is_the_best_map_of_a_body(self):
+        good = _entry("spkid-20000433", "a.jpg", flat_only=True)
+        check_layer(good, "x")
+        height = {"type": "cylindrical_displacement"}
+        for bad in ({"flat_only": False}, {"variant": "stooke"}, height, LAYER):
+            with pytest.raises(ValueError, match="flat_only"):
+                check_layer(good | bad, "x")
+
     def test_the_legend_of_a_map_of_units_names_each_of_them(self):
         layer = {"kind": "geology", "name": "geologic-map"}
         units = {"member": "a.shp", "column": "Unit", "colours": {"mNh": "#ca9475"}}

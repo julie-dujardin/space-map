@@ -63,6 +63,8 @@ export interface RasterLayer {
 	cover?(jd: number): boolean;
 	/** The colours of a picture that holds heights. */
 	relief?: ReliefColours;
+	/** The measured colour of the ground, for a greyscale map. */
+	ground?: string;
 	surfaceMap?: SurfaceMapInfo;
 }
 

@@ -6,7 +6,11 @@
  */
 
 import { dataBase, versionedUrl } from '#lib/fetch/data-base.ts';
-import { fetchObjectDetail, type GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+import {
+	fetchObjectDetail,
+	groundColour,
+	type GlobalObjectData
+} from '#lib/fetch/objects/object-data.ts';
 import type { LayerFields } from '#lib/fetch/surface-maps.ts';
 import type { CreditWork } from '#lib/credits/credit-works.ts';
 import type { TextureDistribution } from '#lib/host.ts';
@@ -68,6 +72,8 @@ export type BodySources = {
 			relief?: ReliefColours;
 		};
 } & {
+	/** The measured colour of the ground. */
+	color?: string;
 	/** Mean radius in kilometres, where the export states the body's figure.
 	 *  Lets a distance along the surface be turned into an angle. */
 	radiusKm?: number;
@@ -95,6 +101,7 @@ interface SystemEntry {
 	tiers?: string[];
 	/** Triaxial radii in kilometres, along the body-fixed axes. */
 	radii?: { a: number; b: number; c: number };
+	color?: string;
 	texture?: Omit<MapBlock, 'id'>;
 	/** Maps ranked below `texture`, best first, each its own bundle. */
 	alternates?: (MapBlock & { fallback_only?: boolean })[];
@@ -119,7 +126,14 @@ async function fetchJson<T>(url: string): Promise<T | null> {
  *  carries, less the tiers. */
 export type StandaloneRecord = Pick<
 	GlobalObjectData,
-	'map_texture_available' | 'texture' | 'alternates' | 'layers' | 'displacement' | 'radii'
+	| 'map_texture_available'
+	| 'texture'
+	| 'alternates'
+	| 'layers'
+	| 'displacement'
+	| 'radii'
+	| 'color'
+	| 'sbdb'
 >;
 
 /** The tiers a bundle was written at, coarsest first. Nothing published says,
@@ -180,6 +194,7 @@ export async function fromRecord(
 	const radii = record.radii;
 	return {
 		surface: { ...bundle, tiers: written, monthlyFrames: frames },
+		color: groundColour(record),
 		radiusKm: radii ? (radii.a + radii.b + radii.c) / 3 : undefined
 	};
 }
@@ -214,6 +229,7 @@ export async function loadBodySources(
 			clouds: entry.clouds && { ...entry.clouds, tiles: undefined },
 			night: entry.night
 		}),
+		color: entry.color,
 		radiusKm: radii ? (radii.a + radii.b + radii.c) / 3 : undefined
 	};
 }

@@ -14,7 +14,7 @@ import type {
 	SolarSystemMapFile,
 	SolarSystemMapObject
 } from '#lib/fetch/groups/solar-system-map.ts';
-import type { GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
+import { groundColour, type GlobalObjectData } from '#lib/fetch/objects/object-data.ts';
 import { localName } from '#lib/format/name.ts';
 import type { RingStripProfile } from '#lib/rings/strip.ts';
 import type { MapBand, MapBody, MapLink, MapSatellite, MapText, SystemMapModel } from './model';
@@ -170,7 +170,7 @@ export function extraFromBundle(global: GlobalObjectData): ExtraBody | null {
 		aAu: a ?? 0,
 		tiltDeg: global.orbit?.i ?? 0,
 		radiusKm: radii ? (radii.a + radii.b + radii.c) / 3 : (global.sbdb?.diameter ?? 0) / 2,
-		color: BODY_COLORS[global.id] ?? global.sbdb?.color ?? global.color ?? DEFAULT_BODY_COLOR,
+		color: BODY_COLORS[global.id] ?? groundColour(global) ?? DEFAULT_BODY_COLOR,
 		parent: global.orbit?.parent_id
 	};
 }

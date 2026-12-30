@@ -320,6 +320,8 @@ def _map_block(meta: dict) -> dict:
     block = texture_attribution(meta)
     if observers := _observers(meta):
         block["observers"] = observers
+    if meta.get("flat_only"):
+        block["flat_only"] = True
     return block
 
 

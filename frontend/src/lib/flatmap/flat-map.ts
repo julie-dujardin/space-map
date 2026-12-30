@@ -16,6 +16,7 @@ import type { TilePatch } from '#lib/scene/types.ts';
 import { tilesBase } from '#lib/fetch/data-base.ts';
 import { host, textureAllowed, type CoreMessages } from '#lib/host.ts';
 import { textureFrameForJd } from '#lib/scene/objects/body/textures.ts';
+import { mapGain, type Gain } from '#lib/scene/objects/body/texture-tint.ts';
 import type { SurfaceChoice } from '#lib/scene/objects/body/surface-choice.ts';
 import { watchSurfaceMaps } from '#lib/scene/settings.svelte.ts';
 import { dateToJD } from '#lib/time/jd.ts';
@@ -289,6 +290,7 @@ export class FlatMap {
 	private readonly missing = new Map<string, Error>();
 	/** The tile windows of each picture layer that has a pyramid. */
 	private readonly tiles = new Map<Layer, LayerTiles>();
+	private readonly gains = new WeakMap<Layer, Gain | undefined>();
 	/** The patches on screen when the credit line was last told. */
 	private sites: readonly TilePatch[] = [];
 	/** `performance.now()` of the last tile plan. */
@@ -560,6 +562,7 @@ export class FlatMap {
 				url: (jd, tier) => bundleUrl(bundle, tier, jd),
 				cover: (jd) => stackedAt(bundle, jd),
 				relief: bundle.relief,
+				ground: spec.kind === 'surface' && !bundle.relief ? this.sources.color : undefined,
 				surfaceMap: surfaceMapInfo(bundle)
 			};
 			layers.push(layer);
@@ -1333,6 +1336,18 @@ export class FlatMap {
 		this.canvas.style.clipPath = `circle(${radius}px at ${cx}px ${cy}px)`;
 	}
 
+	/** The hue that the first picture of `layer` calls for. Its other tiers and
+	 *  its tiles take the same one. */
+	private gainOf(layer: RasterLayer): Gain | undefined {
+		if (!layer.ground) return undefined;
+		if (!this.gains.has(layer)) {
+			const picture = this.bitmaps.get(layer.url(this.jd, this.tier(layer)))?.bitmap;
+			if (!picture) return undefined;
+			this.gains.set(layer, mapGain(picture, layer.ground));
+		}
+		return this.gains.get(layer);
+	}
+
 	private drawRaster(viewport: Viewport, width: number, height: number): void {
 		const ctx = this.ctx!;
 		ctx.clearRect(0, 0, width, height);
@@ -1347,6 +1362,7 @@ export class FlatMap {
 					image: this.bitmaps.get(layer.url(this.jd, this.tier(layer)))?.bitmap,
 					opacity: layer.opacity,
 					blend: layer.blend,
+					gain: this.gainOf(layer),
 					detail: this.tilesOf(layer)?.canvases()
 				}))
 				.filter((l): l is typeof l & { image: ImageBitmap } => Boolean(l.image));
@@ -1364,6 +1380,7 @@ export class FlatMap {
 				image: this.rasterFor(layer.url(this.jd, this.tier(layer)), workingWidth),
 				opacity: layer.opacity,
 				blend: layer.blend,
+				gain: this.gainOf(layer),
 				detail: this.tilesOf(layer)?.rasters()
 			}))
 			.filter((l): l is typeof l & { image: RasterImage } => Boolean(l.image));

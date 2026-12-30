@@ -1390,7 +1390,7 @@ def _export(engine: Engine, names_session: Session, limit_per_zone: int) -> None
                 j2000_poles(
                     orientation, nut_prec, nut_prec_angles, nut_prec_phase_degrees
                 ),
-                texture_layers.displacement,
+                texture_layers,
                 model_slugs,
             )
             attach_featured_satellites(session, agg.all_objects, names)

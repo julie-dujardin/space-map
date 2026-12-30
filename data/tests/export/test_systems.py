@@ -817,6 +817,11 @@ class TestSurfaceMaps:
         del layers.instruments["naif-499"]
         assert layers.selectable_maps({"naif-499"}) == {}
 
+    def test_a_flat_only_map_says_so(self, layers):
+        assert "flat_only" not in layers.map_blocks("naif-499")["texture"]
+        layers.textures["naif-499"]["flat_only"] = True
+        assert layers.map_blocks("naif-499")["texture"]["flat_only"] is True
+
     def test_the_index_marks_an_impression(self, layers):
         layers.textures["naif-499"]["artist_impression"] = True
         default, alternate, _ = layers.selectable_maps({"naif-499"})["naif-499"]

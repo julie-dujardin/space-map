@@ -447,6 +447,12 @@ def check_layer(entry: dict, where: str) -> None:
         raise ValueError(
             f"{where}: `fallback_only: true` is for a map with a `variant`, not a layer"
         )
+    if "flat_only" in entry and (
+        entry["flat_only"] is not True
+        or entry.get("type") != "cylindrical"
+        or variant is not None
+    ):
+        raise ValueError(f"{where}: `flat_only: true` is for the best map of a body")
     if layer is None:
         if coloured:
             raise ValueError(f"{where}: `colour_from_scale` is for a layer")

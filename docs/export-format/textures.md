@@ -127,6 +127,10 @@ The heights of some bodies have gaps, which `null_km` on the `displacement` bloc
 }]
 ```
 
+## Maps for flat maps only
+
+`texture.flat_only: true` marks a map that only a flat map draws. The shape model of the body shows the ground better than the picture does, so a globe or a model that draws it looks worse (Ryugu, Eros). `map_texture_available` is true for such a body, and its entry in a lineup has `texture: false`.
+
 ## Observers
 
 `texture` and each entry of `alternates` and `layers` have `observers`, absent where the source names no spacecraft:

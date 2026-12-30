@@ -11,6 +11,7 @@
  */
 
 import { CAP_EDGE, MAP, NORTH, chartColumns, type Chart } from '#lib/scene/lod/tile-window.ts';
+import type { Gain } from '#lib/scene/objects/body/texture-tint.ts';
 import type { Projection } from './projection';
 import { chartFraction } from './tile-plan';
 import type { Viewport } from './view';
@@ -57,9 +58,13 @@ export interface RasterLayerDraw {
 	/** `normal` covers what is beneath by its alpha; `add` only ever brightens,
 	 *  which is what a lights-at-night or an aurora overlay wants. */
 	blend: 'normal' | 'add';
+	/** The hue of a greyscale map. */
+	gain?: Gain;
 	/** Tile windows over the picture, finest first. */
 	detail?: readonly DetailRaster[];
 }
+
+const NO_GAIN: Gain = [1, 1, 1];
 
 /** Where each pixel of a frame falls on a chart, as offsets from `ref`. */
 interface ChartOffsets {
@@ -350,6 +355,7 @@ export function compositeLayers(
 		const sw = image.width;
 		const sh = image.height;
 		const add = blend === 'add';
+		const [red, green, blue] = layer.gain ?? NO_GAIN;
 		const windows = (layer.detail ?? []).map((win) => {
 			const offsets = lookup.offsets(win.chart);
 			const across = chartWidth(win);
@@ -402,11 +408,14 @@ export function compositeLayers(
 			const alpha = (src[s + 3] / 255) * opacity;
 			if (alpha <= 0) continue;
 			const d = i * 4;
+			const r = Math.min(255, src[s] * red);
+			const g = Math.min(255, src[s + 1] * green);
+			const b = Math.min(255, src[s + 2] * blue);
 
 			if (add) {
-				out[d] = Math.min(255, out[d] + src[s] * alpha);
-				out[d + 1] = Math.min(255, out[d + 1] + src[s + 1] * alpha);
-				out[d + 2] = Math.min(255, out[d + 2] + src[s + 2] * alpha);
+				out[d] = Math.min(255, out[d] + r * alpha);
+				out[d + 1] = Math.min(255, out[d + 1] + g * alpha);
+				out[d + 2] = Math.min(255, out[d + 2] + b * alpha);
 				// Brightening only — an additive layer never makes the map more opaque
 				// than the surface under it already was.
 				continue;
@@ -418,14 +427,14 @@ export function compositeLayers(
 			// Source-over in straight alpha. Opaque source is the common case by
 			// far, so it skips the blend entirely.
 			if (alpha >= 1) {
-				out[d] = src[s];
-				out[d + 1] = src[s + 1];
-				out[d + 2] = src[s + 2];
+				out[d] = r;
+				out[d + 1] = g;
+				out[d + 2] = b;
 			} else {
 				const k = under * (1 - alpha);
-				out[d] = (src[s] * alpha + out[d] * k) / result;
-				out[d + 1] = (src[s + 1] * alpha + out[d + 1] * k) / result;
-				out[d + 2] = (src[s + 2] * alpha + out[d + 2] * k) / result;
+				out[d] = (r * alpha + out[d] * k) / result;
+				out[d + 1] = (g * alpha + out[d + 1] * k) / result;
+				out[d + 2] = (b * alpha + out[d + 2] * k) / result;
 			}
 			out[d + 3] = result * 255;
 		}
@@ -451,6 +460,8 @@ export function drawEquirect(
 		image: CanvasImageSource;
 		opacity: number;
 		blend: 'normal' | 'add';
+		/** The hue of a greyscale map. */
+		gain?: Gain;
 		/** Tile windows over the picture, finest first. */
 		detail?: readonly DetailCanvas[];
 	}[]
@@ -502,6 +513,16 @@ export function drawEquirect(
 			x += (right - left) * Math.round((target.canvas.width / 2 - middle) / (right - left));
 			target.drawImage(win.canvas, x, top + win.y0 * scale, win.width * scale, win.height * scale);
 		}
+		if (layer.gain) {
+			// Multiply only darkens, and dodge divides by one minus its colour.
+			const fill = (mode: GlobalCompositeOperation, of: (gain: number) => number): void => {
+				target.globalCompositeOperation = mode;
+				target.fillStyle = `rgb(${layer.gain!.map((gain) => `${of(gain) * 100}%`).join(' ')})`;
+				target.fillRect(from, top, to - from, bottom - top);
+			};
+			fill('multiply', (gain) => Math.min(gain, 1));
+			fill('color-dodge', (gain) => 1 - 1 / Math.max(gain, 1));
+		}
 		target.restore();
 	};
 
@@ -512,9 +533,10 @@ export function drawEquirect(
 		if (!size) continue;
 		ctx.globalAlpha = layer.opacity;
 		ctx.globalCompositeOperation = layer.blend === 'add' ? 'lighter' : 'source-over';
-		// A window covers the picture under it. On a layer that lets the map
-		// below show, the two are joined first, or that picture shows twice.
-		const joined = layer.detail?.length && (layer.opacity < 1 || layer.blend === 'add');
+		// A window covers the picture under it, and a gain what is drawn before it.
+		// On a layer that lets the map below show, they are joined first.
+		const joined =
+			(layer.detail?.length || layer.gain) && (layer.opacity < 1 || layer.blend === 'add');
 		const scratch = joined ? scratchContext(ctx.canvas.width, ctx.canvas.height) : null;
 		if (scratch) {
 			paint(scratch, layer, size);
@@ -552,7 +574,12 @@ function scratchContext(width: number, height: number): CanvasRenderingContext2D
 export function drawStill(
 	canvas: HTMLCanvasElement,
 	viewport: Viewport,
-	layers: readonly { image: CanvasImageSource; opacity: number; blend: 'normal' | 'add' }[]
+	layers: readonly {
+		image: CanvasImageSource;
+		opacity: number;
+		blend: 'normal' | 'add';
+		gain?: Gain;
+	}[]
 ): void {
 	const ctx = canvas.getContext('2d');
 	if (!ctx) return;
@@ -572,7 +599,7 @@ export function drawStill(
 	const stack: RasterLayerDraw[] = [];
 	for (const layer of layers) {
 		const image = imageToRaster(layer.image, working);
-		if (image) stack.push({ image, opacity: layer.opacity, blend: layer.blend });
+		if (image) stack.push({ image, opacity: layer.opacity, blend: layer.blend, gain: layer.gain });
 	}
 	if (stack.length === 0) return;
 	const buffer = ctx.createImageData(viewport.width, viewport.height);

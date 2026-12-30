@@ -6,7 +6,7 @@ import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts'
 import { CreditsStore } from '#lib/scene/state/credits.svelte.ts';
 import { ObjectType } from '#lib/types/objects.ts';
 import type { BodyObjects } from '../../types';
-import { type SurfaceMaps, syncSurfaceMap } from './system';
+import { drawsSurfaceMap, type SurfaceMaps, surfaceOf, syncSurfaceMap } from './system';
 import { shownMap } from './surface-choice';
 import { syncShape, unloadBodyTexture } from './textures';
 
@@ -47,6 +47,13 @@ const maps = {
 	]
 } as unknown as SurfaceMaps;
 const radii = { a: 289, b: 280, c: 229 };
+
+it('leaves a map for flat maps off the globe', () => {
+	const eros = { texture: { ...credit, flat_only: true }, tiers: ['low'] };
+	expect(surfaceOf(ID, eros)).toBeUndefined();
+	expect(drawsSurfaceMap(ID, eros)).toBe(false);
+	expect(drawsSurfaceMap(ID, { ...eros, texture: credit })).toBe(true);
+});
 
 /** Answers each load when it is told to. */
 function slowLoader() {

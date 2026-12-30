@@ -25,7 +25,7 @@ import {
 } from '#lib/fetch/extrasolar/lookup.ts';
 import { starPageName } from '#lib/fetch/extrasolar/star-name.ts';
 import { systemNode } from '#lib/fetch/extrasolar/systems.ts';
-import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+import { fetchObjectDetail, groundColour } from '#lib/fetch/objects/object-data.ts';
 import { starCssColour, teffFromBpRp } from '#lib/scene/starfield/colour.ts';
 import { photometricBpRp, starRadiusKm, starTeff } from '#lib/scene/starfield/record.ts';
 import { loadSystemsGlobal, nutPrecFor } from '#lib/fetch/systems-global.ts';
@@ -257,9 +257,9 @@ export async function resolveObject(
 	}
 	if (global?.model_name) geometry.model = global.model_name;
 	if (global?.displacement) geometry.displacement = global.displacement;
-	geometry.texture = global?.map_texture_available ?? false;
-	// The measured colour the scene uses. Small bodies carry it under `sbdb`.
-	geometry.color = global?.sbdb?.color ?? global?.color;
+	geometry.texture = !!global?.map_texture_available && !global.texture?.flat_only;
+	geometry.color = groundColour(global);
+	// Small bodies carry it under `sbdb`.
 	geometry.geometricAlbedo = global?.sbdb?.geometric_albedo ?? global?.geometric_albedo;
 	geometry.lunarWeightScale = global?.lunar_weight_scale;
 	if (id === SUN_ID) geometry.photosphere = { teff: SUN_TEFF };

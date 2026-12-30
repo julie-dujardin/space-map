@@ -43,6 +43,7 @@ import type { Extension } from './extensions/registry';
 import { MapObjectCollection, MapObjectExtension, type MapObjects } from './extensions/objects';
 import type { BodyAppearance } from './objects/body/appearance';
 import { shapeModelSkipReason } from './objects/body/shape-model-policy';
+import { surfaceOf } from './objects/body/system';
 import { surfaceTilesEnabled, tilesDrawable } from './objects/surface/tile-overlay';
 import { anchorDistanceKm, anchorOffsetKm, subsolarPoint } from './extensions/measure';
 import type { Anchor, OffsetKm } from './extensions/anchor';
@@ -65,7 +66,6 @@ import {
 	type CoverageWindow
 } from '#lib/fetch/coverage.ts';
 import { host } from '#lib/host.ts';
-import { pickSurface } from './objects/body/surface-choice';
 import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
 import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
 import type { LabelledPath, PathStep } from '#lib/travel/labelled-path.ts';
@@ -658,8 +658,8 @@ export class SpaceMap {
 	async hasTiles(id: string): Promise<boolean> {
 		const global = (await fetchObjectDetail(id, false).catch(() => null))?.global;
 		if (!global?.map_texture_available || shapeModelSkipReason(global) === null) return false;
-		const best = global.texture && { ...global.texture, id };
-		const surface = pickSurface(id, [best, ...(global.alternates ?? [])], global.layers);
+		const { texture, alternates, layers } = global;
+		const surface = surfaceOf(id, { texture, alternates, layers });
 		const tiles = surface?.from ? global.displacement?.tiles : surface?.tiles;
 		return tilesDrawable(tiles) && !this.renderer?.tilesFailed(id);
 	}

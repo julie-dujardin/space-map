@@ -59,6 +59,8 @@ export interface SurfaceMaps extends SiblingBundles {
 		tiles?: TilesBlock;
 		/** An artist's picture of a body no camera has resolved. */
 		artist_impression?: boolean;
+		/** Only a flat map draws it: the shape model shows the ground better. */
+		flat_only?: boolean;
 	};
 }
 
@@ -160,10 +162,13 @@ export type PickedSurface = NonNullable<SurfaceMaps['texture']> & {
 /**
  * The map of `maps` to draw, as {@link pickSurface} picks it. The body's own
  * bundle has the id of the body, and each other map its own. Undefined where
- * none may be served: the body keeps its fallback colour.
+ * none may be served or the map is only for flat maps: the body keeps its
+ * fallback colour.
  */
 export function surfaceOf(bodyId: string, maps: SurfaceMaps): PickedSurface | undefined {
-	const best = maps.texture && { ...maps.texture, id: bodyId, tiers: maps.tiers };
+	const best = maps.texture?.flat_only
+		? undefined
+		: maps.texture && { ...maps.texture, id: bodyId, tiers: maps.tiers };
 	return pickSurface<PickedSurface>(bodyId, [best, ...(maps.alternates ?? [])], maps.layers);
 }
 

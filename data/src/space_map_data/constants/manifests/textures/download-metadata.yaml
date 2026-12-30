@@ -18,6 +18,9 @@
 # `fallback_only: true` marks one that adds nothing over the best map: it stands
 # in for it, but the reader cannot choose it.
 #
+# `flat_only: true` is for a body whose shape model shows its ground better than
+# the picture does: flat maps draw the picture, and globes and models do not.
+#
 # `artist_impression: true` marks a map that an artist made, not one made from
 # images of the body. The site shows a notice with it, and /about does not
 # count the body as a mapped world. Put it on each layer of the body.
@@ -2195,18 +2198,21 @@ bodies:
   file: ryugu_true_color_texture_map__4k__by_askaniy_dgnl30i.png
   type: cylindrical
   # Simple cylindrical, planetocentric, centre longitude 0° (0° at centre — default framing)
+  skip: true  # the file is not downloaded
 - body: spkid-20162173
   body_name: ryugu
   source: https://jlpeda.jaxa.jp/en/product/archive/detail_02/
   organisation: JAXA
-  # LICENSE REVIEW: no license set — JAXA/JLPEDA terms are attribution +
-  # non-commercial-without-permission and disallow modification (we reproject);
-  # not CC BY. Needs a call on non-commercial use before a license is asserted.
+  observers:
+  - id: probe-112156672  # Hayabusa2
+    instrument: ONC
+  license: CC BY 4.0  # the ISAS data policy, which covers the DARTS archive that hosts the file
   attribution: "Ryugu global mosaic from Hayabusa2 ONC imagery (JAXA, University of Tokyo, and collaborators). Hosted by the JAXA Lunar and Planetary Exploration Data Archive (JLPEDA)."
   file: hyb2_onc_Global_02_l3dm_v06.jpg
   type: cylindrical
   lon_at_left_deg: 0  # JAXA mosaic is 180deg-rotated; verified via Otohime Saxum (274degE boulder)
-  skip: true  # superseded by Askaniy Anpilogov CC BY 3.0 map (avoids JAXA licence concern)
+  flat_only: true
+  tiles: false
 
 # --- Stooke Small Bodies Maps V3.0 (NASA PDS Small Bodies Node, PSI) ---
 # Greyscale simple-cylindrical (equirectangular, 2:1) global maps. IAU-compliant longitudes (V3.0
@@ -2249,11 +2255,15 @@ bodies:
   body_name: eros
   source: https://sbnarchive.psi.edu/pds3/multi_mission/MULTI_SA_MULTI_6_STOOKEMAPS_V3_0/document/433eros/
   organisation: NASA
+  observers:
+  - id: probe-77094912  # NEAR Shoemaker
+    instrument: MSI
   license: Public domain
   attribution: "Global photomosaic of 433 Eros by Philip J. Stooke from NEAR MSI orbital imagery (NASA/JPL; base DIM mosaic by Robinson et al.). Stooke Small Bodies Maps V3.0, MULTI-SA-MULTI-6-STOOKEMAPS-V3.0, NASA PDS Small Bodies Node (PSI), 2015."
   file: eros_cyl_near.jpg
   type: cylindrical
-  skip: True # Just looks bad. It adds noise, and not much else.
+  flat_only: true
+  tiles: false
   lon_at_left_deg: 0  # Stooke Eros: 0deg east at left edge, verified against Psyche/Himeros placement
 - body: spkid-20002867
   body_name: steins

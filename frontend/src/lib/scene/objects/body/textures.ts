@@ -9,7 +9,7 @@ import {
 import { versionedUrl } from '#lib/fetch/data-base.ts';
 import { getLocale, host } from '#lib/host.ts';
 import { starPageName } from '#lib/fetch/extrasolar/star-name.ts';
-import { fetchObjectDetail } from '#lib/fetch/objects/object-data.ts';
+import { fetchObjectDetail, groundColour } from '#lib/fetch/objects/object-data.ts';
 import { sceneSettings } from '#lib/scene/settings.svelte.ts';
 import type { ContextManager } from '#lib/scene/state/context-manager.svelte.ts';
 import { getLabelVariant, hasLargeLabel, setLabelName } from '../../label/factory';
@@ -288,9 +288,9 @@ export async function loadBodyTexture(
 		);
 	}
 
-	// Small bodies carry their measured colour and albedo under `sbdb`.
 	const data = bo.body.data;
-	data.color = detail.global.sbdb?.color ?? detail.global.color;
+	data.color = groundColour(detail.global);
+	// Small bodies carry it under `sbdb`.
 	data.geometricAlbedo = detail.global.sbdb?.geometric_albedo ?? detail.global.geometric_albedo;
 	data.lunarWeightScale = detail.global.lunar_weight_scale;
 	if (bo.photometry) bo.photometry.uLunarWeightScale.value = data.lunarWeightScale ?? 1;

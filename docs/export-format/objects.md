@@ -50,6 +50,7 @@ interface GlobalObjectData {
     description?: string;
     tiles?: TilesBlock;               // tile pyramid of this map, with its own credit; see tiles.md
     observers?: Observer[];           // the spacecraft that made the map; see textures.md
+    flat_only?: true;                 // for flat maps, not for a globe or a shape model; see textures.md
   };
   alternates?: SurfaceMap[];          // the maps for a viewer that may not serve `texture`; see textures.md
   layers?: Layer[];                   // the instrument layers that the reader can choose; see textures.md

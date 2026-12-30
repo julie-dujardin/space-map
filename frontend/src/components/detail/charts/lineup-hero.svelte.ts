@@ -341,7 +341,7 @@ export class LineupHero {
 				out.push(c);
 			};
 			for (const b of bodies) {
-				const tex = textures?.get(b.id);
+				const tex = b.texture === false ? undefined : textures?.get(b.id);
 				if (tex) {
 					const note = rowQualifier(undefined, tex.artistImpression);
 					for (const { organisation, source } of tex.works) {

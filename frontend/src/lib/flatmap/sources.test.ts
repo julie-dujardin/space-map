@@ -48,6 +48,19 @@ describe('a body outside every system file', () => {
 		expect(sources.radiusKm).toBeCloseTo(470, 0);
 	});
 
+	it('reads the colour of the ground, which a small body has under sbdb', async () => {
+		const record = { map_texture_available: true, texture };
+		const colourOf = async (more: object) =>
+			(await fromRecord('x', { ...record, ...more }, tiers)).color;
+		expect(await colourOf({ sbdb: { color: '#91887a' } })).toBe('#91887a');
+		expect(await colourOf({ color: '#474541' })).toBe('#474541');
+	});
+
+	it('draws a map that a globe does not', async () => {
+		const record = { map_texture_available: true, texture: { ...texture, flat_only: true } };
+		expect((await fromRecord('x', record, tiers)).surface?.id).toBe('x');
+	});
+
 	it('has none when the record says so, or names no file that exists', async () => {
 		expect(await fromRecord('x', null, tiers)).toEqual({});
 		expect(await fromRecord('x', { map_texture_available: false, texture }, tiers)).toEqual({});

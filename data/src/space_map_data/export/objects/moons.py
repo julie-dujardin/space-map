@@ -28,6 +28,7 @@ from space_map_data.export.notable import (
 from space_map_data.export.objects.body_radius import BodyRadii, BodyRadius
 from space_map_data.export.objects.writer import ChunkObjectData
 from space_map_data.export.small_body_color import resolve_major_body_color
+from space_map_data.export.systems import TextureLayers
 from space_map_data.models.object.main import Object, ObjectType
 
 logger = logging.getLogger(__name__)
@@ -174,7 +175,7 @@ def attach_notable_moons(
     names: ObjectNames,
     radii: BodyRadii,
     poles: dict[int, dict],
-    displacement_metadata: dict[str, dict] | None = None,
+    layers: TextureLayers,
     model_slugs: dict[str, str] | None = None,
 ) -> None:
     """Inject ``notable_moons`` + ``moon_count`` + ``named_moon_count`` into
@@ -185,7 +186,7 @@ def attach_notable_moons(
     can't be flipped here.
     """
     hosts = notable_moons_by_host(session, names, radii, poles)
-    textured_ids = textured_object_ids(session)
+    textured_ids = textured_object_ids(session, layers.textures)
     attached = 0
     for host_id, host_moons in hosts.items():
         global_data = chunk.global_data.get(host_id)
@@ -197,7 +198,7 @@ def attach_notable_moons(
             continue
         entries = notable_entries(
             host_moons.moons,
-            displacement_metadata,
+            layers.displacement,
             model_slugs,
             textured_ids,
         )

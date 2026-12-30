@@ -25,6 +25,7 @@
 		MAIN_GALLERY,
 		RINGS_GALLERY
 	} from '#lib/fetch/objects/galleries.ts';
+	import { groundColour } from '#lib/fetch/objects/object-data.ts';
 	import { imageHref, tabHref } from '#lib/state/focus-link.ts';
 	import type { CategoryConfig } from '#lib/state/category-config.ts';
 	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
@@ -211,6 +212,7 @@
 		<SurfaceHero
 			bodyId={body.data.id}
 			frames={data?.global?.texture?.frames}
+			colour={groundColour(data?.global)}
 			{clock}
 			quads={surface.quadrangles ?? []}
 			selected={surface.selectedQuad}

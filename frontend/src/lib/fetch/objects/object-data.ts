@@ -141,6 +141,15 @@ export interface TextureAttribution {
 	tiles?: TilesBlock;
 	/** An artist's picture of a body no camera has resolved. */
 	artist_impression?: boolean;
+	/** Only a flat map draws it: the shape model shows the ground better. */
+	flat_only?: boolean;
+}
+
+/** The measured colour of a body's ground. Small bodies carry it under `sbdb`. */
+export function groundColour(
+	global: Pick<GlobalObjectData, 'color' | 'sbdb'> | null | undefined
+): string | undefined {
+	return global?.sbdb?.color ?? global?.color;
 }
 
 /** A map of one quantity, such as an emissivity. A relief has no `tiers`. */

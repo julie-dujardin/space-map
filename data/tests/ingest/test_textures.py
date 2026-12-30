@@ -178,7 +178,9 @@ class TestRefreshMetadataFromYaml:
         meta = json.loads((out_dir / "metadata.json").read_text())
         assert meta["distribution"] == "site-only"
 
-    @pytest.mark.parametrize("flag", ["artist_impression", "fallback_only"])
+    @pytest.mark.parametrize(
+        "flag", ["artist_impression", "fallback_only", "flat_only"]
+    )
     def test_a_flag_reaches_an_existing_bundle(self, tmp_path, flag):
         out_dir = tmp_path / "naif-299_alt-usgs"
         self._seed(out_dir, organisation="USGS")

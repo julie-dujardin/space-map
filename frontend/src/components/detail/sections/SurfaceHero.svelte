@@ -17,6 +17,8 @@
 	import { quadHref } from '#lib/state/focus-link.ts';
 	import { isModifiedClick } from '#lib/modified-click.ts';
 	import { textureFrameForJd, textureUrlFor } from '#lib/scene/objects/body/textures.ts';
+	import { mapGain } from '#lib/scene/objects/body/texture-tint.ts';
+	import MapImage from '../charts/MapImage.svelte';
 	import type { SimClock } from '#lib/scene/state/clock.svelte.ts';
 	import { formatCompactNumber } from '#lib/format/quantities.ts';
 	import type { FeatureId } from '#lib/fetch/nomenclature/feature-id.ts';
@@ -35,6 +37,8 @@
 		bodyId: string;
 		/** Number of seasonal frames of the map; absent for a still one. */
 		frames?: number;
+		/** The measured colour of the ground. */
+		colour?: string;
 		clock: SimClock;
 		/** Empty for bodies with no IAU chart grid — then it's just the map. */
 		quads: Quadrangle[];
@@ -49,6 +53,7 @@
 	let {
 		bodyId,
 		frames,
+		colour,
 		clock,
 		quads,
 		selected,
@@ -211,6 +216,7 @@
 		const url = mapUrl;
 		const target = canvas;
 		const frame = viewport;
+		const ground = colour;
 		if (!target || projection === 'equirectangular') return;
 		let live = true;
 		fetch(url)
@@ -226,7 +232,7 @@
 				drawStill(
 					target,
 					new Viewport(frame.projection, VIEW_W * 2, frame.height * 2, frame.view),
-					[{ image: bitmap, opacity: 1, blend: 'normal' }]
+					[{ image: bitmap, opacity: 1, blend: 'normal', gain: mapGain(bitmap, ground) }]
 				);
 				bitmap.close();
 			})
@@ -250,11 +256,9 @@
 		>
 			{#if !mapFailed}
 				{#if projection === 'equirectangular'}
-					<img
-						src={mapUrl}
-						alt=""
-						loading="lazy"
-						decoding="async"
+					<MapImage
+						url={mapUrl}
+						{colour}
 						onerror={() => (failedUrl = mapUrl)}
 						class="absolute inset-0 size-full object-fill"
 					/>

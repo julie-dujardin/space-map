@@ -57,6 +57,8 @@
 		type GalaxyPage,
 		type SitePage
 	} from '#lib/state/breadcrumb.ts';
+	import { creditWorks } from '#lib/credits/credit-works.ts';
+	import { groundColour } from '#lib/fetch/objects/object-data.ts';
 	import { fetchHomeGalaxy } from '#lib/state/home-galaxy.ts';
 	import { figureKey, type GroupType } from '#lib/fetch/groups/registry.ts';
 	import ImageViewer from '../image-viewer/ImageViewer.svelte';
@@ -453,6 +455,16 @@
 	let surfaceMapId = $derived(
 		!isGroupMode && data?.global?.map_texture_available ? body?.data.id : undefined
 	);
+	/** The credit of a map that only the drawer draws: the scene credits the others. */
+	let mapCredits = $derived(
+		surfaceMapId && data?.global?.texture?.flat_only
+			? creditWorks(data.global.texture).map(({ organisation, source }) => ({
+					key: organisation,
+					label: organisation,
+					url: source
+				}))
+			: []
+	);
 	/** The moons the shelf is pooled from, for its backdrop. Built here rather
 	 *  than taken from `lineup.hero`, which only exists on the bodies that earn
 	 *  a sphere lineup — Mars has a moons shelf and two moons to draw. */
@@ -567,7 +579,12 @@
 {/snippet}
 
 {#snippet surfaceMapTile()}
-	<SurfaceMapBar bodyId={surfaceMapId ?? ''} frames={data?.global?.texture?.frames} {clock} />
+	<SurfaceMapBar
+		bodyId={surfaceMapId ?? ''}
+		frames={data?.global?.texture?.frames}
+		colour={groundColour(data?.global)}
+		{clock}
+	/>
 {/snippet}
 
 {#snippet overviewPanel()}
@@ -648,10 +665,15 @@
 		shelfLink={gallery.shelfLink}
 		titles={isGroupMode ? groupDetail?.localized?.image_titles : data?.localized?.image_titles}
 	/>
+	{#if activeGallery?.key === FEATURES_GALLERY}
+		<div class="mt-4">
+			<SourcesFooter global={null} imagery={mapCredits} />
+		</div>
+	{/if}
 {/snippet}
 
 {#snippet featuresPanel()}
-	<FeaturesPanel {body} {surface} {appState} />
+	<FeaturesPanel {body} {surface} {appState} {mapCredits} />
 {/snippet}
 
 {#snippet structurePanel()}

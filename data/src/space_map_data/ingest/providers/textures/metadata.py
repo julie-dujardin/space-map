@@ -87,6 +87,7 @@ def refresh_metadata_from_yaml(out_dir: Path, entry: dict, src_file_name: str) -
         "distribution": entry.get("distribution"),
         "artist_impression": entry.get("artist_impression"),
         "fallback_only": entry.get("fallback_only"),
+        "flat_only": entry.get("flat_only"),
         "layer": entry.get("layer"),
         "observers": entry.get("observers"),
         "attribution": attribution,

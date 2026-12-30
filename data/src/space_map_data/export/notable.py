@@ -8,6 +8,7 @@ a per-language name map keyed by the same routing id. The names come from
 """
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -190,11 +191,16 @@ def feature_member_key(object_id: str, feature_id: int | str) -> str:
     return f"{object_id}:{feature_id}"
 
 
-def textured_object_ids(session: Session) -> set[str]:
-    """Ids of objects with an exported surface texture, for the lineup's
-    ``texture`` flag — spares the frontend a speculative (often-404) fetch."""
+def textured_object_ids(session: Session, textures: Mapping[str, dict]) -> set[str]:
+    """Ids of objects whose globe draws a surface texture, for the lineup's
+    ``texture`` flag — spares the frontend a speculative (often-404) fetch.
+    ``textures`` is the surface metadata by body id."""
     return {
-        row[0] for row in session.query(Object.id).filter(Object.map_texture_available)
+        object_id
+        for (object_id,) in session.query(Object.id).filter(
+            Object.map_texture_available
+        )
+        if not textures.get(object_id, {}).get("flat_only")
     }
 
 

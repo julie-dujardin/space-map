@@ -13,10 +13,25 @@ export function tintBaseColor(texture: Texture, tintHex?: string): Color {
 	const cache = texture.userData as { tintBase?: Color; tintKey?: string };
 	const key = tintHex ?? '';
 	if (cache.tintBase && cache.tintKey === key) return cache.tintBase;
-	const base = computeTintBase(texture, tintHex);
+	const base = computeTintBase(texture.image, tintHex);
 	cache.tintBase = base;
 	cache.tintKey = key;
 	return base;
+}
+
+/** Factors on the sRGB red, green and blue of a picture. */
+export type Gain = readonly [number, number, number];
+
+/**
+ * {@link tintBaseColor} for a map drawn in 2D: a flat map and a globe give the
+ * ground one hue. An sRGB value is close to a power of the light, so a factor on
+ * the light is a factor on the value. Undefined for a map that keeps its colours.
+ */
+export function mapGain(image: CanvasImageSource, tintHex?: string): Gain | undefined {
+	const base = computeTintBase(image, tintHex);
+	if (base.equals(new Color(0xffffff))) return undefined;
+	const { r, g, b } = base;
+	return [r ** (1 / 2.4), g ** (1 / 2.4), b ** (1 / 2.4)];
 }
 
 /** Means of a whole-globe map in the linear working space. */
@@ -43,7 +58,7 @@ export function mapMeans(texture: Texture): MapMeans | null {
 }
 
 function computeMeans(texture: Texture): MapMeans | null {
-	const data = samplePixels(texture);
+	const data = samplePixels(texture.image);
 	if (!data) return null;
 	const color = new Color(0, 0, 0);
 	const texel = new Color(1, 1, 1);
@@ -78,10 +93,10 @@ const GRAY_CHROMA_THRESHOLD = 0.01;
  *  is numerically unstable, so leave the map untinted. */
 const MIN_TINT_LUMINANCE = 0.001;
 
-function computeTintBase(texture: Texture, tintHex?: string): Color {
+function computeTintBase(image: unknown, tintHex?: string): Color {
 	const white = new Color(0xffffff);
 	if (!tintHex) return white;
-	const chroma = meanChroma(texture);
+	const chroma = meanChroma(image);
 	if (chroma === null || chroma > GRAY_CHROMA_THRESHOLD) return white;
 	// Color(hex) reads sRGB and stores linear working-space components.
 	const tint = new Color(tintHex);
@@ -94,8 +109,8 @@ function computeTintBase(texture: Texture, tintHex?: string): Color {
 
 /** Mean per-pixel chroma (max−min of RGB, 0..1) of the sample grid, or null
  *  if unreadable. */
-function meanChroma(texture: Texture): number | null {
-	const data = samplePixels(texture);
+function meanChroma(image: unknown): number | null {
+	const data = samplePixels(image);
 	if (!data) return null;
 	let sum = 0;
 	const n = data.length / 4;
@@ -108,10 +123,10 @@ function meanChroma(texture: Texture): number | null {
 	return sum / n;
 }
 
-/** RGBA bytes of a downscaled copy of the texture, or null if unreadable
+/** RGBA bytes of a downscaled copy of the picture, or null if unreadable
  *  (undecoded, or a tainted canvas). */
-function samplePixels(texture: Texture): Uint8ClampedArray | null {
-	const img = texture.image as CanvasImageSource & { width?: number; height?: number };
+function samplePixels(image: unknown): Uint8ClampedArray | null {
+	const img = image as CanvasImageSource & { width?: number; height?: number };
 	if (!img || !img.width || !img.height) return null;
 	const canvas = document.createElement('canvas');
 	canvas.width = SAMPLE_W;

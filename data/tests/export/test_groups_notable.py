@@ -41,7 +41,7 @@ from space_map_data.export.groups.small_body import (
     build_small_body_group_stats,
 )
 from space_map_data.export.names import Names, ObjectNames
-from space_map_data.export.notable import NotableObject
+from space_map_data.export.notable import NotableObject, textured_object_ids
 from space_map_data.export.objects.activity import collection_row
 from space_map_data.export.objects.atmosphere import atmosphere_block, pressure_block
 from space_map_data.export.objects.body_mass import BodyMass, BodyMasses
@@ -1280,3 +1280,16 @@ class TestRadiationCollection:
         assert all(row["title"] and row["url"] for row in stats.radiation_sources)
         urls = [row["url"] for row in stats.radiation_sources]
         assert len(urls) == len(set(urls))
+
+
+def test_a_flat_only_map_is_no_texture_of_the_lineup(session: Session) -> None:
+    for object_id, mapped in (("a", True), ("b", True), ("c", False)):
+        session.add(
+            Object(
+                id=object_id,
+                object_type=ObjectType.asteroid_inner,
+                map_texture_available=mapped,
+            )
+        )
+    session.commit()
+    assert textured_object_ids(session, {"a": {"flat_only": True}, "b": {}}) == {"b"}

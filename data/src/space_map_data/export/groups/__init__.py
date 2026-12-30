@@ -450,10 +450,9 @@ def run_groups_tier(
         launch_vehicle_stats = build_launch_vehicle_stats(session)
         launch_site_stats = build_launch_site_stats(load_gcat_places(session))
         # A planet of another star has no Object row: its map is in the bundles.
-        textured_ids = textured_object_ids(session) | {
-            body_id
-            for body_id in load_texture_metadata(out_dir)
-            if PLANET_ID.match(body_id)
+        textures = load_texture_metadata(out_dir)
+        textured_ids = textured_object_ids(session, textures) | {
+            body_id for body_id in textures if PLANET_ID.match(body_id)
         }
         moon_discovery = build_moon_discovery(session)
         planet_years = planet_discovery_years(session)
