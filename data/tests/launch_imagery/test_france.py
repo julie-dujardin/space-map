@@ -184,7 +184,8 @@ class TestHeights:
 
     @staticmethod
     def _square(corner: str, day: str, **said) -> dict:
-        link = f"https://host/?LAYERS=LIDAR-HD_MNS_ELEVATION&FILENAME=a_{day}_MNS_O.tif"
+        name = f"a_{day}_MNS_O.tif"
+        link = f"https://host/{name}?LAYERS=LIDAR-HD_MNS_ELEVATION&FILENAME={name}"
         models = {"url_mns": link, "url_mnt": link.replace("MNS", "MNT")}
         named = {"coordonnees_nw": corner, "date_edition": f"{day}Z"}
         return {"properties": named | models | said}

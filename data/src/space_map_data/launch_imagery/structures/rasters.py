@@ -41,8 +41,8 @@ def cloud(client: httpx.Client, link: str, product: Product) -> bytes:
     out = io.BytesIO()
     with laspy.open(out, "w", header=header, do_compress=True, closefd=False) as target:
         for file, model, kind in zip(files, product.models, _KINDS, strict=True):
-            # A link can have the model twice, and the day stays open.
-            url = file.format(model, model, day="{day}")
+            # A link can have the model more than once.
+            url = file.replace("{}", model)
             heights, placed = _heights(client, url, west, south, placed)
             for first in range(0, len(heights), _ROWS):
                 part = heights[first : first + _ROWS]

@@ -55,7 +55,7 @@ _TOWNS = (
 )
 _AHN = "https://basisdata.nl/hwh-ahn"
 # The height models of Austria, as they were on a day.
-_BEV = "https://data.bev.gv.at/download/ALS/{0}/20250915/ALS_{0}_CRS3035RES50000m"
+_BEV = "https://data.bev.gv.at/download/ALS/{}/20250915/ALS_{}_CRS3035RES50000m"
 # The height models of Andalusia, created on a day.
 _REDIAM = (
     "https://portalrediam.cica.es/repositorio/01_CARACTERIZACION_TERRITORIO/"
