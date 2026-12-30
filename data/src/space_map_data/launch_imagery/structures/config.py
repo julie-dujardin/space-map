@@ -7650,3 +7650,29 @@ FIGL = Structures(
     hilly=True,
     domes=True,
 )
+
+VIENNA_OBSERVATORY = Structures(
+    lidar="bev_als",
+    area=(Box.of_tiles(14, 17869, 3800, 17871, 3802),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17866, 3798, 17875, 3805),
+    flights=(
+        Flight(
+            2024,
+            # One of those between 21 and 31 July.
+            day="2024-07-26",
+            leans=(("82034048-163d-4a1c-b02c-9a7203483990", 0, -0.21),),
+            # The sun at 10:00 UTC there.
+            shadows=((16.3342, 48.2318, -0.292, 0.539),),
+        ),
+    ),
+    unmapped_domes=(
+        ("Vienna Observatory, great dome", 16.334175, 48.231923, 14.5),
+        ("Vienna Observatory, north dome", 16.334177, 48.232205, 9),
+        ("Vienna Observatory, west dome", 16.333756, 48.231924, 9),
+        ("Vienna Observatory, east dome", 16.334594, 48.231923, 9),
+    ),
+    fitted=True,
+    hilly=True,
+    domes=True,
+)

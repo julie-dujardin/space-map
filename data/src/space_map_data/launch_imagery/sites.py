@@ -116,6 +116,7 @@ from .structures.config import (
     URANIBORG,
     USNO_FLAGSTAFF,
     USNO_WASHINGTON,
+    VIENNA_OBSERVATORY,
     VILLAFRANCA,
     VLA,
     VLBA_BREWSTER,
@@ -1852,6 +1853,15 @@ _WITHOUT_PAD = (
         ((15.92065, 48.08257),),
         _bev("bev-2023250", 2023, ("Q2", "Q3")),
         FIGL,
+    ),
+    ImagerySite(
+        "vienna-observatory",
+        "Vienna Observatory",
+        ((16.33417, 48.23188),),
+        _bev("bev-2024460", 2024, ("Q3",)),
+        VIENNA_OBSERVATORY,
+        host="figl",
+        near_km=0.6,
     ),
 )
 
