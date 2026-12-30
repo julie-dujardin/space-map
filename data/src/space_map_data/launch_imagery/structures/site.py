@@ -352,6 +352,22 @@ class Site:
         step = self.structures.mapped.at(self.sources.photo.level).step
         return x + east * step, y - south * step
 
+    def pictured(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+        """Whether the served photo shows the places at the columns ``x`` and the rows
+        ``y`` of a grid on the chart: past its seam nothing stands."""
+        photo = self.sources.blocks.box
+        columns, rows = photo.pixels(*self.on_map(x, y))
+        columns = np.floor(columns).astype(int) - photo.x0
+        rows = np.floor(rows).astype(int) - photo.y0
+        on = [
+            (at >= 0) & (at < size)
+            for at, size in zip((rows, columns), photo.shape, strict=True)
+        ]
+        out = np.zeros((len(y), len(x)), bool)
+        depth = self.store.get("depth")
+        out[np.ix_(*on)] = depth[np.ix_(rows[on[0]], columns[on[1]])] > 0
+        return out
+
     def colour(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
         """The middle colour that the map has over the year on the box around
         some places of the chart, sRGB 0..1. Past the photo it is that of its edge."""

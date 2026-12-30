@@ -77,6 +77,8 @@ CELLS = Box(15, AREA.x0 * 2, AREA.y0 * 2, AREA.x1 * 2 + 8, AREA.y1 * 2 + 8)
 MAPPED = Box.of_tiles(14, 9042, 5588, 9043, 5590)
 # The photo is this many pixels east and south of the outlines.
 SHIFT = (-1, 8)
+# The photo shows all this ground.
+PHOTO = MAPPED.grown(4096).at(13)
 # What the photo shows everywhere.
 GREEN = (80, 110, 70)
 
@@ -105,6 +107,7 @@ class _Site(SimpleNamespace):
     """What the meshes read of a site, with a photo of one colour."""
 
     round = Site.round
+    pictured = Site.pictured
 
     def __init__(self, buildings=(), works=(), **structures) -> None:
         settings = Structures("cloud", (AREA,), MAPPED, (FLIGHT,), **structures)
@@ -128,7 +131,15 @@ class _Site(SimpleNamespace):
             newer=np.zeros(len(buildings), bool),
             renewed=np.zeros(len(buildings), bool),
             shaded=np.zeros(len(buildings), bool),
-            sources=SimpleNamespace(structures=files, wide=MAPPED),
+            middles=np.reshape(places, (-1, 2)).T,
+            sources=SimpleNamespace(
+                structures=files,
+                wide=MAPPED,
+                blocks=SimpleNamespace(box=PHOTO),
+            ),
+            # How deep in the photo each of its pixels is.
+            depth=np.ones(PHOTO.shape, np.float16),
+            store=SimpleNamespace(get=lambda _name: self.depth),
             surveyed={BLOCK},
             mapped={BLOCK},
             terrain=Terrain(MAPPED, self.on_map),
@@ -398,6 +409,17 @@ class TestShapes:
 class TestBuildings:
     def _things(self, survey, land):
         return Buildings(survey, land).things()
+
+    def test_stand_where_the_photo_shows_their_middle(self, land):
+        houses = [_row(_square(200, at, 60), height=9) for at in (200, 300)]
+        survey = _Survey(houses)
+        [edge, _], _ = survey.site.on_map(survey.site.middles[0], np.zeros(2))
+        # Past the middle of the first.
+        first = int((edge - PHOTO.bounds[0]) / PHOTO.step) + 2
+        survey.site.depth[:, first:] = 0
+        assert len(self._things(survey, land)) == 1
+        survey.site.depth[:, first - 4 :] = 0
+        assert not self._things(survey, land)
 
     def test_a_house_stands_on_the_ground_with_the_height_of_the_lidar(self, land):
         house = _square(200, 200, 60)
@@ -1054,6 +1076,15 @@ class TestTrees:
         survey.site.structures = replace(survey.site.structures, stood=(spot,))
         assert not dict(Trees(survey, land).tiles(16))
 
+    def test_end_where_the_photo_does(self, survey, land):
+        middle, _ = _square(400, 400, 200).centroid.coords[0]
+        shown, _ = survey.site.on_map(middle, 0)
+        survey.site.depth[:, int((shown - PHOTO.bounds[0]) / PHOTO.step) :] = 0
+        parts = [part for _, part in Trees(survey, land).tiles(16)]
+        # Their crowns lean 5 m to the east, over the edge.
+        most = shown + 7 / CELLS.metres / CELLS.shrink * CELLS.step + PHOTO.step
+        assert shown - 3 * PHOTO.step < max(part.x.max() for part in parts) < most
+
     def test_what_is_too_tall_for_a_tree_is_none(self, survey, land):
         survey.heights[survey.heights > 0] = 30
         assert not dict(Trees(survey, land).tiles(16))
@@ -1183,6 +1214,7 @@ class TestCut:
         survey.heights[600:680, 100:180] = 9
         survey.site.store = Store(tmp_path / "work")
         survey.site.store.folder.mkdir()
+        survey.site.store.keep("depth", survey.site.depth)
         return survey
 
     @pytest.fixture

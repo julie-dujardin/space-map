@@ -137,8 +137,8 @@ class Cutter:
     def _ground(self, quarter: str, box: Box, edge: Box) -> _Ground:
         work, wide = self.sources.blocks.box, self.sources.wide
         (joined, part), (matched, _), (depth, _) = (
-            needed(self.store.get(f"{name}-{quarter}"), work, box)
-            for name in ("joined", "matched", "depth")
+            needed(self.store.get(name), work, box)
+            for name in (f"joined-{quarter}", f"matched-{quarter}", "depth")
         )
         mask, mask_box = needed(self.store.get(f"water-{quarter}"), wide, edge)
         levels, levels_box = needed(self.store.get("levels"), work.at(wide.level), edge)

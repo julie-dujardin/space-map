@@ -173,6 +173,7 @@ class Buildings:
             *(
                 thing
                 for number in np.flatnonzero(self.survey.own).tolist()
+                if self._pictured(self.survey.site.middles[:, number])
                 for thing in self._building(number)
             ),
             *self._tanks(),
@@ -186,9 +187,15 @@ class Buildings:
         return out
 
     def _holds(self, shape: shapely.Geometry) -> bool:
-        """Whether a shape on the plane belongs to the block."""
-        middle = shapely.get_coordinates(shape.centroid)
-        return bool(self.survey.holds(*self.terrain.on_chart(middle))[0])
+        """Whether a shape on the plane belongs to the block, and is on the photo."""
+        middle = np.array(
+            self.terrain.on_chart(shapely.get_coordinates(shape.centroid))
+        )
+        return bool(self.survey.holds(*middle)[0]) and self._pictured(middle[:, 0])
+
+    def _pictured(self, middle: np.ndarray) -> bool:
+        """Whether the photo shows the middle of something, on the chart."""
+        return bool(self.survey.site.pictured(middle[:1], middle[1:])[0, 0])
 
     @cached_property
     def _pads(self) -> list[_Pad]:

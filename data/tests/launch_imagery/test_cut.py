@@ -77,7 +77,7 @@ def builder(tmp_path, monkeypatch) -> SiteBuilder:
     for name in ("joined", "matched"):
         colours = noise.uniform(60, 200, (*WORK.shape, 3)).astype(np.float16)
         store.keep(f"{name}-{QUARTER}", colours)
-    store.keep(f"depth-{QUARTER}", np.ones(WORK.shape, np.float16))
+    store.keep("depth", np.ones(WORK.shape, np.float16))
     water = np.zeros(WIDE.shape, np.uint8)
     water[: WIDE.shape[0] // 2] = 255
     store.keep(f"water-{QUARTER}", water)
@@ -187,7 +187,7 @@ class TestName:
     @pytest.mark.parametrize("name", ["joined", "matched", "depth", "water", "levels"])
     def test_an_array_changes_only_the_blocks_that_read_it(self, builder, name):
         before = _names(builder)
-        name = name if name == "levels" else f"{name}-{QUARTER}"
+        name = name if name in ("depth", "levels") else f"{name}-{QUARTER}"
         values = np.array(builder.store.get(name))
         # In the middle of the last block.
         box = {"water": WIDE, "level": WORK.at(11)}.get(name[:5], WORK)
@@ -228,8 +228,7 @@ class TestName:
         assert not set(before) & set(_names(builder))
 
     def test_a_block_without_its_photo_does_not_read_it(self, builder):
-        depth = f"depth-{QUARTER}"
-        builder.store.keep(depth, np.zeros(WORK.shape, np.float16))
+        builder.store.keep("depth", np.zeros(WORK.shape, np.float16))
         before = _names(builder)
         for column in COLUMNS:
             _write_photo(builder.sources, column, 77)
@@ -282,8 +281,13 @@ class TestGaps:
         monkeypatch.setattr(
             build.ground, "is_water", lambda *_: np.zeros(WIDE.shape, bool)
         )
-        gappy.store.path(f"depth-{QUARTER}").unlink()
+        gappy.store.path("depth").unlink()
+        gappy.store.path(f"joined-{QUARTER}").unlink()
+        gappy.store.keep("seen", seen)
+        gappy.store.keep("older-seen", everywhere)
         gappy._photo(QUARTER)
+        gappy._seam()
+        gappy._join(QUARTER)
         joined = np.asarray(gappy.store.get(f"joined-{QUARTER}"), np.float32)
         inner = joined[256:768, 256:768, 0].reshape(16, 32, 16, 32)
         assert inner.std((1, 3)).min() > 0.7 * first.std()

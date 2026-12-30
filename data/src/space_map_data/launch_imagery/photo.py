@@ -254,9 +254,12 @@ def match(
     return out
 
 
-def _cut_cost(photo: np.ndarray, ground: np.ndarray, metres: float) -> np.ndarray:
-    """What a cut costs at each node. Little on an edge that both pictures
-    show, on smooth ground and where they agree; much on built ground."""
+def cut_cost(
+    photo: np.ndarray, ground: np.ndarray, water: np.ndarray, metres: float
+) -> np.ndarray:
+    """What a cut costs at each node, and what it costs to leave the node out. Little
+    on an edge that both pictures show, on smooth ground and where they agree; much on
+    built ground."""
     shape = photo.shape[0] // _CUT_STEP, photo.shape[1] // _CUT_STEP
 
     def lab(image: np.ndarray) -> np.ndarray:
@@ -274,7 +277,8 @@ def _cut_cost(photo: np.ndarray, ground: np.ndarray, metres: float) -> np.ndarra
     texture = np.sqrt(shrunk(blur(fine * fine, 12 / metres), shape))
     shared = np.sqrt(slope(ours) * slope(theirs))
     built = blur(ramp(ours[..., 0], 48, 60), 5)
-    return (0.25 + apart / 6 + texture / 5) / (1 + 8 * shared) + 0.8 * built
+    cost = (0.25 + apart / 6 + texture / 5) / (1 + 8 * shared) + 0.8 * built
+    return np.stack([cost, np.where(shrunk(water, shape) > 0.5, 0, _CUT_HOLD)])
 
 
 def _least_cut(
@@ -322,20 +326,12 @@ def _least_cut(
     return reached[node]
 
 
-def seam(
-    photo: np.ndarray,
-    ground: np.ndarray,
-    must: np.ndarray,
-    may: np.ndarray,
-    water: np.ndarray,
-    box: Box,
-) -> tuple[np.ndarray, np.ndarray]:
-    """The ground that the photo shows, and how deep inside it each pixel is:
-    1 past the width that the photo softens over."""
+def seam(costs: np.ndarray, must: np.ndarray, may: np.ndarray, box: Box) -> np.ndarray:
+    """How deep each pixel is inside the ground that the photo shows, by `cut_cost`: 0
+    outside, 1 past the width that the photo softens over."""
     metres = box.metres
-    cost = _cut_cost(photo, ground, metres)
+    cost, hold = costs
     shape = cost.shape
-    hold = np.where(shrunk(water, shape) > 0.5, 0, _CUT_HOLD)
     allowed = shrunk(may, shape) > 0.99
     kept = _least_cut(cost, hold, shrunk(must, shape) > 0.5, allowed)
     kept = ndimage.binary_fill_holes(kept) & allowed
@@ -360,7 +356,7 @@ def seam(
     shows = blur(ramp(at_cut[nearest], 0.15, 0.75), 40 / metres / _CUT_STEP)
     width = _SOFT_M + (_SOFTEST_M - _SOFT_M) * stretched(shows, box.shape)
     inside = cv2.distanceTransform(shown.astype(np.uint8), cv2.DIST_L2, 5)
-    return shown, np.clip(inside * metres / width, 0, 1).astype(np.float32)
+    return np.clip(inside * metres / width, 0, 1).astype(np.float32)
 
 
 def _softened(image: np.ndarray, depth: np.ndarray, metres: float) -> np.ndarray:

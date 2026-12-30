@@ -53,7 +53,7 @@ KEPT_DIR = CACHE_DIR / "launch-site-blocks"
 # a change to the cut goes on serving the kept ones.
 _RECIPE = 2
 # The same for the sites with structures alone.
-_STRUCTURES_RECIPE = 6
+_STRUCTURES_RECIPE = 7
 # The same for the sites whose photo has another under it.
 _GAPS_RECIPE = 1
 # The same for the sites with lidar.
@@ -217,6 +217,9 @@ class SiteBuilder:
             self._overview()
             for quarter in QUARTERS:
                 self._photo(quarter)
+            self._seam()
+            for quarter in QUARTERS:
+                self._join(quarter)
             if self.standing:
                 if self.standing.structures.lidar:
                     heights = {GROUND: self._relief(self.standing)}
@@ -375,23 +378,59 @@ class SiteBuilder:
         return patch
 
     def _photo(self, quarter: str) -> None:
-        """The photo in the colours of ``quarter``, and joined to its ground."""
-        if self.store.path(f"depth-{quarter}").exists():
+        """The photo in the colours of ``quarter``, and what it costs to cut it."""
+        if self.store.path(f"cut-{quarter}").exists():
             return
         box = self.sources.blocks.box
         base = enlarged(self._ground(quarter), self.wide, box)
         colours, seen = self._matched("", base)
         if self._has_gaps:
-            older, has = self._matched("older-", base)
+            older, _ = self._matched("older-", base)
             # Not by a seam: around it a photo softens into Sentinel-2, and these
             # two are as sharp.
             sharp = np.ones(box.shape, np.float32)
-            colours, seen = photo.join(colours, older, seen, sharp, box), seen | has
+            colours = photo.join(colours, older, seen, sharp, box)
         self.store.keep(f"matched-{quarter}", colours.astype(np.float16))
-        joined, depth = self._joined(quarter, colours, seen, base)
-        self.store.keep(f"joined-{quarter}", joined.astype(np.float16))
-        self.store.keep(f"depth-{quarter}", depth.astype(np.float16))
-        log.info("%s %s: photo matched and joined", self.site.slug, quarter)
+        wet = ground.is_water(
+            self.sources.sentinel(quarter), self.sources.sentinel(quarter, INFRARED)
+        )
+        wet = enlarged(wet.astype(np.float32), self.wide, box) > 0.5
+        self.store.keep(
+            f"cut-{quarter}", photo.cut_cost(colours, base, wet, box.metres)
+        )
+        log.info("%s %s: photo matched", self.site.slug, quarter)
+
+    def _seam(self) -> None:
+        """Find the edge of the photo: one for the year, as the trees and the buildings
+        end there too."""
+
+        def make() -> np.ndarray:
+            box = self.sources.blocks.box
+            may, must = (
+                enlarged(mask.astype(np.float32), self.wide.at(9), box) > 0.5
+                for mask in self.sources.plan.footprint(self.sources.sea)
+            )
+            seen = np.asarray(self.store.get("seen"))
+            if self._has_gaps:
+                seen = seen | self.store.get("older-seen")
+            costs = np.mean([self.store.get(f"cut-{q}") for q in QUARTERS], 0)
+            return photo.seam(costs, must, may & seen, box).astype(np.float16)
+
+        self.store.made("depth", make)
+
+    def _join(self, quarter: str) -> None:
+        """The photo over the ground of ``quarter``."""
+
+        def make() -> np.ndarray:
+            box = self.sources.blocks.box
+            base = enlarged(self._ground(quarter), self.wide, box)
+            colours = np.asarray(self.store.get(f"matched-{quarter}"), np.float32)
+            depth = np.asarray(self.store.get("depth"), np.float32)
+            joined = photo.join(colours, base, depth > 0, depth, box)
+            return joined.astype(np.float16)
+
+        self.store.made(f"joined-{quarter}", make)
+        log.info("%s %s: photo joined", self.site.slug, quarter)
 
     def _matched(self, kind: str, base: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """A photo of `_moved_photo` in the colours of ``base``, and where it has
@@ -401,23 +440,6 @@ class SiteBuilder:
         loose = enlarged(self._loose(), self.wide, box).clip(0, 1)
         picture = np.asarray(self.store.get(f"{kind}photo"), np.float32)
         return photo.match(picture, seen, base, loose, box), seen
-
-    def _joined(
-        self, quarter: str, colours: np.ndarray, seen: np.ndarray, base: np.ndarray
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """``colours`` over ``base``, and how deep in them each pixel is."""
-        box = self.sources.blocks.box
-        coarse = self.wide.at(9)
-        may, must = (
-            enlarged(mask.astype(np.float32), coarse, box) > 0.5
-            for mask in self.sources.plan.footprint(self.sources.sea)
-        )
-        wet = ground.is_water(
-            self.sources.sentinel(quarter), self.sources.sentinel(quarter, INFRARED)
-        )
-        wet = enlarged(wet.astype(np.float32), self.wide, box) > 0.5
-        shown, depth = photo.seam(colours, base, must, may & seen, wet, box)
-        return photo.join(colours, base, shown, depth, box), depth
 
     def _water(self) -> None:
         if not all(self.store.path(f"water-{q}").exists() for q in QUARTERS):

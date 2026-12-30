@@ -55,6 +55,10 @@ class Trees:
         if not trees.any():
             return np.zeros(box.shape, np.float32)
         trees &= self.survey.plants(self.survey.sources)
+        middles = box.spots(
+            np.arange(box.x0, box.x1) + 0.5, np.arange(box.y0, box.y1) + 0.5
+        )
+        trees &= self.survey.site.pictured(*middles)
         trees = ndimage.binary_closing(ndimage.binary_opening(trees), iterations=2)
         groups, _ = ndimage.label(trees)
         area = np.bincount(groups.ravel()) * box.metres**2 * box.shrink
