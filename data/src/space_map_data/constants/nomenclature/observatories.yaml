@@ -3986,10 +3986,12 @@
   name: Wendelstein Observatory
   type: observatory
   qid: Q113728587
-  lat: 47.70404
-  lon: 12.0133
+  lat: 47.70355
+  lon: 12.01245
   country: DE
   mpc_code: "230"
+  sources:
+    position: set by hand
   telescopes:
     - slug: fraunhofer-telescope
       name: Fraunhofer Telescope
@@ -4010,11 +4012,11 @@
   name: Raisting Earth Station
   type: ground-station
   qid: Q324125
-  lat: 47.9022
-  lon: 11.1158
+  lat: 47.902252
+  lon: 11.115757
   country: DE
   sources:
-    position: OpenStreetMap
+    position: set by hand
 - slug: geo600
   name: GEO600
   type: telescope
