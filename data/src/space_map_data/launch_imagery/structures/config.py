@@ -8340,3 +8340,135 @@ IRBENE = Structures(
     fitted=True,
     domes=True,
 )
+
+_VIRGO_CENTRE = "36094419-73d3-4b81-bc75-24e3f5391d9f"
+_VIRGO_NORTH_MIDDLE = "5585b7fc-6caa-436e-9b5d-ce0bb333620e"
+_VIRGO_NORTH_END = "c0764c27-e8c9-45f2-a6bb-cc7312060a3d"
+_VIRGO_WEST_MIDDLE = "d73e4a1d-790f-4537-ac3b-3f939e8c3c49"
+_VIRGO_WEST_END = "3bc23dfe-627e-4dea-9702-97567320dd0a"
+# Pieces of some 80 m.
+_VIRGO_PARTS = tuple(part / 18 for part in range(19))
+
+VIRGO = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17334, 4216, 17343, 4222),
+    flights=(
+        Flight(
+            2024,
+            day="2024-12-05",
+            leans=(
+                (_VIRGO_CENTRE, -0.06, 0.17),
+                (_VIRGO_NORTH_MIDDLE, -0.17, 0),
+                (_VIRGO_NORTH_END, -0.15, 0.05),
+                (_VIRGO_WEST_MIDDLE, 0.03, 0.28),
+                (_VIRGO_WEST_END, 0, -0.17),
+            ),
+            # The sun from 10:15 to 10:45 UTC there.
+            shadows=(
+                (10.5194, 43.6652, -0.555, 2.317),
+                (10.511, 43.6444, -0.393, 2.287),
+                (10.517, 43.657, -0.393, 2.287),
+                (10.4693, 43.6404, -0.393, 2.287),
+                (10.5045, 43.6314, -0.238, 2.267),
+                (10.4865, 43.636, -0.238, 2.267),
+            ),
+        ),
+    ),
+    # The arms, drawn below: an outline of 1.5 km has one foot.
+    bare=(
+        "f88b142f-8af1-4b02-ac1d-4ec63800f51e",
+        "cec13f15-d823-465d-b79a-c0728de4f889",
+        "87ef4e92-7dc5-4f1a-af18-bb82ed1c09fd",
+        "09aac172-23bf-4303-b7ba-8e7a82ca1431",
+    ),
+    # Of the ends, only the tall block.
+    traced=(
+        (
+            _VIRGO_NORTH_END,
+            (
+                (10.516789, 43.65686),
+                (10.516874, 43.657062),
+                (10.516913, 43.657103),
+                (10.517077, 43.657079),
+                (10.516958, 43.656823),
+            ),
+        ),
+        (
+            _VIRGO_WEST_END,
+            (
+                (10.469196, 43.640498),
+                (10.469247, 43.640489),
+                (10.469535, 43.640415),
+                (10.469484, 43.640308),
+                (10.469177, 43.640386),
+            ),
+        ),
+    ),
+    unmapped_buildings=(
+        (
+            "North end, wing",
+            (
+                (10.516913, 43.657103),
+                (10.516933, 43.657124),
+                (10.517051, 43.65722),
+                (10.517167, 43.657272),
+                (10.517077, 43.657079),
+            ),
+        ),
+        (
+            "West end, wing",
+            (
+                (10.46885, 43.640469),
+                (10.468912, 43.640488),
+                (10.468991, 43.6405),
+                (10.469078, 43.640506),
+                (10.469166, 43.640503),
+                (10.469196, 43.640498),
+                (10.469177, 43.640386),
+            ),
+        ),
+        *_cut(
+            "North arm",
+            ((10.5045094, 43.6315185), (10.5045843, 43.6314994)),
+            ((10.5107555, 43.6443561), (10.5108304, 43.644337)),
+            _VIRGO_PARTS,
+        ),
+        *_cut(
+            "North arm, outer",
+            ((10.5109174, 43.644689), (10.5109924, 43.6446699)),
+            ((10.5168357, 43.6568528), (10.5169106, 43.6568337)),
+            _VIRGO_PARTS,
+        ),
+        *_cut(
+            "West arm",
+            ((10.5043731, 43.6314108), (10.5043995, 43.631465)),
+            ((10.4866563, 43.6359375), (10.4866828, 43.6359917)),
+            _VIRGO_PARTS,
+        ),
+        *_cut(
+            "West arm, outer",
+            ((10.4862007, 43.6360539), (10.4862271, 43.6361081)),
+            ((10.4694887, 43.6403239), (10.4695151, 43.6403781)),
+            _VIRGO_PARTS,
+        ),
+    ),
+    # From their shadows.
+    by_eye=(
+        (_VIRGO_CENTRE, 15),
+        (_VIRGO_NORTH_MIDDLE, 9.4),
+        (_VIRGO_NORTH_END, 17),
+        (_VIRGO_WEST_MIDDLE, 8.5),
+        (_VIRGO_WEST_END, 17),
+        # The arm of the mode cleaner, whose shadow runs into the west arm.
+        ("3c1439b0-ebe3-4b4e-8124-da3cdfe6a730", 2.2),
+        ("North end, wing", 7),
+        ("West end, wing", 7),
+        *(
+            (f"{arm} {number}", 3.2)
+            for arm in ("North arm", "North arm, outer", "West arm", "West arm, outer")
+            for number in range(1, 19)
+        ),
+    ),
+)

@@ -130,6 +130,7 @@ from .structures.config import (
     USNO_WASHINGTON,
     VIENNA_OBSERVATORY,
     VILLAFRANCA,
+    VIRGO,
     VLA,
     VLBA_BREWSTER,
     VLBA_FORT_DAVIS,
@@ -1987,6 +1988,21 @@ _WITHOUT_PAD = (
         ((21.854787, 57.553373),),
         _lgia(2016, ("Q2",)),
         IRBENE,
+    ),
+    ImagerySite(
+        "virgo",
+        "Virgo (European Gravitational Observatory)",
+        # The corner, then the middle and the end of each arm.
+        (
+            (10.50452, 43.63138),
+            (10.511, 43.6444),
+            (10.51696, 43.65711),
+            (10.48648, 43.63598),
+            (10.46932, 43.64047),
+        ),
+        _tuscany(2024, ("Q4",)),
+        VIRGO,
+        near_km=1.2,
     ),
 )
 
