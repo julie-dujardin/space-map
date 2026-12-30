@@ -93,6 +93,7 @@ from .structures.config import (
     PARI,
     PARIS_OBSERVATORY,
     PIC_DU_MIDI,
+    REDU,
     ROQUE_DE_LOS_MUCHACHOS,
     SAUVERNY,
     SNOLAB,
@@ -1802,6 +1803,13 @@ _WITHOUT_PAD = (
         ((4.4196, 52.2191),),
         _ortho_hr(2025, ("Q1",)),
         ESTEC,
+    ),
+    ImagerySite(
+        "redu",
+        "Redu Station",
+        ((5.14666, 50.00189),),
+        _printemps(2026, ("Q2",)),
+        REDU,
     ),
 )
 

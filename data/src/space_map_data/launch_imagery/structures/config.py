@@ -7437,3 +7437,46 @@ ESTEC = Structures(
     fitted=True,
     domes=True,
 )
+
+# As the photo and their shadows have them.
+_REDU_DISHES = _dishes(
+    "Redu",
+    2026,
+    0,
+    (
+        ((5.148023, 50.002469), 20.2, 10.6, 0, 43),
+        ((5.145355, 50.00046), 15, 11, 90, 22),
+        ((5.144953, 50.00328), 13.5, 9.6, 165, 52),
+        ((5.146918, 50.001909), 9.3, 6.8, 205, 52),
+        ((5.147991, 50.001907), 9.4, 7.3, 165, 52),
+        ((5.145087, 50.005341), 9.3, 5.8, 160, 52),
+    ),
+)
+
+REDU = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16847, 3637, 16857, 3644),
+    flights=(
+        Flight(
+            2026,
+            day="2026-04-06",
+            # The sun at 14:00 UTC there.
+            shadows=((5.1467, 50.0019, 0.918, 0.901),),
+        ),
+    ),
+    # The dishes.
+    bare=(
+        "72432d4f-d849-46c2-b321-8698bd0af64c",
+        "6143ee4b-d1b2-48f4-b775-b58abdfc865e",
+        "a43a8892-6723-44f0-ae1d-bdd85bc73a5f",
+        "9d14cad9-d258-42a3-b09d-bbac8aa0c927",
+        "97419d2a-de8b-44a1-b180-504c7e5fae5b",
+        "3382d8a6-5612-4d51-a424-caf7580cef3a",
+    ),
+    cones=_REDU_DISHES.cones,
+    models=_REDU_DISHES.models,
+    stood=_REDU_DISHES.stood,
+    unmapped_domes=_REDU_DISHES.feet,
+)
