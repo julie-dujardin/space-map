@@ -7666,3 +7666,63 @@ VIENNA_OBSERVATORY = Structures(
     hilly=True,
     domes=True,
 )
+
+# The two that stand open, both pointing up.
+_AWARUA_DISHES = _dishes(
+    "Awarua",
+    2022,
+    2021,
+    (
+        ((168.381203, -46.528683), 3.9, 2.8, 0, 0),
+        ((168.381785, -46.529532), 3.8, 2.4, 0, 0),
+    ),
+)
+_AWARUA_NEW_DOMES = (
+    ("e1b86074-ac25-49cb-93f7-8df26eac323c", 168.381089, -46.53006, 8.1, 7.3),
+    ("e0e44584-6358-43a3-ad08-2dc63a5ecdce", 168.38178, -46.530058, 8.1, 7.3),
+    ("b412a7b5-047d-4e7f-a58f-128207e86ca7", 168.382732, -46.530107, 6.1, 5.5),
+    ("f438da29-367a-4f8a-8622-b9e2195e30f9", 168.38223, -46.530426, 8.1, 7.4),
+)
+
+AWARUA = Structures(
+    lidar="NZ21_South",
+    area=(Box.of_tiles(14, 31709, 12426, 31711, 12428),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 31705, 12423, 31714, 12430),
+    flights=(
+        Flight(
+            2022,
+            day="2022-02-21",
+            # Of the domes, from the lidar to the photo.
+            leans=(
+                ("0f0b031d-9244-4a42-b5c6-1092f39403e5", -0.03, 0.05),
+                ("3e87c0b9-0cf9-49a4-8b38-613f70dbe5ad", -0.03, 0.05),
+            ),
+            # The sun at 23:30 UTC of the day before there.
+            shadows=((168.3811, -46.5289, -0.496, -0.701),),
+        ),
+    ),
+    bare=(
+        # The dishes.
+        "6a659670-fd8a-4e5a-8022-226f9d29cee0",
+        "6da72694-9e66-4b8d-9376-71f56450f4c6",
+        # An open antenna.
+        "67613b49-6e13-445e-906f-13af6712eeb8",
+        # Slabs.
+        "3400a844-99d8-45e9-a315-159db1df7a4e",
+        "ebef9cc3-f03e-446f-9aee-442e13a0cbfd",
+    ),
+    # Newer than the lidar: as high as their shadows are long, like those beside them.
+    radomes=tuple(
+        Radome(dome, (lon, lat), across, top, roof=0.5, wall=0.5)
+        for dome, lon, lat, across, top in _AWARUA_NEW_DOMES
+    ),
+    # The lidar has nothing of them to move them to.
+    moved=tuple((dome, 0, 0) for dome, *_ in _AWARUA_NEW_DOMES),
+    cones=_AWARUA_DISHES.cones,
+    models=_AWARUA_DISHES.models,
+    stood=_AWARUA_DISHES.stood,
+    unmapped_domes=_AWARUA_DISHES.feet,
+    fitted=True,
+    domes=True,
+)

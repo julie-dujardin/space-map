@@ -30,6 +30,7 @@ from .structures.config import (
     APACHE_POINT,
     ARECIBO,
     AUSSAGUEL,
+    AWARUA,
     BERGEDORF,
     BIG_BEAR,
     BOROWIEC,
@@ -1862,6 +1863,13 @@ _WITHOUT_PAD = (
         VIENNA_OBSERVATORY,
         host="figl",
         near_km=0.6,
+    ),
+    ImagerySite(
+        "awarua",
+        "Awarua Satellite Ground Station",
+        ((168.3805, -46.5285),),
+        _linz("invercargill", 2022, 0.1, ("Q1",), "Invercargill City Council"),
+        AWARUA,
     ),
 )
 
