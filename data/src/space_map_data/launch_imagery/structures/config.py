@@ -7985,3 +7985,104 @@ NISHI_HARIMA = Structures(
     ),
     gsi=True,
 )
+
+CALAR_ALTO = Structures(
+    lidar="rediam_2020",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16147, 4800, 16156, 4807),
+    flights=(
+        Flight(
+            2025,
+            # The catalogue says June.
+            day="2025-06-15",
+            # Another strip has the 3.5 m.
+            leans=(
+                ("fac337bf-cff8-4d2e-9dae-fae0c10f4f00", 0.15, 0.37),
+                ("44a70a7a-f99e-4ad6-b688-a87b4446d8a9", 0.15, 0.37),
+                ("8488410d-5fc3-47bb-8544-596ce9fa6476", -0.1, -0.4),
+                ("ad3a302a-c4e7-4e2d-ad86-3f11d77c627f", -0.1, -0.4),
+                ("44bd962e-c9aa-4f1d-8fce-74cd7beefac6", -0.1, -0.4),
+                ("2f08d944-abb5-4072-b492-23f8b1a3f6f6", -0.1, -0.4),
+            ),
+            shadows=(
+                (-2.5468, 37.2209, -0.3, 0.23),  # the sun at 11:00 UTC
+                (-2.5468, 37.2229, -1.275, -0.046),  # at 08:15 UTC
+            ),
+        ),
+    ),
+    # The lidar has a slope for the domes. Their tops are those of the IGN's
+    # surface of 5 m, but for the 1.5 m.
+    radomes=(
+        # The 3.5 m.
+        Radome(
+            "fac337bf-cff8-4d2e-9dae-fae0c10f4f00",
+            (-2.546783, 37.220882),
+            across=33.4,
+            top=43.3,
+            roof=26.6,
+        ),
+        # The 2.2 m.
+        Radome(
+            "8488410d-5fc3-47bb-8544-596ce9fa6476",
+            (-2.54607, 37.223167),
+            across=21,
+            top=29.1,
+            roof=13,
+            wall=6.1,
+        ),
+        # The 1.23 m.
+        Radome(
+            "ad3a302a-c4e7-4e2d-ad86-3f11d77c627f",
+            (-2.547519, 37.223174),
+            across=12.6,
+            top=15.4,
+            roof=9.1,
+        ),
+        # The Schmidt telescope.
+        Radome(
+            "44bd962e-c9aa-4f1d-8fce-74cd7beefac6",
+            (-2.54818, 37.224004),
+            across=12.9,
+            top=14.5,
+            roof=8,
+        ),
+        # The 1.5 m.
+        Radome(
+            "2f08d944-abb5-4072-b492-23f8b1a3f6f6",
+            (-2.548333, 37.225016),
+            across=11,
+            top=15,
+            roof=9,
+            wall=0.5,
+        ),
+    ),
+    moved=(
+        ("fac337bf-cff8-4d2e-9dae-fae0c10f4f00", 0, 2),
+        ("ad3a302a-c4e7-4e2d-ad86-3f11d77c627f", 2.5, -0.4),
+        ("44bd962e-c9aa-4f1d-8fce-74cd7beefac6", 0, 0.5),
+        ("2f08d944-abb5-4072-b492-23f8b1a3f6f6", 0.4, 1.2),
+    ),
+    traced=(
+        (
+            "8488410d-5fc3-47bb-8544-596ce9fa6476",
+            (
+                (-2.54621, 37.223061),
+                (-2.545936, 37.223061),
+                (-2.545936, 37.223266),
+                (-2.54621, 37.223266),
+            ),
+        ),
+    ),
+    # Upright walls so high hide as much as the domes.
+    by_eye=(
+        ("fac337bf-cff8-4d2e-9dae-fae0c10f4f00", 30),
+        ("8488410d-5fc3-47bb-8544-596ce9fa6476", 24),
+        ("ad3a302a-c4e7-4e2d-ad86-3f11d77c627f", 12.5),
+        ("44bd962e-c9aa-4f1d-8fce-74cd7beefac6", 11.5),
+        ("2f08d944-abb5-4072-b492-23f8b1a3f6f6", 9),
+    ),
+    fitted=True,
+    hilly=True,
+    domes=True,
+)

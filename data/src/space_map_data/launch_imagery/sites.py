@@ -35,6 +35,7 @@ from .structures.config import (
     BIG_BEAR,
     BOROWIEC,
     BRORFELDE,
+    CALAR_ALTO,
     CALERN,
     CANBERRA_DSCC,
     CAPE_CANAVERAL,
@@ -1929,6 +1930,18 @@ _WITHOUT_PAD = (
         ((134.33561, 35.02539),),
         _gsi(2020, ("Q4",)),
         NISHI_HARIMA,
+    ),
+    ImagerySite(
+        "calar-alto",
+        "Calar Alto Observatory",
+        (
+            (-2.54679, 37.22086),  # 3.5 m
+            (-2.54619, 37.22314),  # 2.2 m
+            (-2.54834, 37.225),  # 1.5 m
+            (-2.54818, 37.224),  # Schmidt
+        ),
+        _pnoa(2025, 0.15, ("Q2",), PNOA_NEWEST),
+        CALAR_ALTO,
     ),
 )
 
