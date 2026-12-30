@@ -824,7 +824,8 @@ class ModelProcessor:
             existing = json.loads(sidecar_path.read_text())
         except OSError, json.JSONDecodeError:
             return False
-        return existing.get("invalidation") == cap_hash
+        # JSON has no tuples: they are read back as lists.
+        return existing.get("invalidation") == json.loads(json.dumps(cap_hash))
 
     def _tier_record(
         self,

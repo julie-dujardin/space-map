@@ -1,10 +1,12 @@
 """Manifest-field validation for the spacecraft model processor."""
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from space_map_data.ingest.providers.models import bundle, processor
 from space_map_data.ingest.providers.models.config import license_distribution
 from space_map_data.ingest.providers.models.metadata import convertible_files
 from space_map_data.ingest.providers.models.processor import (
@@ -206,3 +208,18 @@ class TestTierSpan:
         before = p._cap_hash([high, low], high, low, catalog, {}, True)
         after = p._cap_hash([high, relabelled], high, relabelled, catalog, {}, True)
         assert before != after
+
+    def test_a_stored_record_of_the_same_inputs_is_unchanged(
+        self, tmp_path, monkeypatch
+    ):
+        p = self._processor()
+        _, high = self._pick(tmp_path, "high.glb", scale_meters=6.9)
+        catalog = {"high": {"source": "NASA"}, "low": {"source": "NASA"}}
+        entry = {"slug": "lm", "frame_map": {"+X": "+Z"}}
+        key = p._cap_hash([high], high, high, catalog, entry, False)
+        stored = tmp_path / "metadata.json"
+        stored.write_text(json.dumps({"invalidation": key}))
+        monkeypatch.setattr(processor, "_sidecar_path", lambda slug: stored)
+        monkeypatch.setattr(bundle, "is_intact", lambda out_dir, tiers: True)
+        assert p._sidecar_says_unchanged("lm", key)
+        assert not p._sidecar_says_unchanged("lm", key | {"schema": -1})
