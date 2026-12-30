@@ -6969,3 +6969,18 @@ MEUDON_OBSERVATORY = Structures(
     hilly=True,
     domes=True,
 )
+
+NICE_OBSERVATORY = Structures(
+    lidar="LHD_FXX",
+    area=(Box.of_tiles(14, 17047, 4210, 17049, 4212),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17046, 4209, 17050, 4213),
+    flights=(Flight(2023, day="2023-06-26"),),
+    # A round terrace.
+    bare=("4a317e6b-ff32-4543-a29d-469697ac883d",),
+    unmapped_domes=(("Nice, great dome", 7.299065, 43.727433, 24),),
+    bdtopo=True,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)

@@ -77,6 +77,7 @@ from .structures.config import (
     MOUNT_STROMLO,
     MOUNT_WILSON,
     NANCAY,
+    NICE_OBSERVATORY,
     NOEMA,
     OAK_RIDGE,
     ONDREJOV,
@@ -1695,6 +1696,15 @@ _WITHOUT_PAD = (
         MEUDON_OBSERVATORY,
         host="paris-observatory",
         near_km=0.5,
+    ),
+    ImagerySite(
+        "nice-observatory",
+        "Nice Observatory",
+        ((7.29907, 43.72744),),
+        _bd_ortho(2023, ("Q2",)),
+        NICE_OBSERVATORY,
+        host="calern",
+        near_km=1.2,
     ),
 )
 
