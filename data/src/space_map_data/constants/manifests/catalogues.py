@@ -10,6 +10,8 @@ are. The fields:
   its article or its host (the CDS legal page, for a CDS copy); else
   `None stated`.
 - `terms_url`: the page that carries that wording.
+- `page_url`: the page of the catalogue, which its credit links. Absent means
+  its CDS page for a `cds` entry, else `terms_url`.
 - `distribution`: who may serve data made from the catalogue. `open`,
   `non-commercial` and `site-only` are the tiers of the texture manifests.
   Terms that ask only for credit are `open`, since every source is credited,
@@ -148,6 +150,7 @@ _FIELDS = frozenset(
     {
         "key",
         *_TEXT_FIELDS,
+        "page_url",
         "makers",
         "distribution_reason",
         "cds",
@@ -159,6 +162,8 @@ _FIELDS = frozenset(
         "observers",
     }
 )
+# CDS's terms page is the same for all of its catalogues.
+CDS_PAGE_URL = "https://cdsarc.cds.unistra.fr/viz-bin/cat"
 _URL_FIELDS = frozenset({"url", "name", "method", "data", "records", "attachment"})
 LEGACY_URL = "https://portal.nersc.gov/cfs/cosmo/data/legacysurvey"
 _LEGACY_FIELDS = frozenset({"release", "files", "north", "south", "list"})
@@ -204,6 +209,7 @@ class Catalogue:
     reference: str
     license: str
     terms_url: str
+    page_url: str
     distribution: str
     cds: CdsFiles | None = None
     zenodo: ZenodoFiles | None = None
@@ -264,6 +270,8 @@ def _catalogue(entry: dict, manifest: str) -> Catalogue:
         reference=entry["reference"],
         license=entry["license"],
         terms_url=entry["terms_url"],
+        page_url=entry.get("page_url")
+        or (f"{CDS_PAGE_URL}/{cds['catalogue']}" if cds else entry["terms_url"]),
         distribution=entry["distribution"],
         cds=CdsFiles(cds["catalogue"], tuple(cds["files"])) if cds else None,
         zenodo=(

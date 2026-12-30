@@ -7,7 +7,7 @@ from space_map_data.constants.manifests.textures import load_entries
 from space_map_data.constants.nomenclature.feature_types import FEATURE_TYPES
 from space_map_data.constants.providers import LANGUAGES
 from space_map_data.export import localization
-from space_map_data.export.groups.bundles import _group_name
+from space_map_data.export.groups.bundles import group_name
 from space_map_data.export.groups.registry import GROUP_BY_SLUG
 from space_map_data.export.localization import (
     _collect_feature_type_labels,
@@ -223,7 +223,7 @@ class TestFeatureTypeLabels:
             assert labels[lang]["feature_type_label_launch-site"] == chip
             # The merge keeps the value in the file.
             assert messages["feature_type_label_launch-site"] == chip
-            assert _group_name(page, lang, entities) == chip
+            assert group_name(page, lang, entities) == chip
 
     def test_other_types_have_the_label_of_their_item(self):
         crater = labelled({"en": "impact crater", "fr": "cratère"})

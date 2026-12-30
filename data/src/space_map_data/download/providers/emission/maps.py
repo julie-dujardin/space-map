@@ -4,6 +4,8 @@ The files are kept as published, below sources/emission/. Like the dust maps, ea
 provider names the files it takes and the tier of the data in its `terms`.
 """
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.providers.dust.remote import (
     DustMapDownloader,
@@ -28,6 +30,8 @@ class McCallumHalphaDownloader(DustMapDownloader):
     """
 
     name = PROVIDERS.MCCALLUM_HALPHA
+    title = "McCallum et al. 2025 3D H-alpha emissivity"
+    observers = (Observer(id=spacecraft_ids.GAIA, partial=True),)
     record = 15041318
     directory = SOURCES_EMISSION_DIR / "mccallum-2025"
     page_url = f"https://zenodo.org/records/{record}"
@@ -93,6 +97,8 @@ class WiseHiiDownloader(DustMapDownloader):
     """
 
     name = PROVIDERS.WISE_HII
+    title = "WISE Catalog of Galactic H II Regions V3.0"
+    observers = (Observer(id=spacecraft_ids.WISE),)
     directory = SOURCES_EMISSION_DIR / "wise-hii-v3"
     page_url = "http://astro.phys.wvu.edu/wise/"
     file = "WISE_HII_V3.0_website.csv"

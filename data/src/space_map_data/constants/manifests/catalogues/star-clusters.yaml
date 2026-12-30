@@ -22,6 +22,7 @@ catalogues:
     role: partial
   license: CC BY 4.0. Derived from Gaia DR3 (CC BY-NC 3.0 IGO).
   terms_url: https://zenodo.org/records/20705026
+  page_url: https://ucc.ar
   distribution: non-commercial
   zenodo:
     record: 20705026
@@ -151,6 +152,7 @@ catalogues:
     role: partial
   license: CC BY 4.0. Holds Gaia DR3 data (CC BY-NC 3.0 IGO).
   terms_url: https://zenodo.org/records/18166118
+  page_url: https://mocadb.ca
   distribution: non-commercial
   zenodo:
     record: 18166118
@@ -196,6 +198,7 @@ catalogues:
     BSD 3-Clause. 130 of the 217 tracks come from the Gaia stream members of
     Ibata et al. 2021 and 2024 (CC BY-NC 3.0 IGO).
   terms_url: https://github.com/cmateu/galstreams/blob/v1.2.1/LICENSE
+  page_url: https://github.com/cmateu/galstreams
   distribution: non-commercial
   urls:
   - url: https://codeload.github.com/cmateu/galstreams/tar.gz/refs/tags/v1.2.1

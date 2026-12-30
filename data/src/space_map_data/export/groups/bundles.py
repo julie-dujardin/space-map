@@ -539,7 +539,7 @@ def _fallback_group_name(group: Group) -> str | None:
     return None
 
 
-def _group_name(
+def group_name(
     group: Group,
     lang: str,
     wikidata_entities: WikidataEntityCache,
@@ -594,7 +594,7 @@ def _build_localized(
     group_names: dict[str, Names] | None = None,
 ) -> dict:
     data: dict = {}
-    if name := _group_name(group, lang, wikidata_entities, page_names):
+    if name := group_name(group, lang, wikidata_entities, page_names):
         data["name"] = name
     parent_names = (group_names or {}).get(_sky_page_parent(group) or "")
     if parent_names:
@@ -786,7 +786,7 @@ def _child_group_refs(
         if child is None:
             continue
         page_names = (group_names or {}).get(slug)
-        name = _group_name(child, lang, wikidata_entities, page_names) or slug
+        name = group_name(child, lang, wikidata_entities, page_names) or slug
         n = member_counts.get(slug, 0)
         if child_counts is not None and slug in child_counts:
             n = child_counts[slug]
@@ -882,7 +882,7 @@ def _constellation_refs(
             primary_id = f"{CONSTELLATION_SLUG_PREFIX}{spec.slug}"
             name, qid = spec.slug, spec.wikidata_qid
         if group := GROUP_BY_SLUG.get(primary_id):
-            name = _group_name(group, lang, wikidata_entities) or name
+            name = group_name(group, lang, wikidata_entities) or name
         # The space stations have no page of their own.
         elif qid:
             name = entity_label(wikidata_entities.get_referenced(qid), lang) or name

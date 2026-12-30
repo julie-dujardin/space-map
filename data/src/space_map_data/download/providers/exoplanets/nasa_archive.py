@@ -18,6 +18,8 @@ from pathlib import Path
 
 import httpx
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import Downloader, DownloadError
 from space_map_data.download.providers.exoplanets.tap import tap_rows, tap_to_file
@@ -110,6 +112,14 @@ def check_table(table: ArchiveTable, path: Path, expected_rows: int) -> None:
 
 class ExoplanetArchiveDownloader(Downloader):
     name = PROVIDERS.EXOPLANET_ARCHIVE
+    title = "NASA Exoplanet Archive"
+    page_url = "https://exoplanetarchive.ipac.caltech.edu/"
+    observers = (
+        Observer(id=spacecraft_ids.KEPLER, partial=True),
+        Observer(id=spacecraft_ids.TESS, partial=True),
+        Observer(id=spacecraft_ids.COROT, partial=True),
+        Observer(id=spacecraft_ids.GAIA, partial=True),
+    )
     # The archive adds planets about once a week.
     max_age = timedelta(days=7)
 

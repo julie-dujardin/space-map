@@ -22,6 +22,8 @@ the tiepoint is the upper-left corner, and the file name gives that corner in
 metres.
 """
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 
 from .arcgis_polar import PolarExportDownloader
@@ -36,6 +38,12 @@ class EarthMoaDownloader(PolarExportDownloader):
     """Fetch the disc south of 82.5°S of MOA at 125 m."""
 
     name = PROVIDERS.EARTH_MOA
+    title = "MODIS Mosaic of Antarctica (MOA)"
+    page_url = "https://nsidc.org/data/nsidc-0593/versions/1"
+    observers = (
+        Observer(id=spacecraft_ids.TERRA, instrument="MODIS"),
+        Observer(id=spacecraft_ids.AQUA, instrument="MODIS"),
+    )
     service = SERVICE
     layers = "126"
     resolution = 125.0

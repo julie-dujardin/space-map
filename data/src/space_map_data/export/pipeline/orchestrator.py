@@ -94,6 +94,7 @@ from space_map_data.export.objects.writer import (
     build_model_sources,
     write_object_bundles,
 )
+from space_map_data.export.observers import Observers
 from space_map_data.export.panoramas import write_panorama_assets, write_panorama_index
 from space_map_data.export.pipeline import incremental
 from space_map_data.export.pipeline.cleanup import (
@@ -1183,6 +1184,8 @@ def _export(engine: Engine, names_session: Session, limit_per_zone: int) -> None
 
     wikidata_entities = WikidataEntityCache()
     names = ObjectNames(wikidata_entities, names_session, star_objects, planet_objects)
+    # Read first, so that an unknown spacecraft stops the export here.
+    observers = Observers.load(names_session, names)
     # The lists and the search take a planet's or a host's name from the system
     # files, the pages from `names`.
     if stale := planet_pages.stale_names(names, star_objects, planet_objects):
@@ -1334,6 +1337,7 @@ def _export(engine: Engine, names_session: Session, limit_per_zone: int) -> None
             ring_metadata,
             skybox_metadata,
             model_metadata,
+            observers,
         )
         write_status(out_dir)
 

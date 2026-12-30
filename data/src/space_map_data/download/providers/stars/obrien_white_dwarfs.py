@@ -21,6 +21,8 @@ import logging
 
 import httpx
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import Downloader, DownloadError
 from space_map_data.utils.paths import SOURCES_STARS_DIR
@@ -55,6 +57,9 @@ TERMS = {
 
 class ObrienWhiteDwarfsDownloader(Downloader):
     name = PROVIDERS.OBRIEN_WHITE_DWARFS
+    title = "The 40 pc sample of white dwarfs from Gaia"
+    page_url = TERMS["terms_url"]
+    observers = (Observer(id=spacecraft_ids.GAIA),)
 
     def __init__(self, client: httpx.Client) -> None:
         super().__init__(client)

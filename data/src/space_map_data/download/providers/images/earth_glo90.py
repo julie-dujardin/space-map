@@ -20,6 +20,8 @@ from pathlib import Path
 import httpx
 import tifffile
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import (
     Downloader,
@@ -85,6 +87,9 @@ def _check_tile(path: Path, name: str) -> None:
 
 class EarthGlo90Downloader(Downloader):
     name = PROVIDERS.EARTH_GLO90
+    title = "Copernicus DEM GLO-90"
+    page_url = "https://registry.opendata.aws/copernicus-dem/"
+    observers = (Observer(id=spacecraft_ids.TANDEM_X, instrument="X-band SAR"),)
 
     def __init__(self, client: httpx.Client) -> None:
         super().__init__(client)

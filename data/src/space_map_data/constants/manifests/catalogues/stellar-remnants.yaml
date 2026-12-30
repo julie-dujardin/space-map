@@ -175,6 +175,7 @@ catalogues:
     carries fits to Gaia DR3 photometry and parallaxes (CC BY-NC 3.0 IGO),
     which keeps it non-commercial.
   terms_url: https://cdsarc.cds.unistra.fr/ftp/J/MNRAS/527/8687/ReadMe
+  page_url: https://doi.org/10.1093/mnras/stad3773
   distribution: non-commercial
   makers: [United Kingdom, United States, Germany, Italy, Netherlands]
   cds:
@@ -242,6 +243,7 @@ catalogues:
   - id: probe-103354368  # Gaia
   license: CC BY 4.0. Derived from Gaia EDR3 (CC BY-NC 3.0 IGO).
   terms_url: https://zenodo.org/records/4435257
+  page_url: https://doi.org/10.5281/zenodo.4435257
   distribution: non-commercial
   zenodo:
     record: 4435257

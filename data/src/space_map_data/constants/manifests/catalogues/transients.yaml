@@ -102,6 +102,7 @@ catalogues:
     by the High Energy Astrophysics Science Archive Research Center (HEASARC),
     which is a service of the Astrophysics Science Division at NASA/GSFC."
   terms_url: https://heasarc.gsfc.nasa.gov/docs/heasarc/acknow.html
+  page_url: https://heasarc.gsfc.nasa.gov/W3Browse/swift/swiftgrbba.html
   distribution: open
   makers: [United States, Italy, United Kingdom, Germany, France, Canada, Japan]
   refresh_days: 7

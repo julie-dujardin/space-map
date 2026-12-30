@@ -62,6 +62,15 @@ class Observer:
     instrument: str | None = None
     partial: bool = False
 
+    def role(self) -> dict:
+        """What it did for the entry, as the export writes it."""
+        role: dict = {}
+        if self.instrument is not None:
+            role["instrument"] = self.instrument
+        if self.partial:
+            role["partial"] = True
+        return role
+
 
 def check_observers(entry: dict, where: str) -> tuple[Observer, ...]:
     """The `observers` of a manifest entry."""

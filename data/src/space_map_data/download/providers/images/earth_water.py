@@ -41,6 +41,8 @@ from pathlib import Path
 
 import httpx
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import Downloader, DownloadError
 from space_map_data.utils.paths import SOURCES_TEXTURES_DIR
@@ -119,6 +121,13 @@ class EarthWaterDownloader(Downloader):
     Earth's quarterly water masks."""
 
     name = PROVIDERS.EARTH_WATER
+    title = "Water mask of Earth"
+    page_url = COASTLINE_PAGE
+    observers = (
+        Observer(id=spacecraft_ids.SENTINEL_2A, instrument="MSI", partial=True),
+        Observer(id=spacecraft_ids.SENTINEL_2B, instrument="MSI", partial=True),
+        Observer(id=spacecraft_ids.SENTINEL_2C, instrument="MSI", partial=True),
+    )
     # The OSM extract changes; a rebuild of the masks takes hours.
     max_age = timedelta(days=365)
 

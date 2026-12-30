@@ -40,6 +40,8 @@ import h5py
 import httpx
 import numpy as np
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import (
     Downloader,
@@ -302,6 +304,13 @@ class EarthPolarCloudsDownloader(Downloader):
     """Fetch the polar cloud passes and sea ice of a span of time."""
 
     name = PROVIDERS.EARTH_POLAR_CLOUDS
+    title = "Polar clouds of Earth"
+    page_url = "https://registry.opendata.aws/noaa-jpss/"
+    observers = (
+        Observer(id=spacecraft_ids.NOAA_20, instrument="VIIRS"),
+        Observer(id=spacecraft_ids.NOAA_21, instrument="VIIRS"),
+        Observer(id=spacecraft_ids.GCOM_W1, instrument="AMSR2", partial=True),
+    )
 
     def __init__(self, client: httpx.Client) -> None:
         self.client = client

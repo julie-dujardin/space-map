@@ -344,3 +344,22 @@ class TestObservers:
     def test_refused(self, item):
         with pytest.raises(ValueError):
             check_observers({"observers": [item]}, "x")
+
+
+class TestPageUrl:
+    """The page that a credit links."""
+
+    def test_the_terms_page_by_default(self, load):
+        (entry,) = load(ENTRY)
+        assert entry.page_url == ENTRY["terms_url"]
+
+    def test_the_page_of_a_cds_catalogue(self, load):
+        entry = {k: v for k, v in ENTRY.items() if k != "urls"}
+        cds = {"catalogue": "J/A+A/1/A1", "files": ["main.dat"]}
+        (catalogue,) = load(entry | {"cds": cds})
+        assert catalogue.page_url.endswith("/viz-bin/cat/J/A+A/1/A1")
+
+    def test_its_own(self, load):
+        page = "https://example.test/page"
+        (entry,) = load(ENTRY | {"page_url": page})
+        assert entry.page_url == page

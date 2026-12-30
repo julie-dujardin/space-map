@@ -1,8 +1,8 @@
 """Aggregated `v1/credits.json` for the `/credits` frontend page.
 
-Per-body credits (textures, rings, clouds, skybox) plus the static
-ephemeris-archive catalog. Each body's archive id lives in its global JSON
-under `ephemeris_source`.
+Per-body credits (textures, rings, clouds, skybox), the spacecraft behind the
+data, and the static ephemeris-archive catalog. Each body's archive id lives in
+its global JSON under `ephemeris_source`.
 """
 
 import logging
@@ -40,6 +40,7 @@ from space_map_data.export.ephemeris import EPHEMERIS_ARCHIVES
 from space_map_data.export.names import Names, ObjectNames, by_language
 from space_map_data.export.objects.sources import Reference
 from space_map_data.export.objects.stars import PLANET_ID
+from space_map_data.export.observers import Observers
 from space_map_data.export.sitemap import planet_page_names
 from space_map_data.export.system_groups import (
     load_system_lookup,
@@ -458,6 +459,7 @@ def write_credits(
     ring_metadata: dict[str, list[dict]],
     skybox_metadata: dict | None,
     model_metadata: dict[str, dict],
+    observers: Observers,
 ) -> None:
     """Emit `v1/credits.json` summarising every credit-worthy data source.
 
@@ -480,6 +482,19 @@ def write_credits(
     objects = session.query(Object).filter(Object.id.in_(body_ids)).all()
     by_id = {obj.id: obj for obj in objects}
     named: dict[str, Names] = {obj.id: names.of(obj) for obj in objects}
+    named.update(observers.names)
+
+    def observed(entry: dict, body_id: str, type_: str | None = None) -> dict:
+        """The credit entry with the spacecraft that observed its data."""
+        if found := observers.of_source(entry["source"], body_id, type_):
+            entry["observers"] = found
+        # A pyramid from another source than its map has a credit row of its own.
+        tiles = entry.get("tiles") or {}
+        if tiles.get("source") not in (None, entry["source"]) and (
+            found := observers.of_source(tiles["source"], body_id, type_)
+        ):
+            tiles["observers"] = found
+        return entry
 
     bary_by_id, child_to_bary, system_name_by_id, system_order_by_id = (
         load_system_lookup(session, names)
@@ -523,7 +538,9 @@ def write_credits(
             if (found := placed(body_id, layer.capitalize())) is not None:
                 name, bucket_id = found
                 grouped[layer].setdefault(bucket_id, []).append(
-                    _layer_entry(layer, body_id, name, meta)
+                    observed(
+                        _layer_entry(layer, body_id, name, meta), body_id, meta["type"]
+                    )
                 )
     # The fallbacks of a viewer that may not show a body's best map, and the
     # maps that the reader can choose. Apart from `textures`, which names the
@@ -536,7 +553,12 @@ def write_credits(
             if (found := placed(body_id, "Texture")) is not None:
                 name, bucket_id = found
                 grouped[key].setdefault(bucket_id, []).extend(
-                    _layer_entry("textures", body_id, name, meta) for meta in metas
+                    observed(
+                        _layer_entry("textures", body_id, name, meta),
+                        body_id,
+                        meta["type"],
+                    )
+                    for meta in metas
                 )
 
     # A body may appear here for its render bundles, its catalogue, or both:
@@ -551,7 +573,8 @@ def write_credits(
         if (found := placed(body_id, "Ring")) is not None:
             name, bucket_id = found
             grouped["rings"].setdefault(bucket_id, []).extend(
-                _merge_ring_sources(body_id, name, metas)
+                observed(entry, body_id)
+                for entry in _merge_ring_sources(body_id, name, metas)
             )
 
     for by_bucket in grouped.values():
@@ -606,6 +629,7 @@ def write_credits(
     payload: dict = {
         "systems": systems_out,
         "names": by_language(named),
+        "spacecraft": observers.spacecraft(),
         "ephemeris_archives": EPHEMERIS_ARCHIVES,
         "atmosphere_references": references["atmosphere"],
         "spacecraft_references": references["spacecraft"],
@@ -625,7 +649,9 @@ def write_credits(
     if model_contributors_out:
         payload["model_contributors"] = model_contributors_out
     if skybox_metadata is not None:
-        payload["skybox"] = credit_fields(skybox_metadata)
+        payload["skybox"] = observed(
+            credit_fields(skybox_metadata), "stars", skybox_metadata["type"]
+        )
     (out_dir / "credits.json").write_bytes(
         orjson.dumps(payload, option=orjson.OPT_INDENT_2)
     )
@@ -657,13 +683,15 @@ def export_credits_only(engine) -> None:
     out_dir = EXPORT_DIR / "v1"
     layers = TextureLayers.load(out_dir)
     with Session(engine) as session:
+        names = ObjectNames(WikidataEntityCache(), session)
         write_credits(
             session,
-            ObjectNames(WikidataEntityCache(), session),
+            names,
             out_dir,
             layers,
             planet_page_names(layers.planet_hosts()),
             load_ring_metadata(out_dir),
             load_skybox_metadata(out_dir),
             load_model_metadata(out_dir),
+            Observers.load(session, names),
         )

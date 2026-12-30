@@ -16,6 +16,8 @@ import logging
 
 import httpx
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import DownloadError
 from space_map_data.download.providers.exoplanets.gaia import (
@@ -24,7 +26,7 @@ from space_map_data.download.providers.exoplanets.gaia import (
 )
 from space_map_data.download.providers.exoplanets.inputs import InputReader
 from space_map_data.download.providers.exoplanets.tap import tap_join, write_csv
-from space_map_data.download.providers.stars import gaia_tap
+from space_map_data.download.providers.stars import gaia_bulk, gaia_tap
 from space_map_data.extrasolar.sources.white_dwarfs import (
     DESI_FILE,
     DESI_NEIGHBOURHOOD,
@@ -38,6 +40,8 @@ ID_CHUNK = 1000
 
 class DesiWhiteDwarfGaiaDownloader(InputReader):
     name = PROVIDERS.DESI_WHITE_DWARF_GAIA
+    title, page_url = gaia_bulk.DR3
+    observers = (Observer(id=spacecraft_ids.GAIA),)
 
     def __init__(self, client: httpx.Client) -> None:
         super().__init__(client)

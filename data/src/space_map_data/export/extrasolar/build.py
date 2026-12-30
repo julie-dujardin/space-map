@@ -498,11 +498,10 @@ def nebula_credits() -> list[dict]:
     """The credits of the catalogues that Extended reads. OpenNGC has one
     credit, which also serves its galaxy pass: the census counts that pass
     as OpenNGC. A nebula catalogue takes its credit from its manifest entry,
-    with its authors and year as organisation, as for a paper. A CDS
-    catalogue links its VizieR page, as CDS's terms page is the same for all
-    of them. `key` is the value of the catalogue in the `*_source` columns. A
-    catalogue of Extended's groups names its `sources`. A catalogue that only
-    links a nebula to its distance serves the nebulae (`OTHER_INPUTS`)."""
+    with its authors and year as organisation, as for a paper. `key` is the
+    value of the catalogue in the `*_source` columns. A catalogue of
+    Extended's groups names its `sources`. A catalogue that only links a
+    nebula to its distance serves the nebulae (`OTHER_INPUTS`)."""
     sources = {s for group in EXTENDED.groups for s in group.sources}
     keys = {GALAXY_SOURCE_CATALOGUES[s] for s in sources}
     keys |= set(OTHER_INPUTS[EXTENDED.slug]) - {GAIA_CATALOGUE}
@@ -523,9 +522,7 @@ def nebula_credits() -> list[dict]:
             "name": c.title,
             "kind": CATALOGUE,
             "organisation": shapes.authors_year(c.reference),
-            "source": c.terms_url
-            if c.cds is None
-            else f"https://cdsarc.cds.unistra.fr/viz-bin/cat/{c.cds.catalogue}",
+            "source": c.page_url,
             "citation": c.reference,
         }
         if licence := _LICENCE.match(c.license):

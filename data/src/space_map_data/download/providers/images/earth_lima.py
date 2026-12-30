@@ -18,6 +18,8 @@ tiepoint is the upper-left corner, and the file name gives that corner in
 metres.
 """
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 
 from .arcgis_polar import PolarExportDownloader
@@ -32,6 +34,9 @@ class EarthLimaDownloader(PolarExportDownloader):
     """Fetch the 80–82.5°S ring of LIMA at 40 m."""
 
     name = PROVIDERS.EARTH_LIMA
+    title = "Landsat Image Mosaic of Antarctica (LIMA)"
+    page_url = "https://lima.usgs.gov/"
+    observers = (Observer(id=spacecraft_ids.LANDSAT_7, instrument="ETM+"),)
     service = SERVICE
     layers = "80,81,82,83,84,85"
     resolution = 40.0

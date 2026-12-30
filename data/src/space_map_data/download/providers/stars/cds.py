@@ -20,6 +20,8 @@ from pathlib import Path
 
 import httpx
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.cds import (
     CDS_URL,
@@ -126,6 +128,12 @@ CATALOGUES: dict[str, tuple[str, ...]] = {
 
 class CDSStarCataloguesDownloader(Downloader):
     name = PROVIDERS.CDS_STAR_CATALOGUES
+    title = "Star catalogues of the CDS (Hipparcos, GCNS and others)"
+    page_url = "https://cdsarc.cds.unistra.fr/"
+    observers = (
+        Observer(id=spacecraft_ids.HIPPARCOS),
+        Observer(id=spacecraft_ids.GAIA, partial=True),
+    )
 
     def __init__(self, client: httpx.Client) -> None:
         super().__init__(client)

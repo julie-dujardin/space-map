@@ -16,6 +16,8 @@ in the catalogue manifests: the EXPLORE cubes are made in France, so they are
 
 from dataclasses import replace
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import DownloadError
 from space_map_data.download.providers.dust.remote import (
@@ -89,6 +91,8 @@ class EdenhoferDustDownloader(DustMapDownloader):
     """
 
     name = PROVIDERS.EDENHOFER_DUST
+    title = "Edenhofer et al. 2024 3D dust map"
+    observers = (Observer(id=spacecraft_ids.GAIA, instrument="BP/RP"),)
     record = 10658339
     # The unit of the map is the extinction of Zhang, Green & Rix 2023 (ZGR23),
     # whose record holds the extinction curve. The record is a version of
@@ -140,6 +144,8 @@ class BayestarDustDownloader(DustMapDownloader):
     """
 
     name = PROVIDERS.BAYESTAR_DUST
+    title = "Bayestar19 3D dust map"
+    observers = (Observer(id=spacecraft_ids.GAIA, partial=True),)
     doi = "10.7910/DVN/2EJ9TX"
     directory = SOURCES_DUST_MAPS_DIR / "bayestar19"
     page_url = f"https://doi.org/{doi}"
@@ -160,6 +166,11 @@ class DecapsDustDownloader(DustMapDownloader):
     """
 
     name = PROVIDERS.DECAPS_DUST
+    title = "DECaPS 3D dust map"
+    observers = (
+        Observer(id=spacecraft_ids.GAIA, partial=True),
+        Observer(id=spacecraft_ids.WISE, partial=True),
+    )
     doi = "10.7910/DVN/J9JCKO"
     directory = SOURCES_DUST_MAPS_DIR / "decaps-2025"
     page_url = f"https://doi.org/{doi}"
@@ -180,10 +191,15 @@ class PlanckDustDownloader(DustMapDownloader):
     """
 
     name = PROVIDERS.PLANCK_DUST
+    title = "Planck 2013 thermal dust model"
+    observers = (
+        Observer(id=spacecraft_ids.PLANCK, instrument="HFI"),
+        Observer(id=spacecraft_ids.IRAS, partial=True),
+    )
     directory = SOURCES_DUST_MAPS_DIR / "planck-2013"
-    page_url = "https://irsa.ipac.caltech.edu/data/Planck/release_1/all-sky-maps/maps/"
+    page_url = "https://irsa.ipac.caltech.edu/data/Planck/release_1/all-sky-maps/"
     file = "HFI_CompMap_ThermalDustModel_2048_R1.20.fits"
-    url = page_url + file
+    url = page_url + "maps/" + file
     sources = (url,)
     wanted = (file,)
     expected_license = None
@@ -213,6 +229,8 @@ class GaiaExtinctionMapDownloader(DustMapDownloader):
     """
 
     name = PROVIDERS.GAIA_EXTINCTION_MAP
+    title = "Gaia DR3 total Galactic extinction map"
+    observers = (Observer(id=spacecraft_ids.GAIA),)
     directory = SOURCES_DUST_MAPS_DIR / "gaia-dr3-extinction"
     page_url = _GAIA_TABLES_URL
     sources = tuple(f"{_GAIA_TABLES_URL}{table}/" for table in _GAIA_CHUNKS)
@@ -257,6 +275,8 @@ class ExploreDustDownloader(DustMapDownloader):
     """
 
     name = PROVIDERS.EXPLORE_DUST
+    title = "EXPLORE 3D dust cubes (Lallement et al. 2022, Vergely et al. 2022)"
+    observers = (Observer(id=spacecraft_ids.GAIA, partial=True),)
     record = 10405177
     directory = SOURCES_DUST_MAPS_DIR / "explore-lallement-vergely"
     page_url = f"https://zenodo.org/records/{record}"
@@ -293,6 +313,11 @@ class DharmawardenaDustDownloader(DustMapDownloader):
     """
 
     name = PROVIDERS.DHARMAWARDENA_DUST
+    title = "Dharmawardena et al. 2024 3D dust map"
+    observers = (
+        Observer(id=spacecraft_ids.GAIA, partial=True),
+        Observer(id=spacecraft_ids.WISE, partial=True),
+    )
     record = 11448780
     directory = SOURCES_DUST_MAPS_DIR / "dharmawardena-2024"
     page_url = f"https://zenodo.org/records/{record}"

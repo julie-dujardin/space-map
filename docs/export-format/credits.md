@@ -7,7 +7,7 @@ without walking per-system or per-body files.
 ```typescript
 interface Credits {
   // The names of the entries in the other languages: language → entry id
-  // (a system's `id`, an entry's `body_id`) → its name in that language, only
+  // (a system's `id`, an entry's `body_id`, a `primary_id`) → its name in that language, only
   // where it differs from the entry's `name`.
   names: Record<string, Record<string, string>>;
   systems: Array<{
@@ -24,7 +24,8 @@ interface Credits {
       attribution?: string;      // long-form credit line when available
       description?: string;      // optional one-liner about the dataset
       artist_impression?: true;  // an artist made the map (textures.md)
-      tiles?: TilesBlock;        // the tile pyramid of this map and its own credit, see tiles.md
+      observers?: ObserverRef[]; // the spacecraft whose observations the map is made from; every imagery entry of a system can have it
+      tiles?: TilesBlock;        // the tile pyramid of this map and its own credit, see tiles.md; with `observers` where its source is another than the map's
     }>;
     alternates?: Array<…>;       // the maps ranked below a body's best (shape of `textures`, no `tiles`), drawn where a host may not show the best; `textures` holds only the map a body draws
     layers?: Array<…>;           // the instrument layers (shape of `textures`), with `layer: { kind, name }` (textures.md); a relief is in `displacement`
@@ -68,6 +69,25 @@ interface Credits {
   // entries have the planets' page ids (`x-<host>-b-<n>`), then standalones.
   // A host page with no name takes the name of its first mapped planet, and
   // a planet page with no name its page id.
+  spacecraft: Array<{            // one entry per spacecraft or constellation, by name
+    primary_type: "object" | "group"; // "group" for a constellation
+    primary_id: string;          // "probe-88592384", "const-goes"
+    name: string;                // global (English) name of its page; other languages in `names`, by `primary_id`
+    works: Array<{               // what the app takes from its observations; empty for a craft with discoveries alone
+      title: string;             // "Titan surface map", "Gaia Data Release 4"
+      url: string;               // the page of the source
+      kind: "map" | "catalogue" | "data";
+      body_id?: string;          // on a map of a body
+      layer?: { kind: string; name: string }; // on an instrument layer, as on its imagery entry
+      instrument?: string;
+      partial?: true;            // other data went into the work too
+    }>;
+    discoveries?: Array<{        // what it discovered, among the objects of the app
+      kind: "comet" | "exoplanet";
+      count: number;
+      group: { primary_type: "group"; primary_id: string }; // the page that lists every object of the kind
+    }>;
+  }>;
   atmosphere_references: Array<{ // literature behind the derived scattering params
     title: string;               // "Fulchignoni et al. 2005 (Nature 438)"
     url: string;                 // DOI or stable publisher/archive link
@@ -101,9 +121,34 @@ interface Credits {
     license?: string;            // Wikimedia-style short license when known
     attribution?: string;
     description?: string;
+    observers?: ObserverRef[];
   };
 }
+
+interface ObserverRef {
+  name: string;                  // global (English) name of the page; other languages in `names`, by `primary_id`
+  primary_type: "object" | "group";
+  primary_id: string;
+  instrument?: string;           // "ISS", "MSI"
+  partial?: true;                // other data went into the work too
+}
 ```
+
+`observers` and `spacecraft` (`export/observers.py`) come from the `observers` of
+the texture and catalogue manifests and of the download providers. An imagery
+entry takes those of the manifest entry with its body, its type and its source,
+else those of the provider whose page is its source. The credit inside `tiles`
+has its own where its source is another one. A source with no `observers` was made without a spacecraft, or does not
+name it. Where several sources share a page, `works` lists it once, but once per
+map. A `url` in `works` is the `source` of the credit of that work in
+`extrasolar/metadata.json` and the dust and glow metadata, where it has one, so a
+client can join them.
+
+A comet counts for the spacecraft that it is named after ("C/2020 S3 (SOHO)"),
+unless the year of its designation is before the launch: such a comet has the
+name of a person. A numbered comet ("461P/WISE") has no such year and is not
+counted. An exoplanet of the Planets page counts for the
+`disc_facility` that the NASA Exoplanet Archive gives; K2's count for Kepler.
 
 Systems are ordered Mercury → Pluto by barycenter NAIF ID; a final `id: null`
 bucket collects standalones (sun-orbiting dwarf planets or asteroids such as

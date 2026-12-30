@@ -49,6 +49,8 @@ import numpy as np
 import tifffile
 from botocore.config import Config
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import Downloader, DownloadError
 from space_map_data.utils.paths import SOURCES_TEXTURES_DIR
@@ -257,6 +259,13 @@ class EarthSentinel2Downloader(Downloader):
     """Fetch the 40 m red, green and blue of every land tile of four quarters."""
 
     name = PROVIDERS.EARTH_SENTINEL2
+    title = "Sentinel-2 global quarterly mosaics"
+    page_url = "https://dataspace.copernicus.eu/"
+    observers = (
+        Observer(id=spacecraft_ids.SENTINEL_2A, instrument="MSI"),
+        Observer(id=spacecraft_ids.SENTINEL_2B, instrument="MSI"),
+        Observer(id=spacecraft_ids.SENTINEL_2C, instrument="MSI"),
+    )
     folder = "sentinel2-mosaics"
     bands = BANDS
     workers = WORKERS

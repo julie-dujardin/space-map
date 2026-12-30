@@ -1,0 +1,32 @@
+"""The `Object.id` of the spacecraft that code names as observers.
+
+A craft is named by its object id, never by its COSPAR id: Ingenuity shares
+that of Perseverance.
+"""
+
+AQUA = "norad_satcat-27424"
+CASSINI = "probe-88592384"
+CHEOPS = "norad_satcat-44874"
+COROT = "norad_satcat-29678"
+GAIA = "probe-103354368"
+GCOM_W1 = "norad_satcat-38337"
+HIPPARCOS = "norad_satcat-20169"
+HUBBLE = "norad_satcat-20580"
+INGENUITY = "probe-113246209"
+IRAS = "norad_satcat-13777"
+JWST = "probe-115347456"
+KEPLER = "probe-96198656"
+LANDSAT_7 = "norad_satcat-25682"
+NOAA_20 = "norad_satcat-43013"
+NOAA_21 = "norad_satcat-54234"
+PLANCK = "probe-96477184"
+SENTINEL_2A = "norad_satcat-40697"
+SENTINEL_2B = "norad_satcat-42063"
+SENTINEL_2C = "norad_satcat-60989"
+SPITZER = "probe-112132096"
+TANDEM_X = "norad_satcat-36605"
+TERRA = "norad_satcat-25994"
+TESS = "probe-109834240"
+VOYAGER_1 = "probe-49065984"
+VOYAGER_2 = "probe-49000448"
+WISE = "norad_satcat-36119"

@@ -30,6 +30,8 @@ import pyarrow as pa
 import pyarrow.csv as pacsv
 import pyarrow.parquet as pq
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import Downloader, DownloadError
 from space_map_data.download.providers.exoplanets.tap import tap_sync
@@ -115,6 +117,9 @@ def batch_name(first: int, last: int) -> str:
 
 class AllwiseDownloader(Downloader):
     name = PROVIDERS.ALLWISE
+    title = "AllWISE Source Catalog"
+    page_url = "https://irsa.ipac.caltech.edu/Missions/wise.html"
+    observers = (Observer(id=spacecraft_ids.WISE),)
 
     def __init__(self, client: httpx.Client, out_dir: Path = allwise.DIRECTORY) -> None:
         super().__init__(client)

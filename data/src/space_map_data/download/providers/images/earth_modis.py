@@ -41,6 +41,8 @@ import tifffile
 from pyproj import Transformer
 from scipy import ndimage
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import (
     Downloader,
@@ -191,6 +193,12 @@ class EarthModisDownloader(Downloader):
     """Fetch MCD43A4 days of each quarter and keep their median colour per cell."""
 
     name = PROVIDERS.EARTH_MODIS
+    title = "MODIS surface reflectance (MCD43A4 v061)"
+    page_url = "https://doi.org/10.5067/MODIS/MCD43A4.061"
+    observers = (
+        Observer(id=spacecraft_ids.TERRA, instrument="MODIS"),
+        Observer(id=spacecraft_ids.AQUA, instrument="MODIS"),
+    )
 
     def __init__(self, client: httpx.Client) -> None:
         self.client = client

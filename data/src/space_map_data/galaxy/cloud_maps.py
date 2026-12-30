@@ -253,7 +253,7 @@ def credits() -> list[dict]:
             "name": "Gaia DR4",
             "citation": "ESA/Gaia/DPAC",
             "kind": CATALOGUE,
-            "source": "https://www.cosmos.esa.int/web/gaia/",
+            "source": "https://www.cosmos.esa.int/web/gaia/dr4",
             "license": "CC BY-NC 3.0 IGO",
             "distribution": "non-commercial",
         }

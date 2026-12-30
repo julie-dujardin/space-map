@@ -24,6 +24,8 @@ from datetime import UTC, datetime
 import httpx
 import yaml
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.constants.rings.attribution import NASA, NASA_LICENSE
 from space_map_data.constants.rings.catalog import SATURN_MEASURED_THICKNESS
@@ -93,6 +95,13 @@ class BJJRingsDownloader(Downloader):
     """Download BJJ Saturn ring profile text files."""
 
     name = PROVIDERS.BJJ_RINGS
+    title = "Saturn ring profiles"
+    page_url = SOURCE_PAGE
+    observers = (
+        Observer(id=spacecraft_ids.VOYAGER_1, instrument="wide angle camera"),
+        Observer(id=spacecraft_ids.VOYAGER_2, instrument="narrow angle camera"),
+        Observer(id=spacecraft_ids.CASSINI, partial=True),
+    )
 
     def __init__(self, client: httpx.Client) -> None:
         super().__init__(client)

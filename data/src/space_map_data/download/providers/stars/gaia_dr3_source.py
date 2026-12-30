@@ -54,6 +54,7 @@ def select_positionable(
 
 class GaiaDr3SourceDownloader(ChunkedTableDownloader):
     name = PROVIDERS.GAIA_DR3_SOURCE
+    title, page_url = gaia_bulk.DR3
     table_path = TABLE_PATH
     columns = COLUMNS
     count_keys = ("rows_without_parallax", "rows_below_threshold")

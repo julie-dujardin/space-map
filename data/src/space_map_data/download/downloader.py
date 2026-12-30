@@ -11,6 +11,8 @@ from pathlib import Path
 
 import httpx
 
+from space_map_data.constants.manifests import Observer
+
 logger = logging.getLogger(__name__)
 
 # Intermediate certificates that some hosts fail to send with their own. Each
@@ -85,6 +87,12 @@ class Downloader(ABC):
     # Completeness expires after this age, so slowly-changing upstreams get
     # re-pulled. None trusts a complete download forever.
     max_age: timedelta | None = None
+    # The spacecraft whose observations the data is made from. A provider that
+    # names some also has a `title` and a `page_url`, equal to the `source` of
+    # the credit of its data where there is one.
+    observers: tuple[Observer, ...] = ()
+    title: str
+    page_url: str
 
     def __init__(self, client: httpx.Client) -> None:
         self.client = client

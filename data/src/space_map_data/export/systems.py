@@ -283,11 +283,7 @@ def _observers(meta: dict) -> list[dict]:
     out = []
     for observer in check_observers({"observers": shown}, meta["id"]):
         ref: dict = {"id": observer.id} if observer.id else {"group": observer.group}
-        if observer.instrument is not None:
-            ref["instrument"] = observer.instrument
-        if observer.partial:
-            ref["partial"] = True
-        out.append(ref)
+        out.append(ref | observer.role())
     return out
 
 

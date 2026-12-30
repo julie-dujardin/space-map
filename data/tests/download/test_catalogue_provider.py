@@ -58,6 +58,7 @@ def catalogue(
         reference="Author 2024",
         license="None stated.",
         terms_url="https://example.test/terms",
+        page_url="https://example.test/terms",
         distribution="undecided",
         cds=cds,
         zenodo=zenodo,

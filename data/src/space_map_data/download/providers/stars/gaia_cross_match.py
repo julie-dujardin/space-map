@@ -18,8 +18,11 @@ import logging
 
 import httpx
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import Downloader
+from space_map_data.download.providers.stars import gaia_bulk
 from space_map_data.download.providers.stars.gaia_bulk import (
     BULK_URL,
     OUT_DIR,
@@ -37,6 +40,8 @@ NOTES = ("_citation.txt", "_disclaimer.txt")
 
 class GaiaCrossMatchDownloader(Downloader):
     name = PROVIDERS.GAIA_CROSS_MATCH
+    title, page_url = gaia_bulk.DR3
+    observers = (Observer(id=spacecraft_ids.GAIA),)
 
     def __init__(self, client: httpx.Client) -> None:
         super().__init__(client)

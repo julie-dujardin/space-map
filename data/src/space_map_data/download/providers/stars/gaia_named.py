@@ -30,6 +30,8 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import DownloadError, DownloadSkipped
 from space_map_data.download.providers.exoplanets.inputs import InputReader
@@ -162,6 +164,8 @@ def require_dr4_pull() -> None:
 
 class GaiaNamedStarsDownloader(InputReader):
     name = PROVIDERS.GAIA_NAMED_STARS
+    title, page_url = gaia_bulk.DR4
+    observers = (Observer(id=spacecraft_ids.GAIA),)
     inputs = (IDENT_FILE, DR4_COLUMNS_FILE)
     # A release does not change. The provider runs again when SIMBAD does.
     max_age = None

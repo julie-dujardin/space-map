@@ -35,6 +35,8 @@ from pathlib import Path
 
 import httpx
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import (
     Downloader,
@@ -128,6 +130,9 @@ class EarthSeaIceDownloader(Downloader):
     """Fetch the ASI concentration GeoTIFF of every third day, per hemisphere."""
 
     name = PROVIDERS.EARTH_SEA_ICE
+    title = "Sea ice concentration of Earth"
+    page_url = "https://seaice.uni-bremen.de/sea-ice-concentration/amsre-amsr2/"
+    observers = (Observer(id=spacecraft_ids.GCOM_W1, instrument="AMSR2"),)
 
     def __init__(self, client: httpx.Client) -> None:
         self.client = client

@@ -17,6 +17,8 @@ import logging
 
 import httpx
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.constants.traverses.references import TRAVERSE_SOURCES
 from space_map_data.download.downloader import Downloader, DownloadError
@@ -61,6 +63,9 @@ class IngenuityDownloader(Downloader):
     """The airfields and ground tracks of Ingenuity, and the rover's clock."""
 
     name = PROVIDERS.INGENUITY
+    title = "Airfields and flight tracks of Ingenuity"
+    page_url = "https://science.nasa.gov/mission/mars-2020-perseverance/location-map/"
+    observers = (Observer(id=spacecraft_ids.INGENUITY),)
 
     def __init__(self, client: httpx.Client) -> None:
         super().__init__(client)

@@ -26,6 +26,8 @@ https://www.cosmos.esa.int/web/gaia-users/license
 
 from typing import ClassVar
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.providers.stars.gaia_dr4 import RELEASE
 from space_map_data.download.providers.stars.gaia_source import KeptStarsDownloader
@@ -107,12 +109,14 @@ AP_EMISSION_COLUMNS = ("source_id", "classlabel_espels", "flags_espels_classlabe
 
 class GaiaApXpDownloader(KeptStarsDownloader):
     name = PROVIDERS.GAIA_AP_XP
+    observers = (Observer(id=spacecraft_ids.GAIA, instrument="BP/RP"),)
     table_path = f"{RELEASE}/ap_xp"
     columns = AP_XP_COLUMNS
 
 
 class GaiaApRvsDownloader(KeptStarsDownloader):
     name = PROVIDERS.GAIA_AP_RVS
+    observers = (Observer(id=spacecraft_ids.GAIA, instrument="RVS"),)
     table_path = f"{RELEASE}/ap_rvs"
     columns = AP_RVS_COLUMNS
     # ap_chem has a row for each star of ap_rvs, so a region it lacks waits.
@@ -121,11 +125,13 @@ class GaiaApRvsDownloader(KeptStarsDownloader):
 
 class GaiaApHotDownloader(KeptStarsDownloader):
     name = PROVIDERS.GAIA_AP_HOT
+    observers = (Observer(id=spacecraft_ids.GAIA, instrument="BP/RP"),)
     table_path = f"{RELEASE}/ap_hot"
     columns = AP_HOT_COLUMNS
 
 
 class GaiaApEmissionDownloader(KeptStarsDownloader):
     name = PROVIDERS.GAIA_AP_EMISSION
+    observers = (Observer(id=spacecraft_ids.GAIA, instrument="BP/RP"),)
     table_path = f"{RELEASE}/ap_emission"
     columns = AP_EMISSION_COLUMNS

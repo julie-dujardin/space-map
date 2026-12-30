@@ -28,6 +28,8 @@ from collections.abc import Iterable
 import httpx
 import pyarrow as pa
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import DownloadError
 from space_map_data.download.providers.exoplanets import nasa_archive, simbad
@@ -39,6 +41,7 @@ from space_map_data.download.providers.exoplanets.tap import (
 )
 from space_map_data.download.providers.stars import (
     gaia_ap,
+    gaia_bulk,
     gaia_dr4,
     gaia_named,
     gaia_tap,
@@ -104,6 +107,8 @@ def gaia_ids(texts: Iterable[str]) -> tuple[list[int], list[int]]:
 
 class ExoplanetGaiaDownloader(InputReader):
     name = PROVIDERS.EXOPLANET_GAIA
+    title, page_url = gaia_bulk.DR4
+    observers = (Observer(id=spacecraft_ids.GAIA),)
     # Files that print ids as `Gaia DR3 <id>` and `Gaia DR2 <id>`.
     id_files = (
         nasa_archive.OUT_DIR / "stellarhosts.csv",

@@ -39,12 +39,17 @@ import pyarrow.csv as pcsv
 import pyarrow.parquet as pq
 import yaml
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.download.downloader import Downloader, DownloadError
 from space_map_data.utils.paths import SOURCES_STARS_DIR
 
 logger = logging.getLogger(__name__)
 
 BULK_URL = "https://cdn.gea.esac.esa.int/Gaia"
+# The title and the page of each release that a provider reads.
+DR3 = ("Gaia Data Release 3", "https://www.cosmos.esa.int/web/gaia/dr3")
+DR4 = ("Gaia Data Release 4", "https://www.cosmos.esa.int/web/gaia/dr4")
 OUT_DIR = SOURCES_STARS_DIR / "gaia"
 MD5_FILE = "_MD5SUM.txt"
 CHUNK_SUFFIX = ".csv.gz"
@@ -298,6 +303,8 @@ class ChunkedTableDownloader(Downloader):
     from the chunks on disk.
     """
 
+    title, page_url = DR4
+    observers = (Observer(id=spacecraft_ids.GAIA),)
     # Path of the table below BULK_URL, and of its output below OUT_DIR
     # unless `out_path` names another.
     table_path: str

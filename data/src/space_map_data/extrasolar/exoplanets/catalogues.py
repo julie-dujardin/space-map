@@ -22,6 +22,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from space_map_data.constants import spacecraft_ids
 from space_map_data.constants.stars import planet_hosts
 from space_map_data.constants.stars.literature import StarKey
 from space_map_data.constants.stars.planet_hosts import Host, HostStar, Join
@@ -422,6 +423,20 @@ ARCHIVE_MASS_KINDS = {
 }
 # The archive's positions are Gaia DR2's for nearly every star.
 ARCHIVE_EPOCH = 2015.5
+# The archive's `disc_facility` of each space telescope, as the id of its craft.
+# K2 is the second mission of Kepler.
+SPACE_FACILITIES = {
+    "CHaracterising ExOPlanets Satellite (CHEOPS)": spacecraft_ids.CHEOPS,
+    "CoRoT": spacecraft_ids.COROT,
+    "European Space Agency (ESA) Gaia Satellite": spacecraft_ids.GAIA,
+    "Hubble Space Telescope": spacecraft_ids.HUBBLE,
+    "James Webb Space Telescope (JWST)": spacecraft_ids.JWST,
+    "K2": spacecraft_ids.KEPLER,
+    "Kepler": spacecraft_ids.KEPLER,
+    "Spitzer Space Telescope": spacecraft_ids.SPITZER,
+    "Transiting Exoplanet Survey Satellite (TESS)": spacecraft_ids.TESS,
+    "Wide-field Infrared Survey Explorer (WISE) Satellite Mission": spacecraft_ids.WISE,
+}
 
 
 def _gaia_id(text: str, release: str) -> int | None:

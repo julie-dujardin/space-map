@@ -35,6 +35,8 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 from astropy.io import fits
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import Downloader, DownloadError
 from space_map_data.download.providers.catalogues.fetch import md5_check
@@ -125,6 +127,9 @@ _DERIVED = frozenset({"sep_arcsec", _TYPE})
 
 class ElBadryBinariesDownloader(Downloader):
     name = PROVIDERS.EL_BADRY_BINARIES
+    title = "Wide binaries from Gaia EDR3"
+    page_url = DOI_URL
+    observers = (Observer(id=spacecraft_ids.GAIA),)
 
     def __init__(self, client: httpx.Client) -> None:
         super().__init__(client)

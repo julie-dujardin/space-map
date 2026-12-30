@@ -11,6 +11,9 @@ from datetime import date
 
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import Downloader, DownloadError
+from space_map_data.download.providers.images.earth_sentinel2 import (
+    EarthSentinel2Downloader,
+)
 from space_map_data.launch_imagery.served import Served
 from space_map_data.launch_imagery.sources import Sources
 
@@ -22,6 +25,9 @@ class LaunchImageryDownloader(Downloader):
     up to 15 GB of aerial ones."""
 
     name = PROVIDERS.LAUNCH_IMAGERY
+    title = EarthSentinel2Downloader.title
+    page_url = EarthSentinel2Downloader.page_url
+    observers = EarthSentinel2Downloader.observers
 
     def is_complete(self, limit: int | None) -> bool:
         return all(Sources(site).complete for site in Served().sites()[:limit])

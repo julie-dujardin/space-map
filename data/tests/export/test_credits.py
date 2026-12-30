@@ -23,6 +23,7 @@ from space_map_data.export.credits import (
     write_credits,
 )
 from space_map_data.export.names import Names, ObjectNames
+from space_map_data.export.observers import Observers
 from tests.conftest import EntityStub
 from tests.export.conftest import layers_of
 
@@ -254,7 +255,8 @@ class TestExtrasolarBuckets:
 
     def _credits(self, session, tmp_path, layers, pages) -> dict:
         names = ObjectNames(EntityStub(), session)
-        write_credits(session, names, tmp_path, layers, pages, {}, None, {})
+        observers = Observers(names, [], {})
+        write_credits(session, names, tmp_path, layers, pages, {}, None, {}, observers)
         return orjson.loads((tmp_path / "credits.json").read_bytes())
 
     def test_one_bucket_per_host(self, session, tmp_path, caplog):

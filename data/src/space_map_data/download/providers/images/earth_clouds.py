@@ -36,6 +36,8 @@ import httpx
 import numpy as np
 from PIL import Image
 
+from space_map_data.constants import spacecraft_ids
+from space_map_data.constants.manifests import Observer
 from space_map_data.constants.providers import PROVIDERS
 from space_map_data.download.downloader import (
     Downloader,
@@ -116,6 +118,16 @@ class EarthCloudsDownloader(Downloader):
     """Fetch the infrared pictures and compose the missing masks."""
 
     name = PROVIDERS.EARTH_CLOUDS
+    title = "Cloud cover of Earth"
+    page_url = SOURCE_URL
+    observers = (
+        Observer(group="const-meteosat", instrument="SEVIRI", partial=True),
+        Observer(group="const-goes", instrument="ABI", partial=True),
+        Observer(group="const-himawari", instrument="AHI", partial=True),
+        Observer(id=spacecraft_ids.NOAA_20, instrument="VIIRS", partial=True),
+        Observer(id=spacecraft_ids.NOAA_21, instrument="VIIRS", partial=True),
+        Observer(id=spacecraft_ids.GCOM_W1, instrument="AMSR2", partial=True),
+    )
 
     def __init__(self, client: httpx.Client) -> None:
         self.client = client
