@@ -2,6 +2,7 @@
 
 import math
 from dataclasses import dataclass, replace
+from typing import NamedTuple
 
 from ..cap import NorthCap
 from ..grid import DEGREE_M, Box
@@ -5046,6 +5047,49 @@ EISCAT_KIRUNA = Structures(
     fitted=True,
     domes=True,
 )
+
+
+class _Dishes(NamedTuple):
+    """NASA's dish of 34 m, scaled, for each of the smaller ones of a station."""
+
+    feet: tuple[tuple[str, float, float, float], ...]
+    cones: tuple[Cone, ...]
+    models: tuple[Model, ...]
+    stood: tuple[Stood, ...]
+
+
+def _dishes(
+    station: str,
+    photo: int,
+    lidar: int,
+    dishes: tuple[tuple[tuple[float, float], float, float, float, float], ...],
+) -> _Dishes:
+    """For each dish: its axis, the metres across, those up to the hinge, where it
+    faces and how far it looks down from straight up. In the year of the ``lidar`` it
+    can face any way."""
+    feet, cones, models, stood = [], [], [], []
+    for number, (place, across, hinge, facing, tip) in enumerate(dishes, 1):
+        foot, raised = f"{station}, foot {number}", round(hinge - across / 2, 1)
+        width = round(0.58 * across, 1)
+        feet.append((foot, *place, width))
+        cones.append(Cone(foot, place, 8, width, width, raised - 0.1, raised))
+        models.append(
+            Model(
+                _DSN_34M,
+                *place,
+                height=None,
+                heading=facing,
+                scale=across / 34,
+                tip=tip,
+                raised=raised,
+            )
+        )
+        stood += _tipped(photo, place, across, hinge, 0.29 * across, facing, tip)
+        stood.append(
+            Stood(lidar, *place, 1.2 * across + 2, round(hinge + 0.6 * across + 1, 1))
+        )
+    return _Dishes(*map(tuple, (feet, cones, models, stood)))
+
 
 VLBA_HANCOCK = Structures(
     lidar="USGS_LPC_CT_River_Lot6_Winnipesaulee_2015_LAS_2017",

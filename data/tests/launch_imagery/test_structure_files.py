@@ -23,6 +23,7 @@ from space_map_data.launch_imagery.structures.config import (
     Stood,
     Tower,
     WaterTower,
+    _dishes,
 )
 from space_map_data.launch_imagery.structures.files import StructureFiles
 
@@ -581,3 +582,15 @@ class TestStructureFiles:
             with pytest.raises(DownloadError):
                 files.download(client, BLOCKS, force=False)
         assert files._missing_nodes(LIDAR, BLOCKS) == ["0-0-0-0"]
+
+
+def test_a_smaller_dish_stands_on_a_foot_up_to_its_mount():
+    made = _dishes("Here", 2021, 2022, (((21.0, 67.8), 17, 12, 90, 45),) * 2)
+    assert [name for name, *_ in made.feet] == ["Here, foot 1", "Here, foot 2"]
+    foot, dish = made.cones[0], made.models[0]
+    assert foot.building == "Here, foot 1"
+    # The hinge of NASA's is half its width over its foot.
+    assert foot.height == dish.raised == 12 - 17 / 2
+    assert dish.scale == 0.5
+    assert dish.height is None
+    assert {stood.year for stood in made.stood} == {2021, 2022}
