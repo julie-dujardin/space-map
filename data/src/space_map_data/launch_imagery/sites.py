@@ -86,6 +86,7 @@ from .structures.config import (
     MEUDON_OBSERVATORY,
     MITAKA,
     MONT_MEGANTIC,
+    MONTSEC,
     MOREHEAD_21M,
     MOUNT_GRAHAM,
     MOUNT_JOHN,
@@ -1961,6 +1962,13 @@ _WITHOUT_PAD = (
         ((-2.56604, 37.98283),),
         _pnoa(2025, 0.15, ("Q3",), PNOA_NEWEST),
         LA_SAGRA,
+    ),
+    ImagerySite(
+        "montsec",
+        "Montsec Astronomical Observatory",
+        ((0.72966, 42.05166),),
+        _pnoa(2024, 0.25, ("Q3",)),
+        MONTSEC,
     ),
 )
 

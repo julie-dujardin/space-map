@@ -8226,3 +8226,24 @@ LA_SAGRA = Structures(
     hilly=True,
     domes=True,
 )
+
+MONTSEC = Structures(
+    lidar="icgc_2021_2023",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16446, 4360, 16454, 4367),
+    flights=(
+        Flight(
+            2024,
+            # The catalogue says July.
+            day="2024-07-15",
+            leans=(("73983569-63a7-452b-af0f-e30e2f2972b2", 0.1, 0.27),),
+            # The sun at 09:30 UTC there.
+            shadows=((0.7297, 42.0516, -0.733, 0.278),),
+        ),
+    ),
+    unmapped_domes=(("Joan Oró Telescope", 0.729651, 42.051643, 7.7),),
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
