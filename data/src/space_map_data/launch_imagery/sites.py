@@ -66,6 +66,7 @@ from .structures.config import (
     KITT_PEAK,
     KLET,
     KOKEE_PARK,
+    LA_SAGRA,
     LES_MAKES,
     LICK,
     LIGO_HANFORD,
@@ -1953,6 +1954,13 @@ _WITHOUT_PAD = (
         ),
         _pnoa(2025, 0.15, ("Q2",), PNOA_NEWEST),
         SIERRA_NEVADA,
+    ),
+    ImagerySite(
+        "la-sagra",
+        "La Sagra Observatory",
+        ((-2.56604, 37.98283),),
+        _pnoa(2025, 0.15, ("Q3",), PNOA_NEWEST),
+        LA_SAGRA,
     ),
 )
 

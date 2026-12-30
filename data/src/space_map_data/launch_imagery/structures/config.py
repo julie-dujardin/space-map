@@ -8186,3 +8186,43 @@ SIERRA_NEVADA = Structures(
     hilly=True,
     domes=True,
 )
+
+LA_SAGRA = Structures(
+    lidar="rediam_2020",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16146, 4731, 16154, 4738),
+    flights=(
+        Flight(
+            2025,
+            # The catalogue says July.
+            day="2025-07-15",
+            leans=(
+                ("8d955431-c477-40c4-877a-8d193635e300", -0.1, 0.25),
+                ("9fc1584f-9932-4d94-9f13-03bf4fc8fe32", -0.1, 0.25),
+            ),
+            # The sun at 08:45 UTC there.
+            shadows=((-2.566, 37.9828, -1.109, 0.087),),
+        ),
+    ),
+    # Too few cells of the lidar for a ball, but they say how high it is.
+    radomes=(
+        Radome(
+            "9fc1584f-9932-4d94-9f13-03bf4fc8fe32",
+            (-2.565803, 37.982865),
+            across=5.8,
+            top=3.7,
+            roof=0.8,
+        ),
+        Radome(
+            "4c5cde27-1cad-42de-82a0-b3dab5125a77",
+            (-2.56604, 37.982828),
+            across=3.8,
+            top=2.6,
+            roof=0.7,
+        ),
+    ),
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
