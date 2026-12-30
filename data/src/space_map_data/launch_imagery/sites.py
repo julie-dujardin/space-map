@@ -29,6 +29,7 @@ from .structures.config import (
     ARECIBO,
     BIG_BEAR,
     BOROWIEC,
+    CALERN,
     CANBERRA_DSCC,
     CAPE_CANAVERAL,
     CEBREROS,
@@ -1555,6 +1556,13 @@ _WITHOUT_PAD = (
         ),
         _bd_ortho(2023, ("Q3",)),
         NANCAY,
+    ),
+    ImagerySite(
+        "calern",
+        "CERGA Observatory",
+        ((6.9226, 43.75294),),
+        _bd_ortho(2023, ("Q3",)),
+        CALERN,
     ),
 )
 

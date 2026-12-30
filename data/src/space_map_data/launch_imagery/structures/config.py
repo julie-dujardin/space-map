@@ -6319,3 +6319,16 @@ NANCAY = Structures(
     fitted=True,
     domes=True,
 )
+
+CALERN = Structures(
+    lidar="LHD_FXX",
+    area=(Box.of_tiles(14, 17013, 4208, 17015, 4210),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17009, 4206, 17018, 4212),
+    flights=(Flight(2023, day="2023-07-10"),),
+    unmapped_domes=(("Calern, west twin", 6.922932, 43.7537, 5.5),),
+    bdtopo=True,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
