@@ -5475,6 +5475,40 @@ VLBA_HANCOCK = Structures(
     hilly=True,
 )
 
+
+class _VlbaDish(NamedTuple):
+    models: tuple[Model, ...]
+    stood: tuple[Stood, ...]
+
+
+def _vlba_dish(
+    axis: tuple[float, float], poses: dict[int, tuple[float, float]]
+) -> _VlbaDish:
+    """NASA's dish of 34 m for the one of 25 m of a station of the VLBA. For the photo of
+    each year, that of the site first: where it faces and how far it looks down from
+    straight up."""
+    heading, tip = next(iter(poses.values()))
+    model = Model(
+        _DSN_34M,
+        *axis,
+        height=None,
+        heading=heading,
+        scale=25 / 34,
+        tip=tip,
+        raised=0.7,
+    )
+    stood = [
+        spot
+        for year, (facing, down) in poses.items()
+        # Its hinge is 2.1 m before its axis.
+        for spot in _tipped(
+            year, _behind(*axis, facing, -2.1), 25, 13.7, 10.9, facing, down
+        )
+    ]
+    # In no photo: the passes of the lidar have it in several ways at once.
+    return _VlbaDish((model,), (*stood, Stood(0, *axis, across=36, height=32)))
+
+
 # Millstone Hill: where the dish of 46 m stands in the photo and its axis, the middle
 # of the fixed dish, and the axes of the radar and of a small dish.
 _MILLSTONE_46M, _MILLSTONE_46M_AXIS = (

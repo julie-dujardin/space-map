@@ -24,6 +24,7 @@ from space_map_data.launch_imagery.structures.config import (
     Tower,
     WaterTower,
     _dishes,
+    _vlba_dish,
 )
 from space_map_data.launch_imagery.structures.files import StructureFiles
 
@@ -594,3 +595,12 @@ def test_a_smaller_dish_stands_on_a_foot_up_to_its_mount():
     assert dish.scale == 0.5
     assert dish.height is None
     assert {stood.year for stood in made.stood} == {2021, 2022}
+
+
+def test_a_dish_of_the_vlba_stands_as_in_each_photo_with_the_lidar_in_none():
+    made = _vlba_dish((-108.1, 34.3), {2024: (90, 60), 2020: (0, 0)})
+    (dish,) = made.models
+    assert (dish.heading, dish.tip) == (90, 60)
+    assert {spot.year for spot in made.stood} == {2024, 2020, 0}
+    # Tipped to the east, it lies there from its axis.
+    assert all(spot.lon > dish.lon for spot in made.stood if spot.year == 2024)
