@@ -59,6 +59,7 @@ from .structures.config import (
     HAYSTACK,
     HIGASHI_HIROSHIMA,
     HONEYSUCKLE_CREEK,
+    IRBENE,
     JAVALAMBRE,
     JHU_APL,
     JUNGFRAUJOCH,
@@ -1978,6 +1979,14 @@ _WITHOUT_PAD = (
         _dgt(2025, ("Q2", "Q3")),
         LISBON_OBSERVATORY,
         near_km=0.8,
+    ),
+    ImagerySite(
+        "irbene",
+        "Ventspils International Radio Astronomy Centre",
+        # The dish of 32 m.
+        ((21.854787, 57.553373),),
+        _lgia(2016, ("Q2",)),
+        IRBENE,
     ),
 )
 

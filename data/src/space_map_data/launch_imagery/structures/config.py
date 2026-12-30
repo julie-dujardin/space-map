@@ -8293,3 +8293,50 @@ LISBON_OBSERVATORY = Structures(
         ("eca595f6-a013-38af-a5cc-4ddbb183f18e", 5.8),
     ),
 )
+
+_IRBENE_DISHES = _dishes(
+    "Irbene",
+    2016,
+    2015,
+    (
+        ((21.854787, 57.553373), 32, 25.6, 0, 2),
+        ((21.847349, 57.559361), 16, 21.8, 180, 3),
+    ),
+)
+
+IRBENE = Structures(
+    lidar="lgia_las",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 18367, 2949, 18378, 2956),
+    flights=(
+        Flight(
+            2016,
+            day="2016-05-05",
+            # Of their rims, from the lidar to the photo.
+            leans=(("Irbene, foot 1", 0.19, -0.27), ("Irbene, foot 2", 0.07, -0.16)),
+            # The sun at 12:15 UTC there.
+            shadows=((21.851, 57.556, 0.61, 0.818),),
+        ),
+    ),
+    # The two dishes and the houses under them, drawn below.
+    bare=(
+        "31f24626-eca3-40f3-87e9-bd9ca570d3b9",
+        "a367ae90-bc54-4a7d-850f-900a79eabe09",
+    ),
+    cones=(
+        # The houses, whose roofs the lidar has around the dishes.
+        Cone("Irbene, foot 1", (21.854787, 57.553373), 16, 33.4, 33.2, 4.6, 4.7),
+        Cone("Irbene, foot 2", (21.847349, 57.559361), 8, 20.6, 9.3, 7.8, 10, turn=13),
+        *_IRBENE_DISHES.cones,
+    ),
+    models=_IRBENE_DISHES.models,
+    stood=(
+        *_IRBENE_DISHES.stood,
+        # The old dish of the smaller one, on the ground: no tree.
+        Stood(2015, 21.846876, 57.559282, across=18, height=4.5),
+    ),
+    unmapped_domes=_IRBENE_DISHES.feet,
+    fitted=True,
+    domes=True,
+)
