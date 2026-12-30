@@ -6957,3 +6957,15 @@ PARIS_OBSERVATORY = Structures(
     fitted=True,
     domes=True,
 )
+
+MEUDON_OBSERVATORY = Structures(
+    lidar="LHD_FXX",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16585, 3748, 16588, 3751),
+    flights=(Flight(2024, day="2024-08-22"),),
+    bdtopo=True,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)

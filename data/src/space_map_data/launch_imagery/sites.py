@@ -69,6 +69,7 @@ from .structures.config import (
     MAUNA_LOA,
     MAUNAKEA,
     MCDONALD,
+    MEUDON_OBSERVATORY,
     MONT_MEGANTIC,
     MOREHEAD_21M,
     MOUNT_GRAHAM,
@@ -1684,6 +1685,15 @@ _WITHOUT_PAD = (
         ((2.3364, 48.8362),),
         _bd_ortho(2024, ("Q3",)),
         PARIS_OBSERVATORY,
+        near_km=0.5,
+    ),
+    ImagerySite(
+        "meudon-observatory",
+        "Meudon Observatory",
+        ((2.23109, 48.80503),),
+        _bd_ortho(2024, ("Q3",)),
+        MEUDON_OBSERVATORY,
+        host="paris-observatory",
         near_km=0.5,
     ),
 )
