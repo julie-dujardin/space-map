@@ -4484,18 +4484,31 @@
   name: Ventspils International Radio Astronomy Centre
   type: observatory
   qid: Q2038810
-  lat: 57.55349
-  lon: 21.85492
+  lat: 57.553373
+  lon: 21.854787
   country: LV
+  sources:
+    position: set by hand
   telescopes:
     - slug: irbene-32m
       name: Irbene 32 m Radio Telescope
       qid: Q19687225
-      lat: 57.55389
-      lon: 21.85361
+      lat: 57.553373
+      lon: 21.854787
       kind: radio
       aperture_m: 32
       operators: [Q2038810]
+      sources:
+        position: set by hand
+    - slug: irbene-16m
+      name: Irbene 16 m Radio Telescope
+      lat: 57.559361
+      lon: 21.847349
+      kind: radio
+      aperture_m: 16
+      operators: [Q2038810]
+      sources:
+        position: set by hand
 - slug: moletai
   name: Molėtai Astronomical Observatory
   type: observatory
