@@ -3,6 +3,7 @@
 import math
 from dataclasses import dataclass, replace
 
+from ..cap import NorthCap
 from ..grid import DEGREE_M, Box
 
 _FLORIDA, _TEXAS = "America/New_York", "America/Chicago"
@@ -4862,4 +4863,31 @@ URANIBORG = Structures(
     tree_m=37,
     fitted=True,
     hilly=True,
+)
+
+TARTU_OBSERVATORY = Structures(
+    lidar="maaruum_tava-2023",
+    area=(Box.of_tiles(14, 18791, 2887, 18793, 2889),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 18786, 2885, 18798, 2891),
+    flights=(Flight(2025, day="2025-06-15"), Flight(2023, day="2023-04-20")),
+    # The old weather station, taken down before both flights.
+    bare=(
+        "377ae431-3843-40a6-a8f1-2d179dd95c94",
+        "7e9f899f-2fb0-47ed-a264-78ce99dc307a",
+    ),
+    fitted=True,
+    domes=True,
+)
+
+EISCAT_KIRUNA = Structures(
+    lidar="laserdata_skog-2022",
+    area=(NorthCap.of_tiles(14, 5907, 3419, 5911, 3421),),
+    # The photo and a block on each side.
+    mapped=NorthCap.of_tiles(14, 5906, 3418, 5913, 3423),
+    flights=(Flight(2025, day="2025-07-13"),),
+    # The dish of EISCAT, which the lidar has and the photo has not.
+    stood=(Stood(2022, 20.43387, 67.86063, across=44, height=40),),
+    fitted=True,
+    domes=True,
 )

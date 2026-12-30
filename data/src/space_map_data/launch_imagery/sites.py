@@ -33,6 +33,7 @@ from .structures.config import (
     CEBREROS,
     DAVID_DUNLAP,
     EFFELSBERG,
+    EISCAT_KIRUNA,
     GODDARD_GEOPHYSICAL_OBSERVATORY,
     GORNERGRAT,
     GREEN_BANK,
@@ -69,6 +70,7 @@ from .structures.config import (
     STOCKERT,
     TABLE_MOUNTAIN,
     TANEGASHIMA,
+    TARTU_OBSERVATORY,
     TAUTENBURG,
     TEIDE,
     TIRA,
@@ -1318,6 +1320,25 @@ _WITHOUT_PAD = (
         ),
         _lantmateriet(2026, ("Q2",)),
         URANIBORG,
+    ),
+    ImagerySite(
+        "tartu-observatory",
+        "Tartu Observatory",
+        # The dome of the 1.5 m telescope, then that of the main building.
+        ((26.4597, 58.26581), (26.4659, 58.26574)),
+        _maaruum(2025, ("Q2", "Q3")),
+        TARTU_OBSERVATORY,
+        others=_maaruum(2023, ("Q2",)),
+    ),
+    ImagerySite(
+        "eiscat-kiruna",
+        "EISCAT Kiruna",
+        # The ground of the dish that was taken down after 2022, and the IRF.
+        ((20.43387, 67.86063), (20.41042, 67.84071)),
+        _lantmateriet(2025, ("Q3",)),
+        EISCAT_KIRUNA,
+        # The photo of that year goes no further north and east.
+        near_km=1.7,
     ),
 )
 
