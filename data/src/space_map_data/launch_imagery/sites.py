@@ -116,6 +116,7 @@ from .structures.config import (
     VLBA_ST_CROIX,
     WALLOPS,
     WENDELSTEIN,
+    WETTZELL,
     WHIPPLE,
     WHITE_SANDS_GROUND_TERMINAL,
     YEBES,
@@ -1729,6 +1730,13 @@ _WITHOUT_PAD = (
         ((12.0121, 47.7036),),
         _bavaria(2024, ("Q2",)),
         WENDELSTEIN,
+    ),
+    ImagerySite(
+        "wettzell",
+        "Geodetic Observatory Wettzell",
+        ((12.87743, 49.14503),),
+        _bavaria(2026, ("Q2",)),
+        WETTZELL,
     ),
 )
 

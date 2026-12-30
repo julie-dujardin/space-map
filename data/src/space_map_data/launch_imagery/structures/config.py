@@ -7122,3 +7122,30 @@ WENDELSTEIN = Structures(
     hilly=True,
     domes=True,
 )
+
+_WETTZELL_DISHES = _dishes(
+    "Wettzell",
+    2026,
+    2020,
+    (
+        ((12.877454, 49.145016), 20, 12.7, 27, 51),
+        ((12.877712, 49.14391), 13.2, 11.8, 95, 77),
+        ((12.878291, 49.143412), 13.2, 11.8, 93, 79),
+        ((12.876641, 49.14498), 5.4, 6, 123, 51),
+    ),
+)
+
+WETTZELL = Structures(
+    lidar="laser_by",
+    area=(Box.of_tiles(14, 17555, 3717, 17557, 3719),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17551, 3715, 17560, 3722),
+    flights=(Flight(2026, day="2026-05-02"),),
+    cones=_WETTZELL_DISHES.cones,
+    models=_WETTZELL_DISHES.models,
+    stood=_WETTZELL_DISHES.stood,
+    unmapped_domes=_WETTZELL_DISHES.feet,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
