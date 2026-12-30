@@ -43,6 +43,7 @@ from .structures.config import (
     JAVALAMBRE,
     JHU_APL,
     JUNGFRAUJOCH,
+    KIRUNA_STATION,
     KITT_PEAK,
     KLET,
     LICK,
@@ -1342,6 +1343,16 @@ _WITHOUT_PAD = (
         EISCAT_KIRUNA,
         # The photo of that year goes no further north and east.
         near_km=1.7,
+    ),
+    ImagerySite(
+        "kiruna-station",
+        "Kiruna Station",
+        ((20.96433, 67.85712),),
+        _lantmateriet(2021, ("Q3",), "ortofoto-se-40"),
+        KIRUNA_STATION,
+        host="eiscat-kiruna",
+        # Further, it would share a tile with the photo of Esrange.
+        near_km=1,
     ),
     ImagerySite(
         "vlba-hancock",

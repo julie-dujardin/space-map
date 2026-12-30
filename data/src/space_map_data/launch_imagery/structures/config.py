@@ -5091,6 +5091,53 @@ def _dishes(
     return _Dishes(*map(tuple, (feet, cones, models, stood)))
 
 
+_KIRUNA_DISHES = _dishes(
+    "Kiruna Station",
+    2021,
+    2022,
+    (
+        ((20.964328, 67.857123), 15, 12.8, 29, 71),
+        ((20.966895, 67.858433), 13, 8.3, 40, 43),
+    ),
+)
+
+KIRUNA_STATION = Structures(
+    lidar="laserdata_skog-2022",
+    area=None,
+    # The photo and a block on each side.
+    mapped=NorthCap.of_tiles(14, 5901, 3401, 5904, 3405),
+    flights=(
+        Flight(
+            2021,
+            day="2021-07-04",
+            leans=(
+                ("5c4009cf-a912-4a74-a621-01b5384f37b3", 0.55, -0.02),
+                ("78d3bd60-1de3-4e6f-a567-627557d489d1", 0.55, -0.02),
+                ("c1cb91de-7360-4b1f-b783-7228badffb5f", 0.59, -0.02),
+            ),
+            # The sun at 10:10 UTC there.
+            shadows=((20.965, 67.857, -0.17, 1),),
+        ),
+    ),
+    bare=(
+        # Kiruna-1 and Kiruna-2, which turn.
+        "1618de55-7b55-4eb5-a6ed-ac9a3d256827",
+        "eebf4c96-10cb-4f3e-8d75-32e4e99ef0b0",
+        # Nothing in the photo and the lidar.
+        "acb7d41b-4e1f-4184-9d0f-4ad1bd5fd1f1",
+    ),
+    cones=_KIRUNA_DISHES.cones,
+    models=_KIRUNA_DISHES.models,
+    stood=(
+        *_KIRUNA_DISHES.stood,
+        # A small dish that is only in the photo.
+        Stood(2021, 20.961195, 67.856973, across=6, height=6.5),
+        Stood(2022, 20.961195, 67.856973, across=8, height=7),
+    ),
+    unmapped_domes=_KIRUNA_DISHES.feet,
+    fitted=True,
+)
+
 VLBA_HANCOCK = Structures(
     lidar="USGS_LPC_CT_River_Lot6_Winnipesaulee_2015_LAS_2017",
     area=None,
