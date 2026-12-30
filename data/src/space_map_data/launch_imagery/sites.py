@@ -30,6 +30,7 @@ from .structures.config import (
     APACHE_POINT,
     ARECIBO,
     AUSSAGUEL,
+    BERGEDORF,
     BIG_BEAR,
     BOROWIEC,
     BRORFELDE,
@@ -1760,6 +1761,13 @@ _WITHOUT_PAD = (
         ),
         _lower_saxony(2025, ("Q1",)),
         GEO600,
+    ),
+    ImagerySite(
+        "bergedorf",
+        "Hamburg Observatory",
+        ((10.241, 53.4805),),
+        _hamburg(2024, ("Q2",)),
+        BERGEDORF,
     ),
 )
 

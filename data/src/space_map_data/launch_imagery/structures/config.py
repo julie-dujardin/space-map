@@ -7259,3 +7259,26 @@ GEO600 = Structures(
     fitted=True,
     domes=True,
 )
+
+BERGEDORF = Structures(
+    lidar="dom1_hh",
+    area=(Box.of_tiles(14, 17315, 3323, 17317, 3325),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17311, 3320, 17321, 3327),
+    flights=(Flight(2024, day="2024-05-01"),),
+    unmapped_domes=(("Hamburg Observatory, small dome", 10.241475, 53.480361, 4.3),),
+    # Sheds whose outlines have crowns.
+    wooded=(
+        Box.over(14, 10.2398, 53.4805, 10.24087, 53.4813),
+        Box.over(14, 10.238, 53.4799, 10.2388, 53.4803),
+    ),
+    by_eye=(
+        # The workshop, under trees.
+        ("22ff4ac1-ff56-4217-acc4-43d8481926ac", 5.6),
+        # The meridian circle, whose barrel roof would be a ball.
+        ("f5754c55-5aa8-4c6b-9758-cf9cecbd5fae", 8),
+    ),
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
