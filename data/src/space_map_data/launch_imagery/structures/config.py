@@ -6862,3 +6862,62 @@ MAUNA_LOA = Structures(
     fitted=True,
     hilly=True,
 )
+
+# Of 20 and of 12 m, both parked straight up.
+_KOKEE_DISHES = _dishes(
+    "Kokee Park",
+    2022,
+    0,
+    (
+        ((-159.665079, 22.126605), 20.9, 15, 0, 0),
+        ((-159.664896, 22.126419), 12.7, 7.7, 0, 0),
+    ),
+)
+
+KOKEE_PARK = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 1847, 6174, 1854, 6181),
+    flights=(
+        Flight(
+            2022,
+            day="2022-12-04",
+            # From above: no wall shows.
+            leans=(("Kokee Park, operations building", 0, 0),),
+            # The sun at 21:00 UTC there.
+            shadows=((-159.6651, 22.1265, -0.539, 1.037),),
+        ),
+    ),
+    bare=(
+        "57fba604-3481-4cfe-9a0f-9ff19240b5c9",  # the dish of 20 m, which turns
+        "0cd6cc02-7497-4710-b603-8efb6603dbe3",  # the pad of a dish that is gone
+        "01b2608b-d3aa-49c9-8453-c07ed2fb8d3d",  # the same
+    ),
+    cones=_KOKEE_DISHES.cones,
+    models=_KOKEE_DISHES.models,
+    stood=_KOKEE_DISHES.stood,
+    unmapped_domes=_KOKEE_DISHES.feet,
+    unmapped_buildings=(
+        (
+            "Kokee Park, operations building",
+            (
+                (-159.664869, 22.126913),
+                (-159.664624, 22.12689),
+                (-159.66463, 22.126775),
+                (-159.664708, 22.126778),
+                (-159.664718, 22.126672),
+                (-159.664896, 22.126689),
+            ),
+        ),
+        (
+            "Kokee Park, shed",
+            (
+                (-159.665294, 22.126408),
+                (-159.665224, 22.126428),
+                (-159.665197, 22.126364),
+                (-159.665266, 22.126341),
+            ),
+        ),
+    ),
+    hilly=True,
+)

@@ -54,6 +54,7 @@ from .structures.config import (
     KIRUNA_STATION,
     KITT_PEAK,
     KLET,
+    KOKEE_PARK,
     LICK,
     LIGO_HANFORD,
     LIGO_LIVINGSTON,
@@ -1654,6 +1655,13 @@ _WITHOUT_PAD = (
         host="maunakea",
         near_km=2.5,
         lava=True,
+    ),
+    ImagerySite(
+        "kokee-park",
+        "Kokee Park Geophysical Observatory",
+        ((-159.66508, 22.1266),),
+        _naip(2022, 16, 0.6, ("Q4",), NAIP_HAWAII),
+        KOKEE_PARK,
     ),
 )
 
