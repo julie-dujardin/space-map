@@ -113,6 +113,13 @@ vec3 ${fn}At( mat3x2 map, mat3x2 cap, float side, vec3 below, out float covered,
 		alpha *= texelFetch( u${name}Mask, slot, 0 ).r;
 		if ( alpha <= 0.0 ) continue;
 
+		// Beside a missing tile the filter would mix in its blank slot.
+		float inset = 0.5 / u${name}Filter.y;
+		vec2 inside = floor( spot ) + clamp( fract( spot ), inset, 1.0 - inset );
+		ivec2 past = ivec2( mod( spot + sign( spot - inside ) * inset, rows ) );
+		if ( past.x != slot.x && texelFetch( u${name}Mask, ivec3( past.x, slot.yz ), 0 ).r < 0.5 ) spot.x = inside.x;
+		if ( past.y != slot.y && texelFetch( u${name}Mask, ivec3( slot.x, past.y, slot.z ), 0 ).r < 0.5 ) spot.y = inside.y;
+
 		vec3 st = vec3( spot.x / rows, - spot.y / rows, window.y );
 		vec2 texel = vec2( 1.0, - 1.0 ) / ( rows * u${name}Filter.y );
 		vec4 texelTile = textureGrad( u${name}Map, st, major * texel, minor * texel );
