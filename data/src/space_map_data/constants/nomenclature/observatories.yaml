@@ -6868,14 +6868,15 @@
   name: Potsdam Great Refractor
   type: telescope
   qid: Q1548928
-  lat: 52.37964
-  lon: 13.06428
+  lat: 52.379708
+  lon: 13.064228
   country: DE
   kind: optical
   aperture_m: 0.8
   first_light: "1899-08-26"
   ended: "1968"
   sources:
+    position: set by hand
     aperture_m: "https://en.wikipedia.org/wiki/Potsdam_Great_Refractor"
 - slug: kosma
   name: KOSMA
