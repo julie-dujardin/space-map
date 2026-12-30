@@ -7427,3 +7427,13 @@ LOFAR = Structures(
     fitted=True,
     domes=True,
 )
+
+ESTEC = Structures(
+    lidar="AHN5",
+    area=(Box.of_tiles(14, 16785, 3438, 16787, 3440),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16781, 3435, 16791, 3442),
+    flights=(Flight(2025, day="2025-03-21"),),
+    fitted=True,
+    domes=True,
+)

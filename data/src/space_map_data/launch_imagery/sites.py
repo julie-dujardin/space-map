@@ -43,6 +43,7 @@ from .structures.config import (
     EFFELSBERG,
     EISCAT_KIRUNA,
     ESRANGE,
+    ESTEC,
     GEO600,
     GODDARD_GEOPHYSICAL_OBSERVATORY,
     GORNERGRAT,
@@ -1794,6 +1795,13 @@ _WITHOUT_PAD = (
         _ortho_hr(2025, ("Q1",)),
         LOFAR,
         host="westerbork",
+    ),
+    ImagerySite(
+        "estec",
+        "ESTEC",
+        ((4.4196, 52.2191),),
+        _ortho_hr(2025, ("Q1",)),
+        ESTEC,
     ),
 )
 
