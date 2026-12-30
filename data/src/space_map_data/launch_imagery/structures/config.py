@@ -7920,3 +7920,68 @@ HIGASHI_HIROSHIMA = Structures(
     ),
     gsi=True,
 )
+
+NISHI_HARIMA = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 28607, 5000, 28615, 5007),
+    flights=(
+        Flight(
+            2020,
+            # Nobody says the day: red leaves among green ones, and the shadows.
+            day="2020-11-12",
+            leans=(
+                ("9f000841-798c-4df1-b27e-704d49bfd768", 0, 0),
+                ("fe39b43f-09ff-4831-a322-fede8ec4b76a", 0, 0),
+            ),
+            # The sun at 00:45 UTC there.
+            shadows=((134.3356, 35.0254, -0.971, 1.45),),
+        ),
+    ),
+    # Its outline is 5 m off and has half of the dome.
+    traced=(
+        (
+            "9f000841-798c-4df1-b27e-704d49bfd768",
+            (
+                (134.335382, 35.025412),
+                (134.335453, 35.025412),
+                (134.335453, 35.02548),
+                (134.335673, 35.02548),
+                (134.335673, 35.025412),
+                (134.335741, 35.025412),
+                (134.335741, 35.02529),
+                (134.335631, 35.02529),
+                (134.335637, 35.02522),
+                (134.335615, 35.025175),
+                (134.33556, 35.025157),
+                (134.335505, 35.025175),
+                (134.335483, 35.02522),
+                (134.335489, 35.02529),
+                (134.335382, 35.02529),
+            ),
+        ),
+    ),
+    moved=(("fe39b43f-09ff-4831-a322-fede8ec4b76a", 0.9, -1.1),),
+    # Their heights are from their shadows.
+    radomes=(
+        # The Nayuta telescope.
+        Radome(
+            "9f000841-798c-4df1-b27e-704d49bfd768",
+            (134.33556, 35.02522),
+            across=14.6,
+            top=19.3,
+            roof=11,
+            wall=1,
+        ),
+        # The telescope of 60 cm.
+        Radome(
+            "fe39b43f-09ff-4831-a322-fede8ec4b76a",
+            (134.335865, 35.025721),
+            across=7,
+            top=15.5,
+            roof=7,
+            wall=5,
+        ),
+    ),
+    gsi=True,
+)

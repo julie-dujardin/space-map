@@ -92,6 +92,7 @@ from .structures.config import (
     MOUNT_WILSON,
     NANCAY,
     NICE_OBSERVATORY,
+    NISHI_HARIMA,
     NOEMA,
     OAK_RIDGE,
     ONDREJOV,
@@ -1921,6 +1922,13 @@ _WITHOUT_PAD = (
         ((132.77696, 34.37769),),
         _gsi(2023, ("Q2",)),
         HIGASHI_HIROSHIMA,
+    ),
+    ImagerySite(
+        "nishi-harima",
+        "Nishi-Harima Astronomical Observatory",
+        ((134.33561, 35.02539),),
+        _gsi(2020, ("Q4",)),
+        NISHI_HARIMA,
     ),
 )
 
