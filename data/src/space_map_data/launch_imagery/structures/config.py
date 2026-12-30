@@ -2653,6 +2653,16 @@ USNO_FLAGSTAFF = Structures(
             cost=0.7,
         ),
     ),
+    # Newer than the lidar: its size is that of the photo.
+    radomes=(
+        Radome(
+            "682c4fa0-636d-47bb-a1f5-220f130a40fd",
+            (-111.738376, 35.184367),
+            across=9,
+            top=8,
+            roof=3.5,
+        ),
+    ),
     unmapped_domes=(
         ("Strand dome", -111.740636, 35.184056, 20),
         ("East dome", -111.738223, 35.18436, 7.1),
