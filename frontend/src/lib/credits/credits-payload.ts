@@ -9,6 +9,39 @@ import type { LayerFields } from '#lib/fetch/surface-maps.ts';
 import type { CreditWork } from './credit-works';
 import type { CreditFields } from './imagery-layers';
 
+/** A spacecraft, or a constellation of them, whose observations a work is made from. */
+export interface ObserverRef {
+	/** The global name of its page; `Credits.names` has the others, by `primary_id`. */
+	name: string;
+	primary_type: 'object' | 'group';
+	primary_id: string;
+	instrument?: string;
+	/** One input among others that are not spacecraft. */
+	partial?: boolean;
+}
+
+/** What the app holds from one spacecraft or constellation. */
+export interface SpacecraftCredit extends Pick<
+	ObserverRef,
+	'name' | 'primary_type' | 'primary_id'
+> {
+	works: Array<{
+		title: string;
+		url: string;
+		kind: 'map' | 'catalogue' | 'data';
+		body_id?: string;
+		/** The instrument layer that a map is, which its title leaves out. */
+		layer?: Pick<LayerFields, 'kind' | 'name'>;
+		instrument?: string;
+		partial?: boolean;
+	}>;
+	discoveries?: Array<{
+		kind: 'comet' | 'exoplanet';
+		count: number;
+		group: { primary_type: 'group'; primary_id: string };
+	}>;
+}
+
 /** One credited work behind a body's imagery. The layer it belongs to is the
  *  array it sits in — `textures`, `rings`, … — matching `export/credits.py`. */
 export interface BodyCredit {
@@ -22,12 +55,14 @@ export interface BodyCredit {
 	/** The works of a layer made from several, which the other fields join. */
 	credits?: CreditWork[];
 	description?: string;
-	/** Surface and height maps only: the tile pyramid's own credit. */
-	tiles?: CreditFields;
+	/** Surface and height maps only: the tile pyramid's own credit, with its
+	 *  spacecraft where its source is another than the map's. */
+	tiles?: CreditFields & { observers?: ObserverRef[] };
 	/** An artist's picture of a body no camera has resolved. */
 	artist_impression?: boolean;
 	/** The map it is, where the reader can choose it in place of the body's own. */
 	layer?: Pick<LayerFields, 'kind' | 'name'>;
+	observers?: ObserverRef[];
 }
 
 /**
@@ -60,6 +95,7 @@ export interface SkyboxCredit {
 	license?: string;
 	attribution?: string;
 	description?: string;
+	observers?: ObserverRef[];
 }
 
 /** Entry in the orbital-credits section; `id` matches `global.ephemeris_source`. */
@@ -135,11 +171,13 @@ export const REFERENCE_SECTIONS = [
 ] as const satisfies readonly { key: ReferenceSection; label: () => string }[];
 
 export interface Credits extends Partial<Record<ReferenceSection, Reference[]>> {
-	/** Language → system `id` or `body_id` → its name in that language, where
+	/** Language → system `id`, `body_id` or `primary_id` → its name in that language, where
 	 *  it differs from the global one. Optional: the app can deploy before the
 	 *  export that writes it, and then the global names show. */
 	names?: Record<string, Record<string, string>>;
 	systems: SystemGroup[];
+	/** Absent from older exports. */
+	spacecraft?: SpacecraftCredit[];
 	ephemeris_archives: EphemerisArchive[];
 	models?: ModelCatalog[];
 	model_contributors?: ModelContributor[];

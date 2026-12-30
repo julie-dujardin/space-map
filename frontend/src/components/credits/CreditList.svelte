@@ -11,10 +11,12 @@
 		REFERENCE_SECTIONS,
 		type BodyCredit,
 		type Credits,
+		type ObserverRef,
 		type Reference,
 		type ReferenceSection
 	} from '#lib/credits/credits-payload.ts';
 	import { censusCredits, referenceRows } from '#lib/credits/star-sources.ts';
+	import { observerHref, observersBySource } from '#lib/credits/observers.ts';
 	import { objectCount } from '#lib/about/object-sources.ts';
 	import type { ObjectKind } from '#lib/about/data-payload.ts';
 	import { creditSources, creditWorks, type CreditSource } from '#lib/credits/credit-works.ts';
@@ -57,6 +59,7 @@
 		sources: CreditSource[];
 		license?: string;
 		attribution?: string;
+		observers?: ObserverRef[];
 	}
 
 	interface ImagerySystem {
@@ -126,7 +129,8 @@
 						),
 						sources: creditSources(creditWorks(credit)),
 						license: credit.license,
-						attribution: credit.attribution
+						attribution: credit.attribution,
+						observers: credit.observers
 					});
 				}
 			}
@@ -134,6 +138,8 @@
 		}
 		return out;
 	});
+
+	const catalogueObservers = $derived(observersBySource(credits));
 
 	// The galaxy catalogues have their own section, as in the scene's credits.
 	const catalogues = $derived(stars.filter((credit) => credit.kind === 'catalogue'));
@@ -223,10 +229,28 @@
 						{#if credit.attribution}
 							<div class="text-xs text-muted-foreground mt-0.5">{credit.attribution}</div>
 						{/if}
+						{@render observed(catalogueObservers.get(credit.source))}
 					</li>
 				{/each}
 			</ul>
 		</section>
+	{/if}
+{/snippet}
+
+{#snippet observed(observers: readonly ObserverRef[] | undefined)}
+	{#if observers?.length}
+		<div class="text-xs text-muted-foreground mt-0.5">
+			{observers.every((observer) => observer.partial)
+				? m.credits_with_observations_by()
+				: m.credits_observed_by()}
+			{#each observers as observer, i (observer.primary_id)}
+				{@const name = named(observer.primary_id, observer.name)}
+				{i ? ', ' : ''}<a
+					href={observerHref(observer, name)}
+					class="hover:text-foreground underline underline-offset-2"><bdi>{name}</bdi></a
+				>{#if observer.instrument}&nbsp;({observer.instrument}){/if}
+			{/each}
+		</div>
 	{/if}
 {/snippet}
 
@@ -468,6 +492,7 @@
 								{#if r.attribution}
 									<div class="text-xs text-muted-foreground mt-0.5">{r.attribution}</div>
 								{/if}
+								{@render observed(r.observers)}
 							</li>
 						{/each}
 					</ul>
@@ -483,6 +508,7 @@
 							{#if credits.skybox.attribution}
 								<div class="text-xs text-muted-foreground mt-0.5">{credits.skybox.attribution}</div>
 							{/if}
+							{@render observed(credits.skybox.observers)}
 						</li>
 					</ul>
 				{/if}

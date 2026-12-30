@@ -2711,6 +2711,8 @@
 	"credits_source_code": "קוד מקור — AGPL-3.0",
 	"credits_third_party_licences": "רישיונות תוכנה של צד שלישי",
 	"credits_object_count": "עצמים: {count}",
+	"credits_observed_by": "תצפיות:",
+	"credits_with_observations_by": "כולל תצפיות של:",
 	"wikipedia_license_notice": "הטקסט עובד מתוך Wikipedia, תחת",
 	"model_provenance_missions": "מודל צורה תלת-ממדי ממשימת חלל",
 	"model_provenance_radar": "מודל צורה תלת-ממדי מרדאר קרקעי",

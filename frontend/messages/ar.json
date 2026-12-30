@@ -3103,6 +3103,8 @@
 	"credits_source_code": "الشيفرة المصدرية — ‎AGPL-3.0‎",
 	"credits_third_party_licences": "تراخيص برمجيات الجهات الخارجية",
 	"credits_object_count": "الأجسام: {count}",
+	"credits_observed_by": "الرصد:",
+	"credits_with_observations_by": "يشمل رصد:",
 	"wikipedia_license_notice": "نص مقتبس من ويكيبيديا، بموجب",
 	"model_provenance_missions": "نموذج شكل ثلاثي الأبعاد من مهمة فضائية",
 	"model_provenance_radar": "نموذج شكل ثلاثي الأبعاد من رادار أرضي",

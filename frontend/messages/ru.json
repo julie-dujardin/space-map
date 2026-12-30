@@ -3033,6 +3033,8 @@
 	"credits_source_code": "Исходный код — AGPL-3.0",
 	"credits_third_party_licences": "Лицензии стороннего программного обеспечения",
 	"credits_object_count": "объектов: {count}",
+	"credits_observed_by": "Наблюдения:",
+	"credits_with_observations_by": "С наблюдениями:",
 	"wikipedia_license_notice": "Текст адаптирован из Википедии, под лицензией",
 	"model_provenance_missions": "3D-модель формы по данным космической миссии",
 	"model_provenance_radar": "3D-модель формы по данным наземного радара",

@@ -3197,6 +3197,8 @@
 	"credits_source_code": "Source code — AGPL-3.0",
 	"credits_third_party_licences": "Third-party software licences",
 	"credits_object_count": "objects: {count}",
+	"credits_observed_by": "Observed by:",
+	"credits_with_observations_by": "With observations by:",
 	"wikipedia_license_notice": "Text adapted from Wikipedia, under",
 	"model_provenance_missions": "3D shape model from a spacecraft mission",
 	"model_provenance_radar": "3D shape model from Earth-based radar",

@@ -794,6 +794,8 @@
 	"credits_source_code": "Code source — AGPL-3.0",
 	"credits_third_party_licences": "Licences des logiciels tiers",
 	"credits_object_count": "objets : {count}",
+	"credits_observed_by": "Observations :",
+	"credits_with_observations_by": "Avec des observations de :",
 	"distance_from_sun": "Distance solaire",
 	"distance_from_body": "Distance à {name}",
 	"group_moons_per_planet": "Lunes par planète",
