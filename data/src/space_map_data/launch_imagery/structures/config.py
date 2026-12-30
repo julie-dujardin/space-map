@@ -5509,6 +5509,223 @@ def _vlba_dish(
     return _VlbaDish((model,), (*stood, Stood(0, *axis, across=36, height=32)))
 
 
+_PIE_TOWN_25M = _vlba_dish(
+    (-108.119164, 34.301005),
+    {2024: (39, 0), 2022: (20, 2), 2020: (74, 55), 2018: (317, 33)},
+)
+
+VLBA_PIE_TOWN = Structures(
+    lidar="NM_SouthCentral_B10_2018",
+    area=None,
+    mapped=Box.of_tiles(14, 6540, 5067, 6544, 5071),
+    flights=(
+        Flight(
+            2024,
+            Seams("2024_New_Mexico_Image_Dates", _NEW_MEXICO),
+            height_km=6,
+            off_km=0.8,
+        ),
+        Flight(
+            2022,
+            Seams("Seamlines_NM35_2022", _NEW_MEXICO),
+            height_km=5,
+            off_km=0.3,
+            cost=0.3,
+        ),
+        Flight(
+            2020,
+            Seams("2020_New_Mexico_Image_Dates", _NEW_MEXICO),
+            height_km=5,
+            cost=0.5,
+        ),
+        Flight(
+            2018,
+            Seams("NewMexico2018Seamlines", _NEW_MEXICO),
+            height_km=4.5,
+            cost=0.6,
+        ),
+    ),
+    models=_PIE_TOWN_25M.models,
+    stood=_PIE_TOWN_25M.stood,
+    fitted=True,
+    hilly=True,
+)
+
+_LOS_ALAMOS_25M = _vlba_dish(
+    (-106.245592, 35.775121),
+    {2024: (220, 14), 2022: (42, 3), 2020: (124, 29), 2018: (53, 25)},
+)
+
+VLBA_LOS_ALAMOS = Structures(
+    lidar="NM_NorthCentral_B2_2016",
+    area=None,
+    mapped=Box.of_tiles(14, 6709, 4932, 6717, 4939),
+    flights=(
+        Flight(
+            2024,
+            Seams("2024_New_Mexico_Image_Dates", _NEW_MEXICO),
+            height_km=7,
+            off_km=0.4,
+        ),
+        Flight(
+            2022,
+            Seams("Seamlines_NM35_2022", _NEW_MEXICO),
+            height_km=8.5,
+            cost=0.3,
+        ),
+        Flight(
+            2020,
+            Seams("2020_New_Mexico_Image_Dates", _NEW_MEXICO),
+            height_km=5.5,
+            off_km=0.4,
+            cost=0.5,
+        ),
+        Flight(
+            2018, Seams("NewMexico2018Seamlines", _NEW_MEXICO), height_km=4, cost=0.6
+        ),
+    ),
+    bare=(
+        "3bc35fd5-9f5f-420f-ad46-bd38301eaea0",  # the dish, which turns
+    ),
+    models=_LOS_ALAMOS_25M.models,
+    stood=_LOS_ALAMOS_25M.stood,
+    fitted=True,
+    hilly=True,
+)
+
+_FORT_DAVIS_25M = _vlba_dish(
+    (-103.944824, 30.635025),
+    {2024: (105, 42), 2020: (298, 17), 2022: (309, 24)},
+)
+
+VLBA_FORT_DAVIS = Structures(
+    lidar="TX_WestTexas_B7_2018",
+    area=None,
+    mapped=Box.of_tiles(14, 6918, 5400, 6926, 5407),
+    flights=(
+        Flight(
+            2024,
+            Seams("2024_Texas_Image_Dates", _TEXAS),
+            height_km=5,
+            off_km=0.2,
+        ),
+        Flight(
+            2020,
+            Seams("Seamlines_tx48_2020", _TEXAS),
+            height_km=3.5,
+            cost=0.3,
+        ),
+        Flight(
+            2022,
+            Seams("Texas_2022_Image_Dates", _TEXAS, layer=1),
+            height_km=5.5,
+            cost=0.5,
+        ),
+        Flight(
+            2018,
+            Seams("TX_2018Seamlines", _TEXAS),
+            height_km=7,
+            off_km=-0.5,
+            cost=0.7,
+        ),
+    ),
+    models=_FORT_DAVIS_25M.models,
+    stood=(
+        *_FORT_DAVIS_25M.stood,
+        Stood(2018, -103.944824, 30.635025, across=27, height=30),
+    ),
+    fitted=True,
+    hilly=True,
+)
+
+_BREWSTER_25M = _vlba_dish(
+    (-119.683266, 48.131226),
+    {2023: (36, 29), 2021: (39, 0), 2017: (171, 27)},
+)
+
+VLBA_BREWSTER = Structures(
+    lidar="WA_NorthCentral_2_2021",
+    area=None,
+    mapped=Box.of_tiles(14, 5485, 3807, 5494, 3814),
+    flights=(
+        Flight(2023, Seams("2023_Washington_Image_Dates", _CALIFORNIA), height_km=6),
+        Flight(2021, Seams("Seamlines_WA53_2021", _CALIFORNIA), height_km=6),
+        Flight(
+            2017,
+            Seams("WA2017_Seamlines", _CALIFORNIA),
+            height_km=6,
+            off_km=-0.8,
+        ),
+    ),
+    models=_BREWSTER_25M.models,
+    stood=_BREWSTER_25M.stood,
+    fitted=True,
+    hilly=True,
+)
+
+_NORTH_LIBERTY_25M = _vlba_dish(
+    (-91.574135, 41.771413),
+    {2023: (163, 49), 2025: (218, 43), 2021: (225, 51), 2019: (45, 5)},
+)
+
+VLBA_NORTH_LIBERTY = Structures(
+    lidar="IA_Eastern_1_2019",
+    area=None,
+    mapped=Box.of_tiles(14, 8044, 4386, 8052, 4393),
+    flights=(
+        Flight(
+            2023,
+            Seams("2023_Iowa_Image_Dates", _TEXAS),
+            height_km=10,
+            off_km=-0.4,
+        ),
+        Flight(2025, Seams("2025_Iowa_Image_Dates", _TEXAS), height_km=7.5),
+        Flight(
+            2021,
+            Seams("Seamlines_IA19_2021", _TEXAS),
+            height_km=6.5,
+            off_km=0.6,
+        ),
+        Flight(
+            2019,
+            Seams("IA_Seamlines2019", _TEXAS),
+            height_km=7,
+            off_km=0.6,
+        ),
+    ),
+    bare=(
+        "f6cfbb1f-6033-4a8c-8cb9-fe4409f5e4ed",  # the dish, which turns
+    ),
+    models=_NORTH_LIBERTY_25M.models,
+    stood=_NORTH_LIBERTY_25M.stood,
+    tree_m=34,
+    fitted=True,
+    hilly=True,
+)
+
+_ST_CROIX_25M = _vlba_dish((-64.583628, 17.756582), {2022: (120, 1)})
+
+VLBA_ST_CROIX = Structures(
+    lidar="USGS_LPC_PR_PRVI_VI_B2_2018",
+    area=None,
+    mapped=Box.of_tiles(14, 10501, 6572, 10509, 6579),
+    flights=(
+        Flight(
+            2022,
+            day="2022-01-29",
+            # The sun at 9:03 there.
+            shadows=((-64.583628, 17.756582, -1.63, 1.02),),
+        ),
+    ),
+    bare=(
+        "29602f3a-d923-4750-bbeb-14a4db338037",  # the dish, which turns
+    ),
+    models=_ST_CROIX_25M.models,
+    stood=_ST_CROIX_25M.stood,
+    fitted=True,
+    hilly=True,
+)
+
 # Millstone Hill: where the dish of 46 m stands in the photo and its axis, the middle
 # of the fixed dish, and the axes of the radar and of a small dish.
 _MILLSTONE_46M, _MILLSTONE_46M_AXIS = (
