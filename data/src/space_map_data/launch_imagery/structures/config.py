@@ -5242,3 +5242,88 @@ HAYSTACK = Structures(
     fitted=True,
     hilly=True,
 )
+
+OAK_RIDGE = Structures(
+    lidar="MA_CentralEastern_1_2021",
+    area=None,
+    mapped=Box.of_tiles(14, 9866, 4319, 9874, 4326),
+    flights=(
+        Flight(
+            2023,
+            Seams("2023_Massachusetts_Image_Dates", "America/New_York"),
+            height_km=5,
+        ),
+        Flight(
+            2025,
+            Seams("2025_Massachusetts_Image_Dates", "America/New_York"),
+            height_km=9,
+            off_km=1.2,
+        ),
+        Flight(
+            2021,
+            Seams("Seamlines_MA25_2021", "America/New_York"),
+            height_km=6.5,
+            off_km=0.4,
+        ),
+        Flight(
+            2018,
+            Seams("Massachusetts2018Seamlines", "UTC"),
+            height_km=5,
+        ),
+    ),
+    bare=(
+        "8c5868a3-9788-44a9-bd3b-fc82babc28cc",  # grass in the photo and the lidar
+        "db71ac8a-b715-422a-8209-14eb98a77375",  # the same
+    ),
+    cones=(
+        # The Wyeth reflector of 1.5 m turns with its round house, whose roof is flat.
+        Cone(
+            "Oak Ridge 1.5 m",
+            (-71.5576547, 42.5053619),
+            sides=24,
+            foot=17.5,
+            top=17.5,
+            start=11.6,
+            height=11.7,
+        ),
+    ),
+    unmapped_domes=(
+        ("Oak Ridge 1.5 m", -71.5576547, 42.5053619, 17.5),
+        ("Oak Ridge, small dome", -71.5577496, 42.5057721, 6.5),
+    ),
+    unmapped_buildings=(
+        (
+            "Oak Ridge, house of the small dome",
+            (
+                (-71.5577900, 42.5057461),
+                (-71.5577023, 42.5057461),
+                (-71.5577023, 42.5058081),
+                (-71.5577900, 42.5058081),
+            ),
+        ),
+    ),
+    traced=(
+        (
+            "d1e88e49-c05f-496c-9d38-c754f8466fe7",
+            (
+                (-71.5577705, 42.5054443),
+                (-71.5575451, 42.5054443),
+                (-71.5575451, 42.5054012),
+                (-71.5574513, 42.5054012),
+                (-71.5574513, 42.5053248),
+                (-71.5575451, 42.5053248),
+                (-71.5575451, 42.5052799),
+                (-71.5577705, 42.5052799),
+            ),
+        ),
+    ),
+    # Three buildings by the domes with crowns over them.
+    wooded=(
+        Box.over(16, -71.55675, 42.50493, -71.55668, 42.50498),
+        Box.over(16, -71.55659, 42.50563, -71.55651, 42.50568),
+        Box.over(16, -71.55801, 42.50583, -71.55793, 42.50588),
+    ),
+    tree_m=38,
+    fitted=True,
+    hilly=True,
+)

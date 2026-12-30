@@ -61,6 +61,7 @@ from .structures.config import (
     MOUNT_LEMMON,
     MOUNT_STROMLO,
     MOUNT_WILSON,
+    OAK_RIDGE,
     ONDREJOV,
     ONSALA,
     PALOMAR,
@@ -1360,6 +1361,14 @@ _WITHOUT_PAD = (
         _naip(2023, 16, 0.3, ("Q3",)),
         HAYSTACK,
         host="vlba-hancock",
+    ),
+    ImagerySite(
+        "oak-ridge",
+        "Oak Ridge Observatory",
+        ((-71.5578, 42.50536),),
+        _naip(2023, 16, 0.3, ("Q3",)),
+        OAK_RIDGE,
+        host="haystack",
     ),
 )
 
