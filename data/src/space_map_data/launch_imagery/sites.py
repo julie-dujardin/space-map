@@ -115,6 +115,7 @@ from .structures.config import (
     VLBA_PIE_TOWN,
     VLBA_ST_CROIX,
     WALLOPS,
+    WEILHEIM_RAISTING,
     WENDELSTEIN,
     WETTZELL,
     WHIPPLE,
@@ -1737,6 +1738,16 @@ _WITHOUT_PAD = (
         ((12.87743, 49.14503),),
         _bavaria(2026, ("Q2",)),
         WETTZELL,
+    ),
+    ImagerySite(
+        "weilheim-raisting",
+        "Weilheim and Raisting ground stations",
+        (
+            (11.0841, 47.8812),
+            (11.1158, 47.9022),
+        ),
+        _bavaria(2024, ("Q3",)),
+        WEILHEIM_RAISTING,
     ),
 )
 
