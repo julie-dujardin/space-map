@@ -1,9 +1,9 @@
 """Photos and point clouds in files of a square, most of a kilometre: those of
 swisstopo, of the states of Germany, of the Netherlands, of Estonia, of Latvia, of
-Sweden, of Czechia, of Canada and of the Australian Capital Territory, and squares of the
-height models of Canada, Austria, France, Czechia, Andalusia, Catalonia and some states
-of Germany. Each of those states has a host of its own: one more is an entry in
-``PHOTOS`` and one in ``CLOUDS``."""
+Sweden, of Denmark, of Czechia, of Canada and of the Australian Capital Territory, and
+squares of the height models of Canada, Austria, France, Denmark, Czechia, Andalusia,
+Catalonia and some states of Germany. Each of those states has a host of its own: one
+more is an entry in ``PHOTOS`` and one in ``CLOUDS``."""
 
 import json
 import re
@@ -21,6 +21,7 @@ from .sites import (
     BAVARIA,
     BRANDENBURG,
     CUZK,
+    GEODANMARK,
     HAMBURG,
     HESSE,
     LANTMATERIET,
@@ -77,6 +78,7 @@ _ONTARIO_FOREST = (
 _MAARUUM = "https://geoportaal.maaruum.ee/index.php?lang_id=2&page_id=662"
 _LGIA = "https://s3.storage.pub.lvdc.gov.lv/lgia-opendata"
 _LANTMATERIET = "https://api.lantmateriet.se/stac-{}/v1/search"
+_DATAFORDELER = "https://api.datafordeler.dk/FileDownloads"
 _CUZK = "https://openzu.cuzk.gov.cz/opendata"
 # What the ČÚZK says of its products, a layer for each.
 _CUZK_INDEX = "https://ags.cuzk.gov.cz/arcgis/rest/services/Metadata/MapServer"
@@ -244,7 +246,8 @@ def _paired(
         for links in (surface, ground)
     )
     for square in above.keys() & below.keys():
-        yield f"{above[square]}|{below[square]}#{square}"
+        links = (place[square].partition("#")[0] for place in (above, below))
+        yield f"{'|'.join(links)}#{square}"
 
 
 def _bucket(project: str, client: httpx.Client, _bounds: Bounds) -> Iterator[str]:
@@ -368,6 +371,25 @@ def _czechia(
         yield f"{_CUZK}/{link.format(f'{2 * x}_{2 * y}', *years)}"
 
 
+def _danish(dataset: str, client: httpx.Client, bounds: Bounds) -> Iterator[str]:
+    """The files of a ``dataset`` of Datafordeleren, with their names after a #: two
+    data sets can have the same."""
+    corners = ("minx", "miny", "maxx", "maxy")
+    edges = map(int, transform_bounds("EPSG:4326", _UTM_32, *bounds))
+    query = {"datasetname": dataset, **dict(zip(corners, edges, strict=True))}
+    page = pages = 1
+    while page <= pages:
+        asked = httpx.QueryParams({**query, "pageNumber": page})
+        url = f"{_DATAFORDELER}/GetAvailableRasterFileDownloads?{asked}"
+        found = json.loads(fetched(client, url))
+        for file in found["availableFileDownloads"]:
+            # It lists all that it has where it does not know a parameter.
+            if file["dataSetName"] != dataset:
+                raise DownloadError(f"{url} listed {file['dataSetName']}")
+            yield f"{_DATAFORDELER}/GetRasterFile?Id={file['id']}#{file['fileName']}"
+        page, pages = page + 1, found["paginationMetadata"]["totalPages"]
+
+
 def _by_hand(_client: httpx.Client, _bounds: Bounds) -> Iterator[str]:
     """None: a captcha guards the files."""
     raise DownloadError("a site has to say which files a person saved")
@@ -394,7 +416,7 @@ _EST97, _SHEET = "EPSG:3301", 5000
 _LKS92 = "EPSG:3059"
 _SWEREF = "EPSG:3006"
 _SQUARE = r"(?P<east>\d+)[-_](?P<north>\d+)"
-_PLACE = re.compile(rf"(?<=_32_){_SQUARE}(?=.*\.tif$)").search
+_PLACE = re.compile(rf"((?<=_32_)(?=.*\.tif$)|(?<=_1km_)){_SQUARE}").search
 _AHN_SQUARE = r"C_(?P<east>\d+)000_(?P<north>\d+)000"
 PHOTOS = {
     SWISSIMAGE: Product(
@@ -462,6 +484,11 @@ PHOTOS = {
         step=2,
         bare=True,
     ),
+    GEODANMARK: Product(
+        _UTM_32,
+        r"(?P<year>\d{4})_1km_(?P<north>\d+)_(?P<east>\d+)\.tif",
+        partial(_danish, "GeoDKO12,5cm"),
+    ),
     **{
         name: Product(
             _SWEREF,
@@ -484,8 +511,8 @@ REDIAM, ICGC = "rediam_2020", "icgc_2021_2023"
 LIDAR_HD, LIDAR_HD_REUNION = "LHD_FXX", "LHD_REU"
 _EDITION = r"(?P<east>\d+)_(?P<north>\d+)_\d{4}-\d\d-\d\d$"
 # The heights are over the sea, as those of the USGS: LN02, DHHN2016, NAP, EH2000,
-# LAS-2000,5, AHD, Bpv, RH 2000, DHHN92 in Thuringia, EVRF2000 in Austria, CGVD2013 in
-# Canada, IGN69 in France, REUN89 on La Réunion and EGM2008 in Spain.
+# LAS-2000,5, AHD, Bpv, RH 2000, DVR90, DHHN92 in Thuringia, EVRF2000 in Austria,
+# CGVD2013 in Canada, IGN69 in France, REUN89 on La Réunion and EGM2008 in Spain.
 CLOUDS = {
     "swisssurface3d": Product(
         _LV95,
@@ -567,6 +594,13 @@ CLOUDS = {
         partial(_stac, _LANTMATERIET.format("hojd"), r"/sls/.*\.copc\.laz$"),
         side=2500,
         step=25,
+    ),
+    # The service of the points answers with a 503.
+    "dhm_dk": Product(
+        _UTM_32,
+        r"(?P<north>\d+)_(?P<east>\d+)$",
+        partial(_paired, partial(_danish, "Overflade"), partial(_danish, "Terraen")),
+        models=("DHM/Overflade", "DHM/Terræn"),
     ),
     act.DATASET: Product(
         act.CRS_1994,

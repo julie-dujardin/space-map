@@ -201,6 +201,12 @@ _LIDARS = {
         "Laserdata Nedladdning, skog, {date}, ©Lantmäteriet, CC BY 4.0. Edited by "
         "Space Map.",
     ),
+    "dhm_dk": _lidar(
+        "Klimadatastyrelsen",
+        "https://dmikg.dk/om-dmi-kort-og-grunddata/vilkaar-og-priser",
+        "CC BY 4.0",
+        "Klimadatastyrelsen, Danmarks Højdemodel, CC BY 4.0. Edited by Space Map.",
+    ),
     "dmpok_cz": _lidar(
         "ČÚZK",
         "https://geoportal.cuzk.gov.cz/",

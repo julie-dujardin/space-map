@@ -146,6 +146,7 @@ MAARUUM, _ESTONIAN_INFRARED = "maaruum-ortofoto", 2024
 LGIA = "lgia-ortofoto-6"
 GUGIK = "ortofoto-pl"
 CUZK = "ortofoto-cz"
+GEODANMARK = "geodanmark-ortofoto"
 # With the ground size of its pixels: the wide one is for where few people live.
 LANTMATERIET = {"ortofoto-se-16": 0.16, "ortofoto-se-40": 0.4}
 DGT, TUSCANY = "dgt-ortofotos", "toscana-ofc"
@@ -580,6 +581,23 @@ def _lantmateriet(
         # The terms ask for the name of the product and a word on changes.
         attribution=f"Imagery: Ortofoto Nedladdning, {year}, ©Lantmäteriet, CC BY 4.0. "
         "Edited by Space Map.",
+    )
+
+
+def _geodanmark(year: int, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=GEODANMARK,
+        year=year,
+        level=16,
+        metres=0.125,
+        seasons=seasons,
+        # The terms ask for a link to them.
+        source="https://www.geodanmark.dk/home/vejledninger/vilkaar-for-data-anvendelse/",
+        organisation="GeoDanmark",
+        license="CC BY 4.0",
+        # The name as the terms write it.
+        attribution=f"Imagery: @geodanmark, Ortofoto forår, {year}, CC BY 4.0. Edited by "
+        "Space Map.",
     )
 
 

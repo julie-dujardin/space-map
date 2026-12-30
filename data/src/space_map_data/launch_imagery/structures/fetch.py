@@ -29,25 +29,54 @@ _LIST = 1 << 18
 _LOGINS = {
     "dl1.lantmateriet.se": ("LANTMATERIET_IDENTITY", "LANTMATERIET_PASSWORD"),
 }
+# Those with a key in the query, with its parameter and its variable.
+_KEYS = {"api.datafordeler.dk": ("apikey", "DATAFORDELER_API_KEY")}
 # The header before the data of a file, without its name and what follows that.
 _HEADER = struct.Struct("<8xH16xHH")
 
 
+class _KeyedURL(httpx.URL):
+    """One whose key is only in what goes to the host: httpx has the URL of a request in
+    its log and its errors."""
+
+    def __init__(self, url: httpx.URL, key: bytes) -> None:
+        super().__init__(url)
+        self._key = key
+
+    @property
+    def raw_path(self) -> bytes:
+        path = super().raw_path
+        return path + (b"&" if b"?" in path else b"?") + self._key
+
+
+class _Key(httpx.Auth):
+    def __init__(self, parameter: str, value: str) -> None:
+        self.value = value.encode()
+        self._sent = str(httpx.QueryParams({parameter: value})).encode()
+
+    def auth_flow(
+        self, request: httpx.Request
+    ) -> Generator[httpx.Request, httpx.Response]:
+        request.url = _KeyedURL(request.url, self._sent)
+        yield request
+
+
 def needs_login(url: str) -> bool:
-    return httpx.URL(url).host in _LOGINS
+    return httpx.URL(url).host in _LOGINS | _KEYS
 
 
-def _login(url: str) -> httpx.BasicAuth | None:
+def _login(url: str) -> httpx.Auth | None:
     """What a request for ``url`` is sent with. httpx drops it where another host, or one
     without encryption, takes over."""
     if not needs_login(url):
         return None
     if not url.startswith("https:"):
         raise DownloadError(f"{url} would send a login without encryption")
-    names = _LOGINS[httpx.URL(url).host]
+    host = httpx.URL(url).host
+    parameter, *names = _KEYS.get(host, ("", *_LOGINS.get(host, ())))
     if not all(parts := [os.environ.get(name, "") for name in names]):
         raise DownloadError(f"{'/'.join(names)} not set")
-    return httpx.BasicAuth(*parts)
+    return _Key(parameter, *parts) if parameter else httpx.BasicAuth(*parts)
 
 
 def fetched(
@@ -62,22 +91,33 @@ def fetched(
         return _member(client, url)
     headers = {"Range": f"bytes={span[0]}-{span[1] - 1}"} if span else {}
     login = _login(url)
+    key = login.value if isinstance(login, _Key) else b""
     reason = ""
     pause = 0.0
     for _ in range(_ATTEMPTS):
         time.sleep(pause)
         pause = float(_RETRY)
         try:
-            response = client.get(url, headers=headers, timeout=wait, auth=login)
+            response = client.get(
+                url,
+                headers=headers,
+                timeout=wait,
+                auth=login,
+                follow_redirects=client.follow_redirects and not key,
+            )
         except httpx.TransportError as error:
             reason = type(error).__name__
         else:
             rest = transient_wait(response, _RETRY)
             if rest is None:
+                # The other place can have the key in its link.
+                if key and response.is_redirect:
+                    raise DownloadError(f"{url} is at another place")
                 response.raise_for_status()
                 if span and len(response.content) != span[1] - span[0]:
                     raise DownloadError(f"{url} did not send only {span}")
-                return response.content
+                # Datafordeleren has the key in the links of some answers.
+                return response.content.replace(key, b"") if key else response.content
             reason, pause = f"HTTP {response.status_code}", min(rest, _LONGEST)
     raise DownloadError(f"{url} did not answer: {reason}")
 

@@ -32,6 +32,7 @@
 - Czechia has files of 2 km in zip archives, without near infrared.
 - Sweden has files of 2.5 km, or of 5 km where few people live, with near infrared,
   behind a login.
+- Denmark has files of a square kilometre, with near infrared, that need a key.
 """
 
 import io
@@ -483,7 +484,7 @@ def _kilometres(photo: Photo, client: httpx.Client, ground: Box) -> Files:
             with one:
                 if link.endswith((".jp2", ".jpg")):
                     found = [_decoded(whole(link), photo, tile, link)]
-                elif product.apart or ".zip" in link:
+                elif product.apart or ".zip" in link or needs_login(link):
                     found = [kept.file(str(part)) for part in found]
             yield (found[0], found[1]) if len(found) == 2 else found[0]
 
@@ -603,8 +604,11 @@ class _Kept:
     def _opened(self, link: str) -> Generator[Callable[[str], IO[bytes]]]:
         """What opens the file at ``link`` with some ending."""
         if ".zip" not in link or "!" in link:
-            stem = link.partition("#")[0].removesuffix(".tif")
-            yield lambda ending: io.BytesIO(fetched(self._client, stem + ending))
+            link = link.partition("#")[0]
+            yield lambda ending: io.BytesIO(
+                # Some hosts have no names in their links.
+                fetched(self._client, re.sub(r"\.tif$", ending, link))
+            )
             return
         with zipfile.ZipFile(io.BytesIO(fetched(self._client, link))) as files:
             names = {Path(name).suffix: name for name in files.namelist()}
