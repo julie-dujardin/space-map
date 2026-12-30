@@ -81,6 +81,7 @@ from .structures.config import (
     MAUNAKEA,
     MCDONALD,
     MEUDON_OBSERVATORY,
+    MITAKA,
     MONT_MEGANTIC,
     MOREHEAD_21M,
     MOUNT_GRAHAM,
@@ -1888,6 +1889,20 @@ _WITHOUT_PAD = (
         ((170.46412, -43.98519), (170.46397, -43.98717)),
         _linz("mackenzie", 2021, 0.3, ("Q1",), "Environment Canterbury"),
         MOUNT_JOHN,
+    ),
+    ImagerySite(
+        "mitaka",
+        "NAOJ Mitaka Campus",
+        (
+            (139.53769, 35.67546),
+            # The dish of 6 m, the solar tower and TAMA 300.
+            (139.53567, 35.67471),
+            (139.53671, 35.67334),
+            (139.53617, 35.67661),
+        ),
+        _gsi(2019, ("Q4",)),
+        MITAKA,
+        near_km=0.8,
     ),
 )
 

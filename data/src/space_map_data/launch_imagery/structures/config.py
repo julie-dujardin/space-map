@@ -7787,3 +7787,49 @@ MOUNT_JOHN = Structures(
     hilly=True,
     domes=True,
 )
+
+_MITAKA_DISH = _dishes("Mitaka", 2019, 0, (((139.535675, 35.67471), 6, 5.5, 195, 50),))
+
+MITAKA = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 29080, 4941, 29089, 4948),
+    flights=(
+        Flight(
+            2019,
+            # Nobody says the day: the shadows of two tall buildings do, to a week.
+            day="2019-10-13",
+            leans=(
+                ("2b806827-d378-44b8-ac4c-2fa265f7b362", -0.12, 0.02),
+                ("c33ebeea-d8ff-4bcf-ae48-3a0c25cc7b40", -0.12, 0.02),
+            ),
+            # The sun at 04:35 UTC there.
+            shadows=((139.537, 35.6746, 0.857, 0.988),),
+        ),
+    ),
+    radomes=(
+        # The refractor of 65 cm, as high as the map has it.
+        Radome(
+            "da6c0ea0-e7ed-4b83-8984-118214e498b9",
+            (139.536759, 35.674272),
+            across=14.6,
+            top=18.4,
+            roof=9,
+            wall=2,
+        ),
+        # As high over the roof as its shadow is long.
+        Radome(
+            "c33ebeea-d8ff-4bcf-ae48-3a0c25cc7b40",
+            (139.536589, 35.675941),
+            across=9,
+            top=20.9,
+            roof=14.2,
+            wall=2,
+        ),
+    ),
+    cones=_MITAKA_DISH.cones,
+    models=_MITAKA_DISH.models,
+    stood=_MITAKA_DISH.stood,
+    unmapped_domes=_MITAKA_DISH.feet,
+    gsi=True,
+)
