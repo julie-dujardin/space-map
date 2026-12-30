@@ -6939,3 +6939,21 @@ TELESCOPE_ARRAY = Structures(
     fitted=True,
     hilly=True,
 )
+
+PARIS_OBSERVATORY = Structures(
+    lidar="LHD_FXX",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16595, 3745, 16598, 3748),
+    flights=(Flight(2024, day="2024-08-22"),),
+    unmapped_domes=(
+        ("Paris Observatory, Arago dome", 2.336775, 48.83637, 12.5),
+        ("Paris Observatory, middle dome", 2.336524, 48.836519, 5.1),
+        ("Paris Observatory, dome of the offices", 2.335314, 48.834998, 6),
+        ("Paris Observatory, north twin", 2.335971, 48.835624, 6.1),
+        ("Paris Observatory, south twin", 2.336108, 48.835555, 6.1),
+    ),
+    bdtopo=True,
+    fitted=True,
+    domes=True,
+)

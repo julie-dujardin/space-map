@@ -82,6 +82,7 @@ from .structures.config import (
     ONSALA,
     PALOMAR,
     PARI,
+    PARIS_OBSERVATORY,
     PIC_DU_MIDI,
     ROQUE_DE_LOS_MUCHACHOS,
     SAUVERNY,
@@ -1676,6 +1677,14 @@ _WITHOUT_PAD = (
         _naip(2024, 16, 0.6, ("Q3",)),
         TELESCOPE_ARRAY,
         near_km=0.6,
+    ),
+    ImagerySite(
+        "paris-observatory",
+        "Paris Observatory",
+        ((2.3364, 48.8362),),
+        _bd_ortho(2024, ("Q3",)),
+        PARIS_OBSERVATORY,
+        near_km=0.5,
     ),
 )
 
