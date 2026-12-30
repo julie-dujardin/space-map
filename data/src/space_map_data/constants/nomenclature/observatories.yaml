@@ -3315,8 +3315,8 @@
     - slug: arago-telescope
       name: Arago Telescope
       qid: Q78478594
-      lat: 48.83639
-      lon: 2.33689
+      lat: 48.83637
+      lon: 2.336775
       kind: optical
       aperture_m: 0.38
     - slug: paris-coude-equatorial
