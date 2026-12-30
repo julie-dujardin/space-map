@@ -6167,3 +6167,47 @@ PARI = Structures(
     fitted=True,
     hilly=True,
 )
+
+_MOREHEAD = (((-83.4388703, 38.1918785), 21.3, 14.6, 0, 0),)
+_MOREHEAD_DISH = _dishes("Morehead", 2024, 0, _MOREHEAD)
+_MOREHEAD_SMALL = -83.438658, 38.191343
+
+MOREHEAD_21M = Structures(
+    lidar="KY_FullState",
+    area=None,
+    mapped=Box.of_tiles(14, 8785, 4712, 8793, 4719),
+    flights=(
+        Flight(2024, Seams("2024_Kentucky_Image_Dates", _VIRGINIA), height_km=10),
+        Flight(2022, Seams("Seamlines_ky21_2022", _VIRGINIA), height_km=4.5),
+        Flight(2020, Seams("2020_Kentucky_Image_Dates", _VIRGINIA), height_km=9),
+        Flight(
+            2018,
+            Seams("Kentucky2018Seamlines", _VIRGINIA),
+            height_km=6,
+            off_km=1.2,
+        ),
+    ),
+    cones=_MOREHEAD_DISH.cones,
+    models=(
+        *_MOREHEAD_DISH.models,
+        # Newer than the lidar. Its mount is lower than NASA's.
+        Model(
+            _DSN_34M,
+            *_MOREHEAD_SMALL,
+            height=None,
+            heading=0,
+            scale=13.2 / 34,
+            raised=-4,
+        ),
+    ),
+    stood=(
+        *_MOREHEAD_DISH.stood,
+        *_in_other_years(_MOREHEAD, {2022: ((0, 0),), 2020: ((0, 0),)}),
+        Stood(2018, *_MOREHEAD[0][0], across=26, height=27),
+        Stood(2024, *_MOREHEAD_SMALL, across=15, height=8),
+    ),
+    unmapped_domes=_MOREHEAD_DISH.feet,
+    tree_m=39,
+    fitted=True,
+    hilly=True,
+)

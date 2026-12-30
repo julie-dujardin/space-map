@@ -60,6 +60,7 @@ from .structures.config import (
     MAUNAKEA,
     MCDONALD,
     MONT_MEGANTIC,
+    MOREHEAD_21M,
     MOUNT_GRAHAM,
     MOUNT_LEMMON,
     MOUNT_STROMLO,
@@ -1499,6 +1500,13 @@ _WITHOUT_PAD = (
         ((-82.87192, 35.20012),),
         _naip(2025, 16, 0.3, ("Q4",)),
         PARI,
+    ),
+    ImagerySite(
+        "morehead-21m",
+        "Morehead State University 21 m Antenna",
+        ((-83.43887, 38.19188),),
+        _naip(2024, 16, 0.6, ("Q3",)),
+        MOREHEAD_21M,
     ),
 )
 
