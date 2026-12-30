@@ -70,6 +70,7 @@ from .structures.config import (
     ONSALA,
     PALOMAR,
     PARI,
+    PIC_DU_MIDI,
     ROQUE_DE_LOS_MUCHACHOS,
     SAUVERNY,
     SNOLAB,
@@ -1515,6 +1516,17 @@ _WITHOUT_PAD = (
         ((-106.60854, 32.50074),),
         _naip(2024, 16, 0.3, ("Q2",)),
         WHITE_SANDS_GROUND_TERMINAL,
+    ),
+    ImagerySite(
+        "pic-du-midi",
+        "Pic du Midi Observatory",
+        (
+            # The domes, then the Bernard Lyot.
+            (0.14166, 42.93668),
+            (0.14065, 42.9373),
+        ),
+        _bd_ortho(2025, ("Q2",)),
+        PIC_DU_MIDI,
     ),
 )
 

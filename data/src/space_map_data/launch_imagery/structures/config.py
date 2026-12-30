@@ -6255,3 +6255,35 @@ WHITE_SANDS_GROUND_TERMINAL = Structures(
     unmapped_domes=_WHITE_SANDS_DISHES.feet,
     fitted=True,
 )
+
+PIC_DU_MIDI = Structures(
+    lidar="LHD_FXX",
+    area=(Box.of_tiles(14, 16395, 4282, 16397, 4284),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16392, 4280, 16401, 4287),
+    flights=(
+        Flight(
+            2025,
+            day="2025-06-18",
+            # Its buildings do not say it.
+            leans=(
+                ("BATIMENT0000002275163770", -0.01, 0.01),  # Bernard Lyot
+                ("BATIMENT0000000042397053", 0.04, 0.05),
+                ("BATIMENT0000000042397051", 0.04, 0.02),
+            ),
+            # The sun at 17:00 UTC there.
+            shadows=((0.1416, 42.9367, 1.983, -0.285),),
+        ),
+    ),
+    unmapped_domes=(
+        ("Pic du Midi, west dome", 0.141589, 42.936654, 8.3),
+        ("Pic du Midi, dome by the wall", 0.14175, 42.936675, 5),
+        ("Pic du Midi, dome by the hall", 0.141681, 42.936562, 4.8),
+        ("Pic du Midi, middle dome", 0.142344, 42.936398, 5.4),
+        ("Pic du Midi, south dome", 0.142624, 42.936249, 7.8),
+    ),
+    bdtopo=True,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
