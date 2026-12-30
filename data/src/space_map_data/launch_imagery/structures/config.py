@@ -6789,3 +6789,35 @@ ALLEGHENY = Structures(
     fitted=True,
     hilly=True,
 )
+
+HARVARD_COLLEGE_OBSERVATORY = Structures(
+    lidar="MA_CentralEastern_1_2021",
+    area=None,
+    mapped=Box.of_tiles(14, 9908, 4332, 9911, 4336),
+    flights=(
+        Flight(
+            2023,
+            Seams("2023_Massachusetts_Image_Dates", _VIRGINIA),
+            height_km=4.5,
+            off_km=-0.2,
+        ),
+        Flight(
+            2025,
+            Seams("2025_Massachusetts_Image_Dates", _VIRGINIA),
+            height_km=9,
+            off_km=-0.2,
+        ),
+        Flight(2021, Seams("Seamlines_MA25_2021", _VIRGINIA), height_km=8, off_km=0.4),
+        Flight(
+            2018, Seams("Massachusetts2018Seamlines", "UTC"), height_km=4.5, off_km=0.2
+        ),
+    ),
+    unmapped_domes=(
+        ("Harvard Great Refractor", -71.128363, 42.381467, 9.6),
+        ("Harvard, south dome", -71.128042, 42.381364, 4.3),
+        ("CfA 1.2 m", -71.128533, 42.381669, 4.8),
+    ),
+    # A hut under a crown.
+    wooded=(Box.over(16, -71.12845, 42.38122, -71.12835, 42.38126),),
+    fitted=True,
+)

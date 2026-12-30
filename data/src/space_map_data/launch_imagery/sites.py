@@ -44,6 +44,7 @@ from .structures.config import (
     GORNERGRAT,
     GREEN_BANK,
     HALEAKALA,
+    HARVARD_COLLEGE_OBSERVATORY,
     HAUTE_PROVENCE,
     HAYSTACK,
     HONEYSUCKLE_CREEK,
@@ -1630,6 +1631,15 @@ _WITHOUT_PAD = (
         _naip(2022, 16, 0.6, ("Q2",)),
         ALLEGHENY,
         near_km=0.7,
+    ),
+    ImagerySite(
+        "harvard-college-observatory",
+        "Harvard College Observatory",
+        ((-71.12837, 42.38146),),
+        _naip(2023, 16, 0.3, ("Q3",)),
+        HARVARD_COLLEGE_OBSERVATORY,
+        host="haystack",
+        near_km=0.6,
     ),
 )
 
