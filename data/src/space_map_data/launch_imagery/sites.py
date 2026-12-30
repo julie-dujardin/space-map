@@ -97,6 +97,7 @@ from .structures.config import (
     VLBA_ST_CROIX,
     WALLOPS,
     WHIPPLE,
+    WHITE_SANDS_GROUND_TERMINAL,
     YEBES,
     YERKES,
     ZIMMERWALD,
@@ -1507,6 +1508,13 @@ _WITHOUT_PAD = (
         ((-83.43887, 38.19188),),
         _naip(2024, 16, 0.6, ("Q3",)),
         MOREHEAD_21M,
+    ),
+    ImagerySite(
+        "white-sands-ground-terminal",
+        "White Sands Ground Terminal",
+        ((-106.60854, 32.50074),),
+        _naip(2024, 16, 0.3, ("Q2",)),
+        WHITE_SANDS_GROUND_TERMINAL,
     ),
 )
 

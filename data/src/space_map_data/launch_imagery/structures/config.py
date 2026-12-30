@@ -6211,3 +6211,47 @@ MOREHEAD_21M = Structures(
     fitted=True,
     hilly=True,
 )
+
+# From north to south.
+_WHITE_SANDS = (
+    ((-106.608537, 32.501014), 18.3, 12.3, 248, 83),
+    ((-106.608546, 32.500737), 18.3, 12.3, 95, 65),
+    ((-106.608541, 32.500463), 18.3, 12.3, 0, 0),
+    ((-106.608545, 32.500271), 10.6, 8, 0, 0),
+    ((-106.608554, 32.499503), 18.3, 13.8, 0, 0),
+)
+_WHITE_SANDS_DISHES = _dishes("White Sands", 2024, 2018, _WHITE_SANDS)
+
+WHITE_SANDS_GROUND_TERMINAL = Structures(
+    lidar="NM_SouthCentral_B6_2018",
+    area=None,
+    mapped=Box.of_tiles(14, 6676, 5230, 6684, 5237),
+    flights=(
+        Flight(2024, Seams("2024_New_Mexico_Image_Dates", _NEW_MEXICO), height_km=6.5),
+        Flight(2022, Seams("Seamlines_NM35_2022", _NEW_MEXICO), height_km=7),
+        Flight(2020, Seams("2020_New_Mexico_Image_Dates", _NEW_MEXICO), height_km=7),
+        Flight(2019, Seams("NewMexico2018Seamlines", _TEXAS), height_km=5.5),
+    ),
+    bare=(
+        # Four of the dishes, which turn.
+        "6eaea7f9-f64e-400f-95da-71348745b3a6",
+        "51243711-37d5-44b2-8884-420bb3939598",
+        "1130bc03-6f93-45ec-b4a1-33fa50f5e53f",
+        "e7de5125-d652-47d5-8d1b-fe1729b76401",
+    ),
+    cones=_WHITE_SANDS_DISHES.cones,
+    models=_WHITE_SANDS_DISHES.models,
+    stood=(
+        *_WHITE_SANDS_DISHES.stood,
+        *_in_other_years(
+            _WHITE_SANDS,
+            {
+                2022: ((90, 5), (90, 62), (130, 50), (130, 50), (180, 60)),
+                2020: ((255, 75), (88, 80), (118, 88), (265, 78), (165, 60)),
+                2019: ((258, 88), (100, 65), (258, 88), (250, 85), (180, 32)),
+            },
+        ),
+    ),
+    unmapped_domes=_WHITE_SANDS_DISHES.feet,
+    fitted=True,
+)
