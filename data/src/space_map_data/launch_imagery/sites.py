@@ -24,6 +24,7 @@ from .cap import NorthCap, SouthCap
 from .grid import CAP_LAT, DEGREE_M, TILE, Box, shrunk
 from .structures.config import (
     ALGONQUIN,
+    ALLEGHENY,
     ALLEN_TELESCOPE_ARRAY,
     ANDERSON_MESA,
     APACHE_POINT,
@@ -1621,6 +1622,14 @@ _WITHOUT_PAD = (
         _naip(2025, 16, 0.6, ("Q2",)),
         LIGO_LIVINGSTON,
         near_km=1.2,
+    ),
+    ImagerySite(
+        "allegheny",
+        "Allegheny Observatory",
+        ((-80.0208, 40.4825),),
+        _naip(2022, 16, 0.6, ("Q2",)),
+        ALLEGHENY,
+        near_km=0.7,
     ),
 )
 

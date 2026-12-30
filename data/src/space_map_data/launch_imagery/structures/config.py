@@ -6771,3 +6771,21 @@ LIGO_LIVINGSTON = Structures(
     tree_m=34,
     fitted=True,
 )
+
+ALLEGHENY = Structures(
+    lidar="PA_WesternPA_2_2019",
+    area=None,
+    mapped=Box.of_tiles(14, 9098, 4505, 9102, 4508),
+    flights=(
+        Flight(2022, Seams("Seamlines_pa42_2022", _VIRGINIA), height_km=5.5),
+        Flight(2019, Seams("PA_Seamlines2019", _VIRGINIA), height_km=8),
+        Flight(2017, Seams("PA2017_Seamlines", "UTC"), height_km=6),
+    ),
+    unmapped_domes=(
+        ("Allegheny, Thaw refractor", -80.020843, 40.48253, 18.6),
+        ("Allegheny, north dome", -80.020475, 40.482715, 10),
+        ("Allegheny, south dome", -80.020464, 40.482477, 8.2),
+    ),
+    fitted=True,
+    hilly=True,
+)
