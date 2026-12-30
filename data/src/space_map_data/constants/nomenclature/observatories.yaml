@@ -1490,22 +1490,24 @@
     - slug: westford-radio-telescope
       name: Westford Radio Telescope
       qid: Q30572272
-      lat: 42.6133
-      lon: -71.4938
+      lat: 42.61294
+      lon: -71.49379
       kind: radio
       aperture_m: 18.3
       sources:
-        position: OpenStreetMap
+        position: set by hand
 - slug: oak-ridge
   name: Oak Ridge Observatory
   type: observatory
   qid: Q132144
-  lat: 42.505
-  lon: -71.5583
+  lat: 42.50536
+  lon: -71.55766
   country: US
   opened: 1933
   mpc_code: "801"
   mpc_sites: [Harvard, Oak Ridge]
+  sources:
+    position: set by hand
 - slug: harvard-college-observatory
   name: Harvard College Observatory
   type: observatory
