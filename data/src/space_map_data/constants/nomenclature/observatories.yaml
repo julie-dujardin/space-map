@@ -4325,10 +4325,12 @@
   name: Kiruna Station
   type: ground-station
   qid: Q4349991
-  lat: 67.8572
-  lon: 20.9644
+  lat: 67.85712
+  lon: 20.96433
   country: SE
   operators: [Q3270281, Q697711]
+  sources:
+    position: set by hand
 - slug: uraniborg
   name: Uraniborg
   type: observatory
