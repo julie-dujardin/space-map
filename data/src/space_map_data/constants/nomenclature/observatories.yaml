@@ -837,18 +837,20 @@
     - slug: large-binocular-telescope
       name: Large Binocular Telescope
       qid: Q845304
-      lat: 32.70131
-      lon: -109.88906
+      lat: 32.70143
+      lon: -109.88921
       kind: optical
       light: [visible, infrared]
       aperture_m: 8.4
       first_light: "2005-10-12"
       mpc_code: G83
+      sources:
+        position: set by hand
     - slug: vatt
       name: Vatican Advanced Technology Telescope
       qid: Q1818791
-      lat: 32.7013
-      lon: -109.892
+      lat: 32.70124
+      lon: -109.89204
       kind: optical
       light: [visible, infrared]
       aperture_m: 1.83
@@ -856,6 +858,7 @@
       mpc_code: "290"
       operators: [Q591923]
       sources:
+        position: set by hand
         first_light: "https://en.wikipedia.org/wiki/Vatican_Advanced_Technology_Telescope"
 - slug: whipple
   name: Fred Lawrence Whipple Observatory
@@ -1004,11 +1007,13 @@
     - slug: clark-telescope
       name: Alvan Clark Telescope
       qid: Q138657651
-      lat: 35.20222
-      lon: -111.66389
+      lat: 35.20232
+      lon: -111.66402
       kind: optical
       aperture_m: 0.61
       operators: [Q138656842]
+      sources:
+        position: set by hand
     - slug: pluto-discovery-telescope
       name: Pluto Discovery Telescope
       qid: Q138657156
@@ -1040,8 +1045,8 @@
   name: Lowell Discovery Telescope
   type: telescope
   qid: Q1383460
-  lat: 34.7444
-  lon: -111.422
+  lat: 34.74439
+  lon: -111.42233
   country: US
   kind: optical
   light: [visible, infrared]
@@ -1049,6 +1054,8 @@
   first_light: "2012-04"
   mpc_code: G37
   operators: [Q138656842]
+  sources:
+    position: set by hand
 - slug: usno-flagstaff
   name: United States Naval Observatory Flagstaff Station
   type: observatory
@@ -1142,22 +1149,22 @@
     - slug: mro-2-4m
       name: Magdalena Ridge 2.4 m Telescope
       qid: Q32426750
-      lat: 33.98491
-      lon: -107.18918
+      lat: 33.98487
+      lon: -107.18935
       kind: optical
       aperture_m: 2.4
       sources:
-        position: OpenStreetMap
+        position: set by hand
     - slug: mroi
       name: Magdalena Ridge Observatory Interferometer
       qid: Q32427199
-      lat: 33.97834
-      lon: -107.18542
+      lat: 33.97828
+      lon: -107.1856
       kind: optical
       light: [visible, infrared]
       aperture_m: 1.4
       sources:
-        position: OpenStreetMap
+        position: set by hand
         aperture_m: "https://en.wikipedia.org/wiki/Magdalena_Ridge_Observatory"
 - slug: vla
   name: Karl G. Jansky Very Large Array
@@ -1182,11 +1189,13 @@
   name: Lincoln Laboratory Experimental Test Site
   type: observatory
   qid: Q23789293
-  lat: 33.81778
-  lon: -106.65889
+  lat: 33.81787
+  lon: -106.65945
   country: US
   mpc_code: "704"
   mpc_sites: [Socorro]
+  sources:
+    position: set by hand
 - slug: white-sands-ground-terminal
   name: White Sands Ground Terminal
   type: ground-station
@@ -1539,13 +1548,15 @@
   name: United States Naval Observatory
   type: observatory
   qid: Q11700
-  lat: 38.92139
-  lon: -77.06694
+  lat: 38.92096
+  lon: -77.06703
   country: US
   opened: 1893
   mpc_code: "786"
   mpc_sites: [Washington]
   mpc_sites_since: 1893
+  sources:
+    position: set by hand
 - slug: goddard-geophysical-observatory
   name: Goddard Geophysical and Astronomical Observatory
   type: observatory
@@ -1685,11 +1696,12 @@
     - slug: algonquin-11m
       name: Algonquin 11 m Telescope
       qid: Q26306594
-      lat: 45.9555
-      lon: -78.073
+      lat: 45.95557
+      lon: -78.07013
       kind: radio
       aperture_m: 11
       sources:
+        position: set by hand
         aperture_m: the name
 - slug: david-dunlap
   name: David Dunlap Observatory
@@ -2651,11 +2663,13 @@
     - slug: isaac-newton-telescope
       name: Isaac Newton Telescope
       qid: Q3129922
-      lat: 28.76222
-      lon: -17.8775
+      lat: 28.76211
+      lon: -17.87764
       kind: optical
       aperture_m: 2.54
       operators: [Q6076864]
+      sources:
+        position: set by hand
     - slug: liverpool-telescope
       name: Liverpool Telescope
       qid: Q6658589
@@ -2809,12 +2823,13 @@
     - slug: master-iac
       name: MASTER-IAC Telescope
       qid: Q111601775
-      lat: 28.298
-      lon: -16.51
+      lat: 28.29868
+      lon: -16.51061
       kind: optical
       aperture_m: 0.4
       mpc_code: Z22
       sources:
+        position: set by hand
         mpc_code: "https://data.minorplanetcenter.net/api/obscodes"
     - slug: vacuum-newton-telescope
       name: Vacuum Newton Telescope
@@ -2891,11 +2906,13 @@
     - slug: calar-alto-3-5m
       name: Calar Alto 3.5 m Telescope
       qid: Q123915746
-      lat: 37.22314
-      lon: -2.54619
+      lat: 37.22086
+      lon: -2.54679
       kind: optical
       light: [visible, infrared]
       aperture_m: 3.5
+      sources:
+        position: set by hand
     - slug: calar-alto-2-2m
       name: Calar Alto 2.2 m Telescope
       qid: Q123915625
@@ -2940,40 +2957,47 @@
     - slug: iram-30m
       name: IRAM 30 m Telescope
       qid: Q139994
-      lat: 37.06616
-      lon: -3.39272
+      lat: 37.06605
+      lon: -3.39263
       kind: radio
       light: [millimetre]
       aperture_m: 30
       operators: [Q921803]
+      sources:
+        position: set by hand
 - slug: yebes
   name: Yebes Observatory
   type: observatory
   qid: Q5761035
-  lat: 40.52521
-  lon: -3.08873
+  lat: 40.52468
+  lon: -3.08685
   country: ES
   opened: 1970
   mpc_code: "491"
   mpc_sites: [Yebes]
+  sources:
+    position: set by hand
   telescopes:
     - slug: yebes-40m
       name: Yebes 40 m Radio Telescope
       qid: Q5653888
-      lat: 40.52521
-      lon: -3.08873
+      lat: 40.52468
+      lon: -3.08685
       kind: radio
       light: [millimetre, radio]
       aperture_m: 40
       operators: [Q3137513]
+      sources:
+        position: set by hand
     - slug: yebes-14m
       name: Yebes 14 m Radio Telescope
       qid: Q30303516
-      lat: 40.52346
-      lon: -3.08848
+      lat: 40.52416
+      lon: -3.08942
       kind: radio
       aperture_m: 14
       sources:
+        position: set by hand
         aperture_m: the name
 - slug: madrid-deep-space
   name: Madrid Deep Space Communications Complex
@@ -3039,11 +3063,13 @@
   name: Cebreros Station
   type: ground-station
   qid: Q2889659
-  lat: 40.4528
-  lon: -4.3676
+  lat: 40.45269
+  lon: -4.36755
   country: ES
   opened: 2005
   operators: [Q697711]
+  sources:
+    position: set by hand
 - slug: villafranca
   name: European Space Astronomy Centre
   type: ground-station
@@ -3082,11 +3108,13 @@
   name: Montsec Astronomical Observatory
   type: observatory
   qid: Q126893
-  lat: 42.0519
-  lon: 0.72964
+  lat: 42.05166
+  lon: 0.72966
   country: ES
   opened: 2008
   mpc_code: C65
+  sources:
+    position: set by hand
 - slug: maspalomas
   name: Maspalomas Station
   type: ground-station
@@ -3942,11 +3970,13 @@
   name: Einstein Tower
   type: telescope
   qid: Q321789
-  lat: 52.37889
-  lon: 13.06361
+  lat: 52.37886
+  lon: 13.06386
   country: DE
   kind: solar
   operators: [Q662864]
+  sources:
+    position: set by hand
 - slug: wendelstein
   name: Wendelstein Observatory
   type: observatory
@@ -3959,9 +3989,11 @@
     - slug: fraunhofer-telescope
       name: Fraunhofer Telescope
       qid: Q1452056
-      lat: 47.7036
-      lon: 12.0121
+      lat: 47.70355
+      lon: 12.01245
       kind: optical
+      sources:
+        position: set by hand
 - slug: weilheim
   name: Weilheim Ground Station
   type: ground-station
@@ -3982,11 +4014,13 @@
   name: GEO600
   type: telescope
   qid: Q697906
-  lat: 52.2469
-  lon: 9.80833
+  lat: 52.24506
+  lon: 9.80739
   country: DE
   kind: gravitational-wave
   operators: [Q6458663]
+  sources:
+    position: set by hand
 - slug: sphinx
   name: Sphinx Observatory
   type: observatory
@@ -4090,11 +4124,13 @@
     - slug: ondrejov-radio-telescope
       name: Ondřejov Radio Telescope
       qid: Q30334246
-      lat: 49.91337
-      lon: 14.76264
+      lat: 49.91333
+      lon: 14.78258
       kind: radio
       aperture_m: 10
       operators: [Q374686]
+      sources:
+        position: set by hand
     - slug: sst-1m
       name: SST-1M
       qid: Q137216450
@@ -4243,20 +4279,23 @@
     - slug: onsala-25m
       name: Onsala 25 m Telescope
       qid: Q26308553
-      lat: 57.39299
-      lon: 11.9179
+      lat: 57.3931
+      lon: 11.91778
       kind: radio
       aperture_m: 25
       sources:
+        position: set by hand
         aperture_m: the name
     - slug: onsala-20m
       name: Onsala 20 m Telescope
       qid: Q26308509
-      lat: 57.39578
-      lon: 11.92648
+      lat: 57.39583
+      lon: 11.92635
       kind: radio
       light: [millimetre, radio]
       aperture_m: 20
+      sources:
+        position: set by hand
     - slug: onsala-lofar
       name: Onsala LOFAR Station
       qid: Q26308607
@@ -4273,7 +4312,7 @@
   name: Esrange
   type: ground-station
   qid: Q1368518
-  lat: 67.8802
+  lat: 67.8793
   lon: 21.062
   country: SE
   opened: 1964
@@ -4855,11 +4894,12 @@
     - slug: mount-stromlo-74-inch
       name: Mount Stromlo 74-inch Reflector
       qid: Q124247902
-      lat: -35.32028
-      lon: 149.00694
+      lat: -35.31907
+      lon: 149.00888
       kind: optical
       aperture_m: 1.88
       sources:
+        position: set by hand
         aperture_m: the name
 - slug: canberra-deep-space
   name: Canberra Deep Space Communication Complex
@@ -5164,18 +5204,22 @@
     - slug: warkworth-12m
       name: Warkworth 12 m Radio Telescope
       qid: Q7969484
-      lat: -36.43315
-      lon: 174.66238
+      lat: -36.4348
+      lon: 174.6632
       kind: radio
       aperture_m: 12.1
+      sources:
+        position: set by hand
 - slug: awarua
   name: Awarua Satellite Ground Station
   type: ground-station
   qid: Q4829919
-  lat: -46.53
-  lon: 168.38
+  lat: -46.5289
+  lon: 168.3811
   country: NZ
   operators: [Q125581754]
+  sources:
+    position: set by hand
 - slug: south-pole
   name: Amundsen–Scott South Pole Station
   type: observatory
@@ -5606,12 +5650,13 @@
     - slug: nayuta-telescope
       name: Nayuta Telescope
       qid: Q123915648
-      lat: 35.02539
-      lon: 134.33561
+      lat: 35.02523
+      lon: 134.33556
       kind: optical
       light: [visible, infrared]
       aperture_m: 2
       sources:
+        position: set by hand
         aperture_m: the name
 - slug: hida
   name: Hida Observatory
