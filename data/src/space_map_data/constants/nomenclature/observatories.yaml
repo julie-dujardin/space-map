@@ -1200,9 +1200,11 @@
   name: White Sands Ground Terminal
   type: ground-station
   qid: Q138949242
-  lat: 32.5007
-  lon: -106.6086
+  lat: 32.50074
+  lon: -106.60854
   country: US
+  sources:
+    position: set by hand
 - slug: ligo-hanford
   name: LIGO Hanford Observatory
   type: telescope
@@ -1578,8 +1580,8 @@
 - slug: morehead-21m
   name: Morehead State University 21 m Antenna
   type: ground-station
-  lat: 38.192
-  lon: -83.4388
+  lat: 38.19188
+  lon: -83.43887
   country: US
   sources:
     position: set by hand
