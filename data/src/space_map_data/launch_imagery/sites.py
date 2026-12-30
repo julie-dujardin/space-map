@@ -115,6 +115,7 @@ from .structures.config import (
     VLBA_PIE_TOWN,
     VLBA_ST_CROIX,
     WALLOPS,
+    WENDELSTEIN,
     WHIPPLE,
     WHITE_SANDS_GROUND_TERMINAL,
     YEBES,
@@ -1721,6 +1722,13 @@ _WITHOUT_PAD = (
         ((55.40974, -21.19904),),
         _bd_ortho(2025, ("Q3",)),
         LES_MAKES,
+    ),
+    ImagerySite(
+        "wendelstein",
+        "Wendelstein Observatory",
+        ((12.0121, 47.7036),),
+        _bavaria(2024, ("Q2",)),
+        WENDELSTEIN,
     ),
 )
 

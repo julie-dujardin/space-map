@@ -7097,3 +7097,28 @@ LES_MAKES = Structures(
     hilly=True,
     domes=True,
 )
+
+
+WENDELSTEIN = Structures(
+    lidar="laser_by",
+    area=(Box.of_tiles(14, 17476, 3848, 17478, 3850),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17472, 3846, 17482, 3853),
+    flights=(
+        Flight(
+            2024,
+            day="2024-06-18",
+            # The sun at 07:45 UTC there: the ridge is too steep to say it.
+            shadows=((12.0125, 47.7036, -1.074, 0.223),),
+        ),
+    ),
+    # The great dome and the next, whose outlines are off.
+    moved=(
+        ("574773cc-3836-4a8c-bf65-1a762dd21756", -0.4, -2, 8),
+        ("ae3980d1-8188-40bf-a675-40edcc4c5dd3", -0.2, -2.3, 6),
+    ),
+    unmapped_domes=(("Wendelstein, small dome", 12.012733, 47.703607, 3.1),),
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
