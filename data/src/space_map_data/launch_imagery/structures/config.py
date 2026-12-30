@@ -6299,3 +6299,23 @@ HAUTE_PROVENCE = Structures(
     hilly=True,
     domes=True,
 )
+
+NANCAY = Structures(
+    lidar="LHD_FXX",
+    area=(Box.of_tiles(14, 16582, 3878, 16585, 3881),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 16579, 3875, 16588, 3883),
+    flights=(
+        Flight(
+            2023,
+            day="2023-07-19",
+            # The sun at 08:30 UTC there.
+            shadows=((2.1972, 47.3708, -1.126, 0.281),),
+        ),
+    ),
+    # The mirror that tilts: the lidar has only pieces of it.
+    bare=("4e8175ad-d73c-4f0c-be5e-629eef5e3314",),
+    bdtopo=True,
+    fitted=True,
+    domes=True,
+)

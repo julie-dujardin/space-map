@@ -66,6 +66,7 @@ from .structures.config import (
     MOUNT_LEMMON,
     MOUNT_STROMLO,
     MOUNT_WILSON,
+    NANCAY,
     OAK_RIDGE,
     ONDREJOV,
     ONSALA,
@@ -1540,6 +1541,20 @@ _WITHOUT_PAD = (
         ),
         _bd_ortho(2024, ("Q3",)),
         HAUTE_PROVENCE,
+    ),
+    ImagerySite(
+        "nancay",
+        "Nançay Radio Observatory",
+        (
+            # The radio telescope, the heliograph, NenuFAR, the decameter array, EMBRACE.
+            (2.19722, 47.37083),
+            (2.19533, 47.38146),
+            (2.19336, 47.37594),
+            (2.19322, 47.38049),
+            (2.19936, 47.38201),
+        ),
+        _bd_ortho(2023, ("Q3",)),
+        NANCAY,
     ),
 )
 
