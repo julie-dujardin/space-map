@@ -7726,3 +7726,45 @@ AWARUA = Structures(
     fitted=True,
     domes=True,
 )
+
+# As the lidar has them: they stand alike in the photo.
+_WARKWORTH_DISHES = _dishes(
+    "Warkworth",
+    2024,
+    0,
+    (
+        ((174.66295, -36.433132), 31, 18.1, 0, 6),
+        ((174.663267, -36.434813), 12.3, 6.5, 90, 10),
+    ),
+)
+
+WARKWORTH = Structures(
+    lidar="NZ24_Auckland2",
+    area=(Box.of_tiles(14, 32281, 11507, 32283, 11509),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 32278, 11504, 32286, 11511),
+    flights=(
+        Flight(
+            2024,
+            # Between 1 February 2024 and 6 March 2025: the sun stood as high as it
+            # does then, or late in November.
+            day="2025-01-15",
+            # Of their rims, from the lidar to the photo.
+            leans=(
+                ("Warkworth, foot 1", 0.18, -0.07),
+                ("Warkworth, foot 2", 0.15, 0.1),
+            ),
+            # The sun at 21:25 UTC of the day before there.
+            shadows=((174.663, -36.434, -0.92, -0.125),),
+        ),
+    ),
+    # The dish of 30 m.
+    bare=("b9066277-a610-42d7-a8e3-15b70f6ec6c7",),
+    cones=_WARKWORTH_DISHES.cones,
+    models=_WARKWORTH_DISHES.models,
+    stood=_WARKWORTH_DISHES.stood,
+    unmapped_domes=_WARKWORTH_DISHES.feet,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)

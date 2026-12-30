@@ -128,6 +128,7 @@ from .structures.config import (
     VLBA_PIE_TOWN,
     VLBA_ST_CROIX,
     WALLOPS,
+    WARKWORTH,
     WEILHEIM_RAISTING,
     WENDELSTEIN,
     WESTERBORK,
@@ -1870,6 +1871,14 @@ _WITHOUT_PAD = (
         ((168.3805, -46.5285),),
         _linz("invercargill", 2022, 0.1, ("Q1",), "Invercargill City Council"),
         AWARUA,
+    ),
+    ImagerySite(
+        "warkworth",
+        "Warkworth Radio Astronomical Observatory",
+        # The dish of 30 m.
+        ((174.66295, -36.43313),),
+        _linz("auckland", 2024, 0.075, ("Q1",), "Auckland Council"),
+        WARKWORTH,
     ),
 )
 
