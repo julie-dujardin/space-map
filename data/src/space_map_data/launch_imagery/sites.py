@@ -106,6 +106,7 @@ from .structures.config import (
     TARTU_OBSERVATORY,
     TAUTENBURG,
     TEIDE,
+    TELEGRAFENBERG,
     TELESCOPE_ARRAY,
     TIRA,
     TORUN,
@@ -1836,6 +1837,13 @@ _WITHOUT_PAD = (
         ((8.62278, 49.87111),),
         _hesse(2025, ("Q2",)),
         ESOC,
+    ),
+    ImagerySite(
+        "telegrafenberg",
+        "Telegrafenberg",
+        ((13.06361, 52.37889),),
+        _brandenburg(2024, ("Q2",)),
+        TELEGRAFENBERG,
     ),
 )
 

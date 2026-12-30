@@ -7588,3 +7588,33 @@ ESOC = Structures(
     fitted=True,
     domes=True,
 )
+
+TELEGRAFENBERG = Structures(
+    lidar="als_bb",
+    area=(Box.of_tiles(14, 17572, 3423, 17574, 3425),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17568, 3420, 17578, 3427),
+    flights=(Flight(2024, day="2024-04-30"),),
+    bare=(
+        # Gardens and a yard in the photo.
+        "6d21ecb9-3990-40b3-8b71-67329e9ba87b",
+        "4e669cfe-4cc5-4b47-83eb-358a9f721606",
+        "4954290a-6186-4877-b5f7-f88a743336e8",
+        "22a2430d-44ca-4ed5-9d41-ce8a4e41159b",
+    ),
+    unmapped_domes=(
+        ("Telegrafenberg, west dome", 13.063859, 52.380506, 8),
+        ("Telegrafenberg, east dome", 13.064596, 52.380505, 8),
+    ),
+    # Sheds whose outlines have crowns.
+    wooded=(
+        Box.over(14, 13.062302, 52.380587, 13.063427, 52.380935),
+        Box.over(14, 13.062826, 52.378733, 13.063192, 52.379436),
+        Box.over(14, 13.064134, 52.378413, 13.064448, 52.379212),
+        Box.over(14, 13.064892, 52.379756, 13.065049, 52.379868),
+        Box.over(14, 13.066279, 52.379436, 13.066593, 52.379979),
+    ),
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
