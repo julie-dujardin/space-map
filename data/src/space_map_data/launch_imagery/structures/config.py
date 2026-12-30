@@ -2,6 +2,7 @@
 
 import math
 from dataclasses import dataclass, replace
+from itertools import pairwise
 from typing import NamedTuple
 
 from ..cap import NorthCap
@@ -6380,4 +6381,67 @@ NOEMA = Structures(
     fitted=True,
     hilly=True,
     domes=True,
+)
+
+
+def _cut(
+    name: str,
+    first: tuple[tuple[float, float], tuple[float, float]],
+    last: tuple[tuple[float, float], tuple[float, float]],
+    shares: tuple[float, ...],
+) -> tuple[tuple[str, tuple[tuple[float, float], ...]], ...]:
+    """A building between two sides of two corners each, cut at some ``shares`` of the
+    way: one outline has one foot, and few heights."""
+
+    def side(share: float) -> list[tuple[float, float]]:
+        return [
+            (a + share * (x - a), b + share * (y - b))
+            for (a, b), (x, y) in zip(first, last, strict=True)
+        ]
+
+    return tuple(
+        (f"{name} {number}", (*side(start), *reversed(side(end))))
+        for number, (start, end) in enumerate(pairwise(shares), 1)
+    )
+
+
+BRORFELDE = Structures(
+    lidar="dhm_dk",
+    area=(Box.of_tiles(14, 17445, 3128, 17446, 3129),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17440, 3125, 17451, 3132),
+    flights=(
+        Flight(
+            2026,
+            day="2026-04-09",
+            leans=(
+                ("Schmidt telescope 4", 0.32, -0.12),
+                ("e496d485-d788-4bf2-9ed8-c291d74c7360", 0.38, -0.13),
+            ),
+            # The sun at 12:40 UTC there.
+            shadows=((11.6645, 55.6246, 0.57, 1.08),),
+        ),
+    ),
+    bare=(
+        "d0520be6-1af9-4ac7-bc5e-51f48d550016",  # the Schmidt telescope, drawn below
+    ),
+    unmapped_domes=(("Large dome", 11.665182, 55.624686, 8.8),),
+    unmapped_buildings=(
+        # Its round roof, in steps.
+        *_cut(
+            "Schmidt telescope",
+            ((11.6638309, 55.6245731), (11.6639676, 55.6245699)),
+            ((11.6638277, 55.624463), (11.66396, 55.62446)),
+            (0, 0.08, 0.18, 0.32, 0.68, 0.82, 0.92, 1),
+        ),
+        *_cut(
+            "East porch",
+            ((11.6639676, 55.624548), (11.6640131, 55.624547)),
+            ((11.6639632, 55.6244894), (11.6640077, 55.6244881)),
+            (0, 1),
+        ),
+    ),
+    fitted=True,
+    domes=True,
+    hilly=True,
 )

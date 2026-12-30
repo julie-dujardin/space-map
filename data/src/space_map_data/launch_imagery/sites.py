@@ -29,6 +29,7 @@ from .structures.config import (
     ARECIBO,
     BIG_BEAR,
     BOROWIEC,
+    BRORFELDE,
     CALERN,
     CANBERRA_DSCC,
     CAPE_CANAVERAL,
@@ -1571,6 +1572,16 @@ _WITHOUT_PAD = (
         ((5.90792, 44.63389),),
         _bd_ortho(2025, ("Q2",)),
         NOEMA,
+    ),
+    ImagerySite(
+        "brorfelde",
+        "Brorfelde Observatory",
+        (
+            (11.66394, 55.62453),  # the Schmidt telescope
+            (11.66474, 55.62466),
+        ),
+        _geodanmark(2026, ("Q2",)),
+        BRORFELDE,
     ),
 )
 
