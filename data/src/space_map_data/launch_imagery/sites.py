@@ -56,6 +56,7 @@ from .structures.config import (
     HARVARD_COLLEGE_OBSERVATORY,
     HAUTE_PROVENCE,
     HAYSTACK,
+    HIGASHI_HIROSHIMA,
     HONEYSUCKLE_CREEK,
     JAVALAMBRE,
     JHU_APL,
@@ -1913,6 +1914,13 @@ _WITHOUT_PAD = (
         SAGAMIHARA,
         host="mitaka",
         near_km=0.8,
+    ),
+    ImagerySite(
+        "higashi-hiroshima",
+        "Higashi-Hiroshima Observatory",
+        ((132.77696, 34.37769),),
+        _gsi(2023, ("Q2",)),
+        HIGASHI_HIROSHIMA,
     ),
 )
 

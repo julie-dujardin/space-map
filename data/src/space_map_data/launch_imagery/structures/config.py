@@ -7885,3 +7885,38 @@ SAGAMIHARA = Structures(
     # The first from its storeys, the others from how far they lean beside it.
     by_eye=_SAGAMIHARA_OFFICES,
 )
+
+HIGASHI_HIROSHIMA = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 28465, 5059, 28473, 5066),
+    flights=(
+        Flight(
+            2023,
+            # Nobody says the day: the sun was as far north as in June.
+            day="2023-06-10",
+            # The dome stands straight on its outline.
+            leans=(("f947a689-1108-4929-8a2c-7df89c9a37bd", 0, 0),),
+            # The sun at 00:30 UTC there.
+            shadows=((132.77696, 34.37769, -0.727, 0.098),),
+        ),
+    ),
+    # The yard.
+    bare=(
+        "6c9067a9-880d-425f-afda-7d55c3056a0c",
+        "b397602c-a632-400b-b82e-f2c2c6e2698d",
+    ),
+    radomes=(
+        # As wide, and with the axis of the telescope as high, as in the observatory's
+        # report of 2011. The roof is from its shadow.
+        Radome(
+            "f947a689-1108-4929-8a2c-7df89c9a37bd",
+            (132.776952, 34.377694),
+            across=10,
+            top=13.2,
+            roof=5.6,
+            wall=2.6,
+        ),
+    ),
+    gsi=True,
+)
