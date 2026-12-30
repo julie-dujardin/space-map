@@ -34,7 +34,8 @@ Parts, each sorted by cell and then ID inside a region file:
   of that xid.
 - positions: the ICRS position at the ingest's `epoch` (sky.GAIA_EPOCH),
   proper motion, magnitude, position error, size and kind of each minted ID,
-  for matching. The latest record of an ID is its position.
+  for matching, and again of a kept ID whose row moves off it
+  (`engine.SHIFT_SHARE`). The latest record of an ID is its position.
 - planets: (host, number) and the catalogue ids of a planet, filed by the
   cell of its host. The exoplanet ingest writes it.
 - the ingest log: the manifest's `ingests`, with each ingest's merges in its

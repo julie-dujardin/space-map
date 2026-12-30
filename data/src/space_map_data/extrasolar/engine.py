@@ -99,10 +99,13 @@ report. It stays unreviewed until `space-map-extrasolar review`.
 of its cells. Each new object with a table row takes the next free serial in
 its home table and cell: brightest first, or largest first in a table that
 says so, ties by catalogue id. A rerun of a first ingest therefore gives the
-same IDs. Every table is rebuilt and merged by source order, the live IDs
-with no row left retire, and the manifest commits the segment and the tables
-together. A failure before that leaves the previous registry and tables in
-force.
+same IDs. A kept ID whose row lies off its registry position (SHIFT_SHARE)
+takes the row's position, as a new object does, so matching follows a
+catalogue that corrects a place. Its ID and cell stay: a row moved out of the
+hood of its ID's region finds the ID by its id no more, and mints anew. Every
+table is rebuilt and merged by source order, the live IDs with no row left
+retire, and the manifest commits the segment and the tables together. A
+failure before that leaves the previous registry and tables in force.
 
 Input batches are Arrow tables with the columns of MATCH_FIELDS, plus the
 columns of every group whose source order names the source.
@@ -259,6 +262,24 @@ MAX_RETIRED_SHARE = 0.01
 # otherwise, and the least it may delete.
 MAX_DELETED_SHARE = 0.001
 MIN_DELETED = 1_000
+# A kept ID takes its row's position again when the row lies off its latest
+# record by more than this share of the record's error and size combined,
+# the scale that a matcher scores a separation on, and by more than
+# MIN_SHIFT arcsec, the least error that a star match counts.
+SHIFT_SHARE = 0.1
+MIN_SHIFT = 0.1
+# The match columns of a row that give its place, PENDING and POSITIONS from
+# `ra` to `kind`.
+_PLACE_COLUMNS = (
+    "match_ra",
+    "match_dec",
+    "match_pmra",
+    "match_pmdec",
+    "match_mag",
+    "match_error",
+    "match_size",
+    "match_kind",
+)
 REPORT_EXAMPLES = 20
 
 # A new object of the run has a negative key until it is minted. The key holds
@@ -3186,14 +3207,7 @@ class IngestRun:
             [
                 pa.array(keys, pa.int64()),
                 sub[CELL],
-                sub["match_ra"],
-                sub["match_dec"],
-                sub["match_pmra"],
-                sub["match_pmdec"],
-                sub["match_mag"],
-                sub["match_error"],
-                sub["match_size"],
-                sub["match_kind"],
+                *(sub[column] for column in _PLACE_COLUMNS),
                 pa.array([source.name] * at.size, pa.string()),
                 pa.array([source.catalogue] * at.size, pa.string()),
                 sub["catalogue_id"],
@@ -3577,6 +3591,7 @@ class IngestRun:
                     for state in self.passes
                 ),
                 "absorbed": totals["absorbed"],
+                "repositioned": totals["repositioned"],
                 "joined": len(self.joins),
                 "merged": len(merges),
                 "retired": len(retired),
@@ -4028,6 +4043,9 @@ class IngestRun:
         slices = _RegionSlices(self, region)
         records = self.registry.read_part("ids", region)
         record_slices = slices.of(records["id"].to_numpy())
+        places = self.registry.positions(region, list(POSITIONS.names[:-2]))
+        places = places.take(pc.sort_indices(places["id"]))
+        place_slices = slices.of(places["id"].to_numpy())
         loser_slices = slices.of(np.array([loser for loser, _ in losers], np.int64))
         counts: dict[str, int] = defaultdict(int)
         built: list[_BuiltSlice] = []
@@ -4037,6 +4055,7 @@ class IngestRun:
                     slices,
                     number,
                     records.filter(pa.array(record_slices == number)),
+                    places.filter(pa.array(place_slices == number)),
                     [losers[n] for n in np.flatnonzero(loser_slices == number)],
                     joins,
                     complete,
@@ -4068,13 +4087,15 @@ class IngestRun:
         slices: _RegionSlices,
         number: int,
         records: pa.Table,
+        places: pa.Table,
         losers: list[tuple[int, int]],
         joins: np.ndarray,
         complete: bool,
         files: ParquetFiles,
     ) -> _BuiltSlice:
         """`_build_region` for the objects of one slice, whose ID records are
-        `records`. It adds their rows to the `files` of the region."""
+        `records` and registry positions `places`, sorted by ID. It adds their
+        rows to the `files` of the region."""
         region = slices.region
         states = IdStates.build(records)
         old_live = states.id[states.status == STATUS_CODES[LIVE]]
@@ -4082,6 +4103,7 @@ class IngestRun:
 
         rows_of, unreferenced = self._without_unreferenced(slices.rows(number))
         counts["unreferenced"] = unreferenced.size
+        shifted = self._shifted(rows_of, places)
         merged = self._merge_tables(rows_of)
         del rows_of
         with_data = np.unique(
@@ -4175,6 +4197,8 @@ class IngestRun:
             ],
             schema=XIDS,
         )
+        shifted = shifted.filter(pa.array(np.isin(shifted["id"].to_numpy(), live_ids)))
+        counts["repositioned"] = shifted.num_rows
         position_records = pa.table(
             [
                 pa.array(new_ids, pa.int64()),
@@ -4183,6 +4207,7 @@ class IngestRun:
             ],
             schema=POSITIONS,
         )
+        position_records = pa.concat_tables([position_records, shifted])
         segment = self.registry.segment_dir(self.ingest)
         # `record_deletes` reads the own flags by the rows of the segment.
         ordered = sort_by_cell(xid_records.append_column("own", run_xids["own"]))
@@ -4215,6 +4240,67 @@ class IngestRun:
                 rows = _with_computed(table, rows)
                 files.write(sort_by_cell(rows.cast(table.schema)), path, sync=True)
         return _BuiltSlice(counts, retiring, unreferenced, final_keys, final_ids)
+
+    def _shifted(self, rows_of: dict[str, pa.Table], places: pa.Table) -> pa.Table:
+        """The position records of the registry IDs whose row lies off their
+        place (SHIFT_SHARE, MIN_SHIFT), from `places`, their records sorted by
+        ID. As a new ID does, an ID takes the row of the first permanent
+        source that reaches it: of several rows, the nearest, so a source that
+        lists an object twice moves nothing. A value that the row lacks stays
+        the record's."""
+        ids = places["id"].to_numpy()
+        ra, dec = floats(places, "ra"), floats(places, "dec")
+        error = floats(places, "pos_error")
+        scale = np.hypot(np.nan_to_num(error), np.nan_to_num(floats(places, "size")))
+        tolerance = np.fmax(MIN_SHIFT, SHIFT_SHARE * scale)
+        placed = np.zeros(ids.size, bool)
+        parts = [POSITIONS.empty_table()]
+        # In pass order, the source order.
+        for name, rows in rows_of.items():
+            if not self.sources[name].permanent:
+                continue
+            at = find_sorted(ids, rows[KEY].to_numpy())
+            row = np.flatnonzero(at >= 0)
+            row = row[~placed[at[row]]]
+            if not row.size:
+                continue
+            at = at[row]
+            apart = sky.separation(
+                ra[at],
+                dec[at],
+                floats(rows, "match_ra")[row],
+                floats(rows, "match_dec")[row],
+            )
+            order = np.lexsort((apart, at))
+            nearest = order[np.r_[True, at[order][1:] != at[order][:-1]]]
+            placed[at[nearest]] = True
+            # A row less certain than the record leaves it, as a weak Gaia
+            # solution that claims a star does, unless the record lies beyond
+            # the row's own error: catalogues give errors of their own scale.
+            row_error = floats(rows, "match_error")[row[nearest]]
+            within = (row_error > error[at[nearest]]) & (apart[nearest] <= row_error)
+            off = nearest[(apart[nearest] > tolerance[at[nearest]]) & ~within]
+            if not off.size:
+                continue
+            moved = rows.take(row[off])
+            old = places.take(at[off])
+            parts.append(
+                pa.table(
+                    [
+                        old["id"],
+                        *(
+                            pc.coalesce(moved[column], old[field])
+                            for column, field in zip(
+                                _PLACE_COLUMNS, POSITIONS.names[1:-2], strict=True
+                            )
+                        ),
+                        pa.array([name] * off.size, pa.string()),
+                        pa.array(np.full(off.size, self.ingest), pa.uint32()),
+                    ],
+                    schema=POSITIONS,
+                )
+            )
+        return pa.concat_tables(parts)
 
     def _serials(self, new: pa.Table, records: pa.Table) -> np.ndarray:
         """IDs of new objects: the next free serials, brightest first, or

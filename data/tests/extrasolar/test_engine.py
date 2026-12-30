@@ -1011,6 +1011,87 @@ class TestRegistryViews:
             )
 
 
+class TestACorrectedPlace:
+    """A kept ID takes its row's place again when a catalogue corrects it, so
+    the next ingest matches it there and no longer at the old place."""
+
+    @staticmethod
+    def place(root, id_) -> dict:
+        registry = Registry(root)
+        region = int(sky.region_of(ids.cell_of(np.array([id_])))[0])
+        [found] = [r for r in registry.positions(region).to_pylist() if r["id"] == id_]
+        return found
+
+    def test_the_record_follows_the_row(self, root, ingest):
+        ingest([(GAIA, gaia_rows([star(1, mag=5.0)]))])
+        id_ = id_of(root, GAIA, 1)
+        moved = gaia_rows([star(1, 30, mag=5.0)])
+        result = ingest([(GAIA, moved)])
+        assert id_of(root, GAIA, 1) == id_
+        assert result.entry["counts"]["repositioned"] == 1
+        found = self.place(root, id_)
+        assert (found["ra"], found["dec"]) == pytest.approx(near(30))
+        assert (found["source"], found["ingest"]) == ("gaia", 2)
+        hip = hip_rows([star(7, 30.2, mag=5.0), star(8, 0, mag=5.0)])
+        result = ingest([(GAIA, moved), (HIP, hip)])
+        assert result.entry["counts"]["repositioned"] == 0
+        assert id_of(root, HIP, 7) == id_
+        assert id_of(root, HIP, 8) not in (0, id_)
+
+    def test_a_shift_within_the_tolerance_writes_nothing(self, root, ingest):
+        ingest([(GAIA, gaia_rows([star(1, mag=5.0)]))])
+        result = ingest([(GAIA, gaia_rows([star(1, 0.05, mag=5.0)]))])
+        assert result.entry["counts"]["repositioned"] == 0
+        assert self.place(root, id_of(root, GAIA, 1))["ingest"] == 1
+
+    def test_the_first_source_gives_the_place(self, root, ingest):
+        """A Gaia row that claims Hip 7 places the ID that Hip 7 minted, as it
+        would a new object. The row has no magnitude, so the record keeps
+        Hipparcos's."""
+        hip = (HIP, hip_rows([star(7, mag=5.0)]))
+        ingest([hip])
+        id_ = id_of(root, HIP, 7)
+        gaia = gaia_rows([star(1, 3, claims=[claim("hip", "2007", 7)])])
+        result = ingest([(GAIA, gaia), hip])
+        assert id_of(root, GAIA, 1) == id_
+        assert result.entry["counts"]["repositioned"] == 1
+        found = self.place(root, id_)
+        assert (found["ra"], found["dec"]) == pytest.approx(near(3))
+        assert (found["source"], found["mag"]) == ("gaia", 5.0)
+        assert found["pos_error"] == pytest.approx(0.01)
+
+    @pytest.mark.parametrize(("apart", "moves"), [(1.5, False), (30, True)])
+    def test_a_less_certain_row_moves_the_record_beyond_its_error(
+        self, root, ingest, apart, moves
+    ):
+        ingest([(GAIA, gaia_rows([star(1, mag=5.0)]))])
+        rows = gaia_rows([star(1, apart, mag=5.0, error=2.0)])
+        result = ingest([(GAIA, rows)])
+        assert result.entry["counts"]["repositioned"] == int(moves)
+        found = self.place(root, id_of(root, GAIA, 1))
+        assert found["ingest"] == (2 if moves else 1)
+
+    def test_a_place_in_a_neighbouring_region(self, root, ingest):
+        """The ID stays in its region, whose hood holds the new place, and
+        matches there."""
+        (ra_a, dec_a), (ra_b, dec_b) = straddle(100)
+        out = sky.position_angle(ra_a, dec_a, ra_b, dec_b)
+        ra_c, dec_c = offset(ra_b, dec_b, 20, float(out))
+        region = int(sky.region_of(sky.cells(np.array([ra_c]), np.array([dec_c])))[0])
+        assert region in sky.neighbour_regions(100)
+        ingest([(GAIA, gaia_rows([{"id": 1, "ra": ra_a, "dec": dec_a, "mag": 4.0}]))])
+        id_ = id_of(root, GAIA, 1)
+        moved = gaia_rows([{"id": 1, "ra": ra_c, "dec": dec_c, "mag": 4.0}])
+        ingest([(GAIA, moved)])
+        assert id_of(root, GAIA, 1) == id_
+        assert sky.region_of(ids.cell_of(id_)) == 100
+        found = self.place(root, id_)
+        assert (found["ra"], found["dec"]) == pytest.approx((ra_c, dec_c))
+        hip = hip_rows([{"id": 7, "ra": ra_c, "dec": dec_c, "mag": 4.0}])
+        ingest([(GAIA, moved), (HIP, hip)])
+        assert id_of(root, HIP, 7) == id_
+
+
 class TestRetire:
     """An ID with no row left retires and never comes back."""
 
