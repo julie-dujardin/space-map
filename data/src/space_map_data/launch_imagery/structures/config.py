@@ -6921,3 +6921,21 @@ KOKEE_PARK = Structures(
     ),
     hilly=True,
 )
+
+TELESCOPE_ARRAY = Structures(
+    lidar="UT_WestEast_7_B22",
+    area=None,
+    mapped=Box.of_tiles(14, 6085, 4597, 6126, 4626),
+    flights=(
+        Flight(2024, Seams("2024_Utah_Image_Dates", _NEW_MEXICO), height_km=7),
+        Flight(2021, Seams("Seamlines_UT49_2021", _NEW_MEXICO), height_km=5.5),
+        Flight(2018, Seams("Utah2018Seamlines", _NEW_MEXICO), height_km=6),
+        Flight(2016, Seams("Utah2016Seamlines", _NEW_MEXICO), height_km=4),
+    ),
+    bare=(
+        "bda8ce83-b751-4ce4-8bfc-5f87c354df37",  # a slab
+    ),
+    older_lidar="UT_StatewideCenSouth_3_2020",
+    fitted=True,
+    hilly=True,
+)

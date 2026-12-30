@@ -93,6 +93,7 @@ from .structures.config import (
     TARTU_OBSERVATORY,
     TAUTENBURG,
     TEIDE,
+    TELESCOPE_ARRAY,
     TIRA,
     TORUN,
     UCHINOURA,
@@ -1662,6 +1663,19 @@ _WITHOUT_PAD = (
         ((-159.66508, 22.1266),),
         _naip(2022, 16, 0.6, ("Q4",), NAIP_HAWAII),
         KOKEE_PARK,
+    ),
+    ImagerySite(
+        "telescope-array",
+        "Telescope Array",
+        (
+            (-112.9087, 39.2969),
+            (-112.9939, 39.4729),
+            (-112.7121, 39.1885),
+            (-113.1215, 39.2079),
+        ),
+        _naip(2024, 16, 0.6, ("Q3",)),
+        TELESCOPE_ARRAY,
+        near_km=0.6,
     ),
 )
 
