@@ -3746,10 +3746,11 @@ JHU_APL = Structures(
             _DSN_34M,
             -76.89846,
             39.1675,
-            height=139.1,
+            height=None,
             heading=0,
             scale=18.3 / 34,
             alone=True,
+            raised=7.7,
         ),
     ),
     stood=tuple(
