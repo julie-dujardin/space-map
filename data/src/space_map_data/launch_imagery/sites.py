@@ -60,6 +60,7 @@ from .structures.config import (
     MOUNT_STROMLO,
     MOUNT_WILSON,
     ONDREJOV,
+    ONSALA,
     PALOMAR,
     ROQUE_DE_LOS_MUCHACHOS,
     SAUVERNY,
@@ -1293,6 +1294,19 @@ _WITHOUT_PAD = (
         ((2.95039, 39.64232),),  # the planetarium
         _pnoa(2024, 0.25, ("Q2",)),
         MALLORCA_OBSERVATORY,
+    ),
+    ImagerySite(
+        "onsala",
+        "Onsala Space Observatory",
+        (
+            (11.91778, 57.3931),  # 25 m
+            (11.92635, 57.39583),  # 20 m
+            (11.91976, 57.3936),  # the twins
+            (11.91895, 57.39309),
+            (11.93028, 57.39875),  # LOFAR
+        ),
+        _lantmateriet(2026, ("Q2",)),
+        ONSALA,
     ),
 )
 

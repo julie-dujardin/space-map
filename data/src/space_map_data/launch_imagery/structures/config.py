@@ -4481,3 +4481,182 @@ MALLORCA_OBSERVATORY = Structures(
     hilly=True,
     domes=True,
 )
+
+# The axes of the dish of 25 m and of the two of 13 m.
+_ONSALA_25M = 11.91779, 57.39307
+_ONSALA_13M = (11.91894, 57.393092), (11.919741, 57.393613)
+
+ONSALA = Structures(
+    lidar="laserdata_skog-2019",
+    area=(Box.of_tiles(14, 17467, 2966, 17470, 2968),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17463, 2963, 17475, 2971),
+    flights=(
+        Flight(
+            2026,
+            day="2026-04-23",
+            leans=(
+                # Of the dishes of 13 m and of the radome.
+                ("7d44fd3b-1336-442a-bdc2-d1fec435c960", 0.6, 0.02),
+                ("Onsala 13 m, north-east", 0.6, 0.02),
+                ("f58c71c0-afce-43e9-ae9c-26653dcad791", -0.27, 0.07),
+                ("09dc828f-4446-4b2d-b013-1b15e0b81b6b", -0.25, 0.06),
+            ),
+            # Between the dishes and the radome, where nothing tall stands.
+            split=((11.9225, 57.385), (11.9225, 57.405)),
+            # The sun at 13:52 UTC there.
+            shadows=((11.922, 57.395, 1.075, 0.868),),
+        ),
+    ),
+    bare=(
+        "95d98c83-0405-48d3-a014-1d59ce6b4acb",  # a passage that is gone
+        "32e89ee5-8265-40ac-bceb-78d02b78995d",  # containers
+        "207bb31c-3e03-432e-b960-fe1a5b2c84bb",  # nothing in the photo
+        "fed26c61-e402-4d2e-8d62-f7af71dda0a3",  # the same
+    ),
+    cones=(
+        # The pillar of the dish of 25 m, then its machinery.
+        Cone(
+            "Onsala 25 m",
+            (11.917765, 57.393068),
+            sides=24,
+            foot=7.4,
+            top=3.8,
+            start=0.5,
+            height=12.3,
+        ),
+        Cone(
+            "Onsala 25 m",
+            (11.917765, 57.393068),
+            sides=24,
+            foot=3.8,
+            top=3,
+            start=12.3,
+            height=16,
+        ),
+        # The towers of those of 13 m.
+        *(
+            cone
+            for building, place in zip(
+                ("7d44fd3b-1336-442a-bdc2-d1fec435c960", "Onsala 13 m, north-east"),
+                _ONSALA_13M,
+                strict=True,
+            )
+            for cone in (
+                Cone(building, place, 8, foot=7.8, top=5, start=0.5, height=6.5),
+                Cone(building, place, 8, foot=5, top=4.9, start=11.7, height=11.8),
+            )
+        ),
+    ),
+    radomes=(
+        # Its foot is where the ball meets it, out of sight.
+        Radome(
+            "f58c71c0-afce-43e9-ae9c-26653dcad791",
+            (11.9263542, 57.3958343),
+            across=30.9,
+            top=29.3,
+            roof=5,
+        ),
+    ),
+    models=(
+        Model(
+            _DSN_34M,
+            *_ONSALA_25M,
+            height=None,
+            heading=81,
+            scale=25.6 / 34,
+            tip=72,
+            alone=True,
+            raised=2.4,
+        ),
+        *(
+            Model(
+                _DSN_34M,
+                *place,
+                height=None,
+                heading=0,
+                scale=13.2 / 34,
+                alone=True,
+                raised=4.8,
+            )
+            for place in _ONSALA_13M
+        ),
+    ),
+    stood=(
+        *_tipped(2026, _ONSALA_25M, 25.8, 16.1, 7.5, 81, 72),
+        *(Stood(2026, *place, 15.2, 18) for place in _ONSALA_13M),
+        # In the lidar they look north.
+        Stood(2019, *_ONSALA_25M, 32, 30),
+        *(Stood(2019, *place, 18, 20) for place in _ONSALA_13M),
+    ),
+    moved=(
+        ("f58c71c0-afce-43e9-ae9c-26653dcad791", 2.7, 1.7, 25.4),
+        ("7d44fd3b-1336-442a-bdc2-d1fec435c960", -5.3, -4.7, 7.8),
+        # Trees or a roof beside them mislead the search.
+        ("40499d2d-2141-425e-9111-0ef5b5e12551", 0, 0),
+        ("7880d726-dc3a-44d4-9e6a-ad03b56fccb9", 0, 0),
+        ("9f120eaa-53e4-42de-bed2-298743d59d30", 0, 0),
+        ("ae18632c-7adf-4b50-b27d-b6b93bec6747", 0, 0),
+        ("ca7d8b73-d91c-4a2c-8d75-928a49432200", 0, 0),
+        ("fa39be25-e9f7-43f3-9817-fadfd5feebb4", 0, 0),
+        ("530c60e4-f5ee-497f-87bd-0f804902795d", 0, 0),
+        ("6e927901-4503-46a9-ac19-6d1055aea3ec", 0, 0),
+        ("2b8eded9-cba0-44bc-8b4e-20c78678e0b6", 0, 0),
+    ),
+    unmapped_domes=(
+        ("Onsala 25 m", 11.917765, 57.393068, 7.4),
+        ("Onsala 13 m, north-east", 11.919741, 57.393613, 7.8),
+    ),
+    # Newer than the lidar.
+    unmapped_buildings=(
+        (
+            "Onsala, wing by the radome",
+            (
+                (11.9268825, 57.3957377),
+                (11.9270017, 57.3956685),
+                (11.9272684, 57.3958123),
+                (11.9271326, 57.3958796),
+            ),
+        ),
+    ),
+    traced=(
+        # The laboratory by the dish of 25 m, newer than the lidar.
+        (
+            "2dbfaf5a-3239-4382-8706-79be06270ba5",
+            (
+                (11.9181083, 57.3933950),
+                (11.9182916, 57.3933321),
+                (11.9185667, 57.3935140),
+                (11.9183542, 57.3935522),
+            ),
+        ),
+        # The building by the radome, without its new wing.
+        (
+            "15f0a12c-ae19-4007-baff-0ce780225b2c",
+            (
+                (11.9263800, 57.3963072),
+                (11.9262166, 57.3962201),
+                (11.9263666, 57.3961392),
+                (11.9263800, 57.3961464),
+                (11.9265633, 57.3960476),
+                (11.9264233, 57.3959731),
+                (11.9265267, 57.3959174),
+                (11.9266483, 57.3959829),
+                (11.9269867, 57.3958006),
+                (11.9271001, 57.3958617),
+                (11.9266833, 57.3960871),
+                (11.9267334, 57.3961132),
+                (11.9265150, 57.3962309),
+                (11.9265183, 57.3962327),
+            ),
+        ),
+    ),
+    # The roof of the first slopes, from 3 to 6 m.
+    by_eye=(
+        ("2dbfaf5a-3239-4382-8706-79be06270ba5", 5),
+        ("Onsala, wing by the radome", 4.5),
+    ),
+    tree_m=28,
+    fitted=True,
+    hilly=True,
+)
