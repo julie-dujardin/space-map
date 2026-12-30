@@ -84,6 +84,7 @@ from .structures.config import (
     MONT_MEGANTIC,
     MOREHEAD_21M,
     MOUNT_GRAHAM,
+    MOUNT_JOHN,
     MOUNT_LEMMON,
     MOUNT_STROMLO,
     MOUNT_WILSON,
@@ -1879,6 +1880,14 @@ _WITHOUT_PAD = (
         ((174.66295, -36.43313),),
         _linz("auckland", 2024, 0.075, ("Q1",), "Auckland Council"),
         WARKWORTH,
+    ),
+    ImagerySite(
+        "mount-john",
+        "Mount John University Observatory",
+        # The MOA and the McLellan telescopes.
+        ((170.46412, -43.98519), (170.46397, -43.98717)),
+        _linz("mackenzie", 2021, 0.3, ("Q1",), "Environment Canterbury"),
+        MOUNT_JOHN,
     ),
 )
 

@@ -7768,3 +7768,22 @@ WARKWORTH = Structures(
     hilly=True,
     domes=True,
 )
+
+MOUNT_JOHN = Structures(
+    lidar="NZ16_Canterbury",
+    area=(Box.of_tiles(14, 31899, 12194, 31901, 12196),),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 31895, 12192, 31904, 12199),
+    flights=(
+        Flight(
+            2021,
+            # Between 14 January and 19 March: the sun stood as high as it does then.
+            day="2021-01-28",
+            # The sun at 01:40 UTC there.
+            shadows=((170.4645, -43.986, 0.23, -0.47),),
+        ),
+    ),
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
