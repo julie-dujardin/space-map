@@ -7833,3 +7833,55 @@ MITAKA = Structures(
     unmapped_domes=_MITAKA_DISH.feet,
     gsi=True,
 )
+
+_SAGAMIHARA_OFFICES = (
+    ("010562d9-abf4-4295-91d7-5e15e6855c0e", 29),
+    ("1dec852b-1bd7-4398-8f14-f81e312c709c", 30),
+    ("a0935be7-79d9-4b7f-b02b-a71baee08748", 19),
+    ("507674df-8a47-4b81-ac60-48233be54d1c", 14),
+    ("fd8c7421-df29-4b16-81eb-66051c953369", 11),
+    ("43fedeb3-30bc-49e6-a29b-20faf490e1e8", 11),
+    ("f6745829-620d-44fb-b530-e5f8bf9b5641", 10),
+    ("e7e9bc59-79c7-46af-87b8-37f20e5d4c08", 10),
+    ("81e00c46-8cda-429e-b8ab-6d29a60ce0b5", 10),
+    ("1baaf0a2-8dbf-4cd3-8365-0b5818375601", 8),
+)
+
+SAGAMIHARA = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 29068, 4951, 29076, 4958),
+    flights=(
+        Flight(
+            2019,
+            # Nobody says the day: the shadows are as short as at the start of August.
+            day="2019-08-05",
+            # From its storeys, and how far its roof lies from its foot.
+            leans=(("010562d9-abf4-4295-91d7-5e15e6855c0e", -0.19, 0.19),),
+            # The sun at 02:15 UTC there.
+            shadows=((139.3952, 35.5584, -0.148, 0.331),),
+        ),
+    ),
+    radomes=(
+        # A ball on legs.
+        Radome(
+            "Sagamihara, ball",
+            (139.393311, 35.557265),
+            across=15,
+            top=16,
+            roof=1,
+        ),
+        # The telescope on the roof.
+        Radome(
+            "010562d9-abf4-4295-91d7-5e15e6855c0e",
+            (139.395266, 35.558089),
+            across=6.5,
+            top=33,
+            roof=29,
+        ),
+    ),
+    unmapped_domes=(("Sagamihara, ball", 139.393311, 35.557265, 9),),
+    gsi=True,
+    # The first from its storeys, the others from how far they lean beside it.
+    by_eye=_SAGAMIHARA_OFFICES,
+)

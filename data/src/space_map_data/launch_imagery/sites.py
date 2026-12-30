@@ -101,6 +101,7 @@ from .structures.config import (
     PIC_DU_MIDI,
     REDU,
     ROQUE_DE_LOS_MUCHACHOS,
+    SAGAMIHARA,
     SAUVERNY,
     SNOLAB,
     STARBASE,
@@ -1902,6 +1903,15 @@ _WITHOUT_PAD = (
         ),
         _gsi(2019, ("Q4",)),
         MITAKA,
+        near_km=0.8,
+    ),
+    ImagerySite(
+        "sagamihara",
+        "ISAS Sagamihara Campus",
+        ((139.39525, 35.55839),),
+        _gsi(2019, ("Q3",)),
+        SAGAMIHARA,
+        host="mitaka",
         near_km=0.8,
     ),
 )
