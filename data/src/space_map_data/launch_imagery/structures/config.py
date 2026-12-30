@@ -7686,7 +7686,7 @@ _AWARUA_NEW_DOMES = (
 
 AWARUA = Structures(
     lidar="NZ21_South",
-    area=(Box.of_tiles(14, 31709, 12426, 31711, 12428),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 31705, 12423, 31714, 12430),
     flights=(
@@ -7740,7 +7740,7 @@ _WARKWORTH_DISHES = _dishes(
 
 WARKWORTH = Structures(
     lidar="NZ24_Auckland2",
-    area=(Box.of_tiles(14, 32281, 11507, 32283, 11509),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 32278, 11504, 32286, 11511),
     flights=(
@@ -7771,7 +7771,7 @@ WARKWORTH = Structures(
 
 MOUNT_JOHN = Structures(
     lidar="NZ16_Canterbury",
-    area=(Box.of_tiles(14, 31899, 12194, 31901, 12196),),
+    area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 31895, 12192, 31904, 12199),
     flights=(
