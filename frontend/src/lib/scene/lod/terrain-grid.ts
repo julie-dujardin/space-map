@@ -10,6 +10,9 @@
  * its own step, and the steps are powers of two of one pixel of the height
  * pyramid: a grid rebuilt around another point has its vertices in the same
  * places, and the ground does not swim.
+ *
+ * Under the buildings and trees of a site the cells stay finer than that: the
+ * meshes stand on the finest heights of the patch at every distance.
  */
 
 /** Global grid density outside the window (matches the top sphere-LOD tier). */
@@ -42,6 +45,15 @@ export interface NestedGrid {
 	innerRadius: number;
 }
 
+/** The ground under a site's meshes, as a box of the map. */
+export interface SiteGround {
+	/** First and last θ, then first and last φ. */
+	theta: [number, number];
+	phi: [number, number];
+	/** Coarsest level of the patch that has the ground. */
+	minLevel: number;
+}
+
 interface Band {
 	intervals: [number, number][];
 	step: number;
@@ -50,16 +62,19 @@ interface Band {
 
 /**
  * One axis: the coarse grid, with the points of each band in place of it over
- * that band's intervals. `bands` are finest first, each inside the next.
+ * that band's intervals. `bands` are finest first. Where none is, one in
+ * `sparse` of the coarse points stays.
  */
-function mergeBands(max: number, bands: Band[], coarseStep: number): GridAxis {
-	const inside = (band: Band | undefined, p: number) =>
-		!!band && band.intervals.some(([lo, hi]) => p > lo + 1e-9 && p < hi - 1e-9);
+function mergeBands(max: number, bands: Band[], coarseStep: number, sparse: number): GridAxis {
+	const covers = ({ intervals }: Band, p: number) =>
+		intervals.some(([lo, hi]) => p > lo + 1e-9 && p < hi - 1e-9);
+	/** Whether one of the first `count` bands has the point. */
+	const finer = (count: number, p: number) => bands.some((band, i) => i < count && covers(band, p));
 	const points: { p: number; level: number }[] = [];
 	const segments = Math.round(max / coarseStep);
 	for (let j = 0; j <= segments; j++) {
 		const p = j === segments ? max : j * coarseStep;
-		if (j === 0 || j === segments || !inside(bands[bands.length - 1], p)) {
+		if (j % sparse === 0 && (j === 0 || j === segments || !finer(bands.length, p))) {
 			points.push({ p, level: 0 });
 		}
 	}
@@ -69,7 +84,7 @@ function mergeBands(max: number, bands: Band[], coarseStep: number): GridAxis {
 			const n1 = Math.floor(Math.min(hi, max) / band.step + 1e-9);
 			for (let n = n0; n <= n1; n++) {
 				const p = n * band.step;
-				if (!inside(bands[i - 1], p)) points.push({ p, level: band.level });
+				if (!finer(i, p)) points.push({ p, level: band.level });
 			}
 		}
 	});
@@ -130,6 +145,51 @@ function innerCells(bandCells: number, stepLevel: number, deep: number): number 
 }
 
 /**
+ * How far from the camera cells of `step` serve under meshes, all in radians.
+ * Over cells of c metres the ground of a mountain falls short of its heights by
+ * up to c^1.5 / 60 m or so: from here on, about a pixel.
+ */
+function siteReach(step: number): number {
+	const radiusM = 6.371e6;
+	return (SITE_REACH * (step * radiusM) ** 1.5) / radiusM;
+}
+const SITE_REACH = 13;
+
+/** Levels past that of its cells that a vertex under meshes reads: a pixel as
+ *  wide as a cell is a mean that cuts off summits. */
+const SITE_SHARPER = 2;
+
+/** Of the coarse rows and columns beyond every band, how many a grid with a site
+ *  keeps: one in this. They are behind the horizon. */
+const SITE_SPARSE = 4;
+
+/** The part of `[lo, hi]` that is within `reach` of the camera, which is at 0
+ *  and `aside` of it across the axis. */
+function within(
+	[lo, hi]: [number, number],
+	reach: number,
+	aside: number
+): [number, number] | undefined {
+	const half = Math.sqrt(Math.max(reach * reach - aside * aside, 0));
+	const from = Math.max(lo, -half);
+	const to = Math.min(hi, half);
+	return from < to ? [from, to] : undefined;
+}
+
+/** How far 0 is outside `[lo, hi]`. */
+function outside([lo, hi]: [number, number]): number {
+	return Math.max(lo, -hi, 0);
+}
+
+/** Raise the levels of the axis over the ground of the site. */
+function sharpen(axis: GridAxis, [lo, hi]: [number, number], least: number, most: number): void {
+	axis.at.forEach((p, i) => {
+		if (p < lo || p > hi) return;
+		axis.level[i] = Math.min(Math.max(axis.level[i] + SITE_SHARPER, least), most);
+	});
+}
+
+/**
  * How wide the finest cells are for a camera at `altitude` above what is
  * under it, in body radii: `2^level` pixels of the pyramid's finest level. The
  * finest band then reaches as far out as the camera is high. `previous` is the
@@ -155,7 +215,8 @@ export function nestedStepLevel(
  * the mean sphere, in body radii. `peak` is how far the relief stands above
  * the sphere, in radii: ground that high shows from beyond the horizon.
  * `bandCells` is the cells from one band's edge to the next, and `stepLevel`
- * what `nestedStepLevel` gave for the same `deep`.
+ * what `nestedStepLevel` gave for the same `deep`. `clearance` is what that got
+ * as its altitude; it is for the cells under a `site`.
  */
 export function planNestedGrid(
 	centreTheta: number,
@@ -165,7 +226,9 @@ export function planNestedGrid(
 	maxLevel: number,
 	bandCells: number,
 	stepLevel: number,
-	deep = 0
+	deep = 0,
+	site?: SiteGround,
+	clearance = 0
 ): NestedGrid {
 	const pixel = finestPixel(maxLevel);
 
@@ -208,9 +271,47 @@ export function planNestedGrid(
 		});
 	}
 
+	let near = false;
+	if (site) {
+		// The way around the globe on which the site is nearer.
+		const turn = Math.round((site.phi[0] - centrePhi) / (2 * Math.PI)) * 2 * Math.PI;
+		const across = site.phi.map((phi) => (phi - turn - centrePhi) * sinTheta) as [number, number];
+		const down = site.theta.map((theta) => theta - centreTheta) as [number, number];
+		near = Math.hypot(outside(across), outside(down)) < reach;
+		const rowAside = Math.hypot(outside(across), clearance);
+		const columnAside = Math.hypot(outside(down), clearance);
+		for (let exponent = 0; near && pixel * 2 ** exponent < rowStep / 2; exponent++) {
+			const level = Math.max(maxLevel - exponent, 0);
+			const step = pixel * 2 ** exponent;
+			const rows = within(down, siteReach(step), rowAside);
+			if (rows) {
+				const intervals: [number, number][] = [[centreTheta + rows[0], centreTheta + rows[1]]];
+				rowBands.push({ intervals, step, level });
+			}
+			const width = step * 2 ** widen;
+			const columns = within(across, siteReach(width * sinTheta), columnAside);
+			if (columns) {
+				const half = (columns[1] - columns[0]) / 2 / sinTheta;
+				const middle = centrePhi + (columns[0] + columns[1]) / 2 / sinTheta;
+				const phi = (middle + 2 * Math.PI) % (2 * Math.PI);
+				columnBands.push({ intervals: arcIntervals(phi, half), step: width, level });
+			}
+		}
+		rowBands.sort((a, b) => a.step - b.step);
+		columnBands.sort((a, b) => a.step - b.step);
+	}
+
+	const sparse = near ? SITE_SPARSE : 1;
+	const rows = mergeBands(Math.PI, rowBands, rowStep, sparse);
+	const columns = mergeBands(2 * Math.PI, columnBands, columnStep, sparse);
+	if (site && near) {
+		const least = Math.min(site.minLevel, maxLevel);
+		sharpen(rows, site.theta, least, maxLevel);
+		sharpen(columns, site.phi, least, maxLevel);
+	}
 	return {
-		rows: mergeBands(Math.PI, rowBands, rowStep),
-		columns: mergeBands(2 * Math.PI, columnBands, columnStep),
+		rows,
+		columns,
 		stepLevel,
 		innerRadius: inner * pixel * 2 ** stepLevel
 	};

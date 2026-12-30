@@ -143,6 +143,121 @@ describe('planNestedGrid', () => {
 	});
 });
 
+describe('planNestedGrid on the ground of a site', () => {
+	const [LEVEL, CELLS, DEEP] = [12, 16, 4];
+	const METRE = 1 / 6.371e6;
+	const FINEST = (2 * Math.PI) / (2048 * 2 ** LEVEL);
+	/** Off the equator, so that a column is narrower than a row. */
+	const MIDDLE = { theta: 1.01, phi: 1.2 };
+	const SIN = Math.sin(MIDDLE.theta);
+
+	const boxAround = (phi: number, halfKm = 4.5) => {
+		const half = halfKm * 1000 * METRE;
+		return {
+			theta: [MIDDLE.theta - half, MIDDLE.theta + half] as [number, number],
+			phi: [phi - half / SIN, phi + half / SIN] as [number, number],
+			minLevel: 9
+		};
+	};
+
+	/** The grid for a camera so many metres south and east of the middle. */
+	function around(south: number, east: number, up = 2, site = boxAround(MIDDLE.phi)) {
+		const step = nestedStepLevel(up * METRE, LEVEL, CELLS, undefined, DEEP);
+		return planNestedGrid(
+			MIDDLE.theta + south * METRE,
+			MIDDLE.phi + (east * METRE) / SIN,
+			(2000 + up) * METRE,
+			0.0014,
+			LEVEL,
+			CELLS,
+			step,
+			DEEP,
+			site,
+			up * METRE
+		);
+	}
+
+	const cellAt = (at: Float64Array, p: number) => {
+		const i = at.findIndex((angle) => angle > p);
+		return at[i] - at[i - 1];
+	};
+
+	it('has fine cells under the meshes, however far the camera', () => {
+		// On the slope of a mountain, 77 m of a cell leave the ground 40 m low.
+		for (const [away, widest] of [
+			[500, 20],
+			[1600, 40],
+			[3000, 70],
+			[6000, 80]
+		]) {
+			for (const { rows, columns } of [around(away, 0), around(0, away), around(-away, -away)]) {
+				expect(cellAt(rows.at, MIDDLE.theta) / METRE).toBeLessThan(widest);
+				expect((cellAt(columns.at, MIDDLE.phi) * SIN) / METRE).toBeLessThan(widest);
+			}
+		}
+	});
+
+	it('reads the heights of the patch there, and not those of the map', () => {
+		const { rows, columns } = around(12_000, 0);
+		const level = (axis: typeof rows, p: number) =>
+			axis.level[axis.at.findIndex((angle) => angle >= p)];
+		expect(level(rows, MIDDLE.theta)).toBeGreaterThanOrEqual(9);
+		expect(level(columns, MIDDLE.phi)).toBeGreaterThanOrEqual(9);
+		expect(Math.max(...rows.level, ...columns.level)).toBe(LEVEL);
+	});
+
+	it('keeps its vertices in place on the way to the site', () => {
+		let held = around(6000, 0).rows.at;
+		for (let away = 5900; away > 0; away -= 100) {
+			const { at } = around(away, 0).rows;
+			const pixels = Array.from(at).filter((angle) => Math.abs(angle - MIDDLE.theta) < 4e-4);
+			for (const angle of pixels) expect(angle / FINEST).toBeCloseTo(Math.round(angle / FINEST), 4);
+			// Cells split and join: the points of the coarser grid are in both.
+			const [few, many] = held.length < at.length ? [held, at] : [at, held];
+			const all = new Set(Array.from(many, (angle) => Math.round(angle / FINEST)));
+			const near = Array.from(few).filter((angle) => Math.abs(angle - MIDDLE.theta) < 1e-4);
+			const kept = near.filter((angle) => all.has(Math.round(angle / FINEST)));
+			expect(kept.length).toBeGreaterThan(0.45 * near.length);
+			held = at;
+		}
+	});
+
+	it('finds the site across the seam of the map', () => {
+		const at = 1e-4;
+		const step = nestedStepLevel(2 * METRE, LEVEL, CELLS, undefined, DEEP);
+		const { columns } = planNestedGrid(
+			MIDDLE.theta,
+			2 * Math.PI - at,
+			2002 * METRE,
+			0.0014,
+			LEVEL,
+			CELLS,
+			step,
+			DEEP,
+			{ ...boxAround(0), phi: [at, 10 * at] },
+			2 * METRE
+		);
+		expect((cellAt(columns.at, 3 * at) * SIN) / METRE).toBeLessThan(40);
+	});
+
+	it('leaves the grid as it is far from the site', () => {
+		const far = around(0, 0, 2, boxAround(MIDDLE.phi + 2));
+		const step = nestedStepLevel(2 * METRE, LEVEL, CELLS, undefined, DEEP);
+		const { theta, phi } = MIDDLE;
+		expect(far).toEqual(planNestedGrid(theta, phi, 2002 * METRE, 0.0014, LEVEL, CELLS, step, DEEP));
+	});
+
+	it('stays well under the most vertices', () => {
+		for (const up of [2, 100, 400, 1500, 6000, 40_000]) {
+			for (const away of [0, 2000, 4500, 9000]) {
+				// The widest site is 13.5 km from side to side, and 8.6 from top to bottom.
+				const { rows, columns } = around(away, away / 2, up, boxAround(MIDDLE.phi, 5.5));
+				expect(rows.at.length * columns.at.length).toBeLessThan(350_000);
+			}
+		}
+	});
+});
+
 describe('buildGridArrays', () => {
 	const thetas = Float64Array.of(0, Math.PI / 2, Math.PI);
 	const phis = Float64Array.of(0, Math.PI, 2 * Math.PI);
