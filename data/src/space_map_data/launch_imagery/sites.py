@@ -53,6 +53,8 @@ from .structures.config import (
     KITT_PEAK,
     KLET,
     LICK,
+    LIGO_HANFORD,
+    LIGO_LIVINGSTON,
     LINCOLN_LABORATORY_TEST_SITE,
     LOWELL,
     LOWELL_DISCOVERY_TELESCOPE,
@@ -1590,6 +1592,35 @@ _WITHOUT_PAD = (
         ((-121.469, 40.8171),),
         _naip(2024, 16, 0.6, ("Q3",)),
         ALLEN_TELESCOPE_ARRAY,
+    ),
+    ImagerySite(
+        "ligo-hanford",
+        "LIGO Hanford Observatory",
+        # The corner, then the middle and the end of each arm.
+        (
+            (-119.4077, 46.4551),
+            (-119.42303, 46.46964),
+            (-119.43836, 46.48418),
+            (-119.4288, 46.44454),
+            (-119.4499, 46.43397),
+        ),
+        _naip(2023, 16, 0.6, ("Q2",)),
+        LIGO_HANFORD,
+        near_km=1.2,
+    ),
+    ImagerySite(
+        "ligo-livingston",
+        "LIGO Livingston Observatory",
+        (
+            (-90.7742, 30.5629),
+            (-90.79408, 30.55741),
+            (-90.81395, 30.55192),
+            (-90.76785, 30.54572),
+            (-90.7615, 30.52854),
+        ),
+        _naip(2025, 16, 0.6, ("Q2",)),
+        LIGO_LIVINGSTON,
+        near_km=1.2,
     ),
 )
 
