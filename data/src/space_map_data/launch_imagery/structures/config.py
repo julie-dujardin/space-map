@@ -8247,3 +8247,49 @@ MONTSEC = Structures(
     hilly=True,
     domes=True,
 )
+
+LISBON_OBSERVATORY = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 15543, 4665, 15551, 4671),
+    flights=(
+        Flight(
+            2025,
+            # One of those between 26 April and 15 July, when the grass was dry.
+            day="2025-06-05",
+            leans=(("2efa48a9-3f5d-3ed1-8a57-c890febe9bf4", 0, 0),),
+            # The sun at 10:30 UTC there.
+            shadows=((-9.1874, 38.7105, -0.561, 0.226),),
+        ),
+    ),
+    # The heights of the observatory are from its shadows.
+    radomes=(
+        Radome(
+            "2efa48a9-3f5d-3ed1-8a57-c890febe9bf4",
+            (-9.187434, 38.710518),
+            across=12.2,
+            top=21,
+            roof=15,
+        ),
+    ),
+    parts=("8d72d60a-4b90-42b1-a491-237fe1eb2561",),
+    # Within the outline under the dome.
+    bare=(
+        "04d148cb-9bbc-3d5e-afb3-afafe175aff5",
+        "e9d93630-efe5-3a34-86f4-1e14e3085b7b",
+    ),
+    by_eye=(
+        ("2efa48a9-3f5d-3ed1-8a57-c890febe9bf4", 15),
+        # The north, south, west and east wings.
+        ("61a224c2-7beb-320d-a3fa-1df6d30e9185", 8.6),
+        ("b9167a16-ab6d-3770-8fba-5808020867b5", 8.6),
+        ("49266253-d64f-307a-8545-49708ffa8059", 8.6),
+        ("85edab9e-5f95-3a0a-9fd8-7a8814e06fad", 8.6),
+        # What joins them, and their ends.
+        ("876b23fc-7850-3afc-b40b-17a7e5d18300", 5.8),
+        ("ed4ff4f2-6b0c-3665-92bc-c159561cbe97", 5.8),
+        ("6039f03e-25d1-343b-921e-9fbb65545cb4", 5.8),
+        ("eca595f6-a013-38af-a5cc-4ddbb183f18e", 5.8),
+    ),
+)

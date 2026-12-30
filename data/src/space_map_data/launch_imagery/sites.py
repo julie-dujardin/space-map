@@ -72,6 +72,7 @@ from .structures.config import (
     LIGO_HANFORD,
     LIGO_LIVINGSTON,
     LINCOLN_LABORATORY_TEST_SITE,
+    LISBON_OBSERVATORY,
     LOFAR,
     LOWELL,
     LOWELL_DISCOVERY_TELESCOPE,
@@ -1969,6 +1970,14 @@ _WITHOUT_PAD = (
         ((0.72966, 42.05166),),
         _pnoa(2024, 0.25, ("Q3",)),
         MONTSEC,
+    ),
+    ImagerySite(
+        "lisbon-observatory",
+        "Astronomical Observatory of Lisbon",
+        ((-9.18744, 38.71052),),
+        _dgt(2025, ("Q2", "Q3")),
+        LISBON_OBSERVATORY,
+        near_km=0.8,
     ),
 )
 
