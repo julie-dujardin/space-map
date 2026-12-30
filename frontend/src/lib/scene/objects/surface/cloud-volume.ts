@@ -1,9 +1,6 @@
 import {
 	AddEquation,
-	BufferAttribute,
-	BufferGeometry,
 	type Color,
-	ConstantAlphaFactor,
 	CustomBlending,
 	DataTexture,
 	FloatType,
@@ -12,18 +9,16 @@ import {
 	LinearFilter,
 	Matrix3,
 	Matrix4,
-	Mesh,
+	type Mesh,
 	type MeshStandardMaterial,
 	NearestFilter,
 	NoBlending,
 	OneFactor,
-	OneMinusConstantAlphaFactor,
 	OneMinusSrcAlphaFactor,
 	OrthographicCamera,
 	type PerspectiveCamera,
 	Quaternion,
 	RedFormat,
-	RGBAFormat,
 	Scene,
 	ShaderMaterial,
 	type Texture,
@@ -50,7 +45,9 @@ import type { BodyObjects } from '#lib/scene/types.ts';
 import { effectiveRadiusKm } from '#lib/types/objects.ts';
 import { ECLIPSE_FACTOR_GLSL, getEclipseSceneUniforms } from './eclipse-shadow';
 import { NOISE_VALUE_GLSL, SCORE_SIZE, makeCloudNoise, type CloudNoise } from './cloud-noise';
+import { CloudHistory, cloudTarget, type CloudView } from './cloud-history';
 import { TENT_GLSL } from './cloud-tent';
+import { FULLSCREEN_VERTEX, fullscreen } from './fullscreen';
 import { CLOUD_LIGHT_GLSL, GROUND_ALBEDO, MIN_SUN, MIN_VIEW } from './cloud-light';
 import {
 	NIGHT_LIGHT_GLSL,
@@ -123,8 +120,9 @@ import {
  *   them. It writes no depth: as with the flat shell, transparents drawn later
  *   show through. The air past that depth counts by what the clouds let through.
  *   Inside the air's shell the march stops at the terrain's depth.
- * - Passes: as the glow's, the target is a function of the pose. At rest more
- *   passes, each with another jitter and place in the texel, blend in.
+ * - Passes: one a frame, each with another jitter and place in the texel,
+ *   blends into the average of the last ones (`cloud-history.ts`). At rest the
+ *   march stops once the average has settled.
  *
  * One body at a time: the nearest that has a weather layer of its own.
  */
@@ -133,7 +131,7 @@ import {
  *  how many times finer it grows from altitude (`marchReach`); the steps of a
  *  ray from outside the slab (`STEP_LIMIT` times as many at most from inside)
  *  and of each ray to the Sun, the weather map's edge, the width of the weather
- *  model's fields, passes at rest. */
+ *  model's fields, passes at rest, whose jitters repeat in motion. */
 export interface CloudVolumePlan {
 	divisor: number;
 	reach: number;
@@ -204,11 +202,14 @@ const TINT_STEP = [0.03, 0.03];
  *  after which it takes it again. */
 const TINT_GRADE = [2, 4];
 const TINT_SPAN_KM = 2;
+/** Passes that the average holds: more is smoother, but blurs more in motion and
+ *  keeps more of it once the camera rests. */
+const AVERAGE_PASSES = 8;
 /** Share of a march texel that the camera moves, or the view and the Sun turn,
- *  before the target needs a new first pass. */
+ *  before the average needs to settle again. */
 const POSE_MOVE = 0.5;
 const POSE_TURN = 0.1;
-/** Relative change of the light that needs a new first pass. */
+/** Relative change of the light after which the average settles again. */
 const POSE_LIGHT = 0.01;
 /** The shadow map's edge over the weather map's, and its warp (`shadowWarp`). */
 const SHADOW_SHARE = 2;
@@ -232,14 +233,6 @@ const EMPTY_SHINE = {
 	dir: Array.from({ length: MAX_SHINERS }, () => new Vector4()),
 	light: Array.from({ length: MAX_SHINERS }, () => new Vector3())
 };
-
-const FULLSCREEN = new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]);
-
-const VERTEX = /* glsl */ `
-void main() {
-	gl_Position = vec4( position.xy, 0.0, 1.0 );
-}
-`;
 
 /** What the march and the shadow share: the uniforms, the weather and the optics of the cloud. */
 function opticsFragment(plan: CloudVolumePlan): string {
@@ -995,7 +988,7 @@ export interface CloudVolumeFrame {
 
 /** What the GPU affords the target, or null when it cannot draw it. */
 export interface CloudVolumeSupport {
-	/** The distance channel's type: float where it can blend and filter. */
+	/** The distance channel's type: float where it can filter. */
 	depthType: TextureDataType;
 }
 
@@ -1003,16 +996,8 @@ export function cloudVolumeSupport(renderer: WebGLRenderer): CloudVolumeSupport 
 	const ext = renderer.extensions;
 	const float = ext.has('EXT_color_buffer_float');
 	if (!float && !ext.has('EXT_color_buffer_half_float')) return null;
-	const exact = float && ext.has('EXT_float_blend') && ext.has('OES_texture_float_linear');
+	const exact = float && ext.has('OES_texture_float_linear');
 	return { depthType: exact ? FloatType : HalfFloatType };
-}
-
-function fullscreen(material: ShaderMaterial): Mesh {
-	const geometry = new BufferGeometry();
-	geometry.setAttribute('position', new BufferAttribute(FULLSCREEN, 3));
-	const mesh = new Mesh(geometry, material);
-	mesh.frustumCulled = false;
-	return mesh;
 }
 
 function blueNoiseTexture(): DataTexture {
@@ -1086,7 +1071,10 @@ export class CloudVolume {
 	private plan: CloudVolumePlan | null = null;
 	private march: ShaderMaterial | null = null;
 	private marchMesh: Mesh | null = null;
+	/** What one pass draws, and the average that the composite takes. */
+	private drawn: WebGLRenderTarget | null = null;
 	private target: WebGLRenderTarget | null = null;
+	private history: CloudHistory | null = null;
 	private weather: CloudWeather | null = null;
 	private shadow: {
 		target: WebGLRenderTarget;
@@ -1099,7 +1087,9 @@ export class CloudVolume {
 	private tint: { body: BodyObjects; uniforms: SunTransmittanceUniforms } | null = null;
 	/** The body the volume draws over. */
 	private body: BodyObjects | null = null;
+	/** Passes at this pose, and in all. */
 	private pass = 0;
+	private passes = 0;
 	private readonly pose: number[] = [];
 	private readonly tolerance: number[] = [];
 	private readonly lastPose: number[] = [];
@@ -1110,7 +1100,7 @@ export class CloudVolume {
 		this.renderer = renderer;
 		this.support = support;
 		this.compositeMaterial = new ShaderMaterial({
-			vertexShader: VERTEX,
+			vertexShader: FULLSCREEN_VERTEX,
 			fragmentShader: compositeFragment(),
 			uniforms: {
 				uColor: { value: null },
@@ -1213,16 +1203,16 @@ export class CloudVolume {
 
 		this.bindDepth(bo, camera, frame.depthReady);
 		this.setView(camera);
-		this.attachAir(bo, share);
 		this.castShadow(node, share);
 		this.bindNight(bo, radiusKm);
 
 		if (!this.samePose(bo)) this.pass = 0;
 		if (this.pass < plan.passes) {
-			this.run(this.pass, plan.passes);
+			this.run(plan.passes);
 			this.pass++;
 			if (this.pass < plan.passes) frame.invalidate();
 		}
+		this.attachAir(bo, share);
 
 		// The shell draws the cross-fade while it shows; past the band the composite draws alone.
 		const whole = share >= 1;
@@ -1280,7 +1270,7 @@ export class CloudVolume {
 		this.dropTint();
 		this.march = new ShaderMaterial({
 			glslVersion: GLSL3,
-			vertexShader: VERTEX,
+			vertexShader: FULLSCREEN_VERTEX,
 			fragmentShader: marchFragment(plan),
 			uniforms: {
 				...getEclipseSceneUniforms(),
@@ -1334,15 +1324,22 @@ export class CloudVolume {
 				uGroundScale: { value: 0 },
 				uGroundBias: { value: 0 }
 			},
+			blending: NoBlending,
 			depthTest: false,
 			depthWrite: false
 		});
+		this.history?.dispose();
+		this.history = new CloudHistory(
+			this.renderer,
+			this.march.uniforms as unknown as CloudView,
+			this.support.depthType
+		);
 		this.marchMesh = fullscreen(this.march);
 		this.scene.add(this.marchMesh);
 		// The shadow shares the march's uniforms, so it follows every change to them.
 		const material = new ShaderMaterial({
 			glslVersion: GLSL3,
-			vertexShader: VERTEX,
+			vertexShader: FULLSCREEN_VERTEX,
 			fragmentShader: shadowFragment(plan),
 			uniforms: this.march.uniforms,
 			depthTest: false,
@@ -1415,26 +1412,10 @@ export class CloudVolume {
 		const divisor = plan.divisor / marchReach(plan.reach, camAlt);
 		const width = Math.max(Math.ceil(canvas.clientWidth / divisor), 1);
 		const height = Math.max(Math.ceil(canvas.clientHeight / divisor), 1);
-		if (this.target?.width === width && this.target.height === height) return;
-		this.target?.dispose();
-		this.target = new WebGLRenderTarget(width, height, {
-			count: 2,
-			format: RGBAFormat,
-			type: HalfFloatType,
-			depthBuffer: false,
-			generateMipmaps: false,
-			minFilter: LinearFilter,
-			magFilter: LinearFilter
-		});
-		// Half floats round a distance of 2000 km by 0.5 km.
-		const depth = this.target.textures[1];
-		depth.format = RedFormat;
-		depth.type = this.support.depthType;
+		if (this.drawn?.width === width && this.drawn.height === height) return;
+		this.drawn?.dispose();
+		this.drawn = cloudTarget(width, height, this.support.depthType);
 		this.pass = 0;
-		const c = this.compositeMaterial.uniforms;
-		c.uColor.value = this.target.textures[0];
-		c.uDepth.value = depth;
-		(c.uMarchTexel.value as Vector2).set(1 / width, 1 / height);
 	}
 
 	/** The air's light at the clouds, from the body's own air. The body re-syncs it
@@ -1481,7 +1462,7 @@ export class CloudVolume {
 		const p = camera.projectionMatrix.elements;
 		const lens = [1 / p[0], 1 / p[5], p[8], p[9]];
 		const u = this.march!.uniforms;
-		const target = this.target!;
+		const target = this.drawn!;
 		(u.uLens.value as Vector4).fromArray(lens);
 		(u.uRayAxes.value as Matrix3).setFromMatrix4(camera.matrixWorld);
 		(u.uTexel.value as Vector2).set(1 / target.width, 1 / target.height);
@@ -1566,31 +1547,26 @@ export class CloudVolume {
 		return same;
 	}
 
-	private run(pass: number, passes: number): void {
-		const march = this.march!;
-		const target = this.target!;
+	private run(passes: number): void {
+		const u = this.march!.uniforms;
+		const pass = this.passes++ % passes;
 		subTexel(pass, passes, this.offset);
-		(march.uniforms.uSubTexel.value as Vector2).set(this.offset[0], this.offset[1]);
-		march.uniforms.uJitter.value = passJitter(pass, passes);
-		if (pass === 0) {
-			march.blending = NoBlending;
-		} else {
-			march.blending = CustomBlending;
-			march.blendEquation = AddEquation;
-			march.blendSrc = ConstantAlphaFactor;
-			march.blendDst = OneMinusConstantAlphaFactor;
-			march.blendSrcAlpha = ConstantAlphaFactor;
-			march.blendDstAlpha = OneMinusConstantAlphaFactor;
-			march.blendAlpha = 1 / (pass + 1);
-		}
+		(u.uSubTexel.value as Vector2).set(this.offset[0], this.offset[1]);
+		u.uJitter.value = passJitter(pass, passes);
 		const renderer = this.renderer;
 		const prevTarget = renderer.getRenderTarget();
 		const prevAutoClear = renderer.autoClear;
 		renderer.autoClear = false;
-		renderer.setRenderTarget(target);
+		renderer.setRenderTarget(this.drawn);
 		renderer.render(this.scene, this.quadCamera);
 		renderer.setRenderTarget(prevTarget);
 		renderer.autoClear = prevAutoClear;
+
+		this.target = this.history!.add(this.drawn!, AVERAGE_PASSES);
+		const c = this.compositeMaterial.uniforms;
+		c.uColor.value = this.target.textures[0];
+		c.uDepth.value = this.target.textures[1];
+		(c.uMarchTexel.value as Vector2).set(1 / this.target.width, 1 / this.target.height);
 	}
 
 	/** Give the flat shell and the air of the last body back their own look. */
@@ -1599,6 +1575,7 @@ export class CloudVolume {
 		this.body = null;
 		this.pass = 0;
 		this.lastPose.length = 0;
+		this.history?.clear();
 		this.dropTint();
 		if (this.shadow) this.shadow.version = -1;
 		if (!bo) return;
@@ -1617,7 +1594,8 @@ export class CloudVolume {
 		this.compositeMaterial.dispose();
 		this.march?.dispose();
 		this.marchMesh?.geometry.dispose();
-		this.target?.dispose();
+		this.drawn?.dispose();
+		this.history?.dispose();
 		this.weather?.dispose();
 		this.disposeShadow();
 		this.noise?.dispose();
