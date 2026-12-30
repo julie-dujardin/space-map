@@ -5174,21 +5174,21 @@
   telescopes:
     - slug: moa-telescope
       name: MOA Telescope
-      lat: -43.9851
-      lon: 170.4642
+      lat: -43.98519
+      lon: 170.46412
       kind: optical
       aperture_m: 1.8
       sources:
-        position: OpenStreetMap
+        position: set by hand
         aperture_m: "https://en.wikipedia.org/wiki/Mount_John_University_Observatory"
     - slug: mclellan-telescope
       name: McLellan Telescope
-      lat: -43.9873
-      lon: 170.464
+      lat: -43.98717
+      lon: 170.46397
       kind: optical
       aperture_m: 1
       sources:
-        position: OpenStreetMap
+        position: set by hand
         aperture_m: "https://en.wikipedia.org/wiki/Mount_John_University_Observatory"
 - slug: warkworth
   name: Warkworth Radio Astronomical Observatory
@@ -5203,18 +5203,19 @@
     - slug: warkworth-30m
       name: Warkworth 30 m Radio Telescope
       qid: Q7969476
-      lat: -36.4332
-      lon: 174.6629
+      lat: -36.43313
+      lon: 174.66295
       kind: radio
       aperture_m: 30
       first_light: "2015-07-04"
       sources:
+        position: set by hand
         first_light: "https://en.wikipedia.org/wiki/Warkworth_30m_Radio_Telescope"
     - slug: warkworth-12m
       name: Warkworth 12 m Radio Telescope
       qid: Q7969484
-      lat: -36.4348
-      lon: 174.6632
+      lat: -36.43481
+      lon: 174.66327
       kind: radio
       aperture_m: 12.1
       sources:
