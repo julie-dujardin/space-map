@@ -68,6 +68,7 @@ from .structures.config import (
     ONDREJOV,
     ONSALA,
     PALOMAR,
+    PARI,
     ROQUE_DE_LOS_MUCHACHOS,
     SAUVERNY,
     SNOLAB,
@@ -1491,6 +1492,13 @@ _WITHOUT_PAD = (
         _naip(2023, 16, 0.3, ("Q3",)),
         OAK_RIDGE,
         host="haystack",
+    ),
+    ImagerySite(
+        "pari",
+        "Pisgah Astronomical Research Institute",
+        ((-82.87192, 35.20012),),
+        _naip(2025, 16, 0.3, ("Q4",)),
+        PARI,
     ),
 )
 

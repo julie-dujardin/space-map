@@ -24,6 +24,7 @@ from space_map_data.launch_imagery.structures.config import (
     Tower,
     WaterTower,
     _dishes,
+    _in_other_years,
     _vlba_dish,
 )
 from space_map_data.launch_imagery.structures.files import StructureFiles
@@ -604,3 +605,13 @@ def test_a_dish_of_the_vlba_stands_as_in_each_photo_with_the_lidar_in_none():
     assert {spot.year for spot in made.stood} == {2024, 2020, 0}
     # Tipped to the east, it lies there from its axis.
     assert all(spot.lon > dish.lon for spot in made.stood if spot.year == 2024)
+
+
+def test_the_dishes_stand_another_way_in_each_other_photo():
+    dishes = ((21.0, 67.8), 17, 12, 90, 45), ((21.1, 67.8), 10, 8, 0, 0)
+    made = _in_other_years(dishes, {2020: ((270, 60), (0, 0)), 2018: ((90, 60),) * 2})
+    first = [spot for spot in made if abs(spot.lon - 21.0) < 0.01]
+    assert all(spot.lon < 21.0 for spot in first if spot.year == 2020)
+    assert all(spot.lon > 21.0 for spot in first if spot.year == 2018)
+    with pytest.raises(ValueError):
+        _in_other_years(dishes, {2020: ((0, 0),)})

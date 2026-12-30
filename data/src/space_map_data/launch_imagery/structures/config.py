@@ -5145,6 +5145,11 @@ EISCAT_KIRUNA = Structures(
 )
 
 
+# Its axis, the metres across, those up to the hinge, where it faces and how far it looks
+# down from straight up.
+type _Dish = tuple[tuple[float, float], float, float, float, float]
+
+
 class _Dishes(NamedTuple):
     """NASA's dish of 34 m, scaled, for each of the smaller ones of a station."""
 
@@ -5158,11 +5163,10 @@ def _dishes(
     station: str,
     photo: int,
     lidar: int,
-    dishes: tuple[tuple[tuple[float, float], float, float, float, float], ...],
+    dishes: tuple[_Dish, ...],
 ) -> _Dishes:
-    """For each dish: its axis, the metres across, those up to the hinge, where it
-    faces and how far it looks down from straight up. In the year of the ``lidar`` it
-    can face any way."""
+    """``dishes`` as in the ``photo``. In the year of the ``lidar`` they can face any
+    way."""
     feet, cones, models, stood = [], [], [], []
     for number, (place, across, hinge, facing, tip) in enumerate(dishes, 1):
         foot, raised = f"{station}, foot {number}", round(hinge - across / 2, 1)
@@ -5185,6 +5189,19 @@ def _dishes(
             Stood(lidar, *place, 1.2 * across + 2, round(hinge + 0.6 * across + 1, 1))
         )
     return _Dishes(*map(tuple, (feet, cones, models, stood)))
+
+
+def _in_other_years(
+    dishes: tuple[_Dish, ...], poses: dict[int, tuple[tuple[float, float], ...]]
+) -> tuple[Stood, ...]:
+    """What hides the ground in more photos: for each dish, where it faces there and
+    how far it looks down."""
+    return tuple(
+        spot
+        for year, ways in poses.items()
+        for (place, across, hinge, *_), way in zip(dishes, ways, strict=True)
+        for spot in _tipped(year, place, across, hinge, 0.29 * across, *way)
+    )
 
 
 _KIRUNA_DISHES = _dishes(
@@ -6101,6 +6118,52 @@ OAK_RIDGE = Structures(
         Box.over(16, -71.55801, 42.50583, -71.55793, 42.50588),
     ),
     tree_m=38,
+    fitted=True,
+    hilly=True,
+)
+
+_PARI = (
+    ((-82.8719198, 35.2001183), 26, 21.2, 0, 0),
+    ((-82.8755656, 35.1989047), 26, 20.2, 0, 0),
+)
+_PARI_DISHES = _dishes("PARI", 2025, 2017, _PARI)
+
+PARI = Structures(
+    lidar="NC_Phase5_Transylvania_2017",
+    area=None,
+    mapped=Box.of_tiles(14, 8836, 4984, 8844, 4991),
+    flights=(
+        Flight(
+            2025,
+            Seams("2025_North_Carolina_Image_Dates", _VIRGINIA),
+            height_km=9,
+        ),
+        Flight(2022, Seams("Seamlines_nc37_2022", _VIRGINIA), height_km=4),
+        Flight(
+            2020,
+            Seams("2020_North_Carolina_Image_Dates", _VIRGINIA),
+            height_km=8.5,
+        ),
+        Flight(2018, Seams("NorthCarolina2018Seamlines", "UTC"), height_km=4.5),
+    ),
+    bare=(
+        "95edfd6c-04b5-4621-8435-ad863b888d5f",  # the west dish, which turns
+    ),
+    cones=_PARI_DISHES.cones,
+    models=_PARI_DISHES.models,
+    stood=(
+        *_PARI_DISHES.stood,
+        *_in_other_years(
+            _PARI,
+            {
+                2022: ((0, 0), (0, 0)),
+                2020: ((0, 0), (0, 0)),
+                2018: ((230, 60), (0, 0)),
+            },
+        ),
+    ),
+    unmapped_domes=_PARI_DISHES.feet,
+    tree_m=35,
     fitted=True,
     hilly=True,
 )
