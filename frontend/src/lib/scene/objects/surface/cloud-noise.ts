@@ -29,8 +29,8 @@ import {
  * - Detail, 32³ RGBA: R, G and B are Worley noise at 2, 4 and 8 cells a side.
  *
  * The hash is integer arithmetic, so every GPU makes the same volume. The
- * volumes have no mipmaps: the march fades each octave out where one pass
- * cannot resolve it.
+ * volumes have no mipmaps: the march fades each octave out where its
+ * samples stand for too wide a place to resolve it.
  *
  * The march keeps a texel's mean opacity with two figures of these volumes:
  * the normal scores of the base's cloud value ({@link cloudValue}), so that a

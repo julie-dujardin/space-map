@@ -134,7 +134,7 @@ const CLOUD_VOLUME_PLANS: Record<
 	Exclude<GraphicsOptions['cloudVolume'], 'off'>,
 	Omit<CloudVolumePlan, 'reach'>
 > = {
-	medium: { divisor: 4, steps: 32, lightSteps: 4, weather: 1024, model: 1024, passes: 4 },
+	medium: { divisor: 4, steps: 48, lightSteps: 4, weather: 1024, model: 1024, passes: 4 },
 	high: { divisor: 2, steps: 64, lightSteps: 6, weather: 2048, model: 2048, passes: 8 }
 };
 

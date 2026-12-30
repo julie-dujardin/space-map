@@ -75,11 +75,11 @@ describe('the graphics options', () => {
 			expect(cloudVolumePlan()).toBeNull();
 		}
 		use({ graphicsQuality: 'high' });
-		expect(cloudVolumePlan()).toMatchObject({ divisor: 4, steps: 32 });
+		expect(cloudVolumePlan()).toMatchObject({ divisor: 4, steps: 48 });
 		use({ graphicsQuality: 'ultra' });
 		expect(cloudVolumePlan()).toMatchObject({ divisor: 2, steps: 64 });
 		use({ graphicsQuality: 'custom', graphicsCustom: { cloudVolume: 'medium' } });
-		expect(cloudVolumePlan()).toMatchObject({ divisor: 4, steps: 32 });
+		expect(cloudVolumePlan()).toMatchObject({ divisor: 4, steps: 48 });
 	});
 
 	it("take the clouds' reach from the atmosphere", () => {

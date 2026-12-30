@@ -39,10 +39,8 @@ import {
 	layerOpacity,
 	localEast,
 	lowerShare,
-	marchAt,
-	marchFirst,
-	marchGrowth,
-	marchRate,
+	marchStep,
+	STEP_LIMIT,
 	marchReach,
 	modelColumn,
 	modelKinds,
@@ -570,23 +568,26 @@ describe('normalCdf', () => {
 });
 
 describe('march steps', () => {
-	it('fill the span, and start at the asked share', () => {
-		for (const first of [1e-4, 0.01, 0.16, 0.7]) {
-			const growth = marchGrowth(first);
-			expect(marchAt(0, growth)).toBeCloseTo(0, 12);
-			expect(marchAt(1, growth)).toBeCloseTo(1, 12);
-			expect(marchRate(0, growth)).toBeCloseTo(first, 2);
-			const n = 2000;
-			let sum = 0;
-			for (let i = 0; i < n; i++) sum += marchRate((i + 0.5) / n, growth) / n;
-			expect(sum).toBeCloseTo(1, 4);
-		}
-	});
+	/** Steps that a march takes over a span. */
+	function count(startKm: number, spanKm: number, steps: number): number {
+		let n = 0;
+		for (let km = startKm; km < startKm + spanKm - 1e-6; n++)
+			km += marchStep(km, spanKm / steps, steps);
+		return n;
+	}
 
 	it('are even from outside the slab, short at a camera inside it', () => {
-		expect(marchGrowth(marchFirst(400, 20, 64))).toBe(0);
-		expect(marchFirst(0, 400, 64)).toBeCloseTo((0.04 * 64) / 400);
-		expect(marchGrowth(marchFirst(0, 400, 64))).toBeGreaterThan(5);
+		expect(count(400, 20, 64)).toBe(64);
+		expect(marchStep(0, 400 / 64, 64)).toBeLessThan(0.05);
+		expect(marchStep(300, 400 / 64, 64)).toBe(400 / 64);
+	});
+
+	it('reach the end of the longest ray inside their limit', () => {
+		// Level at the slab's top, over the horizon and out again.
+		const longest = 2 * Math.sqrt((R + 15) ** 2 - R ** 2);
+		for (const steps of [48, 64])
+			for (const span of [10, 200, 600, longest])
+				expect(count(0, span, steps), `${steps} ${span}`).toBeLessThanOrEqual(STEP_LIMIT * steps);
 	});
 });
 
@@ -813,15 +814,8 @@ describe('GLSL twins', () => {
 	});
 
 	it('gives the same steps', () => {
-		for (const first of [1e-4, 0.05, 0.6, 1.5]) {
-			const growth = marchGrowth(first);
-			expect(glsl.marchGrowth(first)).toBeCloseTo(growth, 9);
-			for (const u of [0, 0.3, 1]) {
-				expect(glsl.marchAt(u, growth)).toBeCloseTo(marchAt(u, growth), 9);
-				expect(glsl.marchRate(u, growth)).toBeCloseTo(marchRate(u, growth), 9);
-			}
-		}
-		expect(glsl.marchFirst(3, 40, 64)).toBeCloseTo(marchFirst(3, 40, 64), 9);
+		for (const km of [0, 3, 80, 500])
+			expect(glsl.marchStep(km, 6, 64)).toBeCloseTo(marchStep(km, 6, 64), 9);
 	});
 
 	it('gives the same form and field', () => {

@@ -50,6 +50,7 @@ import type { BodyObjects } from '#lib/scene/types.ts';
 import { effectiveRadiusKm } from '#lib/types/objects.ts';
 import { ECLIPSE_FACTOR_GLSL, getEclipseSceneUniforms } from './eclipse-shadow';
 import { NOISE_VALUE_GLSL, SCORE_SIZE, makeCloudNoise, type CloudNoise } from './cloud-noise';
+import { TENT_GLSL } from './cloud-tent';
 import { CLOUD_LIGHT_GLSL, GROUND_ALBEDO, MIN_SUN, MIN_VIEW } from './cloud-light';
 import {
 	NIGHT_LIGHT_GLSL,
@@ -71,6 +72,7 @@ import {
 	VOLUME_FROM_PX,
 	glslFloat,
 	horizonReliefPx,
+	STEP_LIMIT,
 	marchReach,
 	volumeShare,
 	weatherHalfAngle
@@ -93,14 +95,12 @@ import {
  *   column there, shaped by a profile by type. Inside a texel it breaks into
  *   elements and gaps of the same mean, placed by octaves of tiling noise
  *   (`cloud-noise.ts`) and eroded at their rims by a finer noise. Each
- *   octave fades in where one pass of the march resolves it, over the
- *   pixel's width and the step's run over the ground. The noise is read at
+ *   octave fades in with the pixel's width and the distance (`DETAIL`), the
+ *   same from any side. The noise is read at
  *   the column's place on the datum, so a column keeps its mean opacity. See
  *   `cloud-volume-shape.ts`.
- * - Steps: even from outside the slab. From inside it, they start where a
- *   few reads of the weather map find the first cloud along the ray, short
- *   there, and grow with the distance. Long steps read the weather map's
- *   mipmaps.
+ * - Steps: even from outside the slab. From inside it, short at the camera,
+ *   and they grow with the distance (`marchStep`).
  * - Model: where the bundle has the weather model's picture of the snapshot,
  *   its base and ceiling make the column, a gap between its layers stays
  *   clear, its convective share makes towers, and its wind draws the streaks
@@ -121,7 +121,7 @@ import {
  *   composite draws the target alone, after the shell and before the air.
  * - Order: the composite tests the clouds' depth, so terrain in front hides
  *   them. It writes no depth: as with the flat shell, transparents drawn later
- *   show through. The air ends its march at that depth by the clouds' alpha.
+ *   show through. The air past that depth counts by what the clouds let through.
  *   Inside the air's shell the march stops at the terrain's depth.
  * - Passes: as the glow's, the target is a function of the pose. At rest more
  *   passes, each with another jitter and place in the texel, blend in.
@@ -131,8 +131,9 @@ import {
 
 /** What a level of the option affords: the target's divisor of the screen, and
  *  how many times finer it grows from altitude (`marchReach`); the steps of a
- *  ray and of each ray to the Sun, the weather map's edge, the width of the
- *  weather model's fields, passes at rest. */
+ *  ray from outside the slab (`STEP_LIMIT` times as many at most from inside)
+ *  and of each ray to the Sun, the weather map's edge, the width of the weather
+ *  model's fields, passes at rest. */
 export interface CloudVolumePlan {
 	divisor: number;
 	reach: number;
@@ -148,8 +149,6 @@ export interface CloudVolumePlan {
  *  cloud's shadow is over 100 km long. */
 const LIGHT_FIRST_KM = 0.3;
 const LIGHT_GROWTH = 3;
-/** Reads of the weather map along a ray, for where its cloud starts. */
-const PROBES = 16;
 /** Footprint of a ray to the Sun's later steps, over their length: the second
  *  still finds the gaps between elements, so their sides are lit and shaded. */
 const LIGHT_FOOT = 0.5;
@@ -179,9 +178,19 @@ const STREET_SHARE = 0.4;
 const WIND_LEVELS_KM = [3, 9];
 /** Width (km) of the ground whose night lights light a cloud's base. */
 const NIGHT_SPREAD_KM = 8;
-/** Distances from a camera inside a cloud's column over which the cloud
- *  fades in, so that from inside a cloud the view reaches past it. */
+/** Distances from a camera inside a cloud over which the cloud fades in, so
+ *  that from inside a cloud the view reaches past it. */
 const NEAR_KM = [1, 8];
+/** Extinction (per km) at the camera at which that fade is whole: it comes in
+ *  with the cloud itself, so nothing pops as the camera enters a column. */
+const NEAR_FULL = 1;
+/** Footprint (km) at which the camera reads its own cloud. */
+const NEAR_FOOT_KM = 0.1;
+/** Width that a sample stands for, over its distance, and its largest (km). Of the
+ *  distance alone: a share of the step's run would redraw a cloud as the camera
+ *  tilts. The jitter and the passes cover the rest of the step. */
+const DETAIL = 0.02;
+const DETAIL_MAX_KM = 0.3;
 /** Share of a nearby body's light (the Moon's) that a cloud sends back. The
  *  flat shell takes none, so a low share keeps the two close where they blend. */
 const SHINE_GAIN = 0.1;
@@ -232,17 +241,6 @@ void main() {
 }
 `;
 
-/** `cloudTent`: four bilinear taps half a march texel out, a tent over the march's jitter. */
-const TENT_GLSL = /* glsl */ `
-vec4 cloudTent( sampler2D map, vec2 uv, vec2 texel ) {
-	vec2 h = 0.5 * texel;
-	return 0.25 * (
-		texture2D( map, uv + vec2( - h.x, - h.y ) ) + texture2D( map, uv + vec2( h.x, - h.y ) ) +
-		texture2D( map, uv + vec2( - h.x, h.y ) ) + texture2D( map, uv + vec2( h.x, h.y ) )
-	);
-}
-`;
-
 /** What the march and the shadow share: the uniforms, the weather and the optics of the cloud. */
 function opticsFragment(plan: CloudVolumePlan): string {
 	return /* glsl */ `
@@ -250,7 +248,6 @@ precision highp sampler3D;
 #include <common>
 #define STEPS ${plan.steps}
 #define LIGHT_STEPS ${plan.lightSteps}
-#define PROBES ${PROBES}
 #define SHADOW_STEPS ${SHADOW_STEPS}
 
 ${CLOUD_SHAPE_GLSL}
@@ -416,8 +413,8 @@ float columnResolve( float pixelKm, float footKm ) {
 // element, share of it above h) at p, h over the datum, in the column w with the model's layers
 // lw and winds winds, where a sample of the march spans footKm. view is what
 // the view's sample sets, which its light steps share:
-// - x: the footprint across the view, to which the elements resolve (a step's
-//   run along a grazing ray blurs the octaves, not the elements' shapes);
+// - x: the pixel's width, to which the elements resolve (footKm blurs the
+//   octaves, not the elements' shapes);
 // - y: the footprint of the tops' relief, finer than footKm in the view only,
 //   where it shades (in the light steps it would cost a third of the march);
 // - z: dataAnomaly's, which changes over several texels.
@@ -547,6 +544,21 @@ void airLight( vec3 at, out vec3 sun, out vec3 sky ) {
 	sun = ( uAtmoTEnable < 0.5 ? vec3( 1.0 ) : atmoTSunlight( air, uSunDir ) ) * atmoSkyDirect();
 	sky = atmoSkyLight( at, normalize( at - uAtmoTCenter ), uSunDir, max( length( air ) - 1.0, 0.0 ) );
 }
+
+// How far the camera is inside a cloud, from 0 to 1.
+float cloudAtCamera() {
+	if ( uCamAlt >= CLOUD_SLAB_TOP_KM ) return 0.0;
+	vec3 n = uCamQ / ( uRadius + uCamAlt );
+	vec4 w = weather( n, ${glslFloat(NEAR_FOOT_KM)} );
+	if ( w.x <= 0.004 || uCamAlt <= w.z || uCamAlt >= w.y ) return 0.0;
+	vec3 view = vec3( ${glslFloat(NEAR_FOOT_KM)}, ${glslFloat(NEAR_FOOT_KM)}, dataAnomaly( n, w.x, ${glslFloat(NEAR_FOOT_KM)} ) );
+	vec4 form;
+	vec3 field;
+	vec2 slab;
+	float sigma = opticsAt( uCamQ, uCamAlt, w, layersAt( n, ${glslFloat(NEAR_FOOT_KM)} ), windsAt( n, ${glslFloat(NEAR_FOOT_KM)} ), ${glslFloat(NEAR_FOOT_KM)}, view, form, field, slab ).x;
+	return smoothstep( 0.0, ${glslFloat(NEAR_FULL)}, sigma );
+}
+
 void main() {
 	outColor = vec4( 0.0 );
 	outDepth = vec4( 0.0 );
@@ -557,6 +569,8 @@ void main() {
 	vec3 d = dq / dqLen;
 	vec2 span = slabSpan( uCamQ, d, uCamAlt, uRadius, CLOUD_SLAB_BASE_KM, CLOUD_SLAB_TOP_KM );
 	if ( span.x >= span.y ) return;
+	// Before the terrain cuts the ray: a ridge must not change the steps before it.
+	float evenKm = ( span.y - span.x ) / dqLen / float( STEPS );
 
 	if ( uUseDepth > 0.5 ) {
 		float z = texture( uSceneDepth, gl_FragCoord.xy * uTexel ).x;
@@ -573,26 +587,7 @@ void main() {
 
 	ivec2 cell = ivec2( gl_FragCoord.xy ) & ${BLUE_NOISE_SIZE - 1};
 	float jitter = fract( texelFetch( uNoise, cell, 0 ).r + uJitter );
-	// Start a probe step before the first column top the ray goes under, where
-	// the march would grow its steps: from inside the slab or just above it, they
-	// would be long by the time they reach low cloud, and its elements would not
-	// resolve. As the march turns even, the start eases back to the slab's top.
-	float pull = 2.0 - 2.0 * marchFirst( span.x / dqLen, ( span.y - span.x ) / dqLen, float( STEPS ) );
-	float probe = ( span.y - span.x ) / float( PROBES );
-	for ( int i = 0; i < ( pull > 0.0 ? PROBES : 0 ); i ++ ) {
-		vec3 pk = uCamQ + d * ( span.x + probe * float( i ) );
-		float rk = length( pk );
-		float drop = probe / dqLen * abs( dot( d, pk ) / rk );
-		vec4 wk = weather( pk / rk, 0.0 );
-		if ( wk.x > 0.004 && rk - uRadius - drop < wk.y ) {
-			span.x += min( pull, 1.0 ) * probe * max( float( i ) - 1.0, 0.0 );
-			break;
-		}
-	}
-	vec4 own = weather( uCamQ / ( uRadius + uCamAlt ), 0.0 );
-	bool inside = own.x > 0.004 && uCamAlt > own.z && uCamAlt < own.y;
-	float spanKm = ( span.y - span.x ) / dqLen;
-	float growth = marchGrowth( marchFirst( span.x / dqLen, spanKm, float( STEPS ) ) );
+	float inside = cloudAtCamera();
 	float phase = cloudPhase( dot( d, uSunQ ) );
 
 	float transmit = 1.0;
@@ -608,17 +603,18 @@ void main() {
 	vec3 skySlope = vec3( 0.0 );
 	vec4 winds = vec4( 0.0 );
 	bool windy = false;
-	for ( int i = 0; i < STEPS; i ++ ) {
-		float u = ( float( i ) + jitter ) / float( STEPS );
-		float s = span.x + ( span.y - span.x ) * marchAt( u, growth );
-		float dtKm = spanKm * marchRate( u, growth ) / float( STEPS );
+	float nextKm = span.x / dqLen;
+	float endKm = span.y / dqLen;
+	for ( int i = 0; i < ${STEP_LIMIT} * STEPS && nextKm < endKm; i ++ ) {
+		float dtKm = min( marchStep( nextKm, evenKm, float( STEPS ) ), endKm - nextKm );
+		float s = ( nextKm + jitter * dtKm ) * dqLen;
+		nextKm += dtKm;
 		vec3 p = uCamQ + d * s;
 		float r = length( p );
 		float h = r - uRadius;
-		// A sample stands for the pixel's width and for its step's run over the ground.
 		float rise = dot( d, p ) / r;
 		float pixelKm = s / dqLen * uTexelAngle;
-		float footKm = max( pixelKm, dtKm * sqrt( max( 1.0 - rise * rise, 0.0 ) ) );
+		float footKm = max( pixelKm, min( ${glslFloat(DETAIL)} * s / dqLen, ${glslFloat(DETAIL_MAX_KM)} ) );
 		vec4 w = weather( p / r, footKm );
 		if ( w.x <= 0.004 || h <= w.z || h >= w.y ) continue;
 		vec4 lw = layersAt( p / r, footKm );
@@ -635,7 +631,7 @@ void main() {
 		vec3 optics = opticsAt( p, h, w, lw, winds, footKm, view, form, field, slab );
 		float sigma = optics.x;
 		if ( sigma <= 0.0 ) continue;
-		if ( inside ) sigma *= smoothstep( ${glslFloat(NEAR_KM[0])}, ${glslFloat(NEAR_KM[1])}, s / dqLen );
+		sigma *= mix( 1.0, smoothstep( ${glslFloat(NEAR_KM[0])}, ${glslFloat(NEAR_KM[1])}, s / dqLen ), inside );
 		// Where the elements do not resolve, a column is drawn as the flat shell draws it:
 		// as opaque from any height, and without the ground's light on its base.
 		float muView = max( abs( rise ), ${glslFloat(MIN_VIEW)} );
@@ -1497,7 +1493,7 @@ export class CloudVolume {
 		c.uCameraFar.value = camera.far;
 	}
 
-	/** Have the body's air end its march at the clouds. */
+	/** Give the body's air the clouds, to split its march at them. */
 	private attachAir(bo: BodyObjects, share: number): void {
 		const material = bo.atmosphere!.material;
 		const u = material.uniforms;

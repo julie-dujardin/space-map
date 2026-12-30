@@ -113,9 +113,13 @@ const EDGE_TILE_KM = 4;
 const LAYER_GAP_KM = 0.5;
 const MIN_LAYER_KM = 0.3;
 const UPPER_FADE_KM = 1.5;
-/** First step of the march over the distance from the camera, and least first step. */
-const FIRST_STEP_SHARE = 0.05;
-const MIN_STEP_KM = 0.04;
+/** Growth of the march's step with the distance, times its steps, and the
+ *  distance added so that the first steps are not 0. */
+const STEP_GROWTH = 5.8;
+const STEP_NEAR_KM = 0.35;
+/** Most steps of a march over its plan's: a ray along the slab grows its steps to
+ *  the even one, then goes on. Most are in clear air, which costs one read. */
+export const STEP_LIMIT = 2;
 
 /** The constants of the GLSL twins, for the test that they are in it. */
 export const SHAPE_CONSTANTS = {
@@ -140,8 +144,8 @@ export const SHAPE_CONSTANTS = {
 	WISP_STRETCH,
 	RESOLVE_FULL,
 	RESOLVE_FROM,
-	FIRST_STEP_SHARE,
-	MIN_STEP_KM,
+	STEP_GROWTH,
+	STEP_NEAR_KM,
 	TOP_RELIEF_KM,
 	EDGE_TILE_KM,
 	ELEMENT_FROM_KM,
@@ -349,7 +353,7 @@ export function cloudForm(coverage: number, topKm: number, baseKm: number): Clou
 
 /**
  * Weight of an octave of the cover field whose tile is `tileKm`, where a
- * march sample spans `footKm`: 0 while one pass cannot resolve it.
+ * march sample stands for `footKm`: 0 where that is too wide to resolve it.
  */
 export function octaveWeight(footKm: number, tileKm: number): number {
 	return 1 - smoothstep(RESOLVE_FULL * tileKm, RESOLVE_FROM * tileKm, footKm);
@@ -767,37 +771,15 @@ export function layerOpacity(coverage: number, share: number): number {
 }
 
 /**
- * Growth of the march's steps, for a first step of `first` times an even
- * one. The march's share of its span at `u` (0 to 1) is then
- * {@link marchAt}: steps grow by `exp(growth / steps)` each. 0: even steps.
+ * Step (km) of the march at `km` from the camera, where the ray's whole way
+ * through the slab in `steps` even steps takes `evenKm` each: it grows with the
+ * distance, up to the even one. It must not depend on where the ray meets cloud or
+ * terrain: neighbours that differ there would sample the same cloud unlike, and
+ * draw a line that moves with the camera. A march takes up to
+ * `STEP_LIMIT * steps` of them.
  */
-export function marchGrowth(first: number): number {
-	if (first >= 1) return 0;
-	const x = Math.max(first, 1e-6);
-	// growth / (exp(growth) - 1) = x, by its fixed point.
-	let k = -2 * Math.log(x);
-	for (let i = 0; i < 8; i++) k = Math.log(1 + k / x);
-	return k;
-}
-
-/** Share of the span at `u` of a march of growth `growth`. */
-export function marchAt(u: number, growth: number): number {
-	return growth < 1e-3 ? u : Math.expm1(growth * u) / Math.expm1(growth);
-}
-
-/** Rate of {@link marchAt} at `u`: a step's length over an even one's. */
-export function marchRate(u: number, growth: number): number {
-	return growth < 1e-3 ? 1 : (growth * Math.exp(growth * u)) / Math.expm1(growth);
-}
-
-/**
- * First step of a march `spanKm` long whose span starts `startKm` from the
- * camera, over an even step of `steps`: fine near a camera inside the slab,
- * even from outside it.
- */
-export function marchFirst(startKm: number, spanKm: number, steps: number): number {
-	const first = Math.max(MIN_STEP_KM, FIRST_STEP_SHARE * startKm);
-	return (first * steps) / Math.max(spanKm, 1e-6);
+export function marchStep(km: number, evenKm: number, steps: number): number {
+	return Math.min((STEP_GROWTH / steps) * (km + STEP_NEAR_KM), evenKm);
 }
 
 /**
@@ -956,7 +938,7 @@ float shadowTexelShare( float s, float a ) {
 }
 `;
 
-/** GLSL of the functions above, from `cloudColumn` to `marchFirst`, by the same
+/** GLSL of the functions above, from `cloudColumn` to `marchStep`, by the same
  *  names. Columns are `vec2( base, top )`, form shares `vec3`. `cloudForm` is
  *  `formSlab`, `formLook` and `formOctaves`. */
 export const CLOUD_SHAPE_GLSL = /* glsl */ `
@@ -1212,25 +1194,8 @@ float lowerShare( vec4 m, vec3 covers ) {
 	return lower + upper > 1e-6 ? lower / ( lower + upper ) : 0.5;
 }
 
-float marchGrowth( float first ) {
-	if ( first >= 1.0 ) return 0.0;
-	float x = max( first, 1e-6 );
-	float k = - 2.0 * log( x );
-	for ( int i = 0; i < 8; i ++ ) k = log( 1.0 + k / x );
-	return k;
-}
-
-float marchAt( float u, float growth ) {
-	return growth < 1e-3 ? u : ( exp( growth * u ) - 1.0 ) / ( exp( growth ) - 1.0 );
-}
-
-float marchRate( float u, float growth ) {
-	return growth < 1e-3 ? 1.0 : growth * exp( growth * u ) / ( exp( growth ) - 1.0 );
-}
-
-float marchFirst( float startKm, float spanKm, float steps ) {
-	float first = max( ${glslFloat(MIN_STEP_KM)}, ${glslFloat(FIRST_STEP_SHARE)} * startKm );
-	return first * steps / max( spanKm, 1e-6 );
+float marchStep( float km, float evenKm, float steps ) {
+	return min( ${glslFloat(STEP_GROWTH)} / steps * ( km + ${glslFloat(STEP_NEAR_KM)} ), evenKm );
 }
 `;
 

@@ -55,6 +55,7 @@ import { atmosphereConfigKey, type AtmosphereQualityConfig } from './atmosphere-
 import { currentAtmosphereConfig } from '#lib/scene/graphics.ts';
 import { logDepthToEyeGlsl } from '#lib/scene/setup/depth-mode.ts';
 import { ECLIPSE_FACTOR_GLSL, getEclipseSceneUniforms, MAX_OCCLUDERS } from './eclipse-shadow';
+import { TENT_GLSL } from './cloud-tent';
 import { RING_SHADOW_GLSL, type PlanetRingShadowUniforms } from './rings';
 
 /** Rendered terrain can dip this far below the analytic ellipsoid (Gale crater
@@ -415,6 +416,7 @@ const FRAGMENT_SHADER = `
 	uniform vec2 uCloudResolution;
 	uniform float uCloudWeight;
 	uniform float uCloudKmPerRadius;
+	${TENT_GLSL}
 	#endif
 
 	varying vec3 vWorldPos;
@@ -647,18 +649,27 @@ const FRAGMENT_SHADER = `
 			}
 		}
 		#endif
-		// The air ends at a cloud, by as much of the pixel as the cloud covers.
+		// The air past a cloud lights the pixel by the share the cloud leaves clear,
+		// and only the air before the cloud hazes it.
 		#ifdef ATMO_CLOUD_DEPTH
+		float tCloud = tEnd;
+		float cloudCover = 0.0;
+		vec3 cloudColor = vec3(0.0);        // premultiplied, as the pixel holds it
 		{
 			vec2 cloudUv = gl_FragCoord.xy / uCloudResolution;
-			float cloudAlpha = texture2D(uCloudColor, cloudUv).a;
+			// The composite's own taps, so what the air gives back is what it drew.
+			vec2 texel = 1.0 / vec2(textureSize(uCloudColor, 0));
+			vec4 cloudTexel = cloudTent(uCloudColor, cloudUv, texel);
+			float cloudAlpha = cloudTexel.a;
 			float cover = cloudAlpha * uCloudWeight;
-			if (cover > 0.0) {
-				float tCloud = texture2D(uCloudDepth, cloudUv).r / max(cloudAlpha, 1e-4) * dLen / uCloudKmPerRadius;
-				if (tCloud < tEnd) {
-					tEnd = mix(tEnd, max(tCloud, tStart), cover);
-					hitSurface *= 1.0 - cover;
-				}
+			float t = cloudTent(uCloudDepth, cloudUv, texel).r / max(cloudAlpha, 1e-4) * dLen / uCloudKmPerRadius;
+			if (cover > 0.0 && t < tEnd) {
+				tCloud = max(t, tStart);
+				cloudCover = cover;
+				cloudColor = cloudTexel.rgb * uCloudWeight;
+				// Eased in over the gap (km) to the ground behind, or far cloud about as far
+				// as the ground draws a line at the horizon.
+				hitSurface *= 1.0 - cover * smoothstep(0.0, 5.0, (tEnd - t) / dLen * uCloudKmPerRadius);
 			}
 		}
 		#endif
@@ -716,6 +727,15 @@ const FRAGMENT_SHADER = `
 			samplePos = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 		}
 		#endif
+		#ifdef ATMO_CLOUD_DEPTH
+		// A step ends at the cloud, so near cloud under a long ray gets its own air
+		// and not a share of one coarse step's. Else the steps stay about even, so
+		// thin cloud shows no edge against the clear sky.
+		int cloudSteps = clamp(int(float(PRIMARY_STEPS) * (tCloud - tStart) / (tEnd - tStart) + 0.5), 1, PRIMARY_STEPS - 1);
+		float dtFront = (tCloud - tStart) / float(cloudSteps);
+		float dtPast = (tEnd - tCloud) / float(PRIMARY_STEPS - cloudSteps);
+		vec3 cloudT = vec3(1.0);                  // transmittance, camera → cloud
+		#endif
 		vec3 viewT = vec3(1.0);                   // running transmittance, camera → sample
 		vec3 viewOD = vec3(0.0);                  // total marched optical depth (for alpha)
 		vec3 accumR = vec3(0.0);                  // Σ transmittance · ρ_R · dt, per channel
@@ -723,7 +743,17 @@ const FRAGMENT_SHADER = `
 		vec3 accumMS = vec3(0.0);                 // isotropic multiple-scatter ambient
 
 		for (int i = 0; i < PRIMARY_STEPS; i++) {
-			vec3 p = ro + rd * (tStart + dt * (float(i) + samplePos));
+			float t = tStart + dt * (float(i) + samplePos);
+			#ifdef ATMO_CLOUD_DEPTH
+			float share = 1.0;
+			if (cloudCover > 0.0) {
+				bool front = i < cloudSteps;
+				t = front ? tStart + dtFront * (float(i) + samplePos) : tCloud + dtPast * (float(i - cloudSteps) + samplePos);
+				dtWorld = (front ? dtFront : dtPast) / dLen;
+				share = front ? 1.0 : 1.0 - cloudCover;
+			}
+			#endif
+			vec3 p = ro + rd * t;
 			vec3 dens = densities(length(p) - 1.0); // (ρ_R, ρ_M, ρ_A)
 			vec3 dStep = dens * dtWorld;
 			viewOD += dStep;
@@ -737,6 +767,9 @@ const FRAGMENT_SHADER = `
 				uAbsorption * dStep.z;
 			vec3 stepT = exp(-tauStep);
 			vec3 wStep = (vec3(1.0) - stepT) / max(tauStep, vec3(1e-5));
+			#ifdef ATMO_CLOUD_DEPTH
+			wStep *= share;
+			#endif
 
 			vec3 sunOD = sunOpticalDepth(p, sd, sunLen);
 			vec3 sunT = exp(-(
@@ -784,6 +817,9 @@ const FRAGMENT_SHADER = `
 				(uMultiScatter * sunVis * bounce);
 
 			viewT *= stepT;
+			#ifdef ATMO_CLOUD_DEPTH
+			if (cloudCover > 0.0 && i < cloudSteps) cloudT = viewT;
+			#endif
 		}
 
 		vec3 color = uSunIntensity * uSunColor * (
@@ -835,6 +871,11 @@ const FRAGMENT_SHADER = `
 		// (luminance-weighted) approximates the per-channel transmittance.
 		vec3 occT = exp(-(tauView - tauBaked)) * deepT;
 		float alpha = 1.0 - dot(occT, vec3(0.2126, 0.7152, 0.0722));
+		#ifdef ATMO_CLOUD_DEPTH
+		// The alpha dims the whole pixel by the whole ray: give the cloud back what
+		// the air behind it took.
+		color += cloudColor * max(dot(cloudT, vec3(0.2126, 0.7152, 0.0722)) - (1.0 - alpha), 0.0);
+		#endif
 
 		// Fade out as the planet shrinks below ~half a pixel — beyond that the
 		// limb-width ray-sphere math is just float32 noise, and the glow is
