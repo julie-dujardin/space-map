@@ -74,6 +74,7 @@ from .structures.config import (
     TIRA,
     TORUN,
     UCHINOURA,
+    URANIBORG,
     USNO_WASHINGTON,
     VILLAFRANCA,
     VLA,
@@ -1307,6 +1308,16 @@ _WITHOUT_PAD = (
         ),
         _lantmateriet(2026, ("Q2",)),
         ONSALA,
+    ),
+    ImagerySite(
+        "uraniborg",
+        "Uraniborg and Stjerneborg",
+        (
+            (12.69661, 55.90786),  # Uraniborg
+            (12.69708, 55.90688),  # Stjerneborg
+        ),
+        _lantmateriet(2026, ("Q2",)),
+        URANIBORG,
     ),
 )
 

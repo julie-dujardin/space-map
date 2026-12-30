@@ -4660,3 +4660,206 @@ ONSALA = Structures(
     fitted=True,
     hilly=True,
 )
+
+URANIBORG = Structures(
+    lidar="laserdata_skog-2025",
+    # In the south-west is open sea.
+    area=(
+        Box.of_tiles(14, 17537, 3102, 17540, 3103),
+        Box.of_tiles(14, 17538, 3104, 17540, 3104),
+    ),
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17534, 3099, 17545, 3106),
+    flights=(
+        Flight(
+            2026,
+            day="2026-04-23",
+            leans=(
+                # Of the spire.
+                ("a6599b7c-a77f-4091-9505-087ccbbb5fa1", 0.5, 0.1),
+                # Of the ridges and eaves of a hall and of two houses, and 0.33 more or
+                # less a km from them: the pictures take rows of like houses wrong.
+                ("58e5eb9e-aae1-4692-a2c4-adf330eab589", -0.4, 0),
+                ("758a7e12-9b42-4f89-9057-ed2a65bfabe8", 0.45, 0),
+                ("c6c5fa2a-0e00-49a1-bba8-dea651d845b7", -0.15, 0),
+                *(
+                    (building, -0.5, 0)
+                    for building in (
+                        "54c43721-1cb3-4790-8af7-cbceb24abff7",
+                        "b5f60a9e-1ce2-4c6c-b311-1ad618988b62",
+                        "729e6f53-161a-4bf5-b525-c481e80d2839",
+                    )
+                ),
+                *(
+                    (building, -0.45, 0)
+                    for building in (
+                        "747e97aa-bdf4-4159-b339-79612963ff35",
+                        "5529e42f-28f3-4ca3-ade2-82282f409a13",
+                        "98e3cf9a-0086-491f-8f49-5e934a78efe9",
+                        "7da6e7a5-8212-4b65-9ef2-1dd0572fe939",
+                        "9b3c2cde-432a-4602-b193-05f028000407",
+                        "99518055-f014-46e8-a0b3-d3b879303b4e",
+                        "211782a7-fcaf-48bc-b5b7-eff5bdac25b1",
+                        "94bcc218-8be4-416a-80e2-9be14925996a",
+                        "1e733f06-ef8c-43ae-95fe-c5687f77bc32",
+                    )
+                ),
+                *(
+                    (building, -0.42, 0)
+                    for building in (
+                        "8cdc72fb-31a1-4dc5-87e3-e9f3150b2a1d",
+                        "d20a5290-bfa9-43ff-bb0a-aa02464e2e98",
+                        "6f4470bd-de39-43ec-9a66-139bb7029a56",
+                        "1cc109ab-ae1a-4075-999d-62cb018210eb",
+                        "3b10a42b-8a5d-466f-be28-88c943faf539",
+                    )
+                ),
+            ),
+            # Between two strips, by the walls that show.
+            split=(
+                (12.6945, 55.9),
+                (12.6945, 55.9079),
+                (12.6964, 55.9081),
+                (12.6964, 55.9086),
+                (12.695, 55.9097),
+                (12.6901, 55.91),
+                (12.6901, 55.9119),
+                (12.6936, 55.9121),
+                (12.6938, 55.9147),
+                (12.6925, 55.9165),
+                (12.6925, 55.925),
+            ),
+            # That of the spire. The sun at 14:09 UTC there.
+            shadows=((12.6956, 55.9082, 1.23, 0.785),),
+        ),
+    ),
+    cones=(
+        # The tower of the museum, an old church, and its spire.
+        Cone(
+            "a6599b7c-a77f-4091-9505-087ccbbb5fa1",
+            (12.695435, 55.908172),
+            sides=4,
+            foot=7.2,
+            top=7.2,
+            start=21.9,
+            height=22,
+            turn=55,
+        ),
+        Cone(
+            "a6599b7c-a77f-4091-9505-087ccbbb5fa1",
+            (12.695435, 55.908172),
+            sides=4,
+            foot=4.2,
+            top=0.3,
+            start=22,
+            height=35.4,
+            turn=55,
+        ),
+    ),
+    # The copper roofs of Stjerneborg's cellars, as the lidar has them.
+    radomes=(
+        Radome(
+            "b234605c-395c-4804-8021-bb237b3deb45",
+            (12.69707, 55.906851),
+            6.3,
+            top=4.3,
+            roof=2.4,
+        ),
+        Radome(
+            "544c3910-8e50-4968-8526-adde312c7720",
+            (12.697, 55.906874),
+            4.9,
+            top=1.5,
+            roof=0.3,
+        ),
+        Radome(
+            "4455cbe7-3a07-4211-a2d3-3559cfe19db0",
+            (12.697163, 55.906871),
+            2.7,
+            top=1.3,
+            roof=0.3,
+        ),
+        Radome(
+            "9c317481-b7a6-411e-8834-d0ad623dfcce",
+            (12.697029, 55.906922),
+            3,
+            top=1.7,
+            roof=0.3,
+        ),
+        Radome(
+            "394f3f95-5bbf-4afa-89e0-edfbb59e4385",
+            (12.697131, 55.906921),
+            3,
+            top=1.8,
+            roof=0.4,
+        ),
+    ),
+    bare=(
+        "2db893f9-b5a8-42f4-9551-679df403483f",  # stones in the plan of the castle
+        "18b1400d-1c3c-48c8-9c6c-20e5c804886c",  # a garden
+        "322d8e68-3b8b-43b9-8303-5268f9246df6",  # a road
+        "8aa02d10-5016-44ad-bda2-3f3b29876294",  # a pool
+        "bccc18b5-b878-42fc-80bb-214e8c4d9d67",  # a playground
+        "eff379d2-927a-48b8-9b0f-2c857b4a0b43",  # a grave
+    ),
+    moved=(
+        # Stjerneborg.
+        ("b234605c-395c-4804-8021-bb237b3deb45", 1.1, -0.7, 5.8),
+        ("544c3910-8e50-4968-8526-adde312c7720", 2, -0.7, 4.2),
+        ("4455cbe7-3a07-4211-a2d3-3559cfe19db0", 1.7, -0.9, 2.6),
+        ("9c317481-b7a6-411e-8834-d0ad623dfcce", 1.6, -0.9, 3),
+        ("394f3f95-5bbf-4afa-89e0-edfbb59e4385", 1.5, -0.8, 3),
+        # A pavilion in the garden of Uraniborg.
+        ("e82afac3-b28c-419b-9764-c7bca152a3dc", 1.3, 0, 3.7),
+        # Trees or a roof beside them mislead the search.
+        ("0103935e-3b9b-447d-b5c1-754c421d5044", 0, 0),
+        ("17e05470-760b-4ab5-ab99-1ab9d66c8cad", 0, 0),
+        ("48e48449-5a59-470f-89a3-540d060dd6c5", 0, 0),
+        ("6cb539b1-98eb-4d63-91da-4f4d93f6f03a", 0, 0),
+        ("72d66bf0-ea31-48bd-84e6-0d60a1649d13", 0, 0),
+        ("dd67b17c-344e-44ac-9894-6a56432cbb57", 0, 0),
+        ("eb1bbf95-f329-4ac9-8819-9e9d86275f14", 0, 0),
+    ),
+    # As the lidar has them.
+    traced=(
+        # The museum, with its tower.
+        (
+            "a6599b7c-a77f-4091-9505-087ccbbb5fa1",
+            (
+                (12.6954190, 55.9081289),
+                (12.6953547, 55.9081804),
+                (12.6954072, 55.9082010),
+                (12.6953787, 55.9082238),
+                (12.6956937, 55.9083475),
+                (12.6957235, 55.9083471),
+                (12.6957656, 55.9083526),
+                (12.6957971, 55.9083430),
+                (12.6958247, 55.9083210),
+                (12.6958240, 55.9082933),
+                (12.6957964, 55.9082715),
+                (12.6958132, 55.9082518),
+                (12.6954982, 55.9081281),
+                (12.6954715, 55.9081495),
+            ),
+        ),
+        # Sankt Ibbs kyrka, with its porch.
+        (
+            "33ef4e5f-c087-4583-b7d4-db70ff7c51eb",
+            (
+                (12.6761684, 55.9104795),
+                (12.6763232, 55.9105028),
+                (12.6763273, 55.9104941),
+                (12.6764976, 55.9105197),
+                (12.6765018, 55.9105110),
+                (12.6766210, 55.9105289),
+                (12.6766591, 55.9104491),
+                (12.6763387, 55.9104009),
+                (12.6763627, 55.9103506),
+                (12.6762389, 55.9103320),
+            ),
+        ),
+    ),
+    tree_m=37,
+    fitted=True,
+    hilly=True,
+)
