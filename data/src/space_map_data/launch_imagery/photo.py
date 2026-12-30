@@ -74,9 +74,10 @@ def _coarse(image: np.ndarray, box: Box) -> np.ndarray:
 
 def offset(
     photo: np.ndarray, seen: np.ndarray, ground: np.ndarray, box: Box
-) -> tuple[float, float]:
+) -> tuple[float, float] | None:
     """Pixels east and south that put ``photo`` on ``ground``: the median of
-    the windows that the photo fills."""
+    the windows that the photo fills. None if it is like the ground in none of
+    them, as a wood in leaf is not like its winter."""
 
     def edges(image: np.ndarray) -> np.ndarray:
         light = blur(np.log1p(np.maximum(grey(image), 0)), 5 / box.metres)
@@ -97,7 +98,7 @@ def offset(
             if response > 0.15 and math.hypot(*move) * box.metres < 25:
                 found.append(move)
     if not found:
-        raise ValueError("no part of the photo is like the ground")
+        return None
     east, south = np.median(found, 0)
     return float(east), float(south)
 

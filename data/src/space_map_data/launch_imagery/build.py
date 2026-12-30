@@ -306,14 +306,20 @@ class SiteBuilder:
         moves = []
         for quarter in QUARTERS:
             base = enlarged(self._ground(quarter), self.wide, box)
-            moves.append(photo.offset(colours, seen > 0, base, box))
+            move = photo.offset(colours, seen > 0, base, box)
+            if move is None:
+                log.info("%s %s: not like the photo", self.site.slug, quarter)
+                continue
+            moves.append(move)
             log.info(
                 "%s %s: photo off by %.1f m east, %.1f m south",
                 self.site.slug,
                 quarter,
-                moves[-1][0] * box.metres * box.shrink,
-                moves[-1][1] * box.metres,
+                move[0] * box.metres * box.shrink,
+                move[1] * box.metres,
             )
+        if not moves:
+            raise ValueError("no part of the photo is like the ground of any quarter")
         # One move for the year, in whole pixels of the photo.
         scale = self._scale(box.level)
         shift = np.rint(np.median(moves, 0) * scale).astype(np.int32)

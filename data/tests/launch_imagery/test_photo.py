@@ -23,6 +23,26 @@ class TestLeastCut:
         assert (kept == may).all()
 
 
+class TestOffset:
+    WIDE = Box(13, 0, 0, 1024, 1024)
+
+    def ground(self, seed: int) -> np.ndarray:
+        dots = np.random.default_rng(seed).normal(0, 1, (1024, 1024, 1))
+        soft = photo.blur(dots.astype(np.float32), 3)
+        return 100 + 200 * np.repeat(soft.reshape(1024, 1024, 1), 3, 2)
+
+    def test_measures_how_far_the_photo_is_off(self):
+        ground = self.ground(1)
+        moved = np.roll(ground, (-2, 1), (0, 1))
+        found = photo.offset(moved, np.ones((1024, 1024), bool), ground, self.WIDE)
+        assert found is not None
+        np.testing.assert_allclose(found, (-1, 2), atol=0.2)
+
+    def test_finds_nothing_on_a_ground_that_is_not_like_it(self):
+        seen = np.ones((1024, 1024), bool)
+        assert photo.offset(self.ground(1), seen, self.ground(2), self.WIDE) is None
+
+
 class TestMatch:
     def test_takes_the_tone_of_the_ground_and_keeps_the_detail(self):
         rng = np.random.default_rng(1)
