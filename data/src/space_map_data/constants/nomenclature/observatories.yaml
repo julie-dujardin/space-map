@@ -663,14 +663,14 @@
   name: Allen Telescope Array
   type: telescope
   qid: Q1200061
-  lat: 40.8171
-  lon: -121.469
+  lat: 40.81743
+  lon: -121.47057
   country: US
   kind: radio
   aperture_m: 6.1
   operators: [Q337989, Q7280665]
   sources:
-    position: OpenStreetMap
+    position: set by hand
 - slug: kitt-peak
   name: Kitt Peak National Observatory
   type: observatory
@@ -1209,8 +1209,8 @@
   name: LIGO Hanford Observatory
   type: telescope
   qid: Q51792451
-  lat: 46.4551
-  lon: -119.4077
+  lat: 46.45515
+  lon: -119.40765
   country: US
   kind: gravitational-wave
   sources:
@@ -3200,12 +3200,12 @@
         aperture_m: "https://en.wikipedia.org/wiki/Haute-Provence_Observatory"
     - slug: ohp-1-2m
       name: Haute-Provence 1.2 m Telescope
-      lat: 43.93179
-      lon: 5.71511
+      lat: 43.93175
+      lon: 5.71515
       kind: optical
       aperture_m: 1.2
       sources:
-        position: OpenStreetMap
+        position: set by hand
         aperture_m: "https://en.wikipedia.org/wiki/Haute-Provence_Observatory"
 - slug: nancay
   name: Nançay Radio Observatory
