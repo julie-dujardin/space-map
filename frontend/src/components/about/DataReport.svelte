@@ -121,7 +121,8 @@
 
 	const PROVENANCE_LABELS: Record<string, () => string> = {
 		missions: m.about_data_shape_missions,
-		radar: m.about_data_shape_radar
+		radar: m.about_data_shape_radar,
+		reconstruction: m.about_data_shape_reconstruction
 	};
 
 	const KIND_LABELS: Record<string, () => string> = {

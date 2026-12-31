@@ -56,14 +56,14 @@ interface GlobalObjectData {
   layers?: Layer[];                   // the instrument layers that the reader can choose; see textures.md
   model_name?: string;                // slug under /v1/models/{model_name}/ when this body ships a 3D-model bundle (see models.md); shared by bodies that reuse one model
   model_source?: {                    // shape-model provenance (natural bodies only), denormalized from the bundle. Consumed by the scene's attribution popover, which credits the mesh it draws — not by the detail sidebar, whose sources list covers only what the sidebar itself renders
-    provenance: "missions" | "radar" | "lightcurve"; // technique tier: spacecraft mission, Earth-based radar, or lightcurve inversion
+    provenance: "missions" | "radar" | "lightcurve" | "reconstruction"; // technique tier: spacecraft mission, Earth-based radar, lightcurve inversion, or an approximate reconstruction
     technique?: "lightcurve_convex" | "lightcurve_resolved"; // DAMIT bundles only: a convex hull from lightcurves alone, or a non-convex solution that also needed resolved data (adaptive optics, radar, occultations)
     author?: string;                  // who derived the shape ("Vernazza et al. (2021)"), when that isn't the archive under another name. DAMIT distributes other people's inversions, so its bundles name the paper's authors; a mission bundle whose credit repeats its archive omits this
     archive?: string;                 // archive the mesh came from (free text, e.g. "PDS SBN (NEAR)")
     archive_url?: string;
     mission?: { name: string; primary_type: "object"; primary_id: string }; // observing spacecraft (mission shapes only); primary_id is "probe-<id>"; `name` is the global name of the craft's page, other languages in LocalizedObjectData.link_names
   };
-  render_quality?: "high" | "medium" | "low"; // best-available-asset render tier: high = faithful 3D model (spacecraft/mission/radar), map texture, or procedural star surface; medium = lightcurve-inversion convex hull only; low = size-only sphere/ellipsoid of the `body_radius` pick (`radii`, or `sbdb.diameter` where SBDB is the best size). Absent → no known physical extent, halo/point at best
+  render_quality?: "high" | "medium" | "low"; // best-available-asset render tier: high = faithful 3D model (spacecraft/mission/radar), map texture, or procedural star surface; medium = approximate 3D model only (lightcurve inversion or reconstruction); low = size-only sphere/ellipsoid of the `body_radius` pick (`radii`, or `sbdb.diameter` where SBDB is the best size). Absent → no known physical extent, halo/point at best
   atmosphere?: {                      // cited atmospheric facts for the ~24 bodies with a measured envelope (see below)
     type: string;                     // "stellar_atmosphere" | "gas_giant_envelope" | "thick_atmosphere" | "thin_atmosphere" | "tenuous_collisional" | "tenuous_exosphere" | "exosphere" | "transient_exosphere" | "localized_plume" | "frozen_collapsed" | "none_detected"
     note?: string;                    // what sustains or varies it ("volcanic", "seasonal_orbit", "sputtered_ice", …); the frontend holds the sentence

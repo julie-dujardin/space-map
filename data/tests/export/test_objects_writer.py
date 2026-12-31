@@ -250,6 +250,15 @@ class TestRenderQuality:
         size = BodyRadius(49.0, 49.0, 49.0, "sbdb")
         assert render_quality(obj, size) == "medium"
 
+    def test_reconstruction_is_medium(self):
+        obj = make_object(
+            id="spkid-120152830",
+            object_type=ObjectType.asteroid,
+            model_name="selam",
+            model_provenance=ModelProvenance.reconstruction,
+        )
+        assert render_quality(obj, None) == "medium"
+
     def test_texture_outranks_lightcurve_model(self):
         obj = make_object(
             model_name="damit-104",

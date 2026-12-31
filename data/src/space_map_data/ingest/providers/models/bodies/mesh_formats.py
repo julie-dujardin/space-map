@@ -3,7 +3,7 @@
 Covers every encoding the bodies manifests list: passthrough meshes Blender
 reads directly (obj/ply/stl), gzip wrappers, Gaskell ICQ cube grids, the three
 PDS plate-table dialects, lat/lon/radius grids (either column order), binary
-SPICE DSK type-2 tessellations, and VRML2 IndexedFaceSet.
+SPICE DSK type-2 tessellations, Celestia CMOD meshes, and VRML2 IndexedFaceSet.
 """
 
 import gzip
@@ -11,8 +11,10 @@ import logging
 import math
 import re
 import shutil
+import struct
 from pathlib import Path
 
+import numpy as np
 import spiceypy as spice
 from spiceypy.utils.exceptions import NotFoundError
 
@@ -53,11 +55,91 @@ def normalize_to_mesh(
         icq_to_obj(src, out, scale=scale)
     elif fmt == "dsk":
         dsk_to_obj(src, out, scale=scale)
+    elif fmt == "cmod":
+        cmod_to_obj(src, out, scale=scale)
     elif fmt in ("pds-vertab", "wrl"):
         table_to_obj(src, out, lon_first=lon_first, scale=scale)
     else:
         raise ValueError(f"unknown mesh format {fmt!r} for {src.name}")
     return out
+
+
+def cmod_to_obj(src: Path, dst: Path, *, scale: float) -> None:
+    """Convert Celestia's binary triangle meshes from Y-up to body-fixed Z-up."""
+    data = src.read_bytes()
+    if not data.startswith(b"#celmodel_binary"):
+        raise ValueError(f"{src}: expected a binary CMOD")
+    offset = 16
+
+    def read(fmt: str):
+        nonlocal offset
+        value = struct.unpack_from("<" + fmt, data, offset)
+        offset += struct.calcsize("<" + fmt)
+        return value[0] if len(value) == 1 else value
+
+    def expect(token: int) -> None:
+        if read("H") != token:
+            raise ValueError(f"{src}: expected CMOD token {token} at {offset - 2}")
+
+    base = 1
+    with dst.open("w") as out:
+        while offset < len(data):
+            token = read("H")
+            if token == 1001:
+                while (prop := read("H")) != 1002:
+                    if prop in (1003, 1004, 1014):
+                        read("Hfff")
+                    elif prop in (1005, 1006):
+                        read("Hf")
+                    elif prop == 1007:
+                        _, _, size = read("HHH")
+                        offset += size
+                    elif prop == 1015:
+                        read("H")
+                    else:
+                        raise ValueError(
+                            f"{src}: unknown CMOD material property {prop}"
+                        )
+                continue
+            if token != 1009:
+                raise ValueError(f"{src}: expected CMOD mesh, got {token}")
+            expect(1011)
+            stride = 0
+            position = None
+            while (semantic := read("H")) != 1012:
+                fmt = read("H")
+                if fmt not in range(5):
+                    raise ValueError(f"{src}: unknown CMOD vertex format {fmt}")
+                if semantic == 0 and fmt == 2:
+                    position = stride
+                stride += (4, 8, 12, 16, 4)[fmt]
+            expect(1013)
+            count = read("I")
+            if position is None or count == 0 or offset + count * stride > len(data):
+                raise ValueError(f"{src}: invalid CMOD vertex block")
+            vertices = np.ndarray(
+                (count, 3),
+                dtype="<f4",
+                buffer=data,
+                offset=offset + position,
+                strides=(stride, 4),
+            )
+            for x, y, z in vertices.astype(float) * scale:
+                out.write(f"v {x} {-z} {y}\n")
+            offset += count * stride
+            while (primitive := read("H")) != 1010:
+                _, num = read("II")
+                if primitive != 0 or num % 3 or offset + 4 * num > len(data):
+                    raise ValueError(f"{src}: expected a CMOD triangle list")
+                indices = np.frombuffer(data, dtype="<u4", count=num, offset=offset)
+                if np.any(indices >= count):
+                    raise ValueError(f"{src}: CMOD vertex index out of bounds")
+                for a, b, c in indices.reshape(-1, 3).astype(int) + base:
+                    out.write(f"f {a} {b} {c}\n")
+                offset += 4 * num
+            base += count
+    if base == 1:
+        raise ValueError(f"{src}: no CMOD vertices")
 
 
 def icq_to_obj(src: Path, dst: Path, *, scale: float = 1.0) -> None:

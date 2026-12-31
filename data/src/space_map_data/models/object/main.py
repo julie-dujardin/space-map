@@ -72,14 +72,14 @@ class ObjectType(StrEnum):
 class ModelProvenance(StrEnum):
     """Source class of a 3D-model bundle.
 
-    Lightcurve-inversion convex hulls only approximate the real shape; the
-    other classes are faithful — that split drives render_quality.
+    Approximate shapes are distinguished from measured surfaces in render_quality.
     """
 
     spacecraft = "spacecraft"
     missions = "missions"
     radar = "radar"
     lightcurve = "lightcurve"
+    reconstruction = "reconstruction"
 
 
 class ElementsScale(StrEnum):

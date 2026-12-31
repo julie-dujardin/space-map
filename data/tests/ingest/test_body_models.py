@@ -3,8 +3,10 @@
 import json
 import math
 import os
+import struct
 
 import numpy as np
+import pytest
 
 from space_map_data.ingest.providers.models import bundle, config, metadata
 from space_map_data.ingest.providers.models.bodies import glb_writer, mesh_formats
@@ -76,6 +78,38 @@ class TestMeshFormats:
         mesh_formats.icq_to_obj(src, out)
         text = out.read_text()
         assert text.count("\nf ") + text.startswith("f ") >= 12
+
+    @staticmethod
+    def _cmod(indices: tuple[int, ...]) -> bytes:
+        """One material, then one mesh with a normal ahead of each position."""
+        rows = [(0, 0, 1, *p) for p in ((0, 0, 0), (1, 0, 0), (0, 1, 2))]
+        return b"".join(
+            [
+                b"#celmodel_binary",
+                struct.pack("<HHHfffH", 1001, 1003, 2, 1, 1, 1, 1002),
+                struct.pack("<HHHHHHH", 1009, 1011, 3, 2, 0, 2, 1012),
+                struct.pack("<HI", 1013, len(rows)),
+                *(struct.pack("<6f", *row) for row in rows),
+                struct.pack("<HII", 0, 0, len(indices)),
+                struct.pack(f"<{len(indices)}I", *indices),
+                struct.pack("<H", 1010),
+            ]
+        )
+
+    def test_cmod_is_scaled_and_turned_z_up(self, tmp_path):
+        src = tmp_path / "s.cmod"
+        src.write_bytes(self._cmod((0, 1, 2)))
+        out = mesh_formats.normalize_to_mesh(src, "cmod", tmp_path, scale=0.5)
+        rows = [line.split() for line in out.read_text().splitlines()]
+        verts = [[float(x) for x in r[1:]] for r in rows if r[0] == "v"]
+        assert verts == [[0, 0, 0], [0.5, 0, 0], [0, -1, 0.5]]
+        assert [r[1:] for r in rows if r[0] == "f"] == [["1", "2", "3"]]
+
+    def test_cmod_index_out_of_range(self, tmp_path):
+        src = tmp_path / "s.cmod"
+        src.write_bytes(self._cmod((0, 1, 3)))
+        with pytest.raises(ValueError, match="out of bounds"):
+            mesh_formats.normalize_to_mesh(src, "cmod", tmp_path)
 
     def test_dsk_type2(self, tmp_path):
         """NAIF ships some shapes only as binary DSKs; round-trip one."""

@@ -50,7 +50,7 @@ export interface ModelCredit {
 	organisation: string;
 	license?: string;
 	/** Shape-model provenance, denormalized from `model_source` when the mesh loads. */
-	provenance?: 'missions' | 'radar' | 'lightcurve';
+	provenance?: 'missions' | 'radar' | 'lightcurve' | 'reconstruction';
 	technique?: 'lightcurve_convex' | 'lightcurve_resolved';
 	archive?: string;
 	archiveUrl?: string;

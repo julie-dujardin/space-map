@@ -151,6 +151,7 @@
 	function provenanceLabel(credit: ModelCredit): string | null {
 		if (credit.provenance === 'radar') return m.model_provenance_radar();
 		if (credit.provenance === 'missions') return m.model_provenance_missions();
+		if (credit.provenance === 'reconstruction') return m.model_provenance_reconstruction();
 		if (credit.provenance !== 'lightcurve') return null;
 		return credit.technique === 'lightcurve_resolved'
 			? m.model_provenance_lightcurve_resolved()

@@ -97,6 +97,11 @@ MODEL_CATALOGS: dict[str, dict[str, str]] = {
         "default_attribution": "DAMIT (Ďurech et al.)",
         "license": "CC BY 4.0",
     },
+    "CelestiaContent": {
+        "url": "https://github.com/CelestiaProject/CelestiaContent",
+        "default_attribution": "CelestiaContent",
+        "license": "CC BY 4.0",
+    },
 }
 
 _NON_COMMERCIAL_ELEMENT = re.compile(r"\bNC\b")

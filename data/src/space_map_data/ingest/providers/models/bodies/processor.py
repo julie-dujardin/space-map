@@ -53,6 +53,7 @@ _CATALOG_MATCHERS: tuple[tuple[str, str], ...] = (
     ("Rosetta", "ESA/ESAC Rosetta"),
     ("ESAC", "ESA/ESAC Rosetta"),
     ("JPL", "JPL Asteroid Radar Research"),
+    ("CelestiaContent", "CelestiaContent"),
 )
 
 
@@ -173,7 +174,10 @@ class BodyModelProcessor:
         )
         bundle.write_bundle(config.PROCESSED_DIR / slug, sources, payload)
         self._session.query(Object).filter(Object.id == object_id).update(
-            {Object.model_name: slug, Object.model_provenance: ModelProvenance(tier)}
+            {
+                Object.model_name: slug,
+                Object.model_provenance: ModelProvenance(payload["provenance"]),
+            }
         )
 
     def _convert_first_fitting(
@@ -198,6 +202,7 @@ class BodyModelProcessor:
                     force,
                     lon_first=f.get("grid_order") == "lon_lat",
                     units=f.get("units", "km"),
+                    km_per_unit=f.get("km_per_unit"),
                 )
             except subprocess.CalledProcessError as exc:
                 stderr = (exc.stderr or "")[-500:]
@@ -224,6 +229,7 @@ class BodyModelProcessor:
         *,
         lon_first: bool = False,
         units: str = "km",
+        km_per_unit: float | None = None,
     ) -> tuple[Path, Path, dict | None]:
         """Materialise (or reuse) the high+low GLB pair + true km bounds.
 
@@ -231,15 +237,18 @@ class BodyModelProcessor:
         to int16, so the shipped GLB's accessor min/max are quantisation range,
         not km. They're cached so a cache hit doesn't need a reconvert. ``units``
         scales metre-unit archives into the km convention (see ``_UNIT_TO_KM``).
+        ``km_per_unit`` calibrates a reconstruction without native units.
         """
-        scale = _UNIT_TO_KM[units]
+        scale = _UNIT_TO_KM[units] if km_per_unit is None else km_per_unit
         cache_dir = config.BODY_CONVERTED_DIR / slug
         cache_dir.mkdir(parents=True, exist_ok=True)
         # Keyed on source content (not path) + parse params that change the mesh.
         fid = metadata.sha256_file(src)[:16]
         if lon_first:
             fid += "-lonlat"
-        if scale != 1.0:
+        if km_per_unit is not None:
+            fid += f"-scale{scale}"
+        elif scale != 1.0:
             fid += f"-{units}"
         high_glb = cache_dir / f"{fid}.high.glb"
         low_glb = cache_dir / f"{fid}.low.glb"
@@ -373,7 +382,7 @@ class BodyModelProcessor:
             "slug": slug,
             "schema": config.BODY_SCHEMA_VERSION,
             "kind": "shape_model",
-            "provenance": tier,
+            "provenance": entry.get("provenance", tier),
             "object_id": object_id,
             "naif_id": entry.get("naif_id"),
             "name": entry.get("name"),

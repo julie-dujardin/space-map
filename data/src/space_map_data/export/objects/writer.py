@@ -419,12 +419,15 @@ def render_quality(obj: Object, size: BodyRadius | None) -> str | None:
     """Best-available-asset render tier for an object.
 
     high: a faithful 3D model, a map texture, or the procedural star surface.
-    medium: a lightcurve-inversion convex hull only.
+    medium: an approximate 3D model.
     low: a size only, the sphere or ellipsoid of the `body_radius` pick.
     None: no known physical extent. The body draws as a halo or a point.
     """
     has_model = obj.model_name is not None
-    if has_model and obj.model_provenance != ModelProvenance.lightcurve:
+    if has_model and obj.model_provenance not in {
+        ModelProvenance.lightcurve,
+        ModelProvenance.reconstruction,
+    }:
         return "high"
     if obj.map_texture_available:
         return "high"

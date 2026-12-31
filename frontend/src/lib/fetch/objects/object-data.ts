@@ -1043,9 +1043,9 @@ export function localizeLink<T extends { name: string; primary_id: string }>(
 
 /** Shape-model provenance denormalized onto a natural body's global bundle. */
 export interface ModelSource {
-	/** Technique tier: spacecraft mission, Earth-based radar, or lightcurve
-	 *  inversion. */
-	provenance: 'missions' | 'radar' | 'lightcurve';
+	/** Technique tier. A `reconstruction` is an approximate mesh, not a measured
+	 *  surface. */
+	provenance: 'missions' | 'radar' | 'lightcurve' | 'reconstruction';
 	/** Finer technique, where the tier alone would misdescribe the shape: DAMIT
 	 *  ships non-convex solutions that needed resolved data (adaptive optics,
 	 *  radar, occultation chords) beside its convex lightcurve hulls. */

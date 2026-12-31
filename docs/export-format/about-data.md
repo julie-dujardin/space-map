@@ -86,7 +86,7 @@ interface Model {
 }
 
 interface ShapeModel extends Model {
-  provenance: "missions" | "radar";
+  provenance: "missions" | "radar" | "reconstruction";
 }
 
 interface CraftModel extends Model {

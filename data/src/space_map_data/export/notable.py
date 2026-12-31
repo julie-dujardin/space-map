@@ -205,8 +205,8 @@ def textured_object_ids(session: Session, textures: Mapping[str, dict]) -> set[s
 
 
 # An object can have bundles from several provenances (e.g. Eros: mission +
-# DAMIT); in-situ beats radar beats convex lightcurve.
-_PROVENANCE_RANK = {"missions": 0, "radar": 1, "lightcurve": 2}
+# DAMIT): the most faithful one wins.
+_PROVENANCE_RANK = {"missions": 0, "radar": 1, "lightcurve": 2, "reconstruction": 3}
 
 
 def shape_model_slugs(model_metadata: dict[str, dict]) -> dict[str, str]:
@@ -219,7 +219,7 @@ def shape_model_slugs(model_metadata: dict[str, dict]) -> dict[str, str]:
     for slug, meta in model_metadata.items():
         if meta.get("kind") != "shape_model" or not meta.get("object_id"):
             continue
-        rank = _PROVENANCE_RANK.get(meta.get("provenance", ""), 3)
+        rank = _PROVENANCE_RANK.get(meta.get("provenance", ""), 4)
         cur = best.get(meta["object_id"])
         if cur is None or rank < cur[0]:
             best[meta["object_id"]] = (rank, slug)
