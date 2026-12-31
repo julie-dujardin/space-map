@@ -56,6 +56,11 @@ MODEL_CATALOGS: dict[str, dict[str, str]] = {
         # https://www.esa.int/ESA_Multimedia/Terms_and_conditions_of_use_of_images_and_videos_available_on_the_esa_website
         "license": "CC BY-SA 3.0 IGO",
     },
+    "Space Radar": {
+        "url": "https://models.spaceradar.ai/",
+        "default_attribution": "Space Radar",
+        "license": "MIT",
+    },
     # Natural-body shape-model archives. Each body bundle sets its tier
     # ``catalog`` to one of these keys so the credits roll-up lists the archive.
     "PDS Small Bodies Node": {
