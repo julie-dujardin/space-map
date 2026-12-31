@@ -20,6 +20,8 @@
 	import { bodyHref } from '#lib/state/page-href.ts';
 	import PageContents, { type ContentsEntry } from '../nav/PageContents.svelte';
 	import ObjectTable from './ObjectTable.svelte';
+	import type { ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
+	import { MODEL_NAMES } from '#lib/about/model-names.ts';
 	import {
 		heightLimit,
 		listedSources,
@@ -49,9 +51,11 @@
 		data: AboutData;
 		/** The count of /credits, which loads apart from the payload. */
 		references?: number | null;
+		/** The credits of the star catalogues. */
+		credits?: readonly ExtrasolarCredit[];
 	}
 
-	let { data, references }: Props = $props();
+	let { data, references, credits = [] }: Props = $props();
 
 	/** One row of a table. The meaning of its figures is that of the header
 	 *  above it. */
@@ -90,6 +94,9 @@
 	const sum = $derived(totals(data));
 
 	const EM_DASH = '—';
+
+	// A flat picture is one quad, whose count says nothing.
+	const FLAT_TRIANGLES = 2;
 
 	// On a very wide screen the table goes past the column of the page to the
 	// gutter of the end side, and the source has a column. Below that, the
@@ -366,7 +373,7 @@
 			key: model.slug,
 			name,
 			notes: [...notes, ...low],
-			resolution: count(figures.triangles),
+			resolution: figures.triangles > FLAT_TRIANGLES ? count(figures.triangles) : EM_DASH,
 			extent: model.extent_m === undefined ? undefined : distance(model.extent_m),
 			count: '',
 			size: formatBytes(figures.size_bytes),
@@ -379,7 +386,7 @@
 	}
 
 	/** A model takes the name of the one object that it draws, else that of
-	 *  its rocket or of its scale reference, else its slug. */
+	 *  its rocket or of its scale reference, else its own. */
 	function craftLine(model: CraftModel): Line {
 		const shared =
 			model.objects > 1 ? [m.about_data_craft_count({ count: count(model.objects) })] : [];
@@ -391,7 +398,8 @@
 		const rocket = rocketBySlug(model.slug);
 		if (rocket) return { ...line, name: rocket.label(), href: rocketsCompareHref(rocket.slug) };
 		const comparable = COMPARABLES.find((entry) => entry.slug === model.slug);
-		return comparable ? { ...line, name: comparable.label() } : line;
+		if (comparable) return { ...line, name: comparable.label() };
+		return { ...line, name: MODEL_NAMES[model.slug]?.() ?? model.slug };
 	}
 
 	function craftLines(group: CraftGroup): Line[] {
@@ -655,7 +663,7 @@
 
 	{@render section('objects', m.about_data_objects())}
 	<div class={TABLE}>
-		<ObjectTable kinds={objectRows(data.objects)} />
+		<ObjectTable kinds={objectRows(data.objects)} {credits} />
 	</div>
 
 	{@render section('maps', m.about_data_maps(), m.about_data_maps_intro())}

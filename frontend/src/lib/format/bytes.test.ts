@@ -4,8 +4,9 @@ import { formatBytes } from './bytes';
 
 describe('formatBytes', () => {
 	it.each([
-		{ bytes: 0, expected: '0 byte' },
-		{ bytes: 512, expected: '512 byte' },
+		{ bytes: 0, expected: '0 bytes' },
+		{ bytes: 1, expected: '1 byte' },
+		{ bytes: 512, expected: '512 bytes' },
 		{ bytes: 119_434, expected: '119 kB' },
 		{ bytes: 11_500_000, expected: '11.5 MB' },
 		{ bytes: 1_030_000_000, expected: '1.03 GB' },

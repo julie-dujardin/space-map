@@ -8,11 +8,12 @@
 	import { resolve } from '$app/paths';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import { getLocale, locales } from '#lib/paraglide/runtime.js';
+	import { ltrIsolate } from '#lib/format/bidi.ts';
 	import { formatBytes } from '#lib/format/bytes.ts';
 	import { categoryLabel } from '#lib/format/group.ts';
 	import { LOCALE_NAMES } from '#lib/format/locale-names.ts';
 	import { formatPercent, ucfirst } from '#lib/format/quantities.ts';
-	import { sourceLinks } from '#lib/about/object-sources.ts';
+	import { hasUncountedWorks, namedSources } from '#lib/about/object-sources.ts';
 	import {
 		CAT_ASTEROIDS,
 		CAT_COMETS,
@@ -27,23 +28,29 @@
 		CAT_RING_SYSTEMS,
 		CAT_SATELLITES,
 		CAT_STARS,
+		CAT_STAR_SYSTEMS,
 		CAT_SURFACE_FEATURES
 	} from '#lib/fetch/groups/registry.ts';
 	import { groupHref } from '#lib/state/page-href.ts';
-	import type { ObjectKind, ObjectRow } from '#lib/about/data-payload.ts';
+	import type { ObjectKind } from '#lib/about/data-payload.ts';
+	import type { ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
 
 	interface Props {
-		kinds: ObjectRow[];
+		kinds: ObjectKind[];
+		/** The credits of the star catalogues, which link their names. */
+		credits: readonly ExtrasolarCredit[];
 	}
 
-	let { kinds }: Props = $props();
+	let { kinds, credits }: Props = $props();
 
 	const ANY = 'any';
+	const SMALLEST_SHARE = 1e-4;
 	let language = $state<string>(getLocale());
 
 	// The category or family page of each kind that has one.
 	const CATEGORIES: Record<string, string> = {
 		star: CAT_STARS,
+		star_system: CAT_STAR_SYSTEMS,
 		galaxy: CAT_GALAXIES,
 		planet: CAT_PLANETS,
 		dwarf_planet: CAT_DWARF_PLANETS,
@@ -66,7 +73,6 @@
 		star_cluster: m.about_data_kind_star_clusters,
 		galaxy_group: m.about_data_kind_galaxy_groups,
 		star: () => ucfirst(m.search_cat_star()),
-		star_system: m.about_data_kind_star_systems,
 		white_dwarf: m.about_data_kind_white_dwarfs,
 		neutron_star: m.about_data_kind_neutron_stars,
 		black_hole: m.about_data_kind_black_holes,
@@ -92,7 +98,11 @@
 	}
 
 	function share(part: number, whole: number): string {
-		return whole > 0 ? formatPercent(part / whole) : '—';
+		if (whole === 0) return '—';
+		const fraction = part / whole;
+		return fraction > 0 && fraction < SMALLEST_SHARE
+			? ltrIsolate(`< ${formatPercent(SMALLEST_SHARE)}`)
+			: formatPercent(fraction);
 	}
 
 	// A part of other kinds counts no text of its own.
@@ -100,13 +110,12 @@
 		return kind.localized ? share(kind.localized[language] ?? 0, kind.count) : '—';
 	}
 
-	function notes(kind: ObjectRow): string[] {
+	function notes(kind: ObjectKind): string[] {
 		const out: string[] = [];
 		if (kind.part_of?.length) {
 			const kinds = kind.part_of.map(kindName);
 			const list = new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(kinds);
-			const shared = kind.shared === undefined ? '' : ` (${count(kind.shared)})`;
-			out.push(m.about_data_part_of({ kinds: list + shared }));
+			out.push(m.about_data_part_of({ kinds: list }));
 		}
 		if (kind.systems !== undefined)
 			out.push(m.about_data_systems_count({ count: count(kind.systems) }));
@@ -120,9 +129,9 @@
 {#snippet sources(kind: ObjectKind)}
 	{@const style = 'text-xs text-muted-foreground 2xl:text-sm 2xl:text-foreground'}
 	<div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-		{#each kind.sources as source (source.key)}
+		{#each namedSources(kind.sources, credits) as { source, links } (source.key)}
 			<span>
-				{#each sourceLinks(source.key) as link, i (link.label)}
+				{#each links as link, i (link.label)}
 					{#if i > 0}<span class="mx-1 text-muted-subtle">·</span>{/if}
 					{#if link.url}
 						<a
@@ -132,7 +141,9 @@
 							class="{style} hover:underline underline-offset-2">{link.label}</a
 						>
 					{:else}
-						<span class={style}>{link.label}</span>
+						<a href={resolve('/credits')} class="{style} hover:underline underline-offset-2"
+							>{link.label}</a
+						>
 					{/if}
 				{/each}
 				<span class="text-xs text-muted-subtle tabular-nums">
@@ -140,7 +151,11 @@
 				</span>
 			</span>
 		{/each}
-		{#if kind.works}
+		{#if hasUncountedWorks(kind)}
+			<a href={resolve('/credits')} class="{style} hover:underline underline-offset-2">
+				{m.about_data_works()}
+			</a>
+		{:else if kind.works}
 			<a href={resolve('/credits')} class="{style} hover:underline underline-offset-2">
 				{m.about_data_works_count({ count: count(kind.works) })}
 			</a>

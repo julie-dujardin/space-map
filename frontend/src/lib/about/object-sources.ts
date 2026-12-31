@@ -8,14 +8,15 @@
 import * as m from '#lib/paraglide/messages.js';
 import { archiveLabel, archiveUrl } from '#lib/credits/archive-labels.ts';
 import { orientationCredits } from '#lib/credits/orientation-sources.ts';
-import { starSourceName } from '#lib/credits/star-sources.ts';
+import { censusCredits, starSourceName } from '#lib/credits/star-sources.ts';
+import type { ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
 import { PROVIDERS, type ProviderKey } from '#lib/credits/providers.ts';
 import { TAXONOMY_SOURCES } from '#lib/credits/taxonomy-sources.ts';
-import type { ObjectKind } from './data-payload';
+import { PAPER_SOURCES, type ObjectKind, type ObjectSource } from './data-payload';
 
 export interface SourceLink {
 	label: string;
-	/** Absent for a source with no general page. */
+	/** Absent for a source with no page of its own: /credits has its parts. */
 	url?: string;
 }
 
@@ -29,9 +30,9 @@ const WIKIMEDIA_LINKS: Record<string, { label: () => string; url: string }> = {
 };
 
 /** The links of a source key. A kernel pole credits two bodies. A catalogue
- *  of the star panels has no link: its page is in the extrasolar credits,
- *  which this page does not load. An unknown key shows as it is. */
-export function sourceLinks(key: string): SourceLink[] {
+ *  of the star panels has its page in `credits`, those of the extrasolar
+ *  export. An unknown key shows as it is. */
+export function sourceLinks(key: string, credits: readonly ExtrasolarCredit[] = []): SourceLink[] {
 	if (key === 'pck' || key === 'damit') {
 		return orientationCredits(key === 'pck' ? 'pck' : 'lightcurve').map((credit) => ({
 			label: credit.short,
@@ -55,7 +56,29 @@ export function sourceLinks(key: string): SourceLink[] {
 	}
 	const wikimedia = WIKIMEDIA_LINKS[key];
 	if (wikimedia) return [{ label: wikimedia.label(), url: wikimedia.url }];
-	return [{ label: starSourceName(key) }];
+	return [{ label: starSourceName(key), url: censusCredits(key, credits)[0]?.source }];
+}
+
+/** Whether papers feed a kind that its `works` does not count. */
+export function hasUncountedWorks(kind: ObjectKind): boolean {
+	return kind.sources.some((source) => PAPER_SOURCES.has(source.key));
+}
+
+/** The sources of a kind that a reader can tell apart, without the papers. Of
+ *  the keys of one name the first stands, which feeds the most objects. */
+export function namedSources(
+	sources: readonly ObjectSource[],
+	credits: readonly ExtrasolarCredit[] = []
+): { source: ObjectSource; links: SourceLink[] }[] {
+	const seen = new Set<string>();
+	return sources.flatMap((source) => {
+		if (PAPER_SOURCES.has(source.key)) return [];
+		const links = sourceLinks(source.key, credits);
+		const name = links.map((link) => link.label).join('\n');
+		if (seen.has(name)) return [];
+		seen.add(name);
+		return [{ source, links }];
+	});
 }
 
 /** The objects that these source keys feed, null where none does. A kind

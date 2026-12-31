@@ -57,8 +57,8 @@ function model(overrides: Partial<Model> = {}): Model {
 }
 
 describe('objectRows', () => {
-	it('lists the supermassive black holes in the row of the black holes', () => {
-		const star = { id: 'star', count: 9, size_bytes: 900, sources: [] };
+	it('lists every black hole in one row and in no other', () => {
+		const star = { id: 'star', count: 1000, size_bytes: 900, sources: [] };
 		const supermassive = {
 			id: 'supermassive_black_hole',
 			count: 218,
@@ -79,18 +79,21 @@ describe('objectRows', () => {
 			]
 		};
 		expect(objectRows([supermassive, star, holes])).toEqual([
-			star,
+			{ ...star, count: 850 },
 			{
-				...holes,
+				id: 'black_hole',
+				count: 368,
 				size_bytes: 42,
-				part_of: ['star'],
-				shared: 150,
 				sources: [...holes.sources, { key: 'wikidata', objects: 2 }]
 			}
 		]);
 		// Before their family holds them, the supermassive ones keep their row.
 		const apart = [supermassive, star, { ...holes, count: 150, part_of: ['star'] }];
-		expect(objectRows(apart)).toEqual(apart);
+		expect(objectRows(apart).map(({ id, count }) => [id, count])).toEqual([
+			['supermassive_black_hole', 218],
+			['star', 850],
+			['black_hole', 150]
+		]);
 	});
 });
 
@@ -275,7 +278,7 @@ describe('totals', () => {
 			worlds: 12,
 			maps: 3,
 			patches: 1,
-			tiles: 72,
+			tiles: 81,
 			rings: 1,
 			models: 11,
 			size_bytes: 300 + 100 + 5040 + 500 + 60 + 40 + 40 + 7 + 40 + 40 + 90,

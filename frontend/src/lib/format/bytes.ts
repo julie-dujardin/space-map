@@ -14,7 +14,8 @@ export function formatBytes(bytes: number): string {
 	return new Intl.NumberFormat(getLocale(), {
 		style: 'unit',
 		unit: UNITS[unit],
-		unitDisplay: 'short',
+		// The short form of a byte has no plural in English.
+		unitDisplay: unit === 0 ? 'long' : 'short',
 		maximumSignificantDigits: 3
 	}).format(value);
 }

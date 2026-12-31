@@ -1,8 +1,9 @@
 /** Each source key of the about page's objects resolves to a named link. */
 
 import { describe, expect, it } from 'vitest';
-import { objectCount, sourceLinks } from './object-sources';
+import { hasUncountedWorks, namedSources, objectCount, sourceLinks } from './object-sources';
 import type { ObjectKind } from './data-payload';
+import type { ExtrasolarCredit } from '#lib/fetch/extrasolar/files.ts';
 
 describe('sourceLinks', () => {
 	it('links the mass and size sources that `entry_sources` counts', () => {
@@ -31,6 +32,46 @@ describe('sourceLinks', () => {
 		]);
 		expect(sourceLinks('ssodnet')).toEqual([
 			{ label: 'SsODNet', url: 'https://ssp.imcce.fr/webservices/ssodnet/' }
+		]);
+	});
+});
+
+describe('the catalogues of the star panels', () => {
+	const gaia: ExtrasolarCredit = {
+		name: 'Gaia Data Release 4',
+		kind: 'catalogue',
+		organisation: 'ESA',
+		source: 'https://www.cosmos.esa.int/web/gaia/dr4'
+	};
+
+	it('link to the page of their credit', () => {
+		expect(sourceLinks('gaia-dr4', [gaia])[0].url).toBe(gaia.source);
+		expect(sourceLinks('star-systems', [gaia])[0].url).toBeUndefined();
+	});
+});
+
+describe('hasUncountedWorks', () => {
+	it('is true for a kind that papers feed', () => {
+		const kind = { id: 'galaxy', count: 9, size_bytes: 0 };
+		const papers = { key: 'literature', objects: 3 };
+		expect(hasUncountedWorks({ ...kind, sources: [papers] })).toBe(true);
+		expect(hasUncountedWorks({ ...kind, sources: [] })).toBe(false);
+		expect(namedSources([papers])).toEqual([]);
+	});
+});
+
+describe('namedSources', () => {
+	it('lists the keys of one name once, by the largest', () => {
+		const sources = [
+			{ key: 'ssodnet', objects: 9 },
+			{ key: 'orbit:sbdb', objects: 8 },
+			{ key: 'taxonomy:ssodnet', objects: 7 },
+			{ key: 'sbdb', objects: 6 }
+		];
+		expect(namedSources(sources).map(({ source }) => source.key)).toEqual([
+			'ssodnet',
+			'orbit:sbdb',
+			'sbdb'
 		]);
 	});
 });
