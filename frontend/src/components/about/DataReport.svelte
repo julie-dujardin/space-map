@@ -385,21 +385,22 @@
 		return modelLine(model, PROVENANCE_LABELS[model.provenance]?.() ?? model.provenance);
 	}
 
-	/** A model takes the name of the one object that it draws, else that of
-	 *  its rocket or of its scale reference, else its own. */
+	/** A model with no name of its own takes that of the one object that it
+	 *  draws, else that of its rocket or of its scale reference. */
 	function craftLine(model: CraftModel): Line {
 		const shared =
 			model.objects > 1 ? [m.about_data_craft_count({ count: count(model.objects) })] : [];
 		const line = { ...modelLine(model, model.slug, shared), wide: true };
+		const own = MODEL_NAMES[model.slug]?.();
 		if (model.object) {
-			const name = named(model.object.id, model.object.name);
-			return { ...line, name, href: bodyHref(model.object.id, name) };
+			const object = named(model.object.id, model.object.name);
+			return { ...line, name: own ?? object, href: bodyHref(model.object.id, object) };
 		}
 		const rocket = rocketBySlug(model.slug);
 		if (rocket) return { ...line, name: rocket.label(), href: rocketsCompareHref(rocket.slug) };
 		const comparable = COMPARABLES.find((entry) => entry.slug === model.slug);
 		if (comparable) return { ...line, name: comparable.label() };
-		return { ...line, name: MODEL_NAMES[model.slug]?.() ?? model.slug };
+		return { ...line, name: own ?? model.slug };
 	}
 
 	function craftLines(group: CraftGroup): Line[] {

@@ -321,7 +321,7 @@ export const CREDIT_PAGES = {
 type CreditPage = keyof typeof CREDIT_PAGES;
 
 /** The credit of the catalogue each `*_source` value names. */
-const SOURCE_PAGES: Partial<Record<string, CreditPage>> = {
+export const SOURCE_PAGES: Partial<Record<string, CreditPage>> = {
 	'gaia-dr4': 'gaia',
 	'gaia-dr4-flame': 'gaia',
 	'gaia-dr4-flame-spec': 'gaia',
@@ -360,7 +360,7 @@ const SOURCE_PAGES: Partial<Record<string, CreditPage>> = {
 };
 
 /** The credit of each source that a galaxy, a cluster or a group table names. */
-const GALAXY_SOURCE_PAGES: Partial<Record<string, CreditPage>> = {
+export const GALAXY_SOURCE_PAGES: Partial<Record<string, CreditPage>> = {
 	lvdb: 'lvdb',
 	'lvdb-clusters': 'lvdb',
 	lvg: 'lvg',
@@ -416,7 +416,7 @@ const GALAXY_SOURCE_PAGES: Partial<Record<string, CreditPage>> = {
 /** The credits of the census keys of `/about/data` that are no `*_source`
  *  value. `star-systems` is assembled from several catalogues, so it credits
  *  none of them alone. */
-const CENSUS_PAGES: Partial<Record<string, CreditPage[]>> = {
+export const CENSUS_PAGES: Partial<Record<string, CreditPage[]>> = {
 	'gaia-dr4-nss': ['gaia'],
 	'pastel-2020': ['pastel'],
 	'apogee-dr17': ['apogee'],
@@ -430,6 +430,7 @@ const CENSUS_PAGES: Partial<Record<string, CreditPage[]>> = {
 	'stock-2018': ['stock'],
 	'casagrande-2011': ['casagrande2011'],
 	xhip: ['xhip'],
+	openngc: ['openngc'],
 	'iau-wgsn': ['starNames']
 };
 

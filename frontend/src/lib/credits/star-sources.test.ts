@@ -51,7 +51,10 @@ import {
 	systemNodeOf
 } from '#lib/fetch/extrasolar/__fixtures__/system-node.ts';
 import {
+	CENSUS_PAGES,
 	CREDIT_PAGES,
+	GALAXY_SOURCE_PAGES,
+	SOURCE_PAGES,
 	citationCredits,
 	compareCatalogueCredits,
 	galaxyCredits,
@@ -917,12 +920,25 @@ describe.skipIf(!HAS_EXPORT)('star credits from the real export', () => {
 	};
 
 	it('finds a credit in the export for each catalogue', () => {
-		const sources = exportMetadata().credits.map((c) => c.source);
-		for (const page of Object.values(CREDIT_PAGES)) {
+		const metadata = exportMetadata() as ExtrasolarMetadata & {
+			objects: Record<string, { sources: Record<string, number> }>;
+		};
+		const sources = metadata.credits.map((c) => c.source);
+		const fed = new Set(
+			Object.values(metadata.objects).flatMap((kind) => Object.keys(kind.sources))
+		);
+		// The export can be older than a catalogue, which then feeds nothing in it.
+		const isNewer = (name: string) => {
+			const keys = [SOURCE_PAGES, GALAXY_SOURCE_PAGES, CENSUS_PAGES]
+				.flatMap((pages) => Object.entries(pages))
+				.flatMap(([key, page]) => ([page].flat().some((p) => p === name) ? [key] : []));
+			return keys.length > 0 && !keys.some((key) => fed.has(key));
+		};
+		for (const [name, page] of Object.entries(CREDIT_PAGES)) {
+			const found = sources.filter((s) => s.includes(page));
+			if (found.length === 0 && isNewer(name)) continue;
 			// ORB6's page is under the WDS's.
-			expect(sources.filter((s) => s.includes(page))).toHaveLength(
-				page === CREDIT_PAGES.wds ? 2 : 1
-			);
+			expect(found, name).toHaveLength(name === 'wds' ? 2 : 1);
 		}
 	});
 

@@ -1,5 +1,5 @@
-/** Names of the craft models that no single object, rocket or scale reference
- *  names, by slug. Those that differ only by their author name the author. */
+/** Names of the craft models that no object, rocket or scale reference tells
+ *  apart, by slug. Those that differ only by their author name the author. */
 import * as m from '#lib/paraglide/messages.js';
 
 export const MODEL_NAMES: Record<string, () => string> = {
@@ -27,9 +27,7 @@ export const MODEL_NAMES: Record<string, () => string> = {
 	orion: m.model_name_orion,
 	'pioneer-10': m.model_name_pioneer_10,
 	proba_3: m.model_name_proba_3,
-	rosetta: m.model_name_rosetta,
 	smile: m.model_name_smile,
-	soho: m.model_name_soho,
 	stereo: m.model_name_stereo,
 	teapot: m.model_name_teapot,
 	tgo_edm: m.model_name_tgo_edm,
@@ -79,6 +77,8 @@ export const MODEL_NAMES: Record<string, () => string> = {
 	'viking-lander': m.model_name_viking_lander,
 	lunokhod: m.model_name_lunokhod,
 	pragyan: m.model_name_pragyan,
+	'vikram-chandrayaan-2': m.model_name_vikram_chandrayaan_2,
+	'vikram-chandrayaan-3': m.model_name_vikram_chandrayaan_3,
 	yutu: m.model_name_yutu,
 	'falcon-9-artemycz': m.model_name_falcon_9_artemycz,
 	'falcon-9-block-4': m.model_name_falcon_9_block_4,
