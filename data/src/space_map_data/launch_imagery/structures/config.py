@@ -1330,7 +1330,9 @@ HALEAKALA = Structures(
 )
 
 PALOMAR = Structures(
+    # The other has the slopes in the south.
     lidar="CA_SanDiego_2015_C17_1",
+    older_lidar="USGS_LPC_CA_E_SanDiegoCo_2016_LAS_2017",
     area=None,
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 5742, 5152, 5751, 5160),
