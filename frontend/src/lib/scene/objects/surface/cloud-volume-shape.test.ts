@@ -28,6 +28,7 @@ import {
 	elementExtinction,
 	elementOpacity,
 	elementTopShare,
+	depthLift,
 	elementResolve,
 	footEdge,
 	denseShare,
@@ -346,6 +347,14 @@ describe('elementTopShare', () => {
 		const at = (field: number) => elementTopShare(1, 0.95, field, 0.3, 1);
 		expect(at(0.5) - at(0.25)).toBeCloseTo(at(0.75) - at(0.5), 6);
 		expect(at(0.9)).toBeLessThan(at(1));
+	});
+});
+
+describe('depthLift', () => {
+	it('leaves the cloud to the ridges low down and clears them in orbit', () => {
+		expect(depthLift(25)).toBe(0);
+		expect(depthLift(400)).toBe(1);
+		expect(depthLift(156)).toBeGreaterThan(0.2);
 	});
 });
 

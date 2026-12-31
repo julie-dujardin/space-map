@@ -67,6 +67,7 @@ import {
 	STREAK_GLSL,
 	WEATHER_KM,
 	VOLUME_FROM_PX,
+	depthLift,
 	glslFloat,
 	horizonReliefPx,
 	STEP_LIMIT,
@@ -117,7 +118,8 @@ import {
  *   reads the target and draws the cross-fade of both. Past the band a
  *   composite draws the target alone, after the shell and before the air.
  * - Order: the composite tests the clouds' depth, so terrain in front hides
- *   them. It writes no depth: as with the flat shell, transparents drawn later
+ *   them. From high up it tests at the slab's top, which coarse terrain does not
+ *   reach (`depthLift`). It writes no depth: as with the flat shell, transparents drawn later
  *   show through. The air past that depth counts by what the clouds let through.
  *   Inside the air's shell the march stops at the depth of the terrain and the
  *   models. A ray that is clear up to there goes on, through a model and past a
@@ -940,7 +942,13 @@ uniform vec4 uLens;
 uniform float uScenePerKm;
 uniform float uCameraNear;
 uniform float uCameraFar;
+uniform mat3 uViewToBody;
+uniform vec3 uCamQ;
+uniform float uCamAlt;
+uniform float uRadius;
+uniform float uLift;
 ${TENT_GLSL}
+${SLAB_SPAN_GLSL}
 
 void main() {
 	vec2 uv = gl_FragCoord.xy / uResolution;
@@ -951,6 +959,12 @@ void main() {
 	float km = depth.r / max( depth.b, 1e-6 );
 	vec2 ndc = uv * 2.0 - 1.0;
 	vec3 view = vec3( ( ndc + uLens.zw ) * uLens.xy, - 1.0 );
+	if ( uLift > 0.0 ) {
+		vec3 dq = uViewToBody * normalize( view );
+		float dqLen = length( dq );
+		vec2 top = sphereHits( uCamQ, dq / dqLen, uCamAlt, uRadius, ${glslFloat(SLAB_TOP_KM)} );
+		if ( top.x <= top.y ) km = mix( km, min( km, top.x / dqLen ), uLift );
+	}
 	float w = km * uScenePerKm / length( view );
 	gl_FragDepth = ${
 		reversed
@@ -1152,7 +1166,12 @@ export class CloudVolume {
 				uLens: { value: new Vector4() },
 				uScenePerKm: { value: kmToScene(1) },
 				uCameraNear: { value: 1 },
-				uCameraFar: { value: 2 }
+				uCameraFar: { value: 2 },
+				uViewToBody: { value: new Matrix3() },
+				uCamQ: { value: new Vector3() },
+				uCamAlt: { value: 0 },
+				uRadius: { value: 1 },
+				uLift: { value: 0 }
 			},
 			transparent: true,
 			depthTest: true,
@@ -1516,6 +1535,14 @@ export class CloudVolume {
 		this.renderer.getDrawingBufferSize(c.uResolution.value as Vector2);
 		c.uCameraNear.value = camera.near;
 		c.uCameraFar.value = camera.far;
+		(c.uViewToBody.value as Matrix3).multiplyMatrices(
+			u.uToBody.value as Matrix3,
+			u.uRayAxes.value as Matrix3
+		);
+		(c.uCamQ.value as Vector3).copy(u.uCamQ.value as Vector3);
+		c.uCamAlt.value = u.uCamAlt.value;
+		c.uRadius.value = u.uRadius.value;
+		c.uLift.value = depthLift(u.uCamAlt.value as number);
 	}
 
 	/** Give the body's air the clouds, to split its march at them. */

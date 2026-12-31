@@ -872,6 +872,18 @@ export function volumeShare(reliefPx: number): number {
 	return smoothstep(VOLUME_FROM_PX, VOLUME_FULL_PX, reliefPx);
 }
 
+/** Camera altitudes (km) over which the composite's depth rises from the cloud
+ *  to the top of the slab. In orbit the march does not know the terrain, whose
+ *  coarse mesh pokes through low cloud at another place for each level of
+ *  detail. Lower, a ridge has to hide the cloud behind it. */
+const LIFT_FROM_KM = 30;
+const LIFT_FULL_KM = 250;
+
+/** Share of the way to the top of the slab at which the clouds are depth-tested. */
+export function depthLift(altKm: number): number {
+	return smoothstep(LIFT_FROM_KM, LIFT_FULL_KM, altKm);
+}
+
 /** Camera altitudes (km) over which the march's target grows finer by its
  *  plan's reach, and the steps it takes there. Lower, rays cross the slab at a
  *  slant and run long through cloud, so a pass costs about twice as much. */
