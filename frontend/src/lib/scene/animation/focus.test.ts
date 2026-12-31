@@ -5,7 +5,9 @@ import {
 	prepareAim,
 	prepareFlyToCamera,
 	prepareFocusTarget,
+	spinWithGround,
 	stepFocusAnimation,
+	turnWithGround,
 	type FocusState
 } from './focus';
 
@@ -18,7 +20,7 @@ function state(): FocusState {
 		camTargetWorld: null,
 		camTargetOffset: null,
 		camOriginOffset: null,
-		camTargetSpun: null,
+		groundSpun: null,
 		flyQ0: null,
 		orbitFly: false,
 		arcOrbit: false,
@@ -112,5 +114,27 @@ describe('prepareAim', () => {
 		prepareAim(focus, [5, 0, 5], camera(), [0, 0, 5], true);
 		prepareFocusTarget(focus, [0, 0, 0], camera(), [0, 0, 5]);
 		expect(focus.aim).toBeNull();
+	});
+});
+
+describe('spinWithGround', () => {
+	it('turns both ends of a move and its aim with the body', () => {
+		const focus = state();
+		const spinAt = (angle: number) =>
+			new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 0.4 + angle);
+		prepareFlyToCamera(focus, camera(), [0, 0, 5], [5, 0, 0]);
+		focus.aim = [1, 0, 0];
+		focus.aimPose = new Quaternion();
+		spinWithGround(focus, 'earth', spinAt(0));
+		turnWithGround(focus, spinAt(Math.PI / 2));
+		const near = (v: readonly number[] | null, want: [number, number, number]) =>
+			expect(
+				new Vector3(...(v as [number, number, number])).distanceTo(new Vector3(...want))
+			).toBeLessThan(1e-12);
+		near(focus.camOriginOffset, [5, 0, 0]);
+		near(focus.camTargetOffset, [0, 0, -5]);
+		near(focus.aim, [0, 0, -1]);
+		expect(focus.aimPose.angleTo(new Quaternion())).toBeCloseTo(Math.PI / 2, 9);
+		expect(focus.flyQ0!.angleTo(new Quaternion())).toBeCloseTo(Math.PI / 2, 9);
 	});
 });

@@ -6,6 +6,10 @@ import { TwoFingerGesture, type Point } from './two-finger';
  *  fills the lower part of the view and the camera stays above it. */
 export const MAX_TILT = MathUtils.degToRad(80);
 
+/** Range, in radii, within which ground is looked at however low it lies in
+ *  the view: relief stands ground there above the camera's horizon. */
+const NEARBY_RANGE = 0.02;
+
 /** Height over the ground, in radii, under which the view tilts freely, and
  *  from which it does not at all: out in space a tilt only gets in the way of
  *  finding things. In between, the tilt allowed shrinks, and zooming back in
@@ -681,6 +685,33 @@ export class LookOrbitControls extends OrbitControls {
 		const range = offset.length();
 		const limit = this.limitAt(range / radius);
 		return limit > 0 && offset.dot(n) >= range * Math.cos(limit);
+	}
+
+	/**
+	 * Where a camera at `from` goes to look on at `ground`, both from the
+	 * target: nowhere if its tilt is allowed, or up to the steepest one, at the
+	 * same range and heading. False for ground out of its sight or reach.
+	 */
+	standOver(from: Vector3, ground: Vector3, out: Vector3): boolean {
+		out.copy(from);
+		if (this.looksOver(from, ground)) return true;
+		const n = _n.copy(ground).normalize();
+		const radius = this.ground.radius(n);
+		if (!radius || this.ground.horizon?.()) return false;
+		const level = _from.copy(from).addScaledVector(n, -radius);
+		const range = level.length();
+		// A limit short of the steepest is height's, which going up only tightens.
+		if (this.limitAt(range / radius) < MAX_TILT) return false;
+		const height = level.dot(n);
+		if (height < 0 && range > radius * NEARBY_RANGE) return false;
+		level.addScaledVector(n, -height);
+		if (!(level.lengthSq() > 0)) return false;
+		level.setLength(range * Math.sin(MAX_TILT));
+		out
+			.copy(n)
+			.multiplyScalar(radius + range * Math.cos(MAX_TILT))
+			.add(level);
+		return true;
 	}
 
 	/**

@@ -128,6 +128,7 @@ function harness({ spun }: { spun: boolean }) {
 			update: () => {},
 			setLook: vi.fn(),
 			looksOver: () => false,
+			standOver: () => false,
 			groundAlong: () => false
 		},
 		bodyObjects,
@@ -140,7 +141,7 @@ function harness({ spun }: { spun: boolean }) {
 			camTargetWorld: null,
 			camTargetOffset: null,
 			camOriginOffset: null,
-			camTargetSpun: null,
+			groundSpun: null,
 			flyQ0: null,
 			orbitFly: false,
 			arcOrbit: false,
@@ -328,6 +329,21 @@ describe('FocusController with a landed probe in view', () => {
 			const at = jump.camera.position.clone().add(new Vector3(...jump.deps.focus.focusTruePos));
 			expect(at.distanceTo(landed)).toBeLessThan(1e-9);
 		}
+	});
+
+	it('leaves nothing of a turn onto the ground in view after a jump', () => {
+		const { fc, deps, earth, mars } = harness({ spun: true });
+		fc.setFocusTarget(earth);
+		Object.assign(deps.controls, {
+			groundAlong: () => true,
+			looksOver: () => true,
+			lookPose: () => new Quaternion()
+		});
+		fc.setFocusTarget(mars);
+		expect(deps.focus.groundSpun).not.toBeNull();
+		fc.snapToBody('naif-499', 0, 0, 1.5);
+		expect(deps.focus.groundSpun).toBeNull();
+		expect(deps.focus.aim).toBeNull();
 	});
 
 	it('keeps the look of a jump that frames the probe from above', () => {

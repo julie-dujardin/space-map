@@ -173,6 +173,35 @@ describe('LookOrbitControls', () => {
 		});
 	});
 
+	describe('standing over ground', () => {
+		const GROUND = new Vector3(0, 0, RADIUS);
+		/** A camera `range` from the ground, `elevation` degrees over its level. */
+		const seenFrom = (range: number, elevation: number) => {
+			const e = (elevation * Math.PI) / 180;
+			return new Vector3(range * Math.cos(e), 0, RADIUS + range * Math.sin(e));
+		};
+		const stand = (from: Vector3) => {
+			const out = new Vector3();
+			return setup().controls.standOver(from, GROUND, out) ? out : null;
+		};
+
+		it('stays where the tilt is allowed', () => {
+			const from = seenFrom(0.01, 30);
+			expect(stand(from)).toEqual(from);
+		});
+
+		it('rises to the steepest tilt, at the same range and heading', () => {
+			for (const elevation of [5, -5]) {
+				const out = stand(seenFrom(0.01, elevation))!;
+				expect(out.distanceTo(seenFrom(0.01, 90 - (MAX_TILT * 180) / Math.PI))).toBeLessThan(1e-12);
+			}
+		});
+
+		it('gives up on ground past the horizon', () => {
+			expect(stand(seenFrom(0.2, -5))).toBeNull();
+		});
+	});
+
 	it('tilts about the ground at the centre of the view', () => {
 		const { camera, middleDrag } = setup();
 		const ground = groundUnder(camera.position);

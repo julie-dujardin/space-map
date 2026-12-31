@@ -14,6 +14,17 @@ import {
 /** Initial-state default before the first real animation kicks in. */
 export const FOCUS_DURATION_MS = FOCUS_ROT_PACING.refMs;
 
+/** The parts of a move that turn with a body, on its spin axes. */
+export interface GroundSpun {
+	bodyId: string;
+	target: Vec3;
+	origin: Vec3 | null;
+	aim: Vec3 | null;
+	aimPose: Quaternion | null;
+	/** Null for a start that is fixed in space. */
+	startPose: Quaternion | null;
+}
+
 export interface FocusState {
 	focusTruePos: Vec3;
 	focusOriginWorld: Vec3;
@@ -27,11 +38,9 @@ export interface FocusState {
 	 *  arc center drifts from the body at high sim speed, ballooning the radius.
 	 *  Null when the origin is world-fixed (approach flies from afar). */
 	camOriginOffset: Vec3 | null;
-	/** {@link camTargetOffset} on the spin axes of the body `bodyId`, for a fly
-	 *  onto its ground: the offset turns with the body, so the flight ends over
-	 *  the place it set out for and not where that place was at takeoff. Null
-	 *  when the target does not turn. */
-	camTargetSpun: { bodyId: string; offset: Vec3 } | null;
+	/** The move on the spin axes of the body it goes over, so that it ends on
+	 *  its place as the body turns. Null when it does not turn. */
+	groundSpun: GroundSpun | null;
 	flyQ0: Quaternion | null;
 	orbitFly: boolean;
 	/** Camera circles the focus center at constant radius (arc, not chord) instead
@@ -159,8 +168,9 @@ export function stepFocusAnimation(
 			if (state.cameraStaysOnBody) {
 				camWorld = state.camTargetWorld!;
 			} else {
-				// Camera world position eases in so rotation is visible first
-				const sCam = t * t * t; // cubic ease-in
+				// Camera world position eases in so rotation is visible first. A rise
+				// to look on at ground goes with its turn.
+				const sCam = state.aimPose ? s : t * t * t;
 				camWorld = f64lerp(state.camOriginWorld!, state.camTargetWorld!, sCam);
 			}
 			// Slerp toward a lookAt recomputed each frame from the actual camera
@@ -213,7 +223,7 @@ export function stepFocusAnimation(
 		state.camTargetWorld = null;
 		state.camTargetOffset = null;
 		state.camOriginOffset = null;
-		state.camTargetSpun = null;
+		state.groundSpun = null;
 		state.flyQ0 = null;
 		state.orbitFly = false;
 		state.arcOrbit = false;
@@ -228,6 +238,49 @@ export function stepFocusAnimation(
 		}
 	}
 	return !controls.update();
+}
+
+const _unspin = new Quaternion();
+const _spun = new Vector3();
+
+/** Have the move just prepared turn with the ground of `bodyId`, whose spin is
+ *  `spin` at its start. */
+export function spinWithGround(state: FocusState, bodyId: string, spin: Quaternion): void {
+	if (!state.camTargetOffset) return;
+	_unspin.copy(spin).invert();
+	const unspun = (v: Vec3 | null): Vec3 | null =>
+		v &&
+		_spun
+			.set(...v)
+			.applyQuaternion(_unspin)
+			.toArray();
+	state.groundSpun = {
+		bodyId,
+		target: unspun(state.camTargetOffset)!,
+		origin: unspun(state.camOriginOffset),
+		aim: unspun(state.aim),
+		aimPose: state.aimPose && _unspin.clone().multiply(state.aimPose),
+		startPose:
+			state.flyQ0 && (state.cameraStaysOnBody || state.camOriginOffset)
+				? _unspin.clone().multiply(state.flyQ0)
+				: null
+	};
+}
+
+/** Turn a move prepared by {@link spinWithGround} to the body's spin now. */
+export function turnWithGround(state: FocusState, spin: Quaternion): void {
+	const spun = state.groundSpun;
+	if (!spun) return;
+	const turned = (v: Vec3): Vec3 =>
+		_spun
+			.set(...v)
+			.applyQuaternion(spin)
+			.toArray();
+	state.camTargetOffset = turned(spun.target);
+	if (spun.origin) state.camOriginOffset = turned(spun.origin);
+	if (spun.aim) state.aim = turned(spun.aim);
+	if (spun.aimPose) state.aimPose?.multiplyQuaternions(spin, spun.aimPose);
+	if (spun.startPose) state.flyQ0?.multiplyQuaternions(spin, spun.startPose);
 }
 
 /** Compute focus animation state for transitioning to a new body.
@@ -254,7 +307,7 @@ export function prepareFocusTarget(
 	state.arcOrbit = false;
 	// Approach flies leave from a fixed world point; only arc-orbit tracks the origin.
 	state.camOriginOffset = null;
-	state.camTargetSpun = null;
+	state.groundSpun = null;
 
 	if (camPos) {
 		state.camOriginWorld = cameraTruePos;
@@ -379,6 +432,7 @@ export function prepareFlyToCamera(
 	state.focusOriginWorld = [...state.focusTruePos];
 	state.focusTargetWorld = [...state.focusTruePos];
 	state.focusStartTime = frameNow();
+	state.groundSpun = null;
 	state.leavesAim = state.aim !== null || looksAway(camera);
 	state.aim = null;
 	state.aimLooks = false;

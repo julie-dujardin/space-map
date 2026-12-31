@@ -38,6 +38,7 @@ import {
 	prepareAim,
 	prepareFlyToCamera,
 	prepareFocusTarget,
+	spinWithGround,
 	type FocusState
 } from '#lib/scene/animation/focus.ts';
 import { f64dist, type Vec3 } from '#lib/scene/animation/math.ts';
@@ -108,8 +109,7 @@ export function viewOverSite(
 }
 
 const _from = new Vector3();
-const _spun = new Vector3();
-const _unspin = new Quaternion();
+const _stand = new Vector3();
 const _shift = new Vector3();
 const _forward = new Vector3();
 const _ground = new Vector3();
@@ -319,11 +319,10 @@ export class FocusController {
 
 	/**
 	 * Turn the camera onto `site` on `host`'s ground, the host becoming the
-	 * body it orbits. Over the host the camera holds its place and turns, or
-	 * where a turned view can't reach, swings round the host at its distance
-	 * until the site is under it. From elsewhere it flies to `height` above
-	 * the site; without one it does as over the host. `subject` is the landed
-	 * probe there. Returns the duration in ms.
+	 * body it orbits. Over the host it turns in place, rising for a site near
+	 * the horizon, or swings round to a site out of sight. From elsewhere it
+	 * flies to `height` above the site; without one it does as over the host.
+	 * `subject` is the landed probe there. Returns the duration in ms.
 	 */
 	panToSurfacePoint(
 		host: PositionedBody,
@@ -372,14 +371,27 @@ export class FocusController {
 			camWorld[1] - hostPos[1],
 			camWorld[2] - hostPos[2]
 		);
-		if (controls.looksOver(from, ground)) {
-			focus.aimPose = controls.lookPose(from, ground, new Quaternion());
+		const reducedMotion = sceneSettings().resolvedReducedMotion;
+		if (controls.standOver(from, ground, _stand)) {
+			focus.aimPose = controls.lookPose(_stand, ground, new Quaternion());
 			focus.aim = [ground.x, ground.y, ground.z];
 			focus.aimLooks = true;
 			focus.focusDurationMs = angularDuration(
 				camera.quaternion.angleTo(focus.aimPose),
 				FOCUS_ROT_PACING
 			);
+			if (!_stand.equals(from)) {
+				focus.cameraStaysOnBody = false;
+				focus.camOriginOffset = from.toArray();
+				focus.camTargetOffset = _stand.toArray();
+				focus.camTargetWorld = [
+					hostPos[0] + _stand.x,
+					hostPos[1] + _stand.y,
+					hostPos[2] + _stand.z
+				];
+				if (reducedMotion) focus.focusDurationMs = 0;
+			}
+			this.goWithGround(host);
 			return focus.focusDurationMs;
 		}
 		const distance = from.length();
@@ -391,8 +403,15 @@ export class FocusController {
 			distance,
 			quat
 		);
-		prepareFlyToCamera(focus, camera, camWorld, camPos, sceneSettings().resolvedReducedMotion);
+		prepareFlyToCamera(focus, camera, camWorld, camPos, reducedMotion);
+		this.goWithGround(host);
 		return focus.focusDurationMs;
+	}
+
+	/** Have the move just prepared turn with `host`'s ground. */
+	private goWithGround(host: PositionedBody): void {
+		const q = siteQuat(host, this.deps.sceneJd());
+		if (q) spinWithGround(this.deps.focus, host.data.id, new Quaternion(...q));
 	}
 
 	get focusChanges(): number {
@@ -572,7 +591,7 @@ export class FocusController {
 	 * ground of the new focus, at a turn its height allows, the camera looks on
 	 * at that ground and settles turned over it. Otherwise it turns to the body.
 	 */
-	private looksOnOver(bodyPosition: Readonly<Vec3>): void {
+	private looksOnOver(body: PositionedBody, bodyPosition: Readonly<Vec3>): void {
 		const { focus, camera, controls } = this.deps;
 		const camWorld = this.cameraTruePos();
 		_from.set(
@@ -592,6 +611,7 @@ export class FocusController {
 			const angle = camera.quaternion.angleTo(focus.aimPose);
 			focus.focusDurationMs = angularDuration(angle, FOCUS_ROT_PACING);
 		}
+		this.goWithGround(body);
 	}
 
 	/** Turn the camera to `direction` from where it stands, keeping the focus.
@@ -707,7 +727,7 @@ export class FocusController {
 				camPos,
 				sceneSettings().resolvedReducedMotion
 			);
-			if (!camPos) this.looksOnOver(pos);
+			if (!camPos) this.looksOnOver(body, pos);
 		}
 		// Re-emit: the clear button excludes the focused body, so it must stay in sync.
 		this.promotion.emitUserPromotedCount();
@@ -845,12 +865,7 @@ export class FocusController {
 		this.pendingInitialView = null;
 		this.setFocusTarget(host, camPos, subject);
 		callbacks.onCameraPosition?.(view.latitude, view.longitude, view.zoom);
-		// The ground turns under the flight: its end turns with it.
-		const offset = focus.camTargetOffset;
-		if (q && offset) {
-			const spun = _spun.set(...offset).applyQuaternion(_unspin.set(...q).invert());
-			focus.camTargetSpun = { bodyId: host.data.id, offset: [spun.x, spun.y, spun.z] };
-		}
+		this.goWithGround(host);
 		focus.orbitFly = true;
 		this.onGround = true;
 		this.placedOffSubject = true;
@@ -939,6 +954,9 @@ export class FocusController {
 		focus.focusStartTime = -FOCUS_DURATION_MS; // already settled
 		focus.camOriginWorld = null;
 		focus.camTargetWorld = null;
+		focus.camTargetOffset = null;
+		focus.camOriginOffset = null;
+		focus.groundSpun = null;
 		focus.flyQ0 = null;
 		focus.orbitFly = false;
 		focus.arcOrbit = false;

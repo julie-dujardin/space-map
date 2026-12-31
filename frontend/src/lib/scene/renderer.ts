@@ -468,7 +468,7 @@ export class SceneRenderer {
 		camTargetWorld: null,
 		camTargetOffset: null,
 		camOriginOffset: null,
-		camTargetSpun: null,
+		groundSpun: null,
 		flyQ0: null,
 		orbitFly: false,
 		arcOrbit: false,
@@ -2876,7 +2876,7 @@ export class SceneRenderer {
 		this.focus.camTargetWorld = null;
 		this.focus.camTargetOffset = null;
 		this.focus.camOriginOffset = null;
-		this.focus.camTargetSpun = null;
+		this.focus.groundSpun = null;
 		this.focus.flyQ0 = null;
 		this.focus.orbitFly = false;
 		this.focus.arcOrbit = false;
