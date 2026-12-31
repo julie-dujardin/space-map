@@ -98,10 +98,16 @@ const DENSE_DEPTH_KM = 2.5;
 /** Weights of the octaves in the relief field, which shapes the tops: lumps
  *  of every size, so a dense top has no one size of cell. */
 const RELIEF_OCTAVES = [1, 0.7, 0.45];
-/** Footprints (km) over which the elements fade in from the texel's mean. They
- *  start where the middle octave starts: before it, an element has no form of a
- *  cloud, and the half-drawn cells read as a grey mottle on the deck. */
+/** Footprints (km) over which the elements fade in from the texel's mean. On a
+ *  deck or a shallow sheet they start with the middle octave: earlier, they
+ *  read as a grey mottle. Broken cloud as deep as a cumulus looks nothing like
+ *  its mean, so it starts early, or the change would show as a pop in a zoom. */
 const ELEMENT_FROM_KM = 0.55;
+const ELEMENT_BROKEN_FROM_KM = 1.2;
+/** Column depths (km) over which broken cloud goes from a sheet to a cumulus,
+ *  and from that to a storm, whose thin part is the sheet of its anvil. */
+const CUMULUS_FROM_KM = [1, 2] as const;
+const CUMULUS_TO_KM = [4, 7] as const;
 const ELEMENT_FULL_KM = 0.3;
 /** Tile whose octave sets how sharp the rims are (`octaveWeight`): where a
  *  sample's footprint is coarse, the field shades from gap to element over its
@@ -149,6 +155,7 @@ export const SHAPE_CONSTANTS = {
 	TOP_RELIEF_KM,
 	EDGE_TILE_KM,
 	ELEMENT_FROM_KM,
+	ELEMENT_BROKEN_FROM_KM,
 	ELEMENT_FULL_KM,
 	DENSE_FROM,
 	DENSE_DAMP,
@@ -359,14 +366,20 @@ export function octaveWeight(footKm: number, tileKm: number): number {
 	return 1 - smoothstep(RESOLVE_FULL * tileKm, RESOLVE_FROM * tileKm, footKm);
 }
 
-/** How far a texel's elements are drawn, from 0 (its mean) to 1, where a
- *  march sample spans `footKm`: smooth in the footprint's log. */
-export function elementResolve(footKm: number): number {
+/** How far the elements of a column of opacity `coverage`, `depthKm` deep, are
+ *  drawn, from 0 (its mean) to 1, where a march sample spans `footKm`: smooth
+ *  in the footprint's log. */
+export function elementResolve(footKm: number, coverage: number, depthKm: number): number {
+	const deck = Math.log2(ELEMENT_FROM_KM);
+	const broken =
+		(1 - denseShare(elementCover(coverage, FORM_OPACITY[0]))) *
+		smoothstep(...CUMULUS_FROM_KM, depthKm) *
+		(1 - smoothstep(...CUMULUS_TO_KM, depthKm));
 	return (
 		1 -
 		smoothstep(
 			Math.log2(ELEMENT_FULL_KM),
-			Math.log2(ELEMENT_FROM_KM),
+			deck + (Math.log2(ELEMENT_BROKEN_FROM_KM) - deck) * broken,
 			Math.log2(Math.max(footKm, 1e-6))
 		)
 	);
@@ -868,8 +881,8 @@ const REACH_STEPS = 8;
 
 /**
  * How many times finer than its plan's divisor the march's target is, for a
- * camera `altKm` high and a plan reach `reach`. The elements resolve where a
- * march texel spans `ELEMENT_FROM_KM`, so they start this much farther out.
+ * camera `altKm` high and a plan reach `reach`. The elements resolve by a
+ * march texel's span, so they start this much farther out.
  * In steps, so a zoom remakes the target only a few times.
  */
 export function marchReach(reach: number, altKm: number): number {
@@ -1141,8 +1154,10 @@ float elementExtinction( float opacity, float h, float type, float depthKm ) {
 	return tau * cloudProfile( h, type ) / ( profileMean( type ) * depthKm );
 }
 
-float elementResolve( float footKm ) {
-	return 1.0 - smoothstep( log2( ${glslFloat(ELEMENT_FULL_KM)} ), log2( ${glslFloat(ELEMENT_FROM_KM)} ), log2( max( footKm, 1e-6 ) ) );
+float elementResolve( float footKm, float c, float depth ) {
+	float broken = ( 1.0 - denseShare( elementCover( c, ${glslFloat(FORM_OPACITY[0])} ) ) ) * smoothstep( ${CUMULUS_FROM_KM.map(glslFloat).join(', ')}, depth )
+		* ( 1.0 - smoothstep( ${CUMULUS_TO_KM.map(glslFloat).join(', ')}, depth ) );
+	return 1.0 - smoothstep( log2( ${glslFloat(ELEMENT_FULL_KM)} ), mix( log2( ${glslFloat(ELEMENT_FROM_KM)} ), log2( ${glslFloat(ELEMENT_BROKEN_FROM_KM)} ), broken ), log2( max( footKm, 1e-6 ) ) );
 }
 
 // (extinction per km, vertical optical depth of the element, share of it above h).

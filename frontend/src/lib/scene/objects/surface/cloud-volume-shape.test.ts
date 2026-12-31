@@ -350,12 +350,21 @@ describe('elementTopShare', () => {
 });
 
 describe('elementResolve', () => {
-	it('draws the elements in from where the middle octave starts', () => {
-		expect(elementResolve(0.6)).toBe(0);
-		expect(elementResolve(0.25)).toBe(1);
-		const mid = elementResolve(0.4);
+	it('draws the elements of decks, sheets and storms in from where the middle octave starts', () => {
+		expect(elementResolve(0.6, 1, 3)).toBe(0);
+		expect(elementResolve(0.25, 1, 3)).toBe(1);
+		const mid = elementResolve(0.4, 1, 3);
 		expect(mid).toBeGreaterThan(0.2);
 		expect(mid).toBeLessThan(0.8);
+		expect(elementResolve(0.6, 0.4, 1)).toBe(0);
+		expect(elementResolve(0.6, 0.4, 10)).toBe(0);
+	});
+
+	it('draws broken cumulus in over a zoom of 4 times', () => {
+		expect(elementResolve(1.25, 0.4, 3)).toBe(0);
+		expect(elementResolve(0.25, 0.4, 3)).toBe(1);
+		for (let foot = 1.2; foot > 0.3; foot /= 1.1)
+			expect(elementResolve(foot / 1.1, 0.4, 3) - elementResolve(foot, 0.4, 3)).toBeLessThan(0.11);
 	});
 });
 
@@ -805,7 +814,12 @@ describe('GLSL twins', () => {
 		}
 		for (const foot of [0.01, 0.2, 0.5, 1.2, 3]) {
 			expect(glsl.octaveWeight(foot, 6)).toBeCloseTo(octaveWeight(foot, 6), 9);
-			expect(glsl.elementResolve(foot)).toBeCloseTo(elementResolve(foot), 9);
+			for (const c of grid)
+				for (const depth of [1, 1.5, 3, 5, 10])
+					expect(glsl.elementResolve(foot, c, depth)).toBeCloseTo(
+						elementResolve(foot, c, depth),
+						9
+					);
 			expect(glsl.footEdge(0.15, foot)).toBeCloseTo(footEdge(0.15, foot), 9);
 		}
 		for (const cover of [0.5, 0.75, 0.9, 1])

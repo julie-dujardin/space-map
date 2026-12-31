@@ -401,11 +401,11 @@ vec3 elementAt( vec4 form, vec3 field, vec2 slab, float h ) {
 	return columnOptics( form.x, vec4( form.yzw, 0.0 ), field.x, field.y, field.z, h, slab );
 }
 
-// How far the elements of a column show (elementResolve), where the view's pixel
-// spans pixelKm and a sample footKm. The light takes the same share, or a column
-// still drawn whole would be lit and seen at a slant as elements.
-float columnResolve( float pixelKm, float footKm ) {
-	return min( elementResolve( pixelKm ), octaveWeight( footKm, ${glslFloat(COVER_TILES_KM[0])} ) );
+// How far the elements of the column w show (elementResolve), where the view's
+// pixel spans pixelKm and a sample footKm. The light in a column takes that column's
+// share, or one still drawn whole would be lit and seen at a slant as elements.
+float columnResolve( float pixelKm, float footKm, vec4 w ) {
+	return min( elementResolve( pixelKm, w.x, w.y - w.z ), octaveWeight( footKm, ${glslFloat(COVER_TILES_KM[0])} ) );
 }
 
 // (extinction per km, vertical optical depth of the column through the
@@ -466,7 +466,7 @@ vec3 opticsAt( vec3 p, float h, vec4 w, vec4 lw, vec4 winds, float footKm, vec3 
 	c = split.y;
 	look.x = split.z;
 	float coarse = octaveWeight( footKm, ${glslFloat(COVER_TILES_KM[0])} );
-	float resolve = columnResolve( view.x, footKm );
+	float resolve = columnResolve( view.x, footKm, w );
 	float cover = 0.5;
 	float relief = 0.5;
 	if ( resolve > 0.0 ) {
@@ -655,8 +655,9 @@ void main() {
 			winds = windsAt( p / r, footKm );
 		}
 		vec3 view = vec3( pixelKm, footKm / ${glslFloat(RELIEF_EARLY)}, 0.0 );
-		float unresolved = 1.0 - columnResolve( pixelKm, footKm );
-		if ( unresolved < 1.0 ) view.z = dataAnomaly( p / r, w.x, footKm );
+		float unresolved = 1.0 - columnResolve( pixelKm, footKm, w );
+		// Not by this column's share: a light step can reach one that resolves sooner.
+		if ( pixelKm < ${glslFloat(SHAPE_CONSTANTS.ELEMENT_BROKEN_FROM_KM)} ) view.z = dataAnomaly( p / r, w.x, footKm );
 		vec4 form;
 		vec3 field;
 		vec2 slab;
@@ -844,15 +845,15 @@ void main() {
 	float r0 = uRadius + start;
 	vec3 p0 = dir * r0;
 	vec4 winds = windsAt( dir, texelKm );
-	// The elements resolve to the texel, as the view's do to its pixel.
-	float resolve = elementResolve( texelKm );
 	float far = reachTo( r0, mu, CLOUD_SLAB_TOP_KM );
 	float cell = max( ${glslFloat(SHADOW_CELL_KM)} / max( across, 1e-3 ), far / float( SHADOW_STEPS ) );
-	// The mass's optical depth along the ray; per layer, the elements', and their cover and opacity summed over the run.
+	// The mass's optical depth along the ray; per layer, the elements', and their cover, opacity
+	// and resolve summed over the run. They resolve to the texel, as the view's do to its pixel.
 	float massTau = 0.0;
 	vec2 tau = vec2( 0.0 );
 	vec2 cover = vec2( 0.0 );
 	vec2 opacity = vec2( 0.0 );
+	vec2 resolve = vec2( 0.0 );
 	vec2 runs = vec2( 0.0 );
 	for ( int j = 0; j < SHADOW_STEPS; j ++ ) {
 		vec2 run = vec2( float( j ), float( j + 1 ) ) * cell;
@@ -876,7 +877,7 @@ void main() {
 				vec3 q = p0 + uSunQ * ( 0.5 * ( lo + hi ) );
 				float rq = length( q );
 				vec3 view = vec3( texelKm, texelKm, 0.0 );
-				if ( resolve > 0.0 ) view.z = dataAnomaly( q / rq, w.x, texelKm );
+				if ( columnResolve( texelKm, texelKm, w ) > 0.0 ) view.z = dataAnomaly( q / rq, w.x, texelKm );
 				vec4 form;
 				vec3 field;
 				vec2 slab;
@@ -899,6 +900,7 @@ void main() {
 					tau += slot * at.y * share * len / max( hhi - hlo, 1e-6 );
 					cover += slot * f * len;
 					opacity += slot * ${glslFloat(SHAPE_CONSTANTS.FULL_OPACITY)} * form.x / max( f, 1e-6 ) * len;
+					resolve += slot * field.z * len;
 					runs += slot * len;
 					hi = cut;
 				}
@@ -919,7 +921,7 @@ void main() {
 		float o = min( dot( opacity, slot ) / run, ${glslFloat(SHAPE_CONSTANTS.FULL_OPACITY)} );
 		float inside = t * log( 1.0 - o ) / min( log( 1.0 - f * o ), - 1e-6 );
 		float crossings = 1.0 + run * across / ${glslFloat(SHADOW_ELEMENT_KM)};
-		light *= mix( pow( 1.0 - f + f * exp( - inside / crossings ), crossings ), exp( - t ), resolve );
+		light *= mix( pow( 1.0 - f + f * exp( - inside / crossings ), crossings ), exp( - t ), dot( resolve, slot ) / run );
 	}
 	outShadow.r = groundTransmit( light, - log( max( light, 1e-30 ) ) * mu );
 	outShadow.b = light;
