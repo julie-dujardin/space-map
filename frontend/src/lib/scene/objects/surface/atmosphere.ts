@@ -409,8 +409,8 @@ const FRAGMENT_SHADER = `
 	uniform float uDeepBlend;
 	uniform float uDeepIrradiance;   // render-unit irradiance luminance, sun overhead
 	#ifdef ATMO_CLOUD_DEPTH
-	// The volumetric clouds' target (cloud-volume.ts): alpha, and distance in
-	// km times alpha. uCloudWeight: their share of the cloud layer.
+	// The volumetric clouds' target (cloudTarget in cloud-history.ts).
+	// uCloudWeight: their share of the cloud layer.
 	uniform sampler2D uCloudColor;
 	uniform sampler2D uCloudDepth;
 	uniform vec2 uCloudResolution;
@@ -662,7 +662,8 @@ const FRAGMENT_SHADER = `
 			vec4 cloudTexel = cloudTent(uCloudColor, cloudUv, texel);
 			float cloudAlpha = cloudTexel.a;
 			float cover = cloudAlpha * uCloudWeight;
-			float t = cloudTent(uCloudDepth, cloudUv, texel).r / max(cloudAlpha, 1e-4) * dLen / uCloudKmPerRadius;
+			vec4 cloudDepth = cloudTent(uCloudDepth, cloudUv, texel);
+			float t = cloudDepth.r / max(cloudDepth.b, 1e-4) * dLen / uCloudKmPerRadius;
 			if (cover > 0.0 && t < tEnd) {
 				tCloud = max(t, tStart);
 				cloudCover = cover;

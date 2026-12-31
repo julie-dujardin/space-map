@@ -779,7 +779,7 @@ void main() {
 	}
 	float alpha = 1.0 - transmit;
 	outColor = vec4( light, alpha );
-	outDepth = vec4( depthSum, 0.0, 0.0, 0.0 );
+	outDepth = vec4( depthSum, 0.0, alpha, 0.0 );
 }
 `;
 }
@@ -945,7 +945,8 @@ void main() {
 	vec4 cloud = cloudTent( uColor, uv, uMarchTexel );
 	if ( cloud.a < 0.002 ) discard;
 	// The distance from the same taps as the colour, so a fringe has its cloud's depth.
-	float km = cloudTent( uDepth, uv, uMarchTexel ).r / cloud.a;
+	vec4 depth = cloudTent( uDepth, uv, uMarchTexel );
+	float km = depth.r / max( depth.b, 1e-6 );
 	vec2 ndc = uv * 2.0 - 1.0;
 	vec3 view = vec3( ( ndc + uLens.zw ) * uLens.xy, - 1.0 );
 	float w = km * uScenePerKm / length( view );

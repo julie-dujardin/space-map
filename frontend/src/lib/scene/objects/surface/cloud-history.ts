@@ -15,7 +15,6 @@ import {
 	NoBlending,
 	OrthographicCamera,
 	RGBAFormat,
-	RGFormat,
 	Scene,
 	ShaderMaterial,
 	type TextureDataType,
@@ -50,14 +49,14 @@ void main() {
 	ivec2 cell = ivec2( gl_FragCoord.xy );
 	ivec2 size = textureSize( uNewColor, 0 );
 	vec4 color = texelFetch( uNewColor, cell, 0 );
-	float depth = texelFetch( uNewDepth, cell, 0 ).r;
+	vec2 depth = texelFetch( uNewDepth, cell, 0 ).rb;
 	outColor = color;
-	outDepth = vec4( depth, 1.0, 0.0, 0.0 );
+	outDepth = vec4( depth.x, 1.0, depth.y, 0.0 );
 	if ( uMost <= 0.0 ) return;
 
 	vec4 mean = vec4( 0.0 );
 	vec4 square = vec4( 0.0 );
-	float depths = 0.0;
+	vec2 depths = vec2( 0.0 );
 	vec2 kms = vec2( 1e9, 0.0 );
 	for ( int y = - 1; y <= 1; y ++ ) {
 		for ( int x = - 1; x <= 1; x ++ ) {
@@ -65,21 +64,17 @@ void main() {
 			vec4 c = texelFetch( uNewColor, at, 0 );
 			mean += c / 9.0;
 			square += c * c / 9.0;
-			float z = texelFetch( uNewDepth, at, 0 ).r;
+			vec2 z = texelFetch( uNewDepth, at, 0 ).rb;
 			depths += z / 9.0;
-			if ( c.a > 0.01 ) kms = vec2( min( kms.x, z / c.a ), max( kms.y, z / c.a ) );
+			if ( z.y > 0.01 ) kms = vec2( min( kms.x, z.x / z.y ), max( kms.y, z.x / z.y ) );
 		}
 	}
 
 	// The cloud's distance (km), from the average where the new pass missed it.
 	vec2 uv = gl_FragCoord.xy / vec2( size );
-	float cover = mean.a;
-	if ( cover < 0.01 ) {
-		cover = texture( uPastColor, uv ).a;
-		depths = texture( uPastDepth, uv ).r;
-	}
-	if ( cover < 0.002 ) return;
-	float km = depths / cover;
+	if ( depths.y < 0.01 ) depths = texture( uPastDepth, uv ).rb;
+	if ( depths.y < 0.002 ) return;
+	float km = depths.x / depths.y;
 	vec3 ray = normalize( uRayAxes * vec3( ( uv * 2.0 - 1.0 + uLens.zw ) * uLens.xy, - 1.0 ) );
 	vec3 view = uPastView * ( uToBody * ray * km + uMove );
 	if ( view.z >= 0.0 ) return;
@@ -87,21 +82,22 @@ void main() {
 	if ( any( lessThan( pastUv, vec2( 0.0 ) ) ) || any( greaterThan( pastUv, vec2( 1.0 ) ) ) ) return;
 
 	vec4 past = texture( uPastColor, pastUv );
-	vec2 pastDepth = texture( uPastDepth, pastUv ).rg;
+	vec3 pastDepth = texture( uPastDepth, pastUv ).rgb;
 	vec4 spread = ${CLIP_SPREAD.toFixed(2)} * sqrt( max( square - mean * mean, 0.0 ) );
 	vec4 kept = clamp( past, mean - spread, mean + spread );
 	// The distance follows the camera's move, within those around too: near and far
 	// cloud can look the same, and a wrong distance puts cloud behind a ridge.
-	float keptKm = past.a > 1e-4 ? pastDepth.r / past.a * km / max( length( view ), 1e-3 ) : km;
+	float keptKm = pastDepth.b > 1e-4 ? pastDepth.r / pastDepth.b * km / max( length( view ), 1e-3 ) : km;
 	if ( kms.x <= kms.y ) keptKm = clamp( keptKm, kms.x, kms.y );
 	float count = min( pastDepth.g, uMost ) + 1.0;
 	vec4 blend = mix( kept, color, 1.0 / count );
-	float blendDepth = mix( keptKm * kept.a, depth, 1.0 / count );
+	float keptAlpha = clamp( pastDepth.b, mean.a - spread.a, mean.a + spread.a );
+	vec2 blendDepth = mix( vec2( keptKm, 1.0 ) * keptAlpha, depth, 1.0 / count );
 	// A NaN would stay in the average for good.
-	float sum = dot( blend, vec4( 1.0 ) ) + blendDepth;
+	float sum = dot( blend, vec4( 1.0 ) ) + blendDepth.x;
 	if ( isnan( sum ) || isinf( sum ) ) return;
 	outColor = blend;
-	outDepth = vec4( blendDepth, count, 0.0, 0.0 );
+	outDepth = vec4( blendDepth.x, count, blendDepth.y, 0.0 );
 }
 `;
 
@@ -113,8 +109,10 @@ export interface CloudView {
 	uCamQ: { value: Vector3 };
 }
 
-/** A target of the clouds: colour, then the distance (km) times the alpha, and
- *  in the average the passes that it holds. */
+/** A target of the clouds: colour, then (distance in km times the alpha, passes
+ *  that the average holds, alpha). A distance is that product over this alpha: the
+ *  colour's is a half float, whose rounding puts a low cloud 1500 km away under
+ *  the sea. */
 export function cloudTarget(
 	width: number,
 	height: number,
@@ -130,7 +128,6 @@ export function cloudTarget(
 		magFilter: LinearFilter
 	});
 	// Half floats round a distance of 2000 km by 0.5 km.
-	target.textures[1].format = RGFormat;
 	target.textures[1].type = depthType;
 	return target;
 }
