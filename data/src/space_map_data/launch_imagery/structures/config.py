@@ -6765,8 +6765,9 @@ LIGO_LIVINGSTON = Structures(
     ),
     tree_m=34,
     fitted=True,
-    # Woods were felled after the lidar: most of that ground is under 0.05, the pines over it.
-    alive=0.06,
+    # Woods were felled after the lidar: the grass there is at 0.02 to 0.08, dark pines
+    # at 0.06 and more.
+    alive=0.08,
 )
 
 ALLEGHENY = Structures(
