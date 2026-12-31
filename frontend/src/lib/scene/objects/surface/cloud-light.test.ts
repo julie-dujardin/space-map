@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BLOOM_THRESHOLD } from '#lib/scene/lighting.ts';
 import {
 	CLOUD_LIGHT_GLSL,
 	ambientSource,
@@ -9,6 +10,7 @@ import {
 	faceCosine,
 	groundThrough,
 	groundTransmit,
+	heldLuma,
 	sunDepths
 } from './cloud-light';
 import { runGlsl } from './test-helpers';
@@ -32,6 +34,15 @@ function slabRadiance(tau: number, mu0: number, muView = 1, steps = 4000, deck =
 	}
 	return sum;
 }
+
+describe('heldLuma', () => {
+	it('keeps the brightest cloud under the bloom, and its order', () => {
+		expect(heldLuma(0.5)).toBe(0.5);
+		expect(heldLuma(50)).toBeLessThan(BLOOM_THRESHOLD);
+		for (let luma = 0.5; luma < 1.5; luma += 0.05)
+			expect(heldLuma(luma + 0.05)).toBeGreaterThan(heldLuma(luma));
+	});
+});
 
 describe('cloud light', () => {
 	it('lights a flat layer under an overhead Sun as the flat shell lights it, seen from any height', () => {
@@ -167,6 +178,8 @@ describe('cloud light', () => {
 
 	it('has GLSL twins that agree', () => {
 		const glsl = runGlsl(CLOUD_LIGHT_GLSL);
+		for (const luma of [0, 0.5, 0.7, 0.9, 1.5, 10])
+			expect(glsl.heldLuma(luma)).toBeCloseTo(heldLuma(luma), 9);
 		for (const mu of [-1, -0.3, 0, 0.5, 0.99, 1])
 			expect(glsl.cloudPhase(mu)).toBeCloseTo(cloudPhase(mu), 9);
 		for (const tau of [0, 1e-3, 0.3, 2, 30, 200]) {

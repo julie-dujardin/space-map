@@ -32,6 +32,7 @@ import {
 } from 'three';
 import { kmToScene } from '#lib/math/units.ts';
 import { glslVec3 } from '#lib/scene/dust/glsl.ts';
+import { EXPOSURE_UNIFORMS } from '#lib/scene/exposure/uniforms.ts';
 import { passJitter } from '#lib/scene/dust/star-dust.ts';
 import { BLUE_NOISE_SIZE, blueNoise } from '#lib/scene/glow/blue-noise.ts';
 import { subTexel } from '#lib/scene/glow/march.ts';
@@ -296,6 +297,7 @@ uniform float uReversedDepth;
 uniform float uCameraNear;
 uniform float uCameraFar;
 uniform vec3 uCamForward;
+uniform bool uPhysical;
 #ifdef CLOUD_MODEL
 uniform sampler2D uLayers;
 uniform sampler2D uWinds;
@@ -781,6 +783,10 @@ void main() {
 		if ( transmit < 0.01 ) break;
 	}
 	float alpha = 1.0 - transmit;
+	if ( ! uPhysical && alpha > 0.0 ) {
+		float luma = luminance( light ) / alpha;
+		light *= heldLuma( luma ) / max( luma, 1e-6 );
+	}
 	outColor = vec4( light, alpha );
 	outDepth = vec4( depthSum, 0.0, alpha, 0.0 );
 }
@@ -1335,6 +1341,7 @@ export class CloudVolume {
 			fragmentShader: marchFragment(plan),
 			uniforms: {
 				...getEclipseSceneUniforms(),
+				uPhysical: EXPOSURE_UNIFORMS.uPhysical,
 				uEclipseSelfPos: { value: new Vector3() },
 				uWeather: { value: null },
 				uWeatherAxes: { value: new Matrix3() },
@@ -1592,6 +1599,7 @@ export class CloudVolume {
 			...(u.uAmbient.value as Vector3).toArray()
 		])
 			add(v, POSE_LIGHT * Math.abs(v) + 1e-9);
+		add(EXPOSURE_UNIFORMS.uPhysical.value ? 1 : 0, 0);
 		add(this.weather!.version, 0);
 		add((u.uNightMap.value as Texture | null)?.id ?? -1, 0);
 		add(u.uNightLod.value as number, 0);

@@ -1,3 +1,4 @@
+import { BLOOM_THRESHOLD } from '#lib/scene/lighting.ts';
 import { glslFloat } from './cloud-volume-shape';
 
 /**
@@ -68,6 +69,16 @@ export const MIN_SUN = 0.1;
  *  saturates, so a drawn cloud holds far less depth than a real one, and its
  *  shadow side would stay as bright as its lit one. */
 const SHADE = 2;
+/** Most luma of a cloud under the fixed lights, with room for the air's light
+ *  over it, so that no cloud blooms, and the luma from which it is held. */
+const HELD_MOST = 0.9 * BLOOM_THRESHOLD;
+const HELD_FROM = 0.7 * BLOOM_THRESHOLD;
+
+/** The luma that a cloud of luma `luma` shows under the fixed lights. */
+export function heldLuma(luma: number): number {
+	const room = HELD_MOST - HELD_FROM;
+	return luma <= HELD_FROM ? luma : HELD_MOST - room * Math.exp((HELD_FROM - luma) / room);
+}
 /** Vertical cosines of a view over which it goes from a column's top to its base. */
 const VIEW_TURN = 0.2;
 /** Mean vertical cosine of the diffuse light on level ground. */
@@ -275,6 +286,10 @@ vec2 sunDepths( float tauSun, float tauAbove, float sunHeight, float deck ) {
 	float side = min( tauSun, level );
 	float face = over + side - level;
 	return vec2( mix( over, tauSun, deck ), mix( face, side, deck ) );
+}
+
+float heldLuma( float luma ) {
+	return luma <= ${f(HELD_FROM)} ? luma : ${f(HELD_MOST)} - ${f(HELD_MOST - HELD_FROM)} * exp( ( ${f(HELD_FROM)} - luma ) / ${f(HELD_MOST - HELD_FROM)} );
 }
 
 float groundThrough( float tau, float rise ) {
