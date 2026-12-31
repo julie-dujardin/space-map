@@ -155,6 +155,10 @@ export interface CloudNode {
 /** Clearance over the surface (multiplicative on parent scale): invisible, but enough to avoid coplanar depth-fighting. */
 export const CLOUD_RADIUS_OFFSET = 1.002;
 
+/** Segments round the sphere and from pole to pole. A facet's middle sags under
+ *  the radius: on Earth these keep it 11 km up, over the highest mountains. */
+const CLOUD_SEGMENTS = [192, 96] as const;
+
 /**
  * Overlay radius over the solid body's. A deck body (Venus) has it on the
  * shell's render level, the cloud top: the usual clearance is lower than the
@@ -406,7 +410,7 @@ export function mountCloudSphere(
 		transparent: true,
 		depthWrite: false
 	});
-	const geometry = new SphereGeometry(parentRadiusScene, 64, 64);
+	const geometry = new SphereGeometry(parentRadiusScene, ...CLOUD_SEGMENTS);
 	const mesh = new Mesh(geometry, material);
 	// Inflate over the surface; combined with depthWrite=false this avoids
 	// z-fighting without visibly puffing the sphere outward.

@@ -3,6 +3,7 @@ import {
 	RedFormat,
 	SRGBColorSpace,
 	Texture,
+	Vector3,
 	type WebGLRenderer,
 	WebGLRenderTarget
 } from 'three';
@@ -122,6 +123,28 @@ describe('cloudFrameForJd', () => {
 
 	it('resolves a static bundle given an empty coverage list', () => {
 		expect(cloudFrameForJd(jd('2026-09-12T12:00:00Z'), ['static'], [])).toBe('static');
+	});
+});
+
+describe('mountCloudSphere', () => {
+	it('keeps every facet over the highest mountain of Earth', () => {
+		const radiusKm = 6371;
+		const { mesh } = mountCloudSphere(new Mesh(), radiusKm, new Texture());
+		const { position } = mesh.geometry.attributes;
+		const index = mesh.geometry.index!;
+		const corner = (i: number) => new Vector3().fromBufferAttribute(position, index.getX(i));
+		let lowest = Infinity;
+		for (let i = 0; i < index.count; i += 3) {
+			const [a, b, c] = [corner(i), corner(i + 1), corner(i + 2)];
+			// A facet is lowest at the middle of its longest edge, the diagonal.
+			for (const [p, q] of [
+				[a, b],
+				[b, c],
+				[c, a]
+			])
+				lowest = Math.min(lowest, p.clone().add(q).length() / 2);
+		}
+		expect(lowest * mesh.scale.x - radiusKm).toBeGreaterThan(8.85);
 	});
 });
 
