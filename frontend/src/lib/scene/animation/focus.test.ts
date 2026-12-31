@@ -21,6 +21,7 @@ function state(): FocusState {
 		camTargetOffset: null,
 		camOriginOffset: null,
 		groundSpun: null,
+		flight: null,
 		flyQ0: null,
 		orbitFly: false,
 		arcOrbit: false,

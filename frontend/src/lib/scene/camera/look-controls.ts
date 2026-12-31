@@ -1,5 +1,6 @@
 import { MathUtils, Matrix4, Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import type { GroundView } from '#lib/scene/animation/ground-flight.ts';
 import { TwoFingerGesture, type Point } from './two-finger';
 
 /** Steepest tilt off the vertical. Short of the horizon, so the ground still
@@ -687,6 +688,32 @@ export class LookOrbitControls extends OrbitControls {
 		return limit > 0 && offset.dot(n) >= range * Math.cos(limit);
 	}
 
+	/** The ground that a camera at `from` looks at along the unit `dir`, or the
+	 *  ground under it when that is out of its reach. `radius` stands in where no
+	 *  ground is known. */
+	groundView(from: Vector3, dir: Vector3, radius: number): GroundView {
+		const ground = new Vector3();
+		if (!this.groundAlong(from, dir, ground) || !this.looksOver(from, ground)) {
+			ground.copy(from).normalize();
+			const known = this.ground.radius(ground) ?? radius;
+			// Under the camera even where that stands in the ground.
+			ground.multiplyScalar(Math.min(known, from.length() * (1 - 1e-7)));
+		}
+		const n = ground.clone().normalize();
+		const back = from.clone().sub(ground);
+		const range = back.length();
+		const tilt = Math.acos(MathUtils.clamp(back.dot(n) / range, -1, 1));
+		back.addScaledVector(n, -back.dot(n));
+		if (!(back.length() > range * 1e-6)) {
+			// Straight down: what is up on the screen leads away from the camera.
+			_up.copy(_y).applyQuaternion(this.object.quaternion);
+			back.copy(_up).addScaledVector(n, -_up.dot(n)).negate();
+			// Looking level, the way ahead does.
+			if (back.lengthSq() < 1e-6) back.copy(dir).addScaledVector(n, -dir.dot(n)).negate();
+		}
+		return { ground, range, tilt, back: back.normalize() };
+	}
+
 	/**
 	 * Where a camera at `from` goes to look on at `ground`, both from the
 	 * target: nowhere if its tilt is allowed, or up to the steepest one, at the
@@ -828,8 +855,8 @@ export class LookOrbitControls extends OrbitControls {
 		return ground ? this.limitAt((range - ground) / ground) : 0;
 	}
 
-	/** {@link tiltLimit} at a height over the ground, in radii of it. */
-	private limitAt(height: number): number {
+	/** Steepest tilt allowed at a height over the ground, in radii of it. */
+	limitAt(height: number): number {
 		if (!this.ground.horizon?.()) {
 			return MAX_TILT * nearShare(height, LOOK_FULL_HEIGHT, LOOK_NONE_HEIGHT);
 		}

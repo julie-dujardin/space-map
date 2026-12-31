@@ -145,6 +145,7 @@ function focusState(): FocusState {
 		camTargetOffset: null,
 		camOriginOffset: null,
 		groundSpun: null,
+		flight: null,
 		focusStartTime: -Infinity,
 		focusDurationMs: 0
 	} as unknown as FocusState;

@@ -39,7 +39,10 @@ vi.mock('#lib/scene/objects/body/bulk.ts', () => ({ buildTrails: () => {} }));
 vi.mock('#lib/scene/settings.svelte.ts', () => ({
 	sceneSettings: () => ({ resolvedReducedMotion: false })
 }));
-vi.mock('#lib/scene/position/rendered-surface.ts', () => ({ surfaceDataEpoch: () => 0 }));
+vi.mock('#lib/scene/position/rendered-surface.ts', () => ({
+	surfaceDataEpoch: () => 0,
+	groundRadialKm: () => null
+}));
 vi.mock('#lib/scene/visibility/camera-limits.ts', () => ({ minCameraDistance: () => 0.01 }));
 vi.mock('#lib/fetch/position/probes/propagate.ts', () => ({ isLandedAt: () => landed.now }));
 vi.mock('#lib/math/orientation.ts', () => ({
@@ -129,6 +132,11 @@ function harness({ spun }: { spun: boolean }) {
 			setLook: vi.fn(),
 			looksOver: () => false,
 			standOver: () => false,
+			groundView: (from: Vector3) => {
+				const ground = from.clone().normalize();
+				return { ground, range: from.length() - 1, tilt: 0, back: new Vector3(0, -1, 0) };
+			},
+			limitAt: () => 1,
 			groundAlong: () => false
 		},
 		bodyObjects,
@@ -142,6 +150,7 @@ function harness({ spun }: { spun: boolean }) {
 			camTargetOffset: null,
 			camOriginOffset: null,
 			groundSpun: null,
+			flight: null,
 			flyQ0: null,
 			orbitFly: false,
 			arcOrbit: false,
@@ -329,6 +338,41 @@ describe('FocusController with a landed probe in view', () => {
 			const at = jump.camera.position.clone().add(new Vector3(...jump.deps.focus.focusTruePos));
 			expect(at.distanceTo(landed)).toBeLessThan(1e-9);
 		}
+	});
+
+	it('flies over the ground to a site out of sight, as high as it was, and looks at it', () => {
+		const { fc, deps, camera, mars } = harness({ spun: true });
+		fc.setFocusTarget(mars);
+		deps.focus.focusTruePos = [...MARS_AT];
+		camera.position.set(0, 0, -1.01);
+		camera.lookAt(0, 0, 0);
+		fc.panToSurfacePoint(mars, SITE, 0.001);
+		expect(deps.focus.flight).not.toBeNull();
+		const end = new Vector3(...deps.focus.camTargetWorld!);
+		const seat = new Vector3(...seatOf());
+		expect(end.distanceTo(seat)).toBeCloseTo(0.01, 9);
+		const aim = new Vector3(...deps.focus.aim!).add(new Vector3(...MARS_AT));
+		expect(aim.distanceTo(seat)).toBeLessThan(1e-9);
+	});
+
+	it('keeps a flight over the ground when an aim at the sky ends', () => {
+		const { fc, deps, camera, mars } = harness({ spun: true });
+		fc.setFocusTarget(mars);
+		deps.focus.focusTruePos = [...MARS_AT];
+		camera.position.set(0, 0, -1.01);
+		fc.panToSurfacePoint(mars, SITE);
+		const { flight } = deps.focus;
+		expect(flight).not.toBeNull();
+		fc.endAim();
+		expect(deps.focus.flight).toBe(flight);
+	});
+
+	it('drops the view a link opened with when it moves to a probe on that body', () => {
+		const { fc, mars, rover } = harness({ spun: true });
+		fc.snapToBody('naif-499', 0, 0, 1.5);
+		expect(fc.awaitsInitialView).toBe(true);
+		fc.panToSurfacePoint(mars, SITE, undefined, rover);
+		expect(fc.awaitsInitialView).toBe(false);
 	});
 
 	it('leaves nothing of a turn onto the ground in view after a jump', () => {

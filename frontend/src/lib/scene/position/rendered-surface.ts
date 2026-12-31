@@ -104,22 +104,22 @@ function gridCell(grid: SurfaceGrid, latRad: number, lonRad: number): GridCell {
 	return { corners, tx, ty };
 }
 
-/** Barycentric on the triangle the mesh draws: both grid builders split each
- *  quad along the TL–BR diagonal ((a,b,d) + (b,c,d) with b=TL, d=BR). */
+/** Barycentric on the triangle the mesh draws, of a value at each corner: both
+ *  grid builders split each quad along the TL–BR diagonal ((a,b,d) + (b,c,d)
+ *  with b=TL, d=BR). */
+function triangleValue(tl: number, tr: number, bl: number, br: number, tx: number, ty: number) {
+	return tx >= ty ? tl + (tr - tl) * tx + (br - tr) * ty : tl + (br - bl) * tx + (bl - tl) * ty;
+}
+
+/** {@link triangleValue} of the corners' positions. */
 export function trianglePointKm(
 	pts: [number, number, number][],
 	tx: number,
 	ty: number
 ): [number, number, number] {
 	const [tl, tr, bl, br] = pts;
-	const out: [number, number, number] = [0, 0, 0];
-	for (let axis = 0; axis < 3; axis++) {
-		out[axis] =
-			tx >= ty
-				? tl[axis] + (tr[axis] - tl[axis]) * tx + (br[axis] - tr[axis]) * ty
-				: tl[axis] + (br[axis] - bl[axis]) * tx + (bl[axis] - tl[axis]) * ty;
-	}
-	return out;
+	const at = (axis: number) => triangleValue(tl[axis], tr[axis], bl[axis], br[axis], tx, ty);
+	return [at(0), at(1), at(2)];
 }
 
 /** Vertex and unnormalized cross product of the facet plane at (tx, ty) —
@@ -353,9 +353,10 @@ function renderedCell(
 	return { pts: corners.map((c) => sample(c.latRad, c.lonRad, c.riseKm)), tx, ty };
 }
 
-/** The ground itself (km, body-fixed) at (lat, lon). A far body's mesh has so few
- *  segments that its facets run tens of km under it. The bare ellipsoid while
- *  heights load, null while radii do. */
+/** The ground itself (km, body-fixed) at (lat, lon). The facets of a far body's
+ *  mesh, and of a terrain window away from its middle, are so large that they
+ *  run tens of km under it. The bare ellipsoid while heights load, null while
+ *  radii do. */
 export function groundPointKm(
 	bo: BodyObjects | undefined,
 	bodyId: string,
@@ -366,13 +367,48 @@ export function groundPointKm(
 	const radii = radiiFor(bo, bodyId, radiusKm);
 	if (!radii) return null;
 	const grid = gridForBody(bo);
+	let riseKm: number | undefined;
 	// A terrain window can hold the only heights there are, at its vertices.
-	const ground =
-		grid.kind === 'window'
-			? renderedSeatAt(bo, bodyId, radiusKm, latRad, lonRad)?.pointKm
-			: groundSampler(bo, bodyId, radiusKm, grid)?.(latRad, lonRad);
+	if (grid.kind === 'window' && grid.riseKm) {
+		const { corners, tx, ty } = gridCell(grid, latRad, lonRad);
+		const [tl, tr, bl, br] = corners.map((c) => c.riseKm ?? 0);
+		riseKm = triangleValue(tl, tr, bl, br, tx, ty);
+	}
+	const ground = groundSampler(bo, bodyId, radiusKm, grid)?.(latRad, lonRad, riseKm);
 	return ground ?? displacedPoint(latRad, lonRad, 0, radiusKm, radii.a, radii.b, radii.c);
 }
+
+/** Distance (km) from the body's centre to {@link groundPointKm} along `dir`
+ *  (unit, body-fixed). */
+export function groundRadialKm(
+	bo: BodyObjects | undefined,
+	bodyId: string,
+	radiusKm: number,
+	dir: [number, number, number]
+): number | null {
+	const radii = radiiFor(bo, bodyId, radiusKm);
+	if (!radii) return null;
+	const [latRad, lonRad] = parametric(radii, dir);
+	const ground = groundPointKm(bo, bodyId, radiusKm, latRad, lonRad);
+	return ground && Math.hypot(...ground);
+}
+
+/** Latitude and longitude of the ground along `dir`. Displacement grows points
+ *  radially, so the crossing keeps the direction of (a·nx, c·ny, b·nz): invert
+ *  that, not asin(dir.y). On oblate bodies the geocentric latitude is off by up
+ *  to ~flattening radians, which at a texel-perfect terrain window picks a facet
+ *  many cells away and extends its plane far outside its footprint (tens of
+ *  metres on rough terrain). */
+function parametric(radii: Radii, dir: [number, number, number]): [number, number] {
+	return [
+		Math.atan2(dir[1] / radii.c, Math.hypot(dir[0] / radii.a, dir[2] / radii.b)),
+		Math.atan2(-dir[2] / radii.b, dir[0] / radii.a)
+	];
+}
+
+/** Sag of a facet under the curve of its body, in km, past which a seat stands
+ *  on the ground itself: facets are that large only far from the camera. */
+const MAX_SEAT_SAG_KM = 0.001;
 
 /** Seat for a landed probe: the rendered-triangle point at the record's
  *  (lat, lon) and the facet's unit normal (the probe's up on the slope), in
@@ -386,8 +422,13 @@ export function renderedSeatAt(
 ): { pointKm: [number, number, number]; normal: [number, number, number] } | null {
 	const cell = renderedCell(bo, bodyId, radiusKm, latRad, lonRad);
 	if (!cell) return null;
+	const [tl, , , br] = cell.pts;
+	const diagonal = Math.hypot(br[0] - tl[0], br[1] - tl[1], br[2] - tl[2]);
+	const sagging = diagonal ** 2 / (8 * radiusKm) > MAX_SEAT_SAG_KM;
 	return {
-		pointKm: trianglePointKm(cell.pts, cell.tx, cell.ty),
+		pointKm:
+			(sagging && groundPointKm(bo, bodyId, radiusKm, latRad, lonRad)) ||
+			trianglePointKm(cell.pts, cell.tx, cell.ty),
 		normal: triangleNormalKm(cell.pts, cell.tx, cell.ty)
 	};
 }
@@ -407,14 +448,7 @@ export function renderedSurfaceRadialKm(
 ): number | null {
 	const radii = radiiFor(bo, bodyId, radiusKm);
 	if (!radii) return null;
-	// Parametric coords of the surface point along `dir`: displacement grows
-	// points radially, so the crossing keeps the direction of (a·nx, c·ny, b·nz)
-	// — invert that, not asin(dir.y). On oblate bodies the geocentric latitude
-	// is off by up to ~flattening radians, which at a texel-perfect terrain
-	// window picks a facet many cells away and extends its plane far outside
-	// its footprint (tens of metres on rough terrain).
-	const latRad = Math.atan2(dir[1] / radii.c, Math.hypot(dir[0] / radii.a, dir[2] / radii.b));
-	const lonRad = Math.atan2(-dir[2] / radii.b, dir[0] / radii.a);
+	const [latRad, lonRad] = parametric(radii, dir);
 	const cell = renderedCell(bo, bodyId, radiusKm, latRad, lonRad);
 	if (!cell) return null;
 	const { p0, n } = facetPlane(cell.pts, cell.tx, cell.ty);

@@ -2,7 +2,10 @@ import { describe, it, expect, vi } from 'vitest';
 import type { BodyObjects } from '#lib/scene/types.ts';
 import {
 	groundPointKm,
+	groundRadialKm,
+	loadRadii,
 	renderedSeatAt,
+	renderedSurfaceRadialKm,
 	triangleNormalKm,
 	trianglePointKm
 } from './rendered-surface';
@@ -63,8 +66,31 @@ describe('groundPointKm', () => {
 		await vi.waitFor(() => expect(ground()).not.toBeNull());
 		const [x, y, z] = ground()!;
 		expect(Math.hypot(x / 6378, y / 6357, z / 6378)).toBeCloseTo(1, 12);
-		const facet = renderedSeatAt(far, 'naif-399', 6371, lat, lon)!.pointKm;
-		expect(Math.hypot(...facet)).toBeLessThan(Math.hypot(x, y, z) - 20);
+		const up = Math.hypot(x, y, z);
+		const facet = renderedSurfaceRadialKm(far, 'naif-399', 6371, [x / up, y / up, z / up])!;
+		expect(facet).toBeLessThan(up - 20);
+		// A landed probe too.
+		expect(renderedSeatAt(far, 'naif-399', 6371, lat, lon)!.pointKm).toEqual([x, y, z]);
+	});
+
+	it('stands on the ground between far-off vertices of a terrain window', async () => {
+		const deg = Math.PI / 180;
+		const window = {
+			terrainWindow: {
+				thetas: Float64Array.of(60 * deg, 70 * deg),
+				phis: Float64Array.of(100 * deg, 110 * deg),
+				riseKm: Float32Array.of(1, 1, 3, 3)
+			}
+		} as unknown as BodyObjects;
+		const at = [25 * deg, (105 + 180) * deg] as const;
+		await loadRadii('naif-399');
+		const [x, y, z] = groundPointKm(window, 'naif-399', 6371, ...at)!;
+		expect(Math.hypot(x / 6378, y / 6357, z / 6378)).toBeCloseTo(1 + 2 / 6371, 9);
+		const [a, b, c] = groundPointKm({} as BodyObjects, 'naif-399', 6371, ...at)!;
+		const range = Math.hypot(x, y, z);
+		const dir: [number, number, number] = [x / range, y / range, z / range];
+		expect((x * a + y * b + z * c) / range / Math.hypot(a, b, c)).toBeCloseTo(1, 12);
+		expect(groundRadialKm(window, 'naif-399', 6371, dir)).toBeCloseTo(range, 6);
 	});
 
 	it('takes heights that are whole radii as the shape itself', () => {

@@ -469,6 +469,7 @@ export class SceneRenderer {
 		camTargetOffset: null,
 		camOriginOffset: null,
 		groundSpun: null,
+		flight: null,
 		flyQ0: null,
 		orbitFly: false,
 		arcOrbit: false,
@@ -1993,8 +1994,9 @@ export class SceneRenderer {
 	 *  date is held: the clock is then at a date the scene does not show. */
 	private followLanding(nowMs: number): void {
 		const flying = nowMs - this.focus.focusStartTime < this.focus.focusDurationMs;
-		if (flying || this.holdingCamera || this.dateHeld()) return;
 		const fc = this.focusController;
+		if (this.focus.flight) fc.followSubject(this.sceneJd);
+		if (flying || this.holdingCamera || this.dateHeld()) return;
 		const subject = fc.subject;
 		if (subject) {
 			// Only its record says it lifted off: a frame without its data is not that.
@@ -2877,6 +2879,7 @@ export class SceneRenderer {
 		this.focus.camTargetOffset = null;
 		this.focus.camOriginOffset = null;
 		this.focus.groundSpun = null;
+		this.focus.flight = null;
 		this.focus.flyQ0 = null;
 		this.focus.orbitFly = false;
 		this.focus.arcOrbit = false;

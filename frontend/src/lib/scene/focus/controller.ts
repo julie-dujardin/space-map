@@ -29,7 +29,7 @@ import {
 	isMeshUpgradable,
 	upgradeBodyMesh
 } from '#lib/scene/objects/body/lifecycle.ts';
-import { isModelBearing, unloadBodyModel } from '#lib/scene/objects/body/model.ts';
+import { hasModelSurface, isModelBearing, unloadBodyModel } from '#lib/scene/objects/body/model.ts';
 import { disposeNomenclatureLabels } from '#lib/scene/objects/surface/nomenclature.ts';
 import { buildTrails } from '#lib/scene/objects/body/bulk.ts';
 import { minCameraDistance } from '#lib/scene/visibility/camera-limits.ts';
@@ -41,13 +41,14 @@ import {
 	spinWithGround,
 	type FocusState
 } from '#lib/scene/animation/focus.ts';
+import { GroundFlight, headingOver } from '#lib/scene/animation/ground-flight.ts';
 import { f64dist, type Vec3 } from '#lib/scene/animation/math.ts';
 import { sceneSettings } from '#lib/scene/settings.svelte.ts';
 import type { PointCloudSystem } from '#lib/scene/pointclouds/system.ts';
 import type { SystemDataLoader } from '#lib/scene/system-data/loader.ts';
 import { PromotionRegistry, type PromotionDeps } from './promotion';
 import { angularDuration, FOCUS_ROT_PACING } from '#lib/scene/animation/pacing.ts';
-import { surfaceDataEpoch } from '#lib/scene/position/rendered-surface.ts';
+import { groundRadialKm, surfaceDataEpoch } from '#lib/scene/position/rendered-surface.ts';
 import { isLandedAt } from '#lib/fetch/position/probes/propagate.ts';
 import { bodyQuaternion } from '#lib/math/orientation.ts';
 
@@ -108,8 +109,13 @@ export function viewOverSite(
 	return { latitude, longitude, zoom: site.radius + range, look: { tilt, heading } };
 }
 
+/** Steepest tilt a flight arrives at: relief in front of the site would hide
+ *  it from a lower camera. */
+const ARRIVE_TILT = MathUtils.degToRad(60);
+
 const _from = new Vector3();
 const _stand = new Vector3();
+const _pose = new Quaternion();
 const _shift = new Vector3();
 const _forward = new Vector3();
 const _ground = new Vector3();
@@ -254,6 +260,8 @@ export class FocusController {
 		if (!subject || !host || !now || now.host !== host) return;
 		const was = this.subjectSite;
 		this.subjectSite = now.site;
+		// A flight reads the ground it ends on itself.
+		if (this.deps.focus.flight) return;
 		// A view put at given angles is held there until the reader moves: the
 		// seat those angles were read from is where the subject ends up.
 		if (!was || (!this.placedOffSubject && this.pendingInitialView)) return;
@@ -320,7 +328,7 @@ export class FocusController {
 	/**
 	 * Turn the camera onto `site` on `host`'s ground, the host becoming the
 	 * body it orbits. Over the host it turns in place, rising for a site near
-	 * the horizon, or swings round to a site out of sight. From elsewhere it
+	 * the horizon, or flies over the ground to a site out of sight. From elsewhere it
 	 * flies to `height` above the site; without one it does as over the host.
 	 * `subject` is the landed probe there. Returns the duration in ms.
 	 */
@@ -330,7 +338,7 @@ export class FocusController {
 		height?: number,
 		subject?: PositionedBody
 	): number {
-		const { focus, camera, controls, callbacks, pointClouds } = this.deps;
+		const { focus, camera, controls, pointClouds } = this.deps;
 		const hostPos = this.place(host);
 		if (!hostPos) return 0;
 		const current = this.focusedBody;
@@ -341,6 +349,8 @@ export class FocusController {
 			return this.arriveAbove(host, site, height, subject);
 		}
 
+		// The move sets the camera: the opening view would undo it.
+		this.pendingInitialView = null;
 		// The origin goes onto the host with the camera held where it is, so
 		// only the view turns.
 		const camWorld = this.cameraTruePos();
@@ -394,18 +404,73 @@ export class FocusController {
 			this.goWithGround(host);
 			return focus.focusDurationMs;
 		}
-		const distance = from.length();
-		callbacks.onCameraPosition?.(site.latitude, site.longitude, distance);
-		const camPos = sphericalToCartesian(
-			[...hostPos],
-			site.latitude,
-			site.longitude,
-			distance,
-			quat
-		);
-		prepareFlyToCamera(focus, camera, camWorld, camPos, reducedMotion);
-		this.goWithGround(host);
+		this.flyOverGround(host, hostPos, from, ground, site, height);
 		return focus.focusDurationMs;
+	}
+
+	/** Fly from `from` over the ground of `host` to a view of `ground` at the
+	 *  height the camera has now, or at `height` if that is more. The heading
+	 *  stays, and the tilt as far as {@link ARRIVE_TILT}. */
+	private flyOverGround(
+		host: PositionedBody,
+		hostPos: Readonly<Vec3>,
+		from: Vector3,
+		ground: Vector3,
+		site: SurfaceSite,
+		height = 0
+	): void {
+		const { focus, camera, controls, callbacks } = this.deps;
+		camera.getWorldDirection(_forward);
+		const start = controls.groundView(from, _forward, site.radius);
+		const above = from.length() - start.ground.length();
+		const down = _ground.copy(from).normalize().negate();
+		const lean = Math.min(
+			_forward.angleTo(down),
+			ARRIVE_TILT,
+			controls.limitAt(above / site.radius)
+		);
+		const range = Math.max(above / Math.cos(lean), height);
+		const tilt = Math.min(lean, controls.limitAt(range / site.radius));
+		const flight = new GroundFlight(
+			start,
+			{ ground, range, tilt },
+			camera.quaternion,
+			camera.up,
+			(h) => controls.limitAt(h),
+			this.groundReader(host, ground)
+		);
+		const n = _ground.copy(ground).normalize();
+		const heading = headingOver(n, flight.to.back, camera.up) ?? 0;
+		const { latitude, longitude, radius } = site;
+		callbacks.onCameraPosition?.(latitude, longitude, radius + range, { tilt, heading });
+
+		flight.pose(1, _stand, _pose);
+		focus.flight = flight;
+		focus.cameraStaysOnBody = false;
+		focus.camTargetOffset = _stand.toArray();
+		focus.camTargetWorld = [hostPos[0] + _stand.x, hostPos[1] + _stand.y, hostPos[2] + _stand.z];
+		focus.aim = ground.toArray();
+		focus.aimLooks = true;
+		focus.focusDurationMs = sceneSettings().resolvedReducedMotion ? 0 : flight.durationMs;
+		this.goWithGround(host);
+	}
+
+	/** Reads how far from the centre of `host` its ground is at `point`, given
+	 *  from there as the body is turned now. A shape model's comes from the seat. */
+	private groundReader(host: PositionedBody, point: Vector3): () => number | null {
+		const { id, radiusKm } = host.data;
+		const q = siteQuat(host, this.deps.sceneJd());
+		if (!q || !(radiusKm > 0)) return () => null;
+		const dir = point
+			.clone()
+			.normalize()
+			.applyQuaternion(new Quaternion(...q).invert());
+		return () => {
+			const bo = this.deps.bodyObjects.get(id);
+			if (hasModelSurface(bo)) return null;
+			const km = groundRadialKm(bo, id, radiusKm, dir.toArray());
+			return km === null ? null : kmToScene(km);
+		};
 	}
 
 	/** Have the move just prepared turn with `host`'s ground. */
@@ -636,7 +701,8 @@ export class FocusController {
 	/** Turn the camera back to the focused body. */
 	endAim(): void {
 		const { focus, camera } = this.deps;
-		if (!focus.aim) return;
+		// An aim at ground is a move of its own, not a turn away.
+		if (!focus.aim || focus.aimLooks) return;
 		prepareFocusTarget(
 			focus,
 			[...focus.focusTargetWorld],
@@ -957,6 +1023,7 @@ export class FocusController {
 		focus.camTargetOffset = null;
 		focus.camOriginOffset = null;
 		focus.groundSpun = null;
+		focus.flight = null;
 		focus.flyQ0 = null;
 		focus.orbitFly = false;
 		focus.arcOrbit = false;

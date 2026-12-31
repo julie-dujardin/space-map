@@ -173,6 +173,31 @@ describe('LookOrbitControls', () => {
 		});
 	});
 
+	describe('the view of the ground', () => {
+		const from = new Vector3(0, 0, RADIUS + 0.01);
+
+		it('is what the camera looks at', () => {
+			const dir = new Vector3(1, 0, -1).normalize();
+			const { ground, range, tilt, back } = setup().controls.groundView(from, dir, RADIUS);
+			expect(ground.clone().addScaledVector(dir, -range).distanceTo(from)).toBeLessThan(1e-9);
+			expect(ground.length()).toBeCloseTo(RADIUS, 9);
+			expect(tilt).toBeCloseTo(Math.PI / 4 + Math.atan2(ground.x, ground.z), 6);
+			expect(back.x).toBeLessThan(-0.99);
+		});
+
+		it('is the ground under a camera that looks at none', () => {
+			const { ground, range, tilt, back } = setup().controls.groundView(
+				from,
+				new Vector3(1, 0, 0),
+				RADIUS
+			);
+			expect(ground.distanceTo(new Vector3(0, 0, RADIUS))).toBeLessThan(1e-9);
+			expect(range).toBeCloseTo(0.01, 9);
+			expect(tilt).toBeCloseTo(0, 6);
+			expect(Math.abs(back.dot(ground))).toBeLessThan(1e-9);
+		});
+	});
+
 	describe('standing over ground', () => {
 		const GROUND = new Vector3(0, 0, RADIUS);
 		/** A camera `range` from the ground, `elevation` degrees over its level. */

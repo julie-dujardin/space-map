@@ -2,6 +2,7 @@ import { Matrix4, Quaternion, Vector3, type PerspectiveCamera } from 'three';
 import type { LookOrbitControls } from '#lib/scene/camera/look-controls.ts';
 import type { Vec3 } from './math';
 import { f64dist, f64lerp, f64slerpArc } from './math';
+import type { GroundFlight } from './ground-flight';
 import { frameNow } from './frame-time';
 import {
 	angularDuration,
@@ -21,6 +22,8 @@ export interface GroundSpun {
 	origin: Vec3 | null;
 	aim: Vec3 | null;
 	aimPose: Quaternion | null;
+	/** The inverse of the body's spin at the start. */
+	unspin: Quaternion;
 	/** Null for a start that is fixed in space. */
 	startPose: Quaternion | null;
 }
@@ -43,10 +46,11 @@ export interface FocusState {
 	groundSpun: GroundSpun | null;
 	flyQ0: Quaternion | null;
 	orbitFly: boolean;
-	/** Camera circles the focus center at constant radius (arc, not chord) instead
-	 *  of a straight lerp — set when re-framing on the already-focused body (e.g.
-	 *  switching surface features) so the path doesn't cut through the planet. */
+	/** Camera circles the focus center at constant radius: set when re-framing the
+	 *  body already in focus, so that the path doesn't cut through it. */
 	arcOrbit: boolean;
+	/** The camera flies over the ground of the focused body, on this path. */
+	flight: GroundFlight | null;
 	/** Lock camera world position to `camTargetWorld` (body-tracking) for the
 	 *  whole animation instead of easing from `camOriginWorld` — for plain focus
 	 *  switches the `focusTruePos` smoothstep alone carries the scene transition. */
@@ -75,6 +79,8 @@ const _forwardA = new Vector3();
 const _forwardB = new Vector3();
 const _settleGround = new Vector3();
 const _origin = new Vector3();
+const _center = new Vector3();
+const _end = new Vector3();
 
 /** Whether the camera's pose is off the one a look at the focus, at the
  *  scene origin, gives it: its view runs off the focus, or its up off north. */
@@ -116,7 +122,16 @@ export function stepFocusAnimation(
 		// Lerp focus position in Float64
 		state.focusTruePos = f64lerp(state.focusOriginWorld, state.focusTargetWorld, s);
 		repositionAll();
-		if (state.orbitFly) {
+		if (state.flight) {
+			state.flight.pose(t, camera.position, camera.quaternion);
+			camera.position.add(
+				_center.set(
+					state.focusTargetWorld[0] - state.focusTruePos[0],
+					state.focusTargetWorld[1] - state.focusTruePos[1],
+					state.focusTargetWorld[2] - state.focusTruePos[2]
+				)
+			);
+		} else if (state.orbitFly) {
 			const focusChanging =
 				state.focusOriginWorld[0] !== state.focusTargetWorld[0] ||
 				state.focusOriginWorld[1] !== state.focusTargetWorld[1] ||
@@ -210,20 +225,26 @@ export function stepFocusAnimation(
 	if (state.aim && !looksOn) controls.target.set(state.aim[0], state.aim[1], state.aim[2]);
 	else controls.target.set(0, 0, 0);
 	if (state.camTargetWorld) {
-		const cx = state.camTargetWorld[0] - state.focusTruePos[0];
-		const cy = state.camTargetWorld[1] - state.focusTruePos[1];
-		const cz = state.camTargetWorld[2] - state.focusTruePos[2];
-		camera.position.set(cx, cy, cz);
+		if (state.flight) state.flight.pose(1, _end, camera.quaternion);
+		else {
+			_end.set(
+				state.camTargetWorld[0] - state.focusTruePos[0],
+				state.camTargetWorld[1] - state.focusTruePos[1],
+				state.camTargetWorld[2] - state.focusTruePos[2]
+			);
+		}
+		camera.position.copy(_end);
 		// Flush stale OrbitControls damping delta accumulated during the fly
 		controls.enableDamping = false;
 		controls.update();
 		controls.enableDamping = true;
-		camera.position.set(cx, cy, cz);
+		camera.position.copy(_end);
 		state.camOriginWorld = null;
 		state.camTargetWorld = null;
 		state.camTargetOffset = null;
 		state.camOriginOffset = null;
 		state.groundSpun = null;
+		state.flight = null;
 		state.flyQ0 = null;
 		state.orbitFly = false;
 		state.arcOrbit = false;
@@ -259,6 +280,7 @@ export function spinWithGround(state: FocusState, bodyId: string, spin: Quaterni
 		target: unspun(state.camTargetOffset)!,
 		origin: unspun(state.camOriginOffset),
 		aim: unspun(state.aim),
+		unspin: _unspin.clone(),
 		aimPose: state.aimPose && _unspin.clone().multiply(state.aimPose),
 		startPose:
 			state.flyQ0 && (state.cameraStaysOnBody || state.camOriginOffset)
@@ -280,6 +302,7 @@ export function turnWithGround(state: FocusState, spin: Quaternion): void {
 	if (spun.origin) state.camOriginOffset = turned(spun.origin);
 	if (spun.aim) state.aim = turned(spun.aim);
 	if (spun.aimPose) state.aimPose?.multiplyQuaternions(spin, spun.aimPose);
+	state.flight?.turn.multiplyQuaternions(spin, spun.unspin);
 	if (spun.startPose) state.flyQ0?.multiplyQuaternions(spin, spun.startPose);
 }
 
@@ -308,6 +331,7 @@ export function prepareFocusTarget(
 	// Approach flies leave from a fixed world point; only arc-orbit tracks the origin.
 	state.camOriginOffset = null;
 	state.groundSpun = null;
+	state.flight = null;
 
 	if (camPos) {
 		state.camOriginWorld = cameraTruePos;
@@ -433,6 +457,7 @@ export function prepareFlyToCamera(
 	state.focusTargetWorld = [...state.focusTruePos];
 	state.focusStartTime = frameNow();
 	state.groundSpun = null;
+	state.flight = null;
 	state.leavesAim = state.aim !== null || looksAway(camera);
 	state.aim = null;
 	state.aimLooks = false;
