@@ -9114,3 +9114,235 @@ GREENHILL = Structures(
     ),
     hilly=True,
 )
+
+_AAT = "2e8b9c06-8dd8-4d8f-9aff-6a4dbe516c2b"
+_ANU_23M = "f4808ab5-9b67-4b45-b45d-d08318ba7a8d"
+_UK_SCHMIDT = "2206d7c4-b044-4ce5-aee3-4c05c78d545e"
+_UPPSALA_SCHMIDT = "b47c2a65-f81b-4a98-a55c-ffaeea3280fe"
+
+SIDING_SPRING = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 29949, 11036, 29955, 11040),
+    flights=(
+        Flight(
+            2011,
+            day="2011-04-24",
+            # Of the dome, from the foot of its walls.
+            leans=((_AAT, 0, 0.3),),
+            # The sun at 03:39 UTC there.
+            shadows=((149.067, -31.2755, 0.62, -1.006),),
+        ),
+    ),
+    # That of KMTNet, built after the photo.
+    bare=("7ee8bae7-ec94-4178-a44b-3fa243a4aae1",),
+    moved=(
+        (_AAT, 5.2, -12.7, 37),
+        (_UPPSALA_SCHMIDT, 6.7, -3.4, 8),
+    ),
+    radomes=(
+        # The published 36 m across, on walls of 26 m, and 50 m to its top.
+        Radome(_AAT, (149.067293, -31.275559), across=36, top=50, roof=26, wall=6),
+        # As high as its shadow says.
+        Radome(
+            _UK_SCHMIDT,
+            (149.071126, -31.27235),
+            across=16.4,
+            top=17.8,
+            roof=3.7,
+            wall=5.9,
+        ),
+    ),
+    # As wide and as high as published, with a flat top.
+    unmapped_domes=(("SkyMapper", 149.061417, -31.272165, 6.5),),
+    heights=(("SkyMapper", 11),),
+    # From their shadows, the second of the Faulkes Telescope South.
+    by_eye=((_ANU_23M, 12), ("eb108d9d-89cb-44aa-903b-3632d7df2ef6", 6)),
+    hilly=True,
+)
+
+_MOPRA_DISH = _dishes("Mopra", 2011, 0, (((149.09963, -31.26781), 22, 12, 139, 54),))
+
+MOPRA = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 29952, 11035, 29957, 11040),
+    flights=(
+        Flight(
+            2011,
+            day="2011-04-24",
+            # Of its rim, from the middle of the ring around it.
+            leans=(("Mopra, foot 1", 0.15, 0.03),),
+            # The sun as at Siding Spring.
+            shadows=((149.0996, -31.2678, 0.62, -1.006),),
+        ),
+    ),
+    # The dish.
+    bare=("a7b54f8f-85e8-4edb-9004-166403dbc3ed",),
+    cones=_MOPRA_DISH.cones,
+    models=_MOPRA_DISH.models,
+    stood=_MOPRA_DISH.stood,
+    unmapped_domes=_MOPRA_DISH.feet,
+    hilly=True,
+)
+
+# The place of the dish of 64 m in the frames of the surveys: its tower is under it.
+_PARKES_64M = 148.26351, -32.998406
+_PARKES_DISHES = _dishes(
+    "Parkes",
+    2009,
+    0,
+    (
+        ((148.264898, -32.998403), 18, 13.1, 0, 0),
+        ((148.267787, -32.998693), 12, 7.9, 0, 0),
+    ),
+)
+
+PARKES = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 29876, 11193, 29882, 11197),
+    flights=(
+        Flight(
+            2009,
+            # The survey began on 27 March. The sun was as low as in the first week of
+            # May, by the shadow of the dish.
+            day="2009-05-05",
+            # Of the rims: it flew a kilometre high.
+            leans=(
+                ("316b4a5f-e5cb-45d0-82f3-c80adcf829fd", -0.2, 0.068),
+                ("Parkes, foot 1", -0.07, 0.068),
+                ("Parkes, foot 2", 0.19, 0.068),
+            ),
+            # The sun at 02:42 UTC there.
+            shadows=((148.2635, -32.9984, 0.249, -1.17),),
+        ),
+    ),
+    # The tower under the large dish.
+    bare=("316b4a5f-e5cb-45d0-82f3-c80adcf829fd",),
+    cones=_PARKES_DISHES.cones,
+    models=(
+        # Its rim is 41 m high, lower than NASA's of that size.
+        Model(
+            _DSN_34M,
+            *_PARKES_64M,
+            height=None,
+            heading=0,
+            scale=64 / 34,
+            raised=-9.5,
+        ),
+        *_PARKES_DISHES.models,
+    ),
+    stood=(
+        Stood(2009, *_PARKES_64M, across=67, height=42, dark=1.1),
+        *_PARKES_DISHES.stood,
+    ),
+    unmapped_domes=_PARKES_DISHES.feet,
+)
+
+# From the east: the stations W4, W45, W102, W173, W195 and W392, a multiple of 15.3 m
+# apart. All look at the same place.
+_ATCA_DISHES = _dishes(
+    "Compact Array",
+    2016,
+    0,
+    tuple(
+        ((lon, -30.3129), 22, 12, 163, 45)
+        for lon in (
+            149.580665,
+            149.574136,
+            149.565058,
+            149.553751,
+            149.550247,
+            149.518874,
+        )
+    ),
+)
+
+PAUL_WILD = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 29991, 10948, 30001, 10954),
+    flights=(
+        Flight(
+            2016,
+            day="2016-04-26",
+            # Of the rims, from the track.
+            leans=(
+                ("Compact Array, foot 1", -0.1, 0.15),
+                ("Compact Array, foot 2", -0.22, 0.15),
+                ("Compact Array, foot 3", 0.33, 0.15),
+                ("Compact Array, foot 4", 0.04, 0.08),
+                ("Compact Array, foot 5", 0, 0.08),
+                ("Compact Array, foot 6", 0.46, 0),
+            ),
+            # The sun at 03:08 UTC there, and at 00:43 over the sixth.
+            shadows=(
+                (149.565, -30.3129, 0.419, -0.984),
+                (149.5494, -30.3207, 0.419, -0.984),
+                (149.5189, -30.3129, -0.474, -0.989),
+            ),
+        ),
+    ),
+    # The sixth dish.
+    bare=("c6a6126e-32ad-4c39-b852-3653b84c4a5b",),
+    cones=_ATCA_DISHES.cones,
+    models=_ATCA_DISHES.models,
+    stood=_ATCA_DISHES.stood,
+    unmapped_domes=_ATCA_DISHES.feet,
+)
+
+_MOLONGLO_PARTS = tuple(number / 10 for number in range(11))
+
+MOLONGLO = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 29983, 11409, 29986, 11413),
+    flights=(
+        Flight(
+            2013,
+            day="2013-09-27",
+            # The line of feeds is over the middle of the mirror.
+            leans=(("Molonglo, west arm 1", 0, 0),),
+            # The sun at 00:07 UTC there.
+            shadows=((149.4247, -35.3707, -0.601, -0.664),),
+        ),
+    ),
+    unmapped_buildings=(
+        *_cut(
+            "Molonglo, west arm",
+            ((149.424623, -35.370673), (149.424623, -35.370778)),
+            ((149.416039, -35.370673), (149.416039, -35.370778)),
+            _MOLONGLO_PARTS,
+        ),
+        *_cut(
+            "Molonglo, east arm",
+            ((149.424781, -35.370673), (149.424781, -35.370778)),
+            ((149.433353, -35.370673), (149.433353, -35.370778)),
+            _MOLONGLO_PARTS,
+        ),
+        *_cut(
+            "Molonglo, north arm",
+            ((149.424621, -35.370688), (149.424734, -35.370688)),
+            ((149.424621, -35.363589), (149.424734, -35.363589)),
+            _MOLONGLO_PARTS,
+        ),
+        *_cut(
+            "Molonglo, south arm",
+            ((149.424621, -35.370781), (149.424734, -35.370781)),
+            ((149.424621, -35.377862), (149.424734, -35.377862)),
+            _MOLONGLO_PARTS,
+        ),
+    ),
+    # The rims of the mirrors, from their shadows.
+    by_eye=tuple(
+        (f"Molonglo, {arm} arm {number}", height)
+        for arm, height in (("west", 6), ("east", 6), ("north", 5), ("south", 5))
+        for number in range(1, 11)
+    ),
+)
