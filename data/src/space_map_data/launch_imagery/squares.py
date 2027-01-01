@@ -684,6 +684,11 @@ CLOUDS = {
         r"1km17(?P<east>\d{3})0(?P<north>\d{4})02023LSUDBURY",
         partial(_bucket, "ON/ON_Sudbury_UTM17_2023"),
     ),
+    "Inuvik_UTM8_2021": Product(
+        "EPSG:3155",
+        r"(?P<east>\d{3})000_(?P<north>\d{4})000_merge",
+        partial(_bucket, "NWT/Inuvik_UTM8_2021"),
+    ),
     "fri_spl": Product(
         _CSRS_17,
         r"1kmZ17(?P<east>\d{3})0(?P<north>\d{4})0(?P<year>\d{4})L",

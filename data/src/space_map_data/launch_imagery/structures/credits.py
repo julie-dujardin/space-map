@@ -224,6 +224,7 @@ _LIDARS = {
     ),
     "GTA_2023": _CANELEVATION,
     "ON_Sudbury_UTM17_2023": _CANELEVATION,
+    "Inuvik_UTM8_2021": _CANELEVATION,
     HRDEM: _CANELEVATION
     | {
         "source": "https://open.canada.ca/data/en/dataset/"

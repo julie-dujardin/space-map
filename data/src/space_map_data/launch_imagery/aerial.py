@@ -21,6 +21,7 @@
 - The BEV of Austria has a file for a whole flight, with its near infrared in
   another, which is not read.
 - Ontario has an image service with the photos of many projects, with near infrared.
+- The Northwest Territories have one that sends its files, without.
 - Quebec has a WMS with those that Géomont made of the Estrie, without.
 - The Australian Capital Territory has tiles on the grid of its zone, without near
   infrared.
@@ -80,6 +81,7 @@ from .sites import (
     BEV,
     DGT,
     ESTRIE,
+    GNWT,
     GSI,
     GUGIK,
     LINZ,
@@ -200,6 +202,10 @@ _ONTARIO = (
 # Seconds that it can take for a block.
 _ONTARIO_WAIT = 180
 _TIFF = b"II*\0"
+_GNWT = (
+    "https://www.image.geomatics.gov.nt.ca/arcgis/rest/services/Mosaics/"
+    "NWTCG_AirPhoto_External_Referenced/ImageServer"
+)
 
 # Bytes of a file that are read at once where GDAL does not ask the host itself.
 _PART = 1 << 20
@@ -247,6 +253,7 @@ def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], B
         NGS: _squares,
         TUSCANY: _elements,
         GUGIK: _pairs,
+        GNWT: _rasters,
         NAIP_HAWAII: _quarters,
         **dict.fromkeys(LINZ, _sheets),
         **dict.fromkeys(PHOTOS, _kilometres),
@@ -1058,18 +1065,45 @@ def _ortho_years(client: httpx.Client, ground: Box) -> set[int]:
     return {part["properties"]["pva"] for part in found["features"]}
 
 
-def _exports(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], Block]:
-    """The photos of a project of Ontario."""
-    service = _ONTARIO.format(ONTARIO[photo.collection])
+def _rasters(photo: Photo, client: httpx.Client, ground: Box) -> Files:
+    """The files of the Northwest Territories on a tile."""
+    there = _footprints(
+        client, _GNWT, f"ProductName = 'AP' AND Year = {photo.year}", ground
+    )
+    if not there:
+        raise DownloadError(f"no {photo.collection} of {photo.year} on {ground}")
+    # A block reads much of a file in small parts.
+    kept, one = _Kept(client), threading.Lock()
 
-    def asked(what: str, query: dict) -> bytes:
-        url = httpx.URL(f"{service}/{what}", params=query)
-        return fetched(client, str(url), wait=_ONTARIO_WAIT)
+    @cache
+    def link(raster: int) -> str:
+        url = f"{_GNWT}/download?f=json&rasterIds={raster}"
+        listed = json.loads(fetched(client, url)).get("rasterFiles", [])
+        names = [file["id"] for file in listed if file["id"].endswith(".tif")]
+        if len(names) != 1:
+            raise DownloadError(f"{url} has the files {names}")
+        query = {"id": names[0], "rasterId": raster}
+        return str(httpx.URL(f"{_GNWT}/file", params=query))
 
+    def files(tile: Box) -> Iterator[Path]:
+        for raster, bounds in there.items():
+            if _over(bounds, tile):
+                with one:
+                    path = kept.file(link(raster))
+                yield path
+
+    return files
+
+
+def _footprints(
+    client: httpx.Client, service: str, where: str, ground: Box, wait: float = 60
+) -> dict[int, tuple[float, float, float, float]]:
+    """The bounds in degrees of each photo of an image service that touches
+    ``ground``."""
     query = {
         "f": "json",
         # The others are overviews.
-        "where": f"Project = '{photo.collection}' AND Category = 1",
+        "where": f"{where} AND Category = 1",
         "geometry": ",".join(map(str, ground.edges)),
         "geometryType": "esriGeometryEnvelope",
         # It ignores the geometry without this.
@@ -1078,15 +1112,23 @@ def _exports(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box],
         "outSR": 4326,
         "outFields": "OBJECTID",
     }
-    listed = json.loads(asked("query", query))
+    url = httpx.URL(f"{service}/query", params=query)
+    listed = json.loads(fetched(client, str(url), wait=wait))
     if "error" in listed or listed.get("exceededTransferLimit"):
         raise DownloadError(f"{service} did not list {ground}")
-    files = {
+    return {
         file["attributes"]["OBJECTID"]: shapely.multipoints(
             np.concatenate(file["geometry"]["rings"])
         ).bounds
         for file in listed["features"]
     }
+
+
+def _exports(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], Block]:
+    """The photos of a project of Ontario."""
+    service = _ONTARIO.format(ONTARIO[photo.collection])
+    project = f"Project = '{photo.collection}'"
+    files = _footprints(client, service, project, ground, _ONTARIO_WAIT)
     if not files:
         raise DownloadError(f"no {photo.collection} on {ground}")
 
@@ -1109,7 +1151,8 @@ def _exports(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box],
             "interpolation": "RSP_CubicConvolution",
             "mosaicRule": json.dumps(rule),
         }
-        content = asked("exportImage", query)
+        url = httpx.URL(f"{service}/exportImage", params=query)
+        content = fetched(client, str(url), wait=_ONTARIO_WAIT)
         if not content.startswith(_TIFF):
             raise DownloadError(f"{service} did not send {box}: {content[:200]}")
         with rasterio.open(io.BytesIO(content)) as file:

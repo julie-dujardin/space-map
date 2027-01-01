@@ -211,6 +211,7 @@ GUGIK = "ortofoto-pl"
 CUZK = "ortofoto-cz"
 GEODANMARK = "geodanmark-ortofoto"
 NLS = "nls-ortokuva"
+GNWT = "gnwt-airphoto"
 # With the ground size of its pixels: the wide one is for where few people live.
 LANTMATERIET = {"ortofoto-se-16": 0.16, "ortofoto-se-40": 0.4}
 DGT, TUSCANY = "dgt-ortofotos", "toscana-ofc"
@@ -252,7 +253,7 @@ class Photo:
             return self.year <= _ESTONIAN_INFRARED
         others = (
             *(GSI, NGS, PNOA, PNOA_NEWEST, ESTRIE, ACT, BAVARIA, HESSE, CUZK, NLS),
-            *BEV,
+            *(GNWT, *BEV),
         )
         return self.collection not in others
 
@@ -734,6 +735,24 @@ def _ontario(project: str, year: int, metres: float, seasons: tuple[str, ...]) -
         attribution="Imagery: Data provided by the Ontario Ministry of Natural "
         f"Resources © Kings Printer for Ontario, {year}. Licensed under the Ontario "
         "Open Government Licence. Edited by Space Map.",
+    )
+
+
+def _gnwt(year: int, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=GNWT,
+        year=year,
+        level=16,
+        metres=0.2,
+        seasons=seasons,
+        source="https://www.image.geomatics.gov.nt.ca/arcgis/rest/services/Mosaics/"
+        "NWTCG_AirPhoto_External_Referenced/ImageServer",
+        organisation="GNWT",
+        license="OGL-Northwest Territories 1.0",
+        # The words that the licence asks for.
+        attribution="Imagery: Government of the Northwest Territories, "
+        f"{year}. Contains information licensed under the Open Government Licence – "
+        "Northwest Territories. Edited by Space Map.",
     )
 
 
