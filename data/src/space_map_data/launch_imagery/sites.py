@@ -33,6 +33,7 @@ from .structures.config import (
     AWARUA,
     BERGEDORF,
     BIG_BEAR,
+    BISEI,
     BOROWIEC,
     BRORFELDE,
     CALAR_ALTO,
@@ -57,6 +58,7 @@ from .structures.config import (
     GORNERGRAT,
     GREEN_BANK,
     GREENHILL,
+    GUNMA_OBSERVATORY,
     HALEAKALA,
     HARVARD_COLLEGE_OBSERVATORY,
     HAUTE_PROVENCE,
@@ -155,6 +157,7 @@ from .structures.config import (
     USNO_FLAGSTAFF,
     USNO_WASHINGTON,
     USUDA,
+    VERA_IRIKI,
     VIENNA_OBSERVATORY,
     VILLAFRANCA,
     VIRGO,
@@ -2466,6 +2469,39 @@ _WITHOUT_PAD = (
         ),
         _naip(2024, 16, 0.6, ("Q2",)),
         GOLDSTONE,
+    ),
+    ImagerySite(
+        "bisei",
+        "Bisei Spaceguard Center",
+        (
+            # The Spaceguard Center, then the Bisei Astronomical Observatory.
+            (133.54424, 34.67239),
+            (133.54525, 34.67183),
+        ),
+        _gsi(2022, ("Q4", "Q1")),
+        BISEI,
+    ),
+    ImagerySite(
+        "gunma-observatory",
+        "Gunma Astronomical Observatory",
+        (
+            # The telescope of 1.5 m, then that of 65 cm.
+            (138.97316, 36.59675),
+            (138.97355, 36.59691),
+        ),
+        _gsi(2016, ("Q4",)),
+        GUNMA_OBSERVATORY,
+    ),
+    ImagerySite(
+        "vera-iriki",
+        "VERA Iriki Station",
+        (
+            # The dish, then the telescope of 1 m.
+            (130.43989, 31.74789),
+            (130.44039, 31.74909),
+        ),
+        _gsi(2023, ("Q2", "Q3")),
+        VERA_IRIKI,
     ),
 )
 

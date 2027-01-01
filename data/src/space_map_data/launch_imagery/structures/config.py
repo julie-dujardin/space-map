@@ -9811,3 +9811,120 @@ GOLDSTONE = Structures(
     ),
     hilly=True,
 )
+
+BISEI = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 28535, 5032, 28543, 5039),
+    flights=(
+        Flight(
+            2022,
+            # Nobody says the day: the shadows are as long as then.
+            day="2022-12-15",
+            # The sun at 04:01 UTC there.
+            shadows=((133.545, 34.672, 0.473, 1.642),),
+        ),
+    ),
+    # Their heights are from their shadows, to 2 m.
+    radomes=(
+        # The telescope of 1 m of the Spaceguard Center.
+        Radome(
+            "Bisei, dome of 1 m",
+            (133.544241, 34.672386),
+            across=7.9,
+            top=13,
+            roof=7,
+            wall=2,
+        ),
+        # That of 101 cm of the Bisei Astronomical Observatory.
+        Radome(
+            "ea41a7f6-911e-4985-bfd0-7396a1fcd960",
+            (133.545251, 34.671832),
+            across=6.8,
+            top=9.3,
+            roof=5,
+            wall=1,
+        ),
+    ),
+    unmapped_domes=(("Bisei, dome of 1 m", 133.544241, 34.672386, 7.9),),
+    gsi=True,
+    hilly=True,
+)
+
+GUNMA_OBSERVATORY = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 29029, 4857, 29037, 4864),
+    flights=(
+        Flight(
+            2016,
+            # Nobody says the day: the shadows are as long as then.
+            day="2016-10-10",
+            # The sun at 03:40 UTC there.
+            shadows=((138.9733, 36.597, 0.426, 0.955),),
+        ),
+    ),
+    # Their heights are from their shadows, to 2 m.
+    radomes=(
+        # The telescope of 1.5 m.
+        Radome(
+            "aaa29020-c591-4d98-b657-0f9bf8d3fceb",
+            (138.97316, 36.596745),
+            across=11.7,
+            top=15,
+            roof=8,
+            wall=1,
+        ),
+        Radome(
+            "Gunma, dome of 65 cm",
+            (138.973552, 36.596906),
+            across=8.5,
+            top=13.5,
+            roof=8,
+            wall=1,
+        ),
+    ),
+    unmapped_domes=(("Gunma, dome of 65 cm", 138.973552, 36.596906, 8.5),),
+    gsi=True,
+    hilly=True,
+)
+
+_IRIKI_DISH = _dishes(
+    "Iriki",
+    2023,
+    0,
+    (((130.439886, 31.747893), 20, 11, 177, 74),),
+)
+
+VERA_IRIKI = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 28253, 5298, 28260, 5305),
+    flights=(
+        Flight(
+            2023,
+            # Nobody says the day: the shadows are as long as then.
+            day="2023-07-25",
+            # The sun at 07:43 UTC there.
+            shadows=((130.44, 31.748, 1.631, -0.141),),
+        ),
+    ),
+    bare=("d3d455c5-a4ed-422c-bb34-818f9798055f",),  # the dish, which turns
+    radomes=(
+        # The telescope of 1 m of Kagoshima University. From its shadow, to 2 m.
+        Radome(
+            "2fb9def4-69f2-49c7-bb50-f70aee1ce576",
+            (130.440391, 31.749093),
+            across=7.9,
+            top=9,
+            roof=3.2,
+            wall=1.8,
+        ),
+    ),
+    cones=_IRIKI_DISH.cones,
+    models=_IRIKI_DISH.models,
+    stood=_IRIKI_DISH.stood,
+    unmapped_domes=_IRIKI_DISH.feet,
+    gsi=True,
+    hilly=True,
+)

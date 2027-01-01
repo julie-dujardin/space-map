@@ -5624,23 +5624,25 @@
 - slug: vera-ishigakijima
   name: VERA Ishigakijima Station
   type: telescope
-  lat: 24.41221
-  lon: 124.17087
+  lat: 24.41218
+  lon: 124.171
   country: JP
   kind: radio
   light: [millimetre, radio]
   sources:
-    position: OpenStreetMap
+    position: set by hand
 - slug: ishigakijima
   name: Ishigakijima Astronomical Observatory
   type: observatory
   qid: Q11585400
-  lat: 24.37286
-  lon: 124.13928
+  lat: 24.37329
+  lon: 124.1393
   country: JP
   opened: 2006
   mpc_code: D44
   mpc_sites: [Ishigakijima]
+  sources:
+    position: set by hand
 - slug: kashima-space-technology-center
   name: Kashima Space Technology Center
   type: ground-station
@@ -5763,23 +5765,26 @@
     - slug: gunma-1-5m
       name: Gunma 1.5 m Telescope
       qid: Q124219159
-      lat: 36.59726
-      lon: 138.97324
+      lat: 36.59675
+      lon: 138.97316
       kind: optical
       light: [visible, infrared]
       aperture_m: 1.5
       sources:
+        position: set by hand
         aperture_m: the name
 - slug: bisei
   name: Bisei Spaceguard Center
   type: observatory
   qid: Q4087274
-  lat: 34.67197
-  lon: 133.54444
+  lat: 34.67239
+  lon: 133.54424
   country: JP
   opened: 2000
   mpc_code: "300"
   mpc_sites: [Bisei, Bisei SG Center]
+  sources:
+    position: set by hand
 - slug: fast
   name: Five-hundred-meter Aperture Spherical Telescope
   type: telescope
