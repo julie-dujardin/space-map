@@ -4768,8 +4768,8 @@
     - slug: anglo-australian-telescope
       name: Anglo-Australian Telescope
       qid: Q2632045
-      lat: -31.2754
-      lon: 149.067
+      lat: -31.27556
+      lon: 149.06729
       kind: optical
       light: [visible, infrared]
       aperture_m: 3.9
@@ -4806,8 +4806,8 @@
     - slug: skymapper
       name: SkyMapper
       qid: Q3486419
-      lat: -31.27211
-      lon: 149.06129
+      lat: -31.27217
+      lon: 149.06142
       kind: optical
       aperture_m: 1.35
       first_light: "2008"
@@ -4816,8 +4816,8 @@
     - slug: uk-schmidt-telescope
       name: UK Schmidt Telescope
       qid: Q3547219
-      lat: -31.27223
-      lon: 149.07123
+      lat: -31.27235
+      lon: 149.07113
       kind: optical
       aperture_m: 1.2
       first_light: "1973-06"
@@ -4825,8 +4825,8 @@
     - slug: uppsala-southern-schmidt-telescope
       name: Uppsala Southern Schmidt Telescope
       qid: Q3552098
-      lat: -31.27333
-      lon: 149.06444
+      lat: -31.27329
+      lon: 149.06414
       kind: optical
       aperture_m: 0.5
       ended: "2013"
@@ -4844,8 +4844,8 @@
     - slug: parkes-radio-telescope
       name: Parkes Radio Telescope
       qid: Q41804148
-      lat: -32.99842
-      lon: 148.26339
+      lat: -32.99841
+      lon: 148.26351
       kind: radio
       aperture_m: 64
     - slug: parkes-18m
@@ -4891,8 +4891,8 @@
   name: Mopra Telescope
   type: telescope
   qid: Q6908813
-  lat: -31.2677
-  lon: 149.1
+  lat: -31.26781
+  lon: 149.09963
   country: AU
   kind: radio
   light: [millimetre, radio]
@@ -4902,8 +4902,8 @@
   name: Molonglo Observatory Synthesis Telescope
   type: telescope
   qid: Q3348377
-  lat: -35.3707
-  lon: 149.424
+  lat: -35.37072
+  lon: 149.42468
   country: AU
   kind: radio
 - slug: mount-stromlo
@@ -5002,15 +5002,15 @@
   name: Canopus Hill Observatory
   type: observatory
   qid: Q3348359
-  lat: -42.8475
-  lon: 147.433
+  lat: -42.84745
+  lon: 147.43282
   country: AU
 - slug: greenhill
   name: Greenhill Observatory
   type: observatory
   qid: Q4917277
-  lat: -42.43111
-  lon: 147.28778
+  lat: -42.43108
+  lon: 147.28769
   country: AU
   opened: 2013
   mpc_code: Q54
@@ -5041,8 +5041,8 @@
     - slug: vela-antenna
       name: Vela Antenna
       qid: Q32049279
-      lat: -42.80358
-      lon: 147.44052
+      lat: -42.80335
+      lon: 147.44169
       kind: radio
       aperture_m: 14
       operators: [Q962011]
