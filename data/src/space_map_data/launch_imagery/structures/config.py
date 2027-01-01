@@ -8954,3 +8954,45 @@ INUVIK_STATION = Structures(
     ),
     fitted=True,
 )
+
+PARANAL = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 9971, 10429, 9980, 10437),
+    flights=(Flight(2026, day="2026-01-13T14:36", orbit=True),),
+    # Antu, Kueyen, Melipal and Yepun, then the mapped Auxiliary Telescopes: all are
+    # models.
+    bare=(
+        "6db4d901-6e78-4c2c-81e7-858450d60224",
+        "637d9758-44df-4388-ba0b-60d828f5d774",
+        "cfc16bcd-e9ee-4386-982f-59edafdf4650",
+        "a7318812-76ee-40b9-9ca9-d90b061e9342",
+        "5e4dbd71-6d8c-480d-b749-aca42bd2a760",
+        "79d5a997-1d8a-4b0a-8a9f-ae501e0d2488",
+        "9a032918-dc33-4508-9729-085dbbc890b9",
+        "b6fa2ccc-3fe2-496f-a0f6-77a594e565f3",
+    ),
+    models=(
+        # The ridges of their roofs, which part light from shade in the photo, go to the
+        # north-east, and that of Yepun to the north-west.
+        *(
+            Model("VLT enclosure.glb", lon, lat, None, heading, 1)
+            for lon, lat, heading in (
+                (-70.405035, -24.6276, 225),
+                (-70.404814, -24.627192, 225),
+                (-70.404513, -24.626853, 225),
+                (-70.403978, -24.627025, 325),
+            )
+        ),
+        # On the stations where the photo shows one.
+        *(
+            Model("VLT Auxiliary Telescope.glb", lon, lat, None, 0, 1)
+            for lon, lat in (
+                (-70.404817, -24.627823),
+                (-70.404239, -24.627628),
+                (-70.40488, -24.6283),
+                (-70.40385, -24.62798),
+            )
+        ),
+    ),
+)

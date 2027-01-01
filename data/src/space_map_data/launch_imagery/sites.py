@@ -109,6 +109,7 @@ from .structures.config import (
     ONDREJOV,
     ONSALA,
     PALOMAR,
+    PARANAL,
     PARI,
     PARIS_OBSERVATORY,
     PIC_DU_MIDI,
@@ -2177,6 +2178,18 @@ _WITHOUT_PAD = (
         _gnwt(2021, ("Q3",)),
         INUVIK_STATION,
         near_km=1.5,
+    ),
+    ImagerySite(
+        "paranal",
+        "Paranal Observatory",
+        (
+            # The VLT, VISTA and SPECULOOS.
+            (-70.40417, -24.62722),
+            (-70.3975, -24.61583),
+            (-70.3906, -24.616),
+        ),
+        _wpm("20260113_232_144", ("Q1",)),
+        PARANAL,
     ),
 )
 
