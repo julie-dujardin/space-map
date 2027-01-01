@@ -37,6 +37,9 @@
 - Czechia has files of 2 km in zip archives, without near infrared.
 - Sweden has files of 2.5 km, or of 5 km where few people live, with near infrared,
   behind a login.
+- AGEA has tiles for each year of Italy, without near infrared, and Basilicata a WMS
+  with its finer photo.
+- The IGN of Argentina has a WMS with a layer for each town, without near infrared.
 - Denmark has files of a square kilometre, with near infrared, that need a key.
 """
 
@@ -79,6 +82,8 @@ from . import sheets
 from .grid import Box, shrunk
 from .sites import (
     ACT,
+    AGEA,
+    BASILICATA,
     BD_ORTHO,
     BEV,
     DGT,
@@ -86,6 +91,7 @@ from .sites import (
     GNWT,
     GSI,
     GUGIK,
+    IGN_ARGENTINA,
     LINZ,
     NAIP_HAWAII,
     NGS,
@@ -140,9 +146,11 @@ _NOAA = "https://coastalimagery.blob.core.windows.net/digitalcoast"
 _BEV = "https://data.bev.gv.at/download/DOP"
 
 _GSI = "https://cyberjapandata.gsi.go.jp/xyz"
-_GSI_ZOOM, _GSI_SIDE = 18, 256
+_GSI_ZOOM = 18
 # Seconds between two tiles, and before a tile is asked for again.
 _GSI_PACE, _GSI_RETRY = 0.6, 10
+# Pixels along a tile of the web map.
+_WEB_SIDE = 256
 # The ACT's last level but one, 0.15 m: the photo is kept at 0.24 m from west to east.
 _ACT = f"https://tiles.arcgis.com/tiles/E5n4f1VY84i0xSjy/arcgis/rest/services/{ACT}"
 _ACT_LEVEL, _ACT_METRES, _ACT_SIDE = 12, 611.4962262813797 / 2**12, 512
@@ -151,6 +159,11 @@ _NSW = "https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery"
 _TASMANIA = "https://services.thelist.tas.gov.au/arcgis/rest/services/Basemaps"
 # Seconds between two tiles of theirs.
 _STATES_PACE = 0.1
+_AGEA = (
+    "https://geoportale.agea.gov.it/image/rest/services/AgEA/Ortofoto_AgEA_{0}/"
+    "ImageServer/WMTS/tile/1.0.0/AgEA_Ortofoto_AgEA_{0}/default/GoogleMapsCompatible"
+)
+_AGEA_ZOOM, _AGEA_PACE = 18, 0.1
 # Pixels of tiles that are kept for the next block.
 _KEPT_PIXELS = 1 << 25
 _ATTEMPTS = 5
@@ -172,6 +185,11 @@ _PDOK = "https://service.pdok.nl/hwh/luchtfoto"
 _SPW = "https://geoservices.wallonie.be/arcgis/services/IMAGERIE/ORTHO_{}_PRINTEMPS"
 _FLANDERS = "https://geo.api.vlaanderen.be/OMZ/wms"
 _PORTUGAL = "https://geo.dgterritorio.gov.pt/wms/ortos{}"
+_BASILICATA = (
+    "https://rsdi.regione.basilicata.it/rbgeoserver2016/maps_orto2013/"
+    "OI.OrthoimageCoverage/wms"
+)
+_ARGENTINA = "https://imagenes.ign.gob.ar/geoserver/ows"
 # The WMS and the layer of the colours of a year, and those of its near infrared.
 _WMS = {
     PNOA: (("https://www.ign.es/wms/pnoa-historico", "PNOA{}"),),
@@ -192,6 +210,8 @@ _WMS = {
     ),
     OMZ: ((_FLANDERS, "OMZRGB{1}VL"), (_FLANDERS, "OMZNIR{1}VL")),
     DGT: ((_PORTUGAL, "Ortos{}-RGB"), (_PORTUGAL, "Ortos{}-IRG")),
+    BASILICATA: ((_BASILICATA, "OI.OrthoimageCoverage"),),
+    IGN_ARGENTINA: ((_ARGENTINA, "ortomosaicos_fotogrametria:malargue_{}"),),
 }
 # Those that are read as JPEG, as that of the Netherlands has no PNG. They are white
 # where they have no photo.
@@ -247,7 +267,7 @@ def warped(
 
 def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], Block]:
     """What fetches a block of ``photo``, which is a tile on ``ground``."""
-    if photo.collection in (GSI, ACT, NSW, TASMANIA):
+    if photo.collection in (GSI, ACT, NSW, TASMANIA, AGEA):
         return _Tiles(photo, client)
     if photo.collection == PNOA_NEWEST:
         return _newest(photo, client, ground)
@@ -847,15 +867,18 @@ def _grid(photo: Photo) -> _Grid:
         service = _NSW if photo.collection == NSW else summer
         url = f"{service}/MapServer/tile/{{z}}/{{y}}/{{x}}"
         # The last that is no finer than the photo at the equator.
-        zoom = int(math.log2(2 * _MERCATOR_EDGE / _GSI_SIDE / photo.metres))
+        zoom = int(math.log2(2 * _MERCATOR_EDGE / _WEB_SIDE / photo.metres))
         pace = _STATES_PACE
+    elif photo.collection == AGEA:
+        url = f"{_AGEA.format(photo.year)}/{{z}}/{{y}}/{{x}}"
+        zoom, pace = _AGEA_ZOOM, _AGEA_PACE
     return _Grid(
         url.replace("{z}", str(zoom)),
         _MERCATOR,
         -_MERCATOR_EDGE,
         _MERCATOR_EDGE,
-        2 * _MERCATOR_EDGE / (_GSI_SIDE << zoom),
-        _GSI_SIDE,
+        2 * _MERCATOR_EDGE / (_WEB_SIDE << zoom),
+        _WEB_SIDE,
         pace,
     )
 

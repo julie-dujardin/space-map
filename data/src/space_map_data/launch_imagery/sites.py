@@ -235,6 +235,8 @@ LANTMATERIET = {"ortofoto-se-16": 0.16, "ortofoto-se-40": 0.4}
 DGT, TUSCANY = "dgt-ortofotos", "toscana-ofc"
 # The start of the names of the scenes of a satellite: its day, path and row follow.
 WPM = "cbers-4a-wpm"
+AGEA, BASILICATA = "ortofoto-agea", "ortofoto-basilicata"
+IGN_ARGENTINA = "ortomosaico-ign-ar"
 # The projects of Ontario, with the years of the service that has each.
 ONTARIO = {
     "ALGONQUIN2015": "2013to2017",
@@ -274,7 +276,8 @@ class Photo:
         spain, australia = (PNOA, PNOA_NEWEST), (ACT, NSW, TASMANIA, HOBART)
         north = NLS, GNWT, "ea-rgb"
         central = ESTRIE, BAVARIA, HESSE, CUZK, *BEV
-        others = (GSI, NGS, *central, *spain, *australia, *north)
+        south = AGEA, BASILICATA, IGN_ARGENTINA
+        others = (GSI, NGS, *central, *spain, *australia, *north, *south)
         return self.collection not in others
 
     @property
@@ -776,6 +779,50 @@ def _wpm(scene: str, seasons: tuple[str, ...]) -> Photo:
         attribution=f"Imagery: CBERS-4A/WPM, INPE, CC BY 4.0, {scene[:4]}. Edited by "
         "Space Map.",
     )
+
+
+def _agea(year: int, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=AGEA,
+        year=year,
+        level=16,
+        # The last zoom of the tiles is 0.45 m there.
+        metres=0.45,
+        seasons=seasons,
+        source="https://geoportale.agea.gov.it/",
+        organisation="AGEA",
+        license="CC BY 4.0",
+        attribution=f"Imagery: © AGEA, ortofoto {year}, CC BY 4.0. Edited by Space Map.",
+    )
+
+
+_BASILICATA_2013 = Photo(
+    collection=BASILICATA,
+    year=2013,
+    level=16,
+    metres=0.2,
+    seasons=("Q2", "Q3"),
+    source="https://rsdi.regione.basilicata.it/",
+    organisation="Regione Basilicata",
+    license="IODL 2.0",
+    attribution="Imagery: Regione Basilicata, Ortofoto 2013, IODL 2.0. Edited by Space "
+    "Map.",
+)
+
+
+_MALARGUE_2014 = Photo(
+    collection=IGN_ARGENTINA,
+    year=2014,
+    level=16,
+    metres=0.5,
+    # Nobody says the day: the poplars are yellow.
+    seasons=("Q2",),
+    source="https://www.ign.gob.ar/",
+    organisation="IGN Argentina",
+    license="Ley 27.275",
+    attribution="Fuente: Instituto Geográfico Nacional de la República Argentina, 2014. "
+    "Edited by Space Map.",
+)
 
 
 def _ontario(project: str, year: int, metres: float, seasons: tuple[str, ...]) -> Photo:

@@ -1,0 +1,71 @@
+import io
+
+import httpx
+import numpy as np
+import pytest
+from PIL import Image
+
+from space_map_data.launch_imagery import aerial, sites
+from space_map_data.launch_imagery.grid import Box
+
+NOTO = Box.of_tiles(14, 17747, 4835, 17747, 4835)
+MATERA = Box.of_tiles(14, 17904, 4491, 17904, 4491)
+MALARGUE = Box.of_tiles(14, 10049, 11419, 10049, 11419)
+
+
+def _client(answer) -> httpx.Client:
+    return httpx.Client(transport=httpx.MockTransport(answer))
+
+
+def _png(pixels: np.ndarray) -> httpx.Response:
+    file = io.BytesIO()
+    Image.fromarray(pixels).save(file, "png")
+    return httpx.Response(200, content=file.getvalue())
+
+
+def test_agea_has_its_rows_before_its_columns(monkeypatch):
+    """Tiles whose red is their longitude."""
+    monkeypatch.setattr(aerial, "_AGEA_PACE", 0)
+    west, _, east, _ = NOTO.bounds
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        assert "Ortofoto_AgEA_2022/ImageServer/WMTS" in request.url.path
+        zoom, _, column = map(int, request.url.path.split("/")[-3:])
+        lon = (column + np.arange(256) / 256) / 2**zoom * 360 - 180
+        pixels = np.full((256, 256, 4), 255, np.uint8)
+        pixels[..., 0] = np.clip((lon - west) / (east - west) * 200 + 20, 0, 255)
+        return _png(pixels)
+
+    read = aerial.reader(sites._agea(2022, ("Q3",)), _client(answer), NOTO)
+    (colour,) = read(NOTO)
+    height, width = NOTO.at(16).shape
+    assert colour.shape == (4, height, width)
+    expected = np.arange(width) / width * 200 + 20
+    assert np.abs(colour[0, height // 2] - expected).max() < 2
+    assert colour[3].all()
+
+
+@pytest.mark.parametrize(
+    ("photo", "ground", "layer"),
+    [
+        (sites._BASILICATA_2013, MATERA, "OI.OrthoimageCoverage"),
+        (
+            sites._MALARGUE_2014,
+            MALARGUE,
+            "ortomosaicos_fotogrametria:malargue_2014",
+        ),
+    ],
+)
+def test_the_layer_of_a_photo_without_infrared(photo, ground, layer):
+    asked = set()
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.add(request.url.params["LAYERS"])
+        size = int(request.url.params["HEIGHT"]), int(request.url.params["WIDTH"])
+        return _png(np.full((*size, 4), (10, 20, 30, 255), np.uint8))
+
+    (colour,) = aerial.reader(photo, _client(answer), ground)(ground)
+    assert asked == {layer}
+    assert (colour[:3] == np.array([10, 20, 30])[:, None, None]).all()
+    assert colour[3].all()
+    assert not photo.has_infrared
