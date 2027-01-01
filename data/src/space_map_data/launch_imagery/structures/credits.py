@@ -192,6 +192,14 @@ _LIDARS = {
         "Open data",
         "GUGiK, geoportal.gov.pl, {date}. Edited by Space Map.",
     ),
+    "ea_lidar": _lidar(
+        "Environment Agency",
+        "https://ckan.publishing.service.gov.uk/dataset/national-lidar-programme",
+        "OGL v3.0",
+        # The words that the publisher asks for.
+        "© Environment Agency copyright and/or database right 2022. All rights "
+        "reserved. Edited by Space Map.",
+    ),
     "nls_laser": _lidar(
         "NLS Finland",
         "https://www.maanmittauslaitos.fi/en/maps-and-spatial-data/"

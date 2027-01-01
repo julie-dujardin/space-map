@@ -21,6 +21,7 @@ from .sites import (
     BAVARIA,
     BRANDENBURG,
     CUZK,
+    EA,
     GEODANMARK,
     HAMBURG,
     HESSE,
@@ -80,6 +81,7 @@ _MAARUUM = "https://geoportaal.maaruum.ee/index.php?lang_id=2&page_id=662"
 _LGIA = "https://s3.storage.pub.lvdc.gov.lv/lgia-opendata"
 # The mirror of Finland's universities: the NLS itself wants a key.
 _FUNET = "https://www.nic.funet.fi/index/geodata/mml"
+_EA = "https://environment.data.gov.uk/tiles/collections/survey/search"
 _LANTMATERIET = "https://api.lantmateriet.se/stac-{}/v1/search"
 _DATAFORDELER = "https://api.datafordeler.dk/FileDownloads"
 _CUZK = "https://openzu.cuzk.gov.cz/opendata"
@@ -385,6 +387,33 @@ def _sheet(name: str) -> tuple[int, int]:
     return east + right * 3000, north + up * 3000
 
 
+def _england(product: str, client: httpx.Client, bounds: Bounds) -> Iterator[str]:
+    """The archives of a ``product`` of the Environment Agency. The year and the square
+    are after a #."""
+    west, south, east, north = bounds
+    ring = (west, south), (east, south), (east, north), (west, north), (west, south)
+    response = client.post(
+        _EA,
+        content=json.dumps({"type": "Polygon", "coordinates": [ring]}),
+        headers={"Content-Type": "application/geo+json"},
+    )
+    response.raise_for_status()
+    for found in response.json()["results"]:
+        if found["product"]["id"] == product:
+            east_km, north_km = _tile(found["tile"]["id"])
+            place = f"{found['year']['id']}_{east_km // 5}_{north_km // 5}"
+            yield f"{found['uri']}#{place}.zip"
+
+
+def _tile(name: str) -> tuple[int, int]:
+    """The corner to the south-west of a tile of the British grid, such as SU3535, in
+    kilometres."""
+    wide, narrow = ("ABCDEFGHJKLMNOPQRSTUVWXYZ".index(letter) for letter in name[:2])
+    east = (wide % 5 - 2) * 5 + narrow % 5
+    north = 19 - wide // 5 * 5 - narrow // 5
+    return east * 100 + int(name[2:4]), north * 100 + int(name[4:6])
+
+
 def _czechia(
     link: str, layer: int, field: str, client: httpx.Client, bounds: Bounds
 ) -> Iterator[str]:
@@ -428,7 +457,7 @@ def _danish(dataset: str, client: httpx.Client, bounds: Bounds) -> Iterator[str]
 
 
 def _by_hand(_client: httpx.Client, _bounds: Bounds) -> Iterator[str]:
-    """None: a captcha guards the files."""
+    """None: a captcha guards the files, or GDAL cannot read them."""
     raise DownloadError("a site has to say which files a person saved")
 
 
@@ -453,6 +482,7 @@ _EST97, _SHEET = "EPSG:3301", 5000
 _LKS92 = "EPSG:3059"
 _SWEREF = "EPSG:3006"
 _TM35, _NLS_START = "EPSG:3067", 2000
+_BRITISH = "EPSG:27700"
 _SQUARE = r"(?P<east>\d+)[-_](?P<north>\d+)"
 _PLACE = re.compile(rf"((?<=_32_)(?=.*\.tif$)|(?<=_1km_)){_SQUARE}").search
 _AHN_SQUARE = r"C_(?P<east>\d+)000_(?P<north>\d+)000"
@@ -492,6 +522,16 @@ PHOTOS = {
     THURINGIA: Product(
         _UTM_32, rf"dop20rgbi_32_{_SQUARE}_1_th_(?P<year>\d+)\.tif", _by_hand
     ),
+    **{
+        name: Product(
+            _BRITISH,
+            rf"{name}_(?P<year>\d{{4}})_{_SQUARE}\.tif",
+            _by_hand,
+            side=side,
+            step=step,
+        )
+        for name, side, step in zip(EA, (1000, 2000), (1, 2), strict=True)
+    },
     MAARUUM: Product(
         _EST97,
         rf"{_SQUARE}_(?P<year>\d{{4}})[\d_-]*$",
@@ -652,6 +692,12 @@ CLOUDS = {
         side=3000,
         start=_NLS_START,
         bare=True,
+    ),
+    "ea_lidar": Product(
+        _BRITISH,
+        rf"(?P<year>\d{{4}})_{_SQUARE}(?=\.zip$)",
+        partial(_england, "national_lidar_programme_point_cloud"),
+        side=5000,
     ),
     "laserdata_skog": Product(
         _SWEREF,

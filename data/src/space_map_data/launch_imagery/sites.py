@@ -211,6 +211,9 @@ GUGIK = "ortofoto-pl"
 CUZK = "ortofoto-cz"
 GEODANMARK = "geodanmark-ortofoto"
 NLS = "nls-ortokuva"
+# The Environment Agency's, with near infrared and without. Its files are in a format
+# that needs a program of its own: a person saves them as TIFF, in the British grid.
+EA = {"ea-rgbn": 0.2, "ea-rgb": 0.4}
 GNWT = "gnwt-airphoto"
 # With the ground size of its pixels: the wide one is for where few people live.
 LANTMATERIET = {"ortofoto-se-16": 0.16, "ortofoto-se-40": 0.4}
@@ -253,7 +256,7 @@ class Photo:
             return self.year <= _ESTONIAN_INFRARED
         others = (
             *(GSI, NGS, PNOA, PNOA_NEWEST, ESTRIE, ACT, BAVARIA, HESSE, CUZK, NLS),
-            *(GNWT, *BEV),
+            *(GNWT, "ea-rgb", *BEV),
         )
         return self.collection not in others
 
@@ -683,6 +686,26 @@ def _nls(year: int, seasons: tuple[str, ...]) -> Photo:
         # The licence asks for the name of the product and the time of the delivery.
         attribution="Imagery: contains data from the National Land Survey of Finland "
         f"orthophotos {year}, delivered 01/2027, CC BY 4.0. Edited by Space Map.",
+    )
+
+
+def _ea(
+    collection: str, year: int, seasons: tuple[str, ...], saved: tuple[str, ...]
+) -> Photo:
+    return Photo(
+        collection=collection,
+        year=year,
+        level=16,
+        metres=EA[collection],
+        seasons=seasons,
+        source="https://ckan.publishing.service.gov.uk/dataset/"
+        "vertical-aerial-photography",
+        organisation="Environment Agency",
+        license="OGL v3.0",
+        # The words that the publisher asks for.
+        attribution=f"Imagery of {year}: © Environment Agency copyright and/or "
+        "database right 2022. All rights reserved. Edited by Space Map.",
+        saved=saved,
     )
 
 

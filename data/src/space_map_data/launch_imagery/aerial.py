@@ -32,6 +32,7 @@
 - Finland has files of 6 km on a mirror of its universities, and the near infrared
   apart, which is not read.
 - Poland has a file for each sheet of a map, and others with the near infrared.
+- England has files of 1 and 2 km in ECW, that a person saves as TIFF.
 - Czechia has files of 2 km in zip archives, without near infrared.
 - Sweden has files of 2.5 km, or of 5 km where few people live, with near infrared,
   behind a login.
