@@ -76,7 +76,8 @@ def _refused(request: httpx.Request) -> httpx.Response:
 def test_a_scene_is_moved_onto_the_ground_with_all_its_colours(folder):
     season = _sentinel()
     client = httpx.Client(transport=httpx.MockTransport(_refused))
-    read = wpm.reader(PHOTO, client, folder, GROUND, [season], WIDE, force=False)
+    blocks = [(x, y) for x in range(9973, 9977) for y in range(10430, 10434)]
+    read = wpm.reader(PHOTO, client, folder, blocks, [season], WIDE, force=False)
     tile = GROUND.of_tiles(14, 9974, 10431, 9974, 10431)
     colour, infrared = read(tile)
     box = tile.at(15)
@@ -130,3 +131,31 @@ def test_only_the_site_is_kept_of_a_scene(folder, tmp_path, monkeypatch):
         window = whole.window(*part.bounds)
         assert np.array_equal(part.read(1), whole.read(1, window=window))
     assert wpm._covers(out / "BAND4.tif", ground)
+
+
+def test_blocks_that_touch_are_placed_together():
+    near, far = [(1, 1), (2, 2), (2, 3)], [(9, 1)]
+    assert wpm._groups([*near, *far]) == [near, far]
+
+
+def _hue(colours: np.ndarray) -> np.ndarray:
+    return colours / colours.mean(-1, keepdims=True)
+
+
+def test_a_hard_edge_has_the_hue_of_the_ground_around():
+    light = np.full((160, 160), 0.1, np.float32)
+    light[:, 80:] = 0.7
+    # Its red is seen from another side.
+    colours = np.dstack([np.roll(light, 3, 1), light, light])[:, 20:-20]
+    calm = wpm._calmed(colours, light[:, 20:-20] * wpm._WHITE * wpm._MOST)
+    assert np.abs(_hue(colours) - 1).max() > 0.5
+    assert np.abs(_hue(calm) - 1).max() < 0.1
+    assert np.allclose(calm.mean(-1), colours.mean(-1), atol=1e-4)
+
+
+def test_a_field_keeps_its_colour():
+    colours = np.full((160, 160, 3), 0.1, np.float32)
+    colours[40:120, 40:120] = 0.05, 0.2, 0.05
+    light = colours.mean(-1) * wpm._WHITE * wpm._MOST
+    calm = wpm._calmed(colours, light)
+    assert np.abs(_hue(calm) - _hue(colours)).max() < 0.1

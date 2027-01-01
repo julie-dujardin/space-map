@@ -3,15 +3,15 @@
 A scene has a panchromatic band of 2 m, and blue, green, red and near infrared of 8 m,
 each in a file of its own with the counts of the sensor. Each band sees the ground at
 another moment, so the colours lie up to 10 m off the panchromatic one, not everywhere
-as far. The whole scene lies up to 50 m off the ground, so it is moved onto Sentinel-2
-before anything is put on it.
+as far. The whole scene lies up to 50 m off the ground, so it is moved onto Sentinel-2.
 """
 
 import json
 import logging
 import math
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from itertools import product
 from pathlib import Path
 from typing import IO
 
@@ -23,12 +23,13 @@ from rasterio.enums import Resampling
 from rasterio.transform import Affine
 from rasterio.warp import reproject, transform_bounds
 from rasterio.windows import Window, from_bounds
+from scipy import ndimage
 
 from space_map_data.download.downloader import DownloadError
 
 from .grid import Box, blur, enlarged, shrunk, to_srgb
 from .photo import offset
-from .sites import WORK_LEVEL, WPM, Photo
+from .sites import BLOCK_LEVEL, WORK_LEVEL, WPM, Photo
 from .structures.fetch import fetched, remote
 
 log = logging.getLogger(__name__)
@@ -54,8 +55,16 @@ _AIR, _DARKEST, _WHITE = 0.9, 1e-5, 1.3
 _MOST = 1023
 # The least and the most that the panchromatic band changes a colour.
 _GAINS = 0.2, 4
+# At a hard edge the bands disagree, as each sees what is tall from another side: that
+# makes false hues. The pixels over which the panchromatic light changes there, the
+# change that halves the trust in a hue (1 is white: a tile roof in a wood has less),
+# and the pixels around from which the hue comes instead. A blur past 16 pixels would
+# show the edges of blocks.
+_EDGE, _HARD, _AROUND = 4, 0.055, 12
 # The values of Sentinel-2 for a reflectance that is white here.
 _REFLECTANCE = 5000
+# Pixels along a side of the ground that is compared with it at once.
+_PIECE = 5120
 # Pixels along a side of ground without data: in shade a count can be 0 too.
 _EMPTY = 25
 
@@ -64,24 +73,30 @@ def reader(
     photo: Photo,
     client: httpx.Client,
     folder: Path,
-    ground: Box,
+    blocks: list[tuple[int, int]],
     seasons: list[np.ndarray],
     wide: Box,
     *,
     force: bool,
 ) -> Callable[[Box], list[np.ndarray]]:
-    """What gives a block of ``photo``, which is a tile on ``ground``. ``folder`` keeps
-    the ground of the site as the scene has it, and ``seasons`` has the reflectance of
-    Sentinel-2 on ``wide``."""
+    """What gives each of ``blocks`` of ``photo``, as a tile. ``folder`` keeps their
+    ground as the scene has it, and ``seasons`` has the reflectance of Sentinel-2 on
+    ``wide``."""
+    ground = _bounds(wide, blocks)
     paths = [folder / f"BAND{band}.tif" for band in range(_BANDS)]
     if force or not all(path.exists() and _covers(path, ground) for path in paths):
         _download(photo, client, paths, ground)
     scene = _Scene(*paths)
-    scene.put_on(seasons, wide, ground.at(WORK_LEVEL))
+    moves = {
+        block: move
+        for group in _groups(blocks)
+        for move in [scene.off(seasons, wide, _bounds(wide, group).at(WORK_LEVEL))]
+        for block in group
+    }
 
     def read(tile: Box) -> list[np.ndarray]:
         box, coarse = tile.at(photo.level), tile.at(photo.edge_level)
-        colours, seen = scene.on(box)
+        colours, seen = scene.on(box, moves[tile.tiles()[:2]])
         red, green, blue, infrared = colours
         bands = [red * seen, green * seen, blue * seen, seen]
         step = box.shape[0] // coarse.shape[0]
@@ -92,6 +107,26 @@ def reader(
         ]
 
     return read
+
+
+def _bounds(wide: Box, blocks: list[tuple[int, int]]) -> Box:
+    columns, rows = zip(*blocks, strict=True)
+    ends = min(columns), min(rows), max(columns), max(rows)
+    return wide.of_tiles(BLOCK_LEVEL, *ends)
+
+
+def _groups(blocks: list[tuple[int, int]]) -> list[list[tuple[int, int]]]:
+    """Those that touch, together: a scene lies off one mountain as it does not off
+    the next."""
+    columns, rows = np.transpose(blocks)
+    there = np.zeros((np.ptp(columns) + 1, np.ptp(rows) + 1), bool)
+    at = columns - columns.min(), rows - rows.min()
+    there[at] = True
+    group, count = ndimage.label(there, np.ones((3, 3)))
+    return [
+        [block for block, own in zip(blocks, group[at], strict=True) if own == number]
+        for number in range(1, count + 1)
+    ]
 
 
 def _around(ground: Box, file: rasterio.DatasetReader, metres: float) -> Window:
@@ -156,7 +191,7 @@ def _download(
         log.info("%s %s: %d rows", name, path.stem, window.height)
 
 
-@dataclass
+@dataclass(frozen=True)
 class _Band:
     values: np.ndarray
     transform: Affine
@@ -186,8 +221,34 @@ class _Scene:
         self._seen = cv2.morphologyEx(empty, cv2.MORPH_OPEN, square) == 0
         self._moves = [self._off(band) for band in self._colours]
 
-    def put_on(self, seasons: list[np.ndarray], wide: Box, box: Box) -> None:
-        """Move the scene to where ``seasons`` have the same ground, on ``box``."""
+    def off(
+        self, seasons: list[np.ndarray], wide: Box, box: Box
+    ) -> tuple[float, float]:
+        """Metres east and north from where the scene has ``box`` to where ``seasons``
+        have it."""
+        moves = []
+        for y0, x0 in product(
+            *(range(*ends, _PIECE) for ends in ((box.y0, box.y1), (box.x0, box.x1)))
+        ):
+            part = replace(
+                box,
+                x0=x0,
+                y0=y0,
+                x1=min(x0 + _PIECE, box.x1),
+                y1=min(y0 + _PIECE, box.y1),
+            )
+            moves += self._moves_on(seasons, wide, part)
+        if not moves:
+            raise ValueError("the scene is like the ground of no quarter")
+        east, south = np.median(moves, 0)
+        east, north = east * box.metres * box.shrink, -south * box.metres
+        log.info("the scene goes %.1f m east and %.1f m north", east, north)
+        return round(east, 1), round(north, 1)
+
+    def _moves_on(
+        self, seasons: list[np.ndarray], wide: Box, box: Box
+    ) -> list[tuple[float, float]]:
+        """`offset` on ``box`` for each of ``seasons`` that is like the scene."""
         sharp = self._sharp
         light = np.zeros(box.shape, np.float32)
         reproject(
@@ -206,17 +267,9 @@ class _Scene:
         for season in seasons:
             near = np.maximum(season[part.within(wide)], 0) / _REFLECTANCE
             base = enlarged(to_srgb(near), part, box)
-            move = offset(shown, light > 0, base, box, _OFF_M)
-            if move:
+            if move := offset(shown, light > 0, base, box, _OFF_M):
                 moves.append(move)
-        if not moves:
-            raise ValueError("the scene is like the ground of no quarter")
-        east, south = np.median(moves, 0)
-        metres = east * box.metres * box.shrink, south * box.metres
-        log.info("the scene lies %.1f m west and %.1f m north of the ground", *metres)
-        x, y = np.round(metres, 1)
-        for band in (sharp, *self._colours):
-            band.transform = Affine.translation(x, -y) @ band.transform
+        return moves
 
     def _off(self, band: _Band) -> tuple[np.ndarray, np.ndarray]:
         """How far a colour lies off the panchromatic band, in its pixels to the right
@@ -264,14 +317,17 @@ class _Scene:
         )
         return out
 
-    def on(self, box: Box) -> tuple[np.ndarray, np.ndarray]:
+    def on(
+        self, box: Box, move: tuple[float, float] = (0, 0)
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Red, green, blue and near infrared on ``box``, 0..255, and where there is
-        data."""
+        data. The scene goes ``move`` metres east and north."""
         sharp = self._sharp
+        placed = Affine.translation(*move) @ sharp.transform
         west, south, east, north = transform_bounds(box.crs, sharp.crs, *box.bounds)
-        pad = 24
-        x0, y1 = (int(at) for at in ~sharp.transform @ (west, south))
-        x1, y0 = (int(at) for at in ~sharp.transform @ (east, north))
+        pad = 64
+        x0, y1 = (int(at) for at in ~placed @ (west, south))
+        x1, y0 = (int(at) for at in ~placed @ (east, north))
         height, width = sharp.values.shape
         rows = np.arange(max(y0 - pad, 0), min(y1 + pad, height))
         columns = np.arange(max(x0 - pad, 0), min(x1 + pad, width))
@@ -281,17 +337,17 @@ class _Scene:
         part = np.s_[rows[0] : rows[-1] + 1, columns[0] : columns[-1] + 1]
         light = np.maximum(sharp.values[part].astype(np.float32) - sharp.black, 1)
         gain = np.clip(light / blur(light, SOFT), *_GAINS)
-        planes = [
-            self._coloured(band, *moves, rows, columns) * gain
+        *colours, infrared = (
+            self._coloured(band, *moves, rows, columns)
             for band, moves in zip(self._colours, self._moves, strict=True)
-        ]
-        planes.append(self._seen[part].astype(np.float32))
+        )
+        colours = _calmed(np.dstack(colours), light).transpose(2, 0, 1)
+        planes = [*(colours * gain), infrared * gain, self._seen[part]]
         out = np.zeros((5, *box.shape), np.float32)
         reproject(
-            np.stack(planes),
+            np.stack(planes).astype(np.float32),
             out,
-            src_transform=sharp.transform
-            @ Affine.translation(int(columns[0]), int(rows[0])),
+            src_transform=placed @ Affine.translation(int(columns[0]), int(rows[0])),
             src_crs=sharp.crs,
             dst_transform=box.transform,
             dst_crs=box.crs,
@@ -335,6 +391,20 @@ class _Scene:
         )
         white = _WHITE * _MOST - band.black
         return np.maximum(values - band.black, 0) / white
+
+
+def _calmed(colours: np.ndarray, light: np.ndarray) -> np.ndarray:
+    """``colours`` with the hue of the ground around at the hard edges of the
+    panchromatic ``light``."""
+    light = light / (_WHITE * _MOST)
+    middle = blur(light, _EDGE)
+    change = np.maximum(blur(light**2, _EDGE) - middle**2, 0)
+    trust = (1 / (1 + (change / _HARD**2) ** 2))[..., None]
+    grey = colours.mean(-1, keepdims=True)
+    # Over a whole building its false hues even out.
+    near = blur(colours * np.maximum(trust, 0.1), _AROUND)
+    steady = grey * near / np.maximum(near.mean(-1, keepdims=True), 1e-6)
+    return trust * colours + (1 - trust) * steady
 
 
 def _levelled(light: np.ndarray) -> np.ndarray:

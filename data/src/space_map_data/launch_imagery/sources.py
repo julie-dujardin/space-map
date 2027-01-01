@@ -438,7 +438,7 @@ class Sources:
             folder = self._folder / photo.collection
             seasons = [self.sentinel(quarter) for quarter in QUARTERS]
             read = wpm.reader(
-                photo, client, folder, ground, seasons, self.wide, force=force
+                photo, client, folder, blocks, seasons, self.wide, force=force
             )
         else:
             read = aerial.reader(photo, client, ground)
