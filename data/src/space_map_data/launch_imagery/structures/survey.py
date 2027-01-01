@@ -25,7 +25,7 @@ from .config import Flight, Stood
 from .files import MARGIN_M, Block, block_box
 from .findings import Finding
 from .forest import Forest, Tone
-from .frames import Frames
+from .frames import Frames, Overhead
 from .shade import LEAST_M, covered, is_free, log_light, lying, righted
 from .shapes import solar_tower
 from .unseamed import Unseamed
@@ -60,7 +60,7 @@ class Sight:
     flight: Flight
     # Its pictures, with every roof where the flight saw it.
     sources: Sources
-    frames: Frames | Unseamed
+    frames: Frames | Overhead | Unseamed
     found: Finding
     # Metres over the ground of the buildings of the lidar that it shows.
     solid: np.ndarray
@@ -476,7 +476,7 @@ class Survey:
         there, seen, lit = (flag > 0 for flag in flags)
         return View(**vars(sight), there=there, seen=seen, lit=lit, dark=dark)
 
-    def frame(self, frames: Frames | Unseamed) -> np.ndarray:
+    def frame(self, frames: Frames | Overhead | Unseamed) -> np.ndarray:
         """The frame that shows each cell."""
         coarse = self.box.at(self.box.level - _FRAME_LEVELS)
         left, _, _, top = coarse.bounds

@@ -6,8 +6,14 @@ import pytest
 import shapely
 
 from space_map_data.launch_imagery.grid import Box
+from space_map_data.launch_imagery.structures.config import Flight
 from space_map_data.launch_imagery.structures.shade import covered
-from space_map_data.launch_imagery.structures.shadows import RIM_M, SHOWN, Shadows
+from space_map_data.launch_imagery.structures.shadows import (
+    RIM_M,
+    SHOWN,
+    Shadows,
+    raised,
+)
 from space_map_data.launch_imagery.structures.site import Site
 
 _CORNER = Box.of_tiles(14, 9042, 5589, 9042, 5589).at(15)
@@ -104,3 +110,40 @@ class TestEmpty:
             _evidence=evidence.get,
         )
         assert Site.__dict__["empty"].func(site).tolist() == [empty, False]
+
+
+class TestRaised:
+    def test_a_scene_of_a_satellite_leaves_heights_to_the_map(self):
+        """At 2 m, bare ground does not say that a building is gone."""
+        rows = [
+            {"id": name, "height": height, "class": None, "num_floors": None}
+            | {"geometry": _outline()}
+            for name, height in (("wide", 29), ("unknown", None), ("dish", 12))
+        ]
+        owner = np.full(BOX.shape, -1)
+        for number in range(3):
+            owner[100 * number : 100 * number + 60, :60] = number
+        site = SimpleNamespace(
+            buildings=rows,
+            towers={},
+            wooded=np.zeros(3, bool),
+            newer=np.zeros(3, bool),
+            structures=SimpleNamespace(
+                lidar=None,
+                by_eye=(),
+                bare=("dish",),
+                given={},
+                flights=(Flight(2026, day="2026-01-13T14:36", orbit=True),),
+            ),
+        )
+        nothing = np.zeros(BOX.shape, np.float32)
+        survey = SimpleNamespace(
+            site=site,
+            owner=owner,
+            known=np.ones(BOX.shape, bool),
+            measured=nothing,
+            heights=nothing,
+            box=BOX,
+        )
+        found = raised(survey, _shadows(0))  # ty: ignore[invalid-argument-type]
+        assert found.tolist() == [29, 0, -1]

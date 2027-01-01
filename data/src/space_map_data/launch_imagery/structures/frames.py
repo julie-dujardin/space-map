@@ -174,6 +174,31 @@ class Frames:
         return shapely.centroid(part if reach.is_empty else reach).x
 
 
+@dataclass(frozen=True)
+class Overhead:
+    """The same as ``Frames`` for the scene of a satellite, as one frame."""
+
+    flight: Flight
+
+    @property
+    def days(self) -> np.ndarray:
+        """The first and the last time of the one frame."""
+        time = days_of(datetime.fromisoformat(self.flight.day).replace(tzinfo=UTC))
+        return np.array([[time, time]])
+
+    def number(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+        return np.zeros(np.broadcast(lon, lat).shape, np.int64)
+
+    def lean(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+        return np.zeros((*np.broadcast(lon, lat).shape, 2))
+
+    def shadow(
+        self, lon: np.ndarray, lat: np.ndarray, heading: np.ndarray
+    ) -> np.ndarray:
+        """That of the sun at its time, whatever the ``heading``."""
+        return _shadow(np.full(np.shape(lon), self.days[0, 0]), lon, lat)
+
+
 def _shadow(days: np.ndarray, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
     """Metres east and north of the shadow of a metre, from the short series of
     the Astronomical Almanac: some 0.02 degrees off. NaN at night."""

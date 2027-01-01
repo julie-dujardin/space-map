@@ -222,6 +222,8 @@ def _found(
     if not flight.seams:
         # The pictures do not tell those of frames of steel.
         clear[[*site.towers, *site.by_eye(flight)]] = False
+    if flight.orbit:
+        clear[:] = False
     lean, trace = sure_leans(
         frames.lean(*site.places).astype(np.float32),
         of("lean"),
@@ -256,6 +258,7 @@ def _found(
     usual = np.maximum(dark(walled)[frame], 0.2)
     gone = cells >= np.where(trace < 0, _FEW_CELLS, _SHADOW_CELLS)
     gone &= (shown / usual < _MISSING) & (trace < 1) & (evidence("tall") > _TALL_M)
+    gone &= not flight.orbit
     for number, tower in site.towers.items():
         gone[number] = flight.year < tower.since
     darker = dark(~gone & walled)

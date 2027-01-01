@@ -34,6 +34,9 @@ class Flight:
     seams: Seams | None = None
     # The day of one without seams, as good as it is known.
     day: str = ""
+    # Whether it is the scene of a satellite, whose day then has the time in UTC. It
+    # looks straight down, and is too soft to show how high a building is.
+    orbit: bool = False
     # How high it flew, and how far east of the middle of its strips what
     # stands up does not lean. The edges of the lidar's roofs gave both, over
     # 9 km from east to west: a narrow area cannot tell them.
@@ -70,6 +73,8 @@ class Flight:
         said = bool(self.seams), bool(self.height_km), not self.day
         if len(set(said)) > 1:
             raise ValueError(f"{self.year} needs seams and a height, or a day")
+        if self.orbit and "T" not in self.day:
+            raise ValueError(f"the scene of {self.year} needs its time")
 
 
 @dataclass(frozen=True)

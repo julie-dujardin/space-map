@@ -256,6 +256,9 @@ def raised(survey: Survey, seen: Shadows) -> np.ndarray:
         buried = row["class"] == "bunker"
         if tower:
             out[number] = tower.height or mapped
+        elif site.structures.flights[0].orbit:
+            out[number] = mapped
+            continue
         elif area[number] < _WIDE_M2 and mapped < _TALL_M and not buried:
             if not (site.structures.lidar or mapped or row["num_floors"]):
                 rim = seen.rim(number, row["geometry"], RIM_M)

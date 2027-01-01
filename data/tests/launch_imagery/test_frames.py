@@ -7,8 +7,8 @@ import pytest
 from space_map_data.download.downloader import DownloadError
 from space_map_data.launch_imagery.grid import Box
 from space_map_data.launch_imagery.structures import frames
-from space_map_data.launch_imagery.structures.config import Seams
-from space_map_data.launch_imagery.structures.frames import Frames
+from space_map_data.launch_imagery.structures.config import Flight, Seams
+from space_map_data.launch_imagery.structures.frames import Frames, Overhead
 from tests.launch_imagery.flights import flight, strip, write_seams
 
 # The Vehicle Assembly Building.
@@ -138,3 +138,18 @@ class TestShadow:
         evening = strip(LON[0] + 0.2, LAT[0], 0, "06/21/2025 23:40")
         found = read(*(strip(LON[0] + east, LAT[0], 0) for east in (0, 0.1)), evening)
         assert np.hypot(*found.shadow(LON + 0.2, LAT, np.zeros(2))[0]) > 2.5
+
+
+class TestOverhead:
+    def test_tops_lie_on_their_feet_and_the_sun_is_that_of_the_time(self):
+        # Paranal on a morning of summer, with the sun in the east.
+        seen = Overhead(Flight(2026, day="2026-01-13T14:36", orbit=True))
+        lon, lat = np.array([-70.404]), np.array([-24.627])
+        assert (seen.lean(lon, lat) == 0).all()
+        ((east, north),) = seen.shadow(lon, lat, np.zeros(1))
+        assert east == pytest.approx(-0.6, abs=0.02)
+        assert north == pytest.approx(0.01, abs=0.02)
+
+    def test_a_scene_without_its_time_is_refused(self):
+        with pytest.raises(ValueError, match="needs its time"):
+            Flight(2026, day="2026-01-13", orbit=True)

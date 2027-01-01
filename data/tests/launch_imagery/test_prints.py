@@ -1,8 +1,11 @@
 """Tests of the models from files for 3D printers."""
 
+import io
 import json
 import struct
+import zipfile
 from collections.abc import Sequence
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -68,3 +71,31 @@ class TestConverted:
         ]
         assert high[:, 1].max() == pytest.approx(16 - 10)
         assert high[:, 2].max() == pytest.approx(8)
+
+    def test_a_dome_in_a_zip_is_one_part_without_what_is_too_fine(self):
+        text = """
+            v 5 5 1
+            v 7 5 1
+            v 7 7 1
+            v 5 7 1
+            v 5.05 7 1.05
+            g Dome roof
+            f 1/1/1 2/1/1 3/1/1 4/1/1
+            f 4/1/1 5/1/1 3/1/1
+            g Dome handle
+            v 9 9 9
+            f -1 1 2
+        """
+        content = io.BytesIO()
+        with zipfile.ZipFile(content, "w") as files:
+            files.writestr("dome/Dome.OBJ", text)
+        dome = replace(MODEL, axis=None, without=("handle",), cell=0.5)
+        document, (roof,) = _read(prints.converted(content.getvalue(), dome))
+        assert len(document["nodes"]) == 1
+        # The corner that is 0.1 m from another is that one.
+        assert set(map(tuple, roof.round(3).tolist())) == {
+            (0, 0, 0),
+            (-4, 0, 0),
+            (-4, 0, 4),
+            (0, 0, 4),
+        }

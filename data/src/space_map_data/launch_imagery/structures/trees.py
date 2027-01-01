@@ -12,7 +12,7 @@ from scipy import ndimage
 
 from ..grid import DEGREE_M, TILE, blur
 from .files import block_box
-from .frames import Frames
+from .frames import Frames, Overhead
 from .shapes import Draped
 from .survey import Survey
 from .terrain import Terrain
@@ -66,7 +66,7 @@ class Trees:
         return np.where(trees, np.maximum(blur(heights, 0.6), 1), 0).astype(np.float32)
 
     @cached_property
-    def _frames(self) -> Frames | Unseamed:
+    def _frames(self) -> Frames | Overhead | Unseamed:
         """Those of the photo."""
         site = self.survey.site
         return site.frames(site.structures.flights[0])

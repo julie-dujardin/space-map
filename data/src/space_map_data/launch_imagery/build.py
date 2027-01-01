@@ -79,6 +79,7 @@ _LATER = {
     "cliffs",
     "older_lidar",
     "day",
+    "orbit",
     "leans",
     "split",
     "crowns",

@@ -28,7 +28,7 @@ from .config import Flight, Stood, Structures, Tower, WaterTower
 from .files import Block, block_box
 from .findings import Finding, measure, settled
 from .fitting import fitted
-from .frames import Frames, days_of
+from .frames import Frames, Overhead, days_of
 from .outlines import measured
 from .survey import Survey
 from .terrain import Terrain
@@ -159,11 +159,13 @@ class Site:
         first = self.structures.mapped.of_tiles(BLOCK_LEVEL, 0, 0, 0, 0)
         return np.stack(first.pixels(x, y), -1) / TILE
 
-    def frames(self, flight: Flight) -> Frames | Unseamed:
+    def frames(self, flight: Flight) -> Frames | Overhead | Unseamed:
         """How ``flight`` sees what stands; ``found`` first makes that of one
         without seams."""
         if flight.seams:
             return Frames.read(self.sources.structures.seams(flight), flight)
+        if flight.orbit:
+            return Overhead(flight)
         kept = [self.store.get(f"{name}-{flight.year}") for name in _UNSEAMED]
         return Unseamed(flight, *kept)
 
@@ -211,7 +213,9 @@ class Site:
         blocks = np.stack(first.lonlat(*first.spots(*middles)), -1)
         for flight in self.structures.flights:
             year = flight.year
-            if flight.seams or self.store.path(f"{_UNSEAMED[-1]}-{year}").exists():
+            if flight.seams or flight.orbit:
+                continue
+            if self.store.path(f"{_UNSEAMED[-1]}-{year}").exists():
                 continue
             self.each(
                 partial(_score, flight=flight),

@@ -1,6 +1,9 @@
 """The 3D models that are placed by hand, but for those of NASA."""
 
+import io
+import zipfile
 from dataclasses import dataclass
+from itertools import pairwise
 
 import numpy as np
 from scipy.sparse import coo_array
@@ -20,7 +23,8 @@ _LEAST_M2 = 1e-5
 
 @dataclass(frozen=True)
 class Print:
-    """A dish as a file for a 3D printer: triangles alone, in no unit."""
+    """A dish or a dome as triangles in no unit: a file for a 3D printer, or an OBJ in
+    a zip."""
 
     name: str
     url: str
@@ -28,15 +32,21 @@ class Print:
     source: str
     author: str
     license: str
-    # Its axes in the file: up, and to where the dish faces.
+    # Its axes in the file: up, and to where it faces.
     up: tuple[float, float, float]
     ahead: tuple[float, float, float]
     # The place in the file of the middle of its foot, and the metres of a unit.
     foot: tuple[float, float, float]
     metres: float
-    # Metres up to the axis that the dish tips on.
-    axis: float
+    # Metres up to the axis that the dish tips on, or None for what does not tip.
+    axis: float | None = None
+    # What the names of its groups have that are too fine to see.
+    without: tuple[str, ...] = ()
+    # Metres of the cells whose corners all go to one of them, for a heavy file.
+    cell: float = 0
 
+
+_ESO = "https://www.eso.org/public"
 
 PRINTS = {
     "Green Bank Telescope.glb": Print(
@@ -50,23 +60,67 @@ PRINTS = {
         foot=(1.37341e-4, -6.3082e-5, 1.21943e-4),
         metres=68_500,
         axis=50.6,
-    )
+    ),
+    "VLT enclosure.glb": Print(
+        "VLT enclosure",
+        f"{_ESO}/archives/models3d/model_3d_obj/3dmodel_003.zip",
+        f"{_ESO}/products/models3d/3dmodel_003/",
+        "ESO",
+        "CC BY 4.0",
+        up=(0, 1, 0),
+        ahead=(0, 0, 1),
+        foot=(0, 0, 0),
+        # It is 28.5 m high.
+        metres=0.0344,
+    ),
+    "VLT Auxiliary Telescope.glb": Print(
+        "VLT Auxiliary Telescope",
+        f"{_ESO}/archives/models3d/model_3d_obj/3dmodel_007.zip",
+        f"{_ESO}/products/models3d/3dmodel_007/",
+        "ESO",
+        "CC BY 4.0",
+        up=(0, 1, 0),
+        ahead=(0, 0, 1),
+        foot=(0, 0, 0),
+        # Its dome is 3.9 m across.
+        metres=97,
+        without=("Griff", "Hydraulik", "KABEL", "Dinger", "Lampen", "Leiter"),
+        cell=0.1,
+    ),
+    "ALMA antenna.glb": Print(
+        "ALMA antenna",
+        f"{_ESO}/archives/models3d/model_3d_obj/3dmodel_010.zip",
+        f"{_ESO}/products/models3d/3dmodel_010/",
+        "ALMA (ESO/NAOJ/NRAO)/David Chorlton",
+        "CC BY 4.0",
+        up=(0, 1, 0),
+        ahead=(0, 0, 1),
+        # The round pad under it is in the photo.
+        foot=(0, 0, 0),
+        # Its dish is 12 m across.
+        metres=12 / 203,
+    ),
 }
 
 
 def converted(content: bytes, model: Print) -> bytes:
     """The file of a ``model`` as glTF, in metres from its foot. As in those of NASA,
     the node ``elevation`` has what tips, on the x axis, and faces the z axis."""
-    count = int.from_bytes(content[_HEAD - 4 : _HEAD], "little")
-    rows = np.frombuffer(content, np.uint8, count * _ROW, _HEAD).reshape(count, _ROW)
-    corners = np.frombuffer(rows[:, _CORNERS].tobytes(), "<f4").reshape(-1, 3, 3)
+    obj = zipfile.is_zipfile(io.BytesIO(content))
+    corners = _unzipped(content, model.without) if obj else _printed(content)
     ahead, up = np.array(model.ahead), np.array(model.up)
     axes = np.stack([np.cross(up, ahead), up, ahead])
     corners = (corners - model.foot) @ axes.T * model.metres
+    if model.cell:
+        cells = np.rint(corners.reshape(-1, 3) / model.cell)
+        _, first, at = np.unique(cells, axis=0, return_index=True, return_inverse=True)
+        corners = corners.reshape(-1, 3)[first][at].reshape(-1, 3, 3)
     normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
     size = np.linalg.norm(normals, axis=1)
     flat = size > _LEAST_M2
     corners, normals = corners[flat], normals[flat] / size[flat, None]
+    if model.axis is None:
+        return binary([_painted("azimuth", corners, normals)])
     tips = _parts_over(corners, model.axis + 3)
     hinge = np.array([0, model.axis, 0])
     return binary(
@@ -75,6 +129,32 @@ def converted(content: bytes, model: Print) -> bytes:
             _painted("elevation", corners[tips] - hinge, normals[tips], hinge),
         ]
     )
+
+
+def _printed(content: bytes) -> np.ndarray:
+    """The corners of the triangles of an STL file."""
+    count = int.from_bytes(content[_HEAD - 4 : _HEAD], "little")
+    rows = np.frombuffer(content, np.uint8, count * _ROW, _HEAD).reshape(count, _ROW)
+    return np.frombuffer(rows[:, _CORNERS].tobytes(), "<f4").reshape(-1, 3, 3)
+
+
+def _unzipped(content: bytes, without: tuple[str, ...]) -> np.ndarray:
+    """Those of the OBJ file in a zip, but for the groups named as in ``without``."""
+    with zipfile.ZipFile(io.BytesIO(content)) as files:
+        name = next(one for one in files.namelist() if one.lower().endswith(".obj"))
+        lines = files.read(name).decode("latin1").splitlines()
+    places, triangles, kept = [], [], True
+    for kind, *words in filter(None, map(str.split, lines)):
+        if kind == "v":
+            places.append([float(word) for word in words[:3]])
+        elif kind in ("g", "o"):
+            kept = not any(part in " ".join(words) for part in without)
+        elif kind == "f" and kept:
+            # From 1, or from the last one back.
+            ring = [int(word.partition("/")[0]) for word in words]
+            ring = [at - 1 if at > 0 else len(places) + at for at in ring]
+            triangles += [(ring[0], *pair) for pair in pairwise(ring[1:])]
+    return np.array(places)[np.array(triangles)]
 
 
 def _parts_over(corners: np.ndarray, height: float) -> np.ndarray:
