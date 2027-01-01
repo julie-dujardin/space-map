@@ -1,4 +1,4 @@
-"""The photo and the lidar of the Australian Capital Territory."""
+"""The photos and the lidars of Australia."""
 
 import io
 
@@ -56,6 +56,43 @@ def test_puts_each_tile_of_the_photo_on_the_ground_it_shows():
     assert np.abs(colour[0, row, columns] - expected).max() < 2
     assert colour[3, row].all()
     assert not colour[:, : box.shape[0] // 4].any()
+
+
+@pytest.mark.parametrize(
+    ("photo", "block", "start"),
+    [
+        (
+            sites._nsw(2011, 0.5, ("Q2",)),
+            (29952, 11038),
+            f"{aerial._NSW}/MapServer/tile/18/",
+        ),
+        (
+            sites._tasmania(2022, ("Q1",)),
+            (29803, 12091),
+            f"{aerial._TASMANIA}/AerialPhoto2023/MapServer/tile/18/",
+        ),
+    ],
+)
+def test_a_state_has_the_tiles_of_a_web_map(photo, block, start, monkeypatch):
+    """Tiles whose red is their row."""
+    monkeypatch.setattr(aerial, "_STATES_PACE", 0)
+    ground = Box.of_tiles(14, *block, *block)
+    _, south, _, north = ground.bounds
+    y = (1 - np.arcsinh(np.tan(np.radians([north, south]))) / np.pi) / 2 * 2**18
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        assert url.startswith(start)
+        row = int(url.removeprefix(start).split("/")[0])
+        file = io.BytesIO()
+        Image.new("RGB", (256, 256), (row - int(y[0]), 90, 90)).save(file, "png")
+        return httpx.Response(200, content=file.getvalue())
+
+    (colour,) = aerial.reader(photo, _client(answer), ground)(ground)
+    assert colour[3].all()
+    # A pixel at an edge can be of the next tile.
+    assert colour[0, 5, 5] <= 1
+    assert abs(int(colour[0, -5, 5]) - (int(y[1]) - int(y[0]))) <= 1
 
 
 class TestLidar:

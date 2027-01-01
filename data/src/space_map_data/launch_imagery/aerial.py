@@ -24,7 +24,7 @@
 - The Northwest Territories have one that sends its files, without.
 - Quebec has a WMS with those that Géomont made of the Estrie, without.
 - The Australian Capital Territory has tiles on the grid of its zone, without near
-  infrared.
+  infrared. New South Wales and Tasmania have those of a web map, without it too.
 - Portugal has a WMS for each year, with the near infrared in a layer of its own.
 - Tuscany has files of 3 km in zip archives, with near infrared.
 - Estonia has files of 5 km in zip archives, and others with the near infrared.
@@ -88,12 +88,14 @@ from .sites import (
     LINZ,
     NAIP_HAWAII,
     NGS,
+    NSW,
     OMZ,
     ONTARIO,
     ORTHO_HR,
     PNOA,
     PNOA_NEWEST,
     PRINTEMPS,
+    TASMANIA,
     TUSCANY,
     Photo,
 )
@@ -144,6 +146,10 @@ _GSI_PACE, _GSI_RETRY = 0.6, 10
 _ACT = f"https://tiles.arcgis.com/tiles/E5n4f1VY84i0xSjy/arcgis/rest/services/{ACT}"
 _ACT_LEVEL, _ACT_METRES, _ACT_SIDE = 12, 611.4962262813797 / 2**12, 512
 _ACT_WEST, _ACT_NORTH = 657_000, 6_113_000
+_NSW = "https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery"
+_TASMANIA = "https://services.thelist.tas.gov.au/arcgis/rest/services/Basemaps"
+# Seconds between two tiles of theirs.
+_STATES_PACE = 0.1
 # Pixels of tiles that are kept for the next block.
 _KEPT_PIXELS = 1 << 25
 _ATTEMPTS = 5
@@ -240,7 +246,7 @@ def warped(
 
 def reader(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box], Block]:
     """What fetches a block of ``photo``, which is a tile on ``ground``."""
-    if photo.collection in (GSI, ACT):
+    if photo.collection in (GSI, ACT, NSW, TASMANIA):
         return _Tiles(photo, client)
     if photo.collection == PNOA_NEWEST:
         return _newest(photo, client, ground)
@@ -832,14 +838,24 @@ def _grid(photo: Photo) -> _Grid:
             _ACT_METRES,
             _ACT_SIDE,
         )
+    url = f"{_GSI}/{GSI}{photo.year}/{{z}}/{{x}}/{{y}}.png"
+    zoom, pace = _GSI_ZOOM, _GSI_PACE
+    if photo.collection in (NSW, TASMANIA):
+        # The service has the second year of a summer.
+        summer = f"{_TASMANIA}/AerialPhoto{photo.year + 1}"
+        service = _NSW if photo.collection == NSW else summer
+        url = f"{service}/MapServer/tile/{{z}}/{{y}}/{{x}}"
+        # The last that is no finer than the photo at the equator.
+        zoom = int(math.log2(2 * _MERCATOR_EDGE / _GSI_SIDE / photo.metres))
+        pace = _STATES_PACE
     return _Grid(
-        f"{_GSI}/{GSI}{photo.year}/{_GSI_ZOOM}/{{x}}/{{y}}.png",
+        url.replace("{z}", str(zoom)),
         _MERCATOR,
         -_MERCATOR_EDGE,
         _MERCATOR_EDGE,
-        2 * _MERCATOR_EDGE / (_GSI_SIDE << _GSI_ZOOM),
+        2 * _MERCATOR_EDGE / (_GSI_SIDE << zoom),
         _GSI_SIDE,
-        _GSI_PACE,
+        pace,
     )
 
 

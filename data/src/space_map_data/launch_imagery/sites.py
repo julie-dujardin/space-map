@@ -192,6 +192,7 @@ _PAD_ERROR_DEG = 0.01
 # Collections of photos: `aerial` says what each is. LINZ has one for each region.
 LINZ = "hawkes-bay", "mackenzie", "auckland", "invercargill"
 GSI, ACT = "nendophoto", "ACT_Aerial_Imagery_202512"
+NSW, TASMANIA = "nsw-imagery", "thelist-aerialphoto"
 NAIP_HAWAII = "HI_NAIP_2021_9668"
 # The part of the survey of the coasts that has the south of Texas.
 NGS = "GC2601a"
@@ -261,10 +262,11 @@ class Photo:
             return self.year >= _SWISS_INFRARED
         if self.collection == MAARUUM:
             return self.year <= _ESTONIAN_INFRARED
-        others = (
-            *(GSI, NGS, PNOA, PNOA_NEWEST, ESTRIE, ACT, BAVARIA, HESSE, CUZK, NLS),
-            *(GNWT, "ea-rgb", *BEV),
-        )
+        spain, australia = (PNOA, PNOA_NEWEST), (ACT, NSW, TASMANIA)
+        north = NLS, GNWT, "ea-rgb"
+        central = ESTRIE, BAVARIA, HESSE, CUZK, *BEV
+        others = (GSI, NGS, *central, *spain, *australia, *north)
+
         return self.collection not in others
 
     @property
@@ -830,6 +832,37 @@ _ACT_2025 = Photo(
     attribution="Imagery: “ACT Aerial Imagery 202512” from ACTmapi ©Australian "
     "Capital Territory and Aerometrex. Edited by Space Map.",
 )
+
+
+def _nsw(year: int, metres: float, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=NSW,
+        year=year,
+        level=16,
+        metres=metres,
+        seasons=seasons,
+        source="https://data.nsw.gov.au/data/dataset/nsw-imagery",
+        organisation="NSW Government",
+        license="CC BY 4.0",
+        attribution="Imagery: © State of New South Wales (Department of Customer "
+        f"Service), {year}, CC BY 4.0. Edited by Space Map.",
+    )
+
+
+def _tasmania(year: int, seasons: tuple[str, ...]) -> Photo:
+    """That of the summer from ``year`` to the next one."""
+    return Photo(
+        collection=TASMANIA,
+        year=year,
+        level=16,
+        metres=0.44,
+        seasons=seasons,
+        source="https://www.thelist.tas.gov.au/",
+        organisation="State of Tasmania",
+        license="CC BY 3.0 AU",
+        attribution=f"Imagery: the LIST, {year}/{year + 1}, © State of Tasmania, "
+        "CC BY 3.0 AU. Edited by Space Map.",
+    )
 
 
 _NGS_2026 = Photo(
