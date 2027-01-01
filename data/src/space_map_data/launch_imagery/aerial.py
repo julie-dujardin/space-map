@@ -28,6 +28,8 @@
 - Tuscany has files of 3 km in zip archives, with near infrared.
 - Estonia has files of 5 km in zip archives, and others with the near infrared.
 - Latvia has files of 2.5 km, and others with the near infrared.
+- Finland has files of 6 km on a mirror of its universities, and the near infrared
+  apart, which is not read.
 - Poland has a file for each sheet of a map, and others with the near infrared.
 - Czechia has files of 2 km in zip archives, without near infrared.
 - Sweden has files of 2.5 km, or of 5 km where few people live, with near infrared,

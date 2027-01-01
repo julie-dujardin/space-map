@@ -1,7 +1,7 @@
 """Photos and point clouds in files of a square, most of a kilometre: those of
 swisstopo, of the states of Germany, of the Netherlands, of Estonia, of Latvia, of
-Sweden, of Denmark, of Czechia, of Canada and of the Australian Capital Territory, and
-squares of the height models of Canada, Austria, France, Denmark, Czechia, Andalusia,
+Finland, of Sweden, of Denmark, of Czechia, of Canada and of the Australian Capital
+Territory, and squares of the height models of Canada, Austria, France, Denmark, Czechia, Andalusia,
 Catalonia and some states of Germany. Each of those states has a host of its own: one
 more is an entry in ``PHOTOS`` and one in ``CLOUDS``."""
 
@@ -28,6 +28,7 @@ from .sites import (
     LGIA,
     LOWER_SAXONY,
     MAARUUM,
+    NLS,
     NRW,
     SWISSIMAGE,
     THURINGIA,
@@ -77,6 +78,8 @@ _ONTARIO_FOREST = (
 # It finds nothing without a language and a page.
 _MAARUUM = "https://geoportaal.maaruum.ee/index.php?lang_id=2&page_id=662"
 _LGIA = "https://s3.storage.pub.lvdc.gov.lv/lgia-opendata"
+# The mirror of Finland's universities: the NLS itself wants a key.
+_FUNET = "https://www.nic.funet.fi/index/geodata/mml"
 _LANTMATERIET = "https://api.lantmateriet.se/stac-{}/v1/search"
 _DATAFORDELER = "https://api.datafordeler.dk/FileDownloads"
 _CUZK = "https://openzu.cuzk.gov.cz/opendata"
@@ -109,6 +112,8 @@ class Product:
     # Metres along a file, and how far apart the numbers of two in a row are.
     side: int = 1000
     step: int = 1
+    # Metres east that the squares are counted from.
+    start: int = 0
     # The names of the models of the surface and of the ground, where the links are
     # those of height models. They leave the name open, or have two files with a |
     # between them, and have the square after a #.
@@ -159,23 +164,24 @@ class Product:
         if not (match := re.search(self.name, link)):
             raise ValueError(f"{link} has no square")
         east, north = self._square(match)
-        return east * self.side, north * self.side
+        return self.start + east * self.side, north * self.side
 
     def _square(self, match: re.Match[str]) -> tuple[int, int]:
         north = int(match["north"]) // self.step - self.top
         return int(match["east"]) // self.step, north
 
     def squares(self, box: Box) -> set[tuple[int, int]]:
-        return _squares(self.crs, self.side, box.bounds, box.crs)
+        return _squares(self.crs, self.side, box.bounds, box.crs, self.start)
 
 
 def _squares(
-    crs: str, side: int, bounds: Bounds, theirs: str = "EPSG:4326"
+    crs: str, side: int, bounds: Bounds, theirs: str = "EPSG:4326", start: int = 0
 ) -> set[tuple[int, int]]:
     """Those of a ``side`` in metres of ``crs`` that some ``bounds`` in a projection of
-    ``theirs`` touch."""
+    ``theirs`` touch, counted from ``start`` metres east."""
+    west, south, east, north = transform_bounds(theirs, crs, *bounds)
     west, south, east, north = (
-        int(edge // side) for edge in transform_bounds(theirs, crs, *bounds)
+        int(edge // side) for edge in (west - start, south, east - start, north)
     )
     return {(x, y) for x in range(west, east + 1) for y in range(south, north + 1)}
 
@@ -348,6 +354,37 @@ def _corner(sheet: str) -> tuple[int, int]:
     )
 
 
+def _finland(
+    index: str, name: str, side: int, client: httpx.Client, _bounds: Bounds
+) -> Iterator[str]:
+    """The files in an ``index`` of Finland with some ``name``, which has their year and
+    their sheet. The year and the square are after a #."""
+    folder = index.rpartition("/")[0]
+    listing = fetched(client, f"{_FUNET}/{index}").decode("latin-1")
+    for match in re.finditer(rf"{folder}/{name}", listing):
+        east, north = _sheet(match["sheet"])
+        place = f"{match['year']}_{east // side}_{north // side}"
+        ending = match[0].rpartition(".")[2]
+        yield f"{_FUNET}/{match[0]}#{place}.{ending}"
+
+
+def _sheet(name: str) -> tuple[int, int]:
+    """The corner to the south-west of a sheet of Finland, or of a quarter of one, in
+    metres east of ``_NLS_START`` and north."""
+    row, column, *quarters = name[:5]
+    east = (int(column) - 5) * 192_000 + 500_000 - _NLS_START
+    north = "KLMNPQRSTUVWX".index(row) * 96_000 + 6_570_000
+    width, height = 192_000, 96_000
+    for quarter in quarters:
+        width, height = width // 2, height // 2
+        right, up = divmod(int(quarter) - 1, 2)
+        east, north = east + right * width, north + up * height
+    right, up = divmod("ABCDEFGH".index(name[5]), 2)
+    east, north = east + right * 6000, north + up * 6000
+    right, up = divmod(int(name[6:] or 1) - 1, 2)
+    return east + right * 3000, north + up * 3000
+
+
 def _czechia(
     link: str, layer: int, field: str, client: httpx.Client, bounds: Bounds
 ) -> Iterator[str]:
@@ -415,6 +452,7 @@ _CANARIES = "EPSG:4083"
 _EST97, _SHEET = "EPSG:3301", 5000
 _LKS92 = "EPSG:3059"
 _SWEREF = "EPSG:3006"
+_TM35, _NLS_START = "EPSG:3067", 2000
 _SQUARE = r"(?P<east>\d+)[-_](?P<north>\d+)"
 _PLACE = re.compile(rf"((?<=_32_)(?=.*\.tif$)|(?<=_1km_)){_SQUARE}").search
 _AHN_SQUARE = r"C_(?P<east>\d+)000_(?P<north>\d+)000"
@@ -484,6 +522,19 @@ PHOTOS = {
         step=2,
         bare=True,
     ),
+    NLS: Product(
+        _TM35,
+        rf"(?P<year>\d{{4}})_{_SQUARE}\.jp2$",
+        partial(
+            _finland,
+            "orto/normal_color_3067/ortho_all.dbf",
+            # The older ones are grey, or of 1 m.
+            r"\w+_v_\w+/(?P<year>\d{4})/\w+/02m/\w+/(?P<sheet>\w+)\.jp2",
+            6000,
+        ),
+        side=6000,
+        start=_NLS_START,
+    ),
     GEODANMARK: Product(
         _UTM_32,
         r"(?P<year>\d{4})_1km_(?P<north>\d+)_(?P<east>\d+)\.tif",
@@ -511,7 +562,7 @@ REDIAM, ICGC = "rediam_2020", "icgc_2021_2023"
 LIDAR_HD, LIDAR_HD_REUNION = "LHD_FXX", "LHD_REU"
 _EDITION = r"(?P<east>\d+)_(?P<north>\d+)_\d{4}-\d\d-\d\d$"
 # The heights are over the sea, as those of the USGS: LN02, DHHN2016, NAP, EH2000,
-# LAS-2000,5, AHD, Bpv, RH 2000, DVR90, DHHN92 in Thuringia, EVRF2000 in Austria,
+# LAS-2000,5, AHD, Bpv, RH 2000, N2000, DVR90, DHHN92 in Thuringia, EVRF2000 in Austria,
 # CGVD2013 in Canada, IGN69 in France, REUN89 on La Réunion and EGM2008 in Spain.
 CLOUDS = {
     "swisssurface3d": Product(
@@ -586,6 +637,20 @@ CLOUDS = {
         _LKS92,
         rf"{_SQUARE}$",
         partial(_latvia, "las/LGIA_OpenData_las_saites.txt", 1000),
+        bare=True,
+    ),
+    # Half a point for each square metre, and more where its strips overlap.
+    "nls_laser": Product(
+        _TM35,
+        rf"(?P<year>\d{{4}})_{_SQUARE}(?=\.laz$)",
+        partial(
+            _finland,
+            "laserkeilaus/2008_latest/2008_latest.dbf",
+            r"(?P<year>\d{4})/\w+/\d/(?P<sheet>\w+)\.laz",
+            3000,
+        ),
+        side=3000,
+        start=_NLS_START,
         bare=True,
     ),
     "laserdata_skog": Product(

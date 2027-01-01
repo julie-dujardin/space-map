@@ -192,6 +192,15 @@ _LIDARS = {
         "Open data",
         "GUGiK, geoportal.gov.pl, {date}. Edited by Space Map.",
     ),
+    "nls_laser": _lidar(
+        "NLS Finland",
+        "https://www.maanmittauslaitos.fi/en/maps-and-spatial-data/"
+        "datasets-and-interfaces/product-descriptions/laser-scanning-data-05-p",
+        "CC BY 4.0",
+        # The licence asks for the name of the product and the time of the delivery.
+        "contains data from the National Land Survey of Finland laser scanning data "
+        "{date}, delivered 01/2027. Edited by Space Map.",
+    ),
     "laserdata_skog": _lidar(
         "Lantmäteriet",
         "https://www.lantmateriet.se/sv/geodata/vara-produkter/produktlista/"

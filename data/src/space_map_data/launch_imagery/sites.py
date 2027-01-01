@@ -210,6 +210,7 @@ LGIA = "lgia-ortofoto-6"
 GUGIK = "ortofoto-pl"
 CUZK = "ortofoto-cz"
 GEODANMARK = "geodanmark-ortofoto"
+NLS = "nls-ortokuva"
 # With the ground size of its pixels: the wide one is for where few people live.
 LANTMATERIET = {"ortofoto-se-16": 0.16, "ortofoto-se-40": 0.4}
 DGT, TUSCANY = "dgt-ortofotos", "toscana-ofc"
@@ -249,7 +250,10 @@ class Photo:
             return self.year >= _SWISS_INFRARED
         if self.collection == MAARUUM:
             return self.year <= _ESTONIAN_INFRARED
-        others = (GSI, NGS, PNOA, PNOA_NEWEST, ESTRIE, ACT, BAVARIA, HESSE, CUZK, *BEV)
+        others = (
+            *(GSI, NGS, PNOA, PNOA_NEWEST, ESTRIE, ACT, BAVARIA, HESSE, CUZK, NLS),
+            *BEV,
+        )
         return self.collection not in others
 
     @property
@@ -661,6 +665,23 @@ def _geodanmark(year: int, seasons: tuple[str, ...]) -> Photo:
         # The name as the terms write it.
         attribution=f"Imagery: @geodanmark, Ortofoto forår, {year}, CC BY 4.0. Edited by "
         "Space Map.",
+    )
+
+
+def _nls(year: int, seasons: tuple[str, ...]) -> Photo:
+    return Photo(
+        collection=NLS,
+        year=year,
+        level=16,
+        metres=0.5,
+        seasons=seasons,
+        source="https://www.maanmittauslaitos.fi/en/maps-and-spatial-data/"
+        "datasets-and-interfaces/product-descriptions/orthophotos",
+        organisation="NLS Finland",
+        license="CC BY 4.0",
+        # The licence asks for the name of the product and the time of the delivery.
+        attribution="Imagery: contains data from the National Land Survey of Finland "
+        f"orthophotos {year}, delivered 01/2027, CC BY 4.0. Edited by Space Map.",
     )
 
 
