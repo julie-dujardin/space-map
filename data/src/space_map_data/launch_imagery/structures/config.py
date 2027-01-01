@@ -9346,3 +9346,265 @@ MOLONGLO = Structures(
         for number in range(1, 11)
     ),
 )
+
+SARDINIA_RADIO_TELESCOPE = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17222, 4595, 17228, 4599),
+    flights=(
+        Flight(
+            2022,
+            # One of those between 14 and 23 May.
+            day="2022-05-22",
+            # As its rim does, which is 49 m up by its shadow.
+            leans=(("596c7beb-59c0-46ea-b401-c0a414312b0c", -0.26, 0.13),),
+            # The sun at 10:25 UTC there.
+            shadows=((9.2452, 39.4931, -0.24, 0.335),),
+        ),
+    ),
+    # The track of the dish.
+    bare=("be18ba90-7643-4c8f-b0bb-afa7e0690c58",),
+    # It looks straight up.
+    models=(Model(_DSN_34M, 9.24515, 39.49307, height=None, heading=0, scale=64 / 34),),
+    stood=(Stood(2022, 9.24515, 39.49307, across=68, height=53),),
+)
+
+# Its axis and how high its hinge is, as the IVS has them.
+_MEDICINA_DISH = _dishes(
+    "Medicina", 2023, 0, (((11.646933, 44.520492), 32, 17.6, 302, 75),)
+)
+
+MEDICINA_OBSERVATORY = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17441, 4137, 17446, 4141),
+    flights=(
+        Flight(
+            2023,
+            day="2023-05-05",
+            leans=(("Medicina, foot 1", -0.26, -0.2),),
+            # The sun at 10:05 UTC there.
+            shadows=((11.6469, 44.5205, -0.316, 0.524),),
+        ),
+    ),
+    cones=_MEDICINA_DISH.cones,
+    models=_MEDICINA_DISH.models,
+    stood=_MEDICINA_DISH.stood,
+    unmapped_domes=_MEDICINA_DISH.feet,
+)
+
+_CASSINI = "53530ab8-9675-4003-baf7-314a6a4bf599"
+
+LOIANO = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17412, 4161, 17418, 4165),
+    flights=(
+        Flight(
+            2023,
+            # Or the day after, or 11 July.
+            day="2023-06-24",
+            leans=((_CASSINI, 0, -0.1),),
+            # The sun at 09:35 UTC there.
+            shadows=((11.3344, 44.2591, -0.454, 0.337),),
+        ),
+    ),
+    # The map has its shadow too.
+    moved=((_CASSINI, -4.7, -2.6, 12),),
+    radomes=(
+        # As high as its shadow on the trees says.
+        Radome(_CASSINI, (11.334408, 44.259123), across=11.2, top=22, roof=16.5),
+    ),
+)
+
+# Its axis and how high its hinge is, as the IVS has them.
+_NOTO_DISH = _dishes("Noto", 2022, 0, (((14.989032, 36.876043), 32, 17.5, 270, 0),))
+
+NOTO_OBSERVATORY = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17745, 4833, 17750, 4837),
+    flights=(
+        Flight(
+            2022,
+            day="2022-07-24",
+            leans=(("Noto, foot 1", -0.03, 0.05),),
+            # The sun at 07:55 UTC there.
+            shadows=((14.989, 36.876, -0.985, 0.151),),
+        ),
+    ),
+    # The dish.
+    bare=("6c8aae7e-2be0-4b58-a524-281a6b66abbb",),
+    cones=_NOTO_DISH.cones,
+    models=_NOTO_DISH.models,
+    stood=_NOTO_DISH.stood,
+    unmapped_domes=_NOTO_DISH.feet,
+)
+
+_SERRA_91CM = "143c5a4b-dd91-47e4-bb46-885500d0cc9c"
+_SERRA_ROW = "66c691a2-31a8-4145-8a0e-dc0790d4a438"
+
+SERRA_LA_NAVE = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17744, 4758, 17749, 4763),
+    flights=(
+        Flight(
+            2022,
+            # Or 23 July.
+            day="2022-06-01",
+            leans=((_SERRA_91CM, 0, 0),),
+            # The sun at 10:15 UTC there.
+            shadows=((14.9732, 37.6925, -0.182, 0.273),),
+        ),
+    ),
+    # Three domes on one roof, a part for each.
+    traced=(
+        (
+            _SERRA_ROW,
+            (
+                (14.974383, 37.69315),
+                (14.974433, 37.693143),
+                (14.974491, 37.693149),
+                (14.974491, 37.693082),
+                (14.974433, 37.693081),
+                (14.974383, 37.693085),
+            ),
+        ),
+    ),
+    unmapped_buildings=(
+        (
+            "Serra La Nave, west part",
+            (
+                (14.974271, 37.693126),
+                (14.974319, 37.693172),
+                (14.974373, 37.693151),
+                (14.974383, 37.69315),
+                (14.974383, 37.693085),
+                (14.974343, 37.69309),
+            ),
+        ),
+        (
+            "Serra La Nave, east part",
+            (
+                (14.974491, 37.693149),
+                (14.974553, 37.693165),
+                (14.974598, 37.693107),
+                (14.974516, 37.693083),
+                (14.974491, 37.693082),
+            ),
+        ),
+    ),
+    # As high as their shadows say.
+    radomes=(
+        Radome(_SERRA_91CM, (14.973161, 37.692465), across=10.4, top=10.2, roof=5),
+        *(
+            Radome(part, place, across=5.8, top=7.6, roof=2.5, wall=2.2)
+            for part, place in (
+                ("Serra La Nave, west part", (14.97433, 37.693124)),
+                (_SERRA_ROW, (14.974436, 37.693103)),
+                ("Serra La Nave, east part", (14.974545, 37.693119)),
+            )
+        ),
+    ),
+)
+
+_MORAIS = "73fddd7e-c029-4d43-863d-922f91b5cba6"
+_ZEISS = "694b3912-1ff3-48fd-abd0-b8859aa9656e"
+_MARCON = "e4ea12ac-4528-4458-9797-4f3cf074e781"
+
+PINO_TORINESE = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17088, 4089, 17093, 4094),
+    flights=(
+        Flight(
+            2024,
+            # Of the days of the sheet, the one whose shadows are as long.
+            day="2024-09-10",
+            leans=((_MORAIS, 0, 0),),
+            # The sun at 09:00 UTC there.
+            shadows=((7.7651, 45.0413, -0.948, 0.816),),
+        ),
+    ),
+    # From the map to the photo.
+    moved=(
+        ("536c22e3-d436-4b88-8523-e9fb67c4493f", 1, -6),
+        ("cbcfe8e6-4ed4-4a10-b7ae-fa4e53ee3b1e", 0.5, -3),
+        (_MORAIS, 2.4, 1.3),
+        (_ZEISS, 0, -4.8),
+    ),
+    # As high as the shadows of the first two say. The third is like the second.
+    radomes=(
+        Radome(_MORAIS, (7.763448, 45.040671), across=13.4, top=8, roof=1.3),
+        Radome(_ZEISS, (7.765549, 45.041571), across=5.6, top=4.8, roof=2),
+        Radome(_MARCON, (7.764107, 45.040803), across=5.6, top=4.8, roof=2),
+    ),
+)
+
+_CAMPO_IMPERATORE = "7d809430-95b7-4598-bd9d-952c61d9bcab"
+
+CAMPO_IMPERATORE = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17615, 4326, 17620, 4330),
+    flights=(
+        Flight(
+            2022,
+            day="2022-06-21",
+            leans=((_CAMPO_IMPERATORE, 0, 0),),
+            # The sun at 08:15 UTC there.
+            shadows=((13.5579, 42.4442, -0.823, 0.208),),
+        ),
+    ),
+    # A part for each dome, where the photo has them.
+    traced=(
+        (
+            _CAMPO_IMPERATORE,
+            (
+                (13.557687, 42.44423),
+                (13.557636, 42.444216),
+                (13.557612, 42.444175),
+                (13.557636, 42.444136),
+                (13.557687, 42.444119),
+                (13.557811, 42.444134),
+                (13.557828, 42.444105),
+                (13.557923, 42.444112),
+                (13.557923, 42.444143),
+                (13.557944, 42.444143),
+                (13.557944, 42.44424),
+                (13.557815, 42.444233),
+            ),
+        ),
+    ),
+    unmapped_buildings=(
+        (
+            "Campo Imperatore, east part",
+            (
+                (13.557944, 42.444288),
+                (13.558179, 42.444302),
+                (13.558198, 42.444258),
+                (13.558208, 42.444146),
+                (13.557944, 42.444143),
+            ),
+        ),
+    ),
+    # As high as their shadows say.
+    radomes=(
+        Radome(_CAMPO_IMPERATORE, (13.557685, 42.44418), across=10.2, top=8.5, roof=5),
+        Radome(
+            "Campo Imperatore, east part",
+            (13.558137, 42.444206),
+            across=10.8,
+            top=11.4,
+            roof=6,
+        ),
+    ),
+)

@@ -3398,8 +3398,8 @@
   name: Sardinia Radio Telescope
   type: telescope
   qid: Q1161670
-  lat: 39.49278
-  lon: 9.245
+  lat: 39.49307
+  lon: 9.24515
   country: IT
   kind: radio
   light: [millimetre, radio]
@@ -3426,8 +3426,8 @@
     - slug: gavril-grueff-telescope
       name: Gavril Grueff Radio Telescope
       qid: Q30303376
-      lat: 44.5204
-      lon: 11.64684
+      lat: 44.52049
+      lon: 11.64693
       kind: radio
       aperture_m: 32
     - slug: northern-cross
@@ -3472,8 +3472,8 @@
     - slug: copernico-telescope
       name: Copernico Telescope
       qid: Q124247484
-      lat: 45.84861
-      lon: 11.56893
+      lat: 45.8486
+      lon: 11.569
       kind: optical
       mpc_code: "098"
       sources:
@@ -3492,8 +3492,8 @@
   name: Loiano Observatory
   type: observatory
   qid: Q114457269
-  lat: 44.25921
-  lon: 11.33409
+  lat: 44.25912
+  lon: 11.33441
   country: IT
   mpc_code: "598"
   mpc_sites: [Loiano]
@@ -3518,8 +3518,8 @@
   name: Serra La Nave Observatory
   type: observatory
   qid: Q114456367
-  lat: 37.6928
-  lon: 14.97549
+  lat: 37.69247
+  lon: 14.97317
   country: IT
   opened: 1966
   mpc_code: "559"
