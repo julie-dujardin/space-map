@@ -191,7 +191,7 @@ class TestWindows:
 
     def test_a_year_without_the_region_is_refused(self):
         file = io.BytesIO()
-        Image.new("RGBA", (16, 16)).save(file, "png")
+        Image.new("RGBA", (64, 64)).save(file, "png")
         client = _client(lambda _: httpx.Response(200, content=file.getvalue()))
         with pytest.raises(DownloadError, match="no PNOA of 2024"):
             aerial.reader(self.PHOTO, client, self.LA_PALMA)
@@ -199,7 +199,7 @@ class TestWindows:
     def test_a_failed_window_is_asked_for_at_another_address(self):
         """The cache of the host answers the first one with the same error."""
         file = io.BytesIO()
-        Image.new("RGBA", (16, 16), (9, 9, 9, 255)).save(file, "png")
+        Image.new("RGBA", (64, 64), (9, 9, 9, 255)).save(file, "png")
         asked = []
 
         def answer(request: httpx.Request) -> httpx.Response:
