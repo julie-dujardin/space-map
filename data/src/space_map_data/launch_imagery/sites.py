@@ -88,6 +88,7 @@ from .structures.config import (
     MCDONALD,
     MEUDON_OBSERVATORY,
     MITAKA,
+    MIZUSAWA,
     MONT_MEGANTIC,
     MONTSEC,
     MOREHEAD_21M,
@@ -2044,6 +2045,14 @@ _WITHOUT_PAD = (
         _gsi(2013, ("Q4",)),
         USUDA,
         host="nobeyama",
+    ),
+    ImagerySite(
+        "mizusawa",
+        "Mizusawa VLBI Observatory",
+        ((141.13261, 39.13347),),
+        _gsi(2024, ("Q3",)),
+        MIZUSAWA,
+        near_km=1.5,
     ),
 )
 

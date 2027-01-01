@@ -8732,7 +8732,9 @@ USUDA = Structures(
     bare=(
         # The dish.
         "720467eb-f08d-48db-b9a3-366532fd63bc",
-        # The dish of 54 m at Misasa and what is around it, newer than the photo.
+        # Newer than the photos, as the dish of 54 m at Misasa and what is around it.
+        "5df26ee0-7f54-457c-93e1-4a62d2efbb7b",
+        "9ec1f6aa-94a1-44cd-bc10-64ffe0b686d7",
         "9ffafc9f-3e5e-44aa-89f0-339cedc825e3",
         "1990404c-34d3-4e9c-ba20-e1449201b553",
         "1b262622-748b-4485-8d59-f482ec4fb0fb",
@@ -8741,6 +8743,7 @@ USUDA = Structures(
         "d09f6de6-54f5-4ec9-a865-a5ba8743922e",
         "e67c4423-6b8d-4654-824d-a5b0b6d93b6e",
     ),
+    moved=(("f9af4a1c-2fcf-4ee8-bb1b-04d9e15f38f7", -0.5, 6.5),),
     # DSN's 70 m antenna stands in for it.
     models=(Model(_DSN_70M, *_USUDA_64M, height=None, heading=0, scale=64 / 70),),
     stood=(
@@ -8748,7 +8751,53 @@ USUDA = Structures(
         Stood(2013, *_USUDA_64M, across=72, height=49),
         Stood(2022, *_USUDA_64M, across=67, height=49),
         # Its mount.
-        *(Stood(year, *_USUDA_64M, across=28, height=31) for year in (2013, 2022)),
+        *(
+            Stood(year, *_USUDA_64M, across=28, height=height)
+            for year in (2013, 2022)
+            for height in (15, 31)
+        ),
     ),
+    gsi=True,
+)
+
+_MIZUSAWA_DISHES = _dishes(
+    "Mizusawa",
+    2024,
+    0,
+    (
+        # VERA's, then the one of 10 m. Both look up.
+        ((141.132584, 39.133512), 20, 11, 0, 0),
+        ((141.132376, 39.133352), 10, 5.6, 0, 0),
+    ),
+)
+
+MIZUSAWA = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 29226, 4626, 29234, 4633),
+    flights=(
+        Flight(
+            2024,
+            # Nobody says the day: the shadows are as long as at the end of July, or in
+            # the middle of May.
+            day="2024-07-29",
+            # Of the rims of the dishes.
+            leans=(
+                ("Mizusawa, foot 1", -0.08, -0.19),
+                ("Mizusawa, foot 2", -0.08, -0.17),
+            ),
+            # The sun at 00:49 UTC there.
+            shadows=((141.1325, 39.1335, -0.527, 0.329),),
+        ),
+    ),
+    # The dishes.
+    bare=(
+        "0a921fef-9080-44ed-a521-5ab0dc339dfb",
+        "fa270c67-7412-4c8b-9f9a-d7b656e75a36",
+    ),
+    cones=_MIZUSAWA_DISHES.cones,
+    models=_MIZUSAWA_DISHES.models,
+    stood=_MIZUSAWA_DISHES.stood,
+    unmapped_domes=_MIZUSAWA_DISHES.feet,
     gsi=True,
 )
