@@ -173,8 +173,9 @@ _MERCATOR_EDGE = math.pi * 6_378_137
 
 # Seconds before a picture of a WMS is asked for again.
 _WMS_RETRY = 5
-# The level that says whether a year has some ground: its blocks have 16 pixels.
-_WMS_LEVEL = 8
+# The level that says whether a year has some ground: its blocks have 64 pixels. That of
+# Basilicata is empty at coarser ones.
+_WMS_LEVEL = 10
 # Pixels along a window: that of Spain fails at a whole block.
 _WMS_SIDE = 1024
 # How a PNG and a JPEG start.

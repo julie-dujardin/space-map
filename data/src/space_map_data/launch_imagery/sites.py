@@ -29,6 +29,7 @@ from .structures.config import (
     ANDERSON_MESA,
     APACHE_POINT,
     ARECIBO,
+    ASIAGO,
     AUSSAGUEL,
     AWARUA,
     BERGEDORF,
@@ -51,6 +52,7 @@ from .structures.config import (
     ESRANGE,
     ESTEC,
     FIGL,
+    FUCINO,
     GARCHING,
     GEO600,
     GODDARD_GEOPHYSICAL_OBSERVATORY,
@@ -93,6 +95,7 @@ from .structures.config import (
     MAHIA,
     MALLORCA_OBSERVATORY,
     MASSEYS,
+    MATERA_OBSERVATORY,
     MAUNA_LOA,
     MAUNAKEA,
     MCDONALD,
@@ -2434,6 +2437,15 @@ _WITHOUT_PAD = (
         near_km=1.5,
     ),
     ImagerySite(
+        "asiago",
+        "Asiago Astrophysical Observatory",
+        # The Galileo, then the Copernico on Cima Ekar.
+        ((11.5264, 45.8665), (11.569001, 45.848598)),
+        _agea(2024, ("Q3",)),
+        ASIAGO,
+        near_km=1.5,
+    ),
+    ImagerySite(
         "pino-torinese",
         "Turin Astrophysical Observatory",
         ((7.76513, 45.04129),),
@@ -2562,6 +2574,24 @@ _WITHOUT_PAD = (
         ((142.21662, 27.09182),),
         _gsi(2013, ("Q3",)),
         VERA_OGASAWARA,
+    ),
+    ImagerySite(
+        "fucino",
+        "Fucino Space Centre",
+        ((13.60172, 41.97825),),
+        _agea(2022, ("Q2",)),
+        FUCINO,
+        host="campo-imperatore",
+        near_km=1.5,
+    ),
+    ImagerySite(
+        "matera-observatory",
+        "Giuseppe Colombo Centre for Space Geodesy",
+        # The dish of 20 m.
+        ((16.704016, 40.649523),),
+        _BASILICATA_2013,
+        MATERA_OBSERVATORY,
+        near_km=0.75,
     ),
 )
 

@@ -9514,6 +9514,39 @@ SERRA_LA_NAVE = Structures(
     ),
 )
 
+_GALILEO_ASIAGO = "e6b2fa0a-1fa8-4714-abf7-8fc5aca54183"
+_COPERNICO = "ec4a0b2e-31c9-40b1-80a4-dd04ca957565"
+
+ASIAGO = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17430, 4014, 17439, 4020),
+    flights=(
+        Flight(
+            2024,
+            # Of the days of the sheet, the one whose shadows are as long.
+            day="2024-08-30",
+            leans=((_GALILEO_ASIAGO, 0, 0), (_COPERNICO, 0, 0)),
+            # The sun at 08:45 and 09:10 UTC there.
+            shadows=(
+                (11.5264, 45.8665, -0.913, 0.697),
+                (11.569, 45.8486, -0.73, 0.718),
+            ),
+        ),
+    ),
+    # As high as their shadows say.
+    radomes=(
+        Radome(_GALILEO_ASIAGO, (11.526412, 45.866492), across=15, top=17.7, roof=10.2),
+        Radome(_COPERNICO, (11.569007, 45.848587), across=15, top=20, roof=12.5),
+    ),
+    # From their shadows: the Schmidt telescope, and the wing of the Copernico.
+    by_eye=(
+        ("e70e9362-bff0-4c43-ac06-5c1b6efd124b", 12),
+        ("b64c20a6-c908-46d6-a8a6-40b9d5c6e65a", 5),
+    ),
+)
+
 _MORAIS = "73fddd7e-c029-4d43-863d-922f91b5cba6"
 _ZEISS = "694b3912-1ff3-48fd-abd0-b8859aa9656e"
 _MARCON = "e4ea12ac-4528-4458-9797-4f3cf074e781"
@@ -10138,4 +10171,80 @@ VERA_OGASAWARA = Structures(
     unmapped_domes=_OGASAWARA_DISH.feet,
     gsi=True,
     hilly=True,
+)
+
+# The largest, as high as their shadows say. Some fifty smaller ones are only in the
+# photo.
+_FUCINO_DISHES = _dishes(
+    "Fucino",
+    2022,
+    0,
+    (
+        ((13.598, 41.976642), 30, 15.5, 197, 54),
+        ((13.599473, 41.976461), 32, 16.6, 229, 65),
+        ((13.599723, 41.981701), 32, 16.6, 140, 53),
+        ((13.601228, 41.981719), 28, 18.7, 118, 71),
+        ((13.603074, 41.981026), 18.5, 9.4, 172, 50),
+        ((13.604023, 41.980517), 18.5, 9.8, 119, 74),
+        ((13.602602, 41.981659), 17.5, 8.9, 155, 53),
+        ((13.603082, 41.980518), 14.2, 7.2, 116, 75),
+    ),
+)
+
+FUCINO = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17619, 4368, 17624, 4373),
+    flights=(
+        Flight(
+            2022,
+            # Or the day before.
+            day="2022-06-20",
+            leans=(("Fucino, foot 2", 0, -0.2), ("Fucino, foot 6", 0, -0.2)),
+            # The sun at 07:35 UTC there.
+            shadows=((13.6, 41.978, -1.084, 0.109),),
+        ),
+    ),
+    # Dishes: those below, and three that are only in the photo.
+    bare=(
+        "aea8bb58-ed34-4024-a6ed-5bd165b1c950",
+        "9453dad2-e75a-4244-b06c-789bac83f7aa",
+        "ec8bcc68-6f0e-4c12-8246-c8d49029e6bd",
+        "e97a052c-c739-4bbd-850e-173669842a5a",
+        "48abb051-1e52-422f-b54b-c8a133059a1a",
+        "b1497aee-c589-48ec-9b48-e0f776eb1f5e",
+        "2d9de7c6-b08b-40ef-a60b-92551bd6532a",
+        "f4ee6930-d5fe-4687-bd5a-d5d7dc11881c",
+    ),
+    cones=_FUCINO_DISHES.cones,
+    models=_FUCINO_DISHES.models,
+    stood=_FUCINO_DISHES.stood,
+    unmapped_domes=_FUCINO_DISHES.feet,
+)
+
+# Its hinge as high as the IVS has it.
+_MATERA_DISH = _dishes("Matera", 2013, 0, (((16.704016, 40.649523), 20, 13.5, 0, 0),))
+
+MATERA_OBSERVATORY = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 17901, 4489, 17907, 4494),
+    flights=(
+        Flight(
+            2013,
+            # Flown from April to September: the grass is dry, and the shadow of the
+            # dish as long.
+            day="2013-07-20",
+            leans=(("Matera, foot 1", 0.61, 0.36),),
+            # The sun at 08:55 UTC there.
+            shadows=((16.704, 40.6495, -0.578, 0.305),),
+        ),
+    ),
+    # The dish.
+    bare=("290dc082-9a26-4800-9936-5a254b1d8dc7",),
+    cones=_MATERA_DISH.cones,
+    models=_MATERA_DISH.models,
+    stood=_MATERA_DISH.stood,
+    unmapped_domes=_MATERA_DISH.feet,
 )
