@@ -704,7 +704,7 @@ CLOUDS = {
     # Half a point for each square metre, and more where its strips overlap.
     "nls_laser": Product(
         _TM35,
-        rf"(?P<year>\d{{4}})_{_SQUARE}(?=\.laz$)",
+        rf"(?P<year>\d{{4}})_{_SQUARE}",
         partial(
             _finland,
             "laserkeilaus/2008_latest/2008_latest.dbf",
@@ -717,7 +717,7 @@ CLOUDS = {
     ),
     "ea_lidar": Product(
         _BRITISH,
-        rf"(?P<year>\d{{4}})_{_SQUARE}(?=\.zip$)",
+        rf"(?P<year>\d{{4}})_{_SQUARE}",
         partial(_england, "national_lidar_programme_point_cloud"),
         side=5000,
     ),

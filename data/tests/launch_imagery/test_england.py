@@ -42,6 +42,7 @@ def test_the_lidar_is_that_of_its_year():
     with httpx.Client(transport=httpx.MockTransport(answer)) as client:
         listed = lidar.listing(client, "ea_lidar-2021", [CHILBOLTON], nothing)
     assert listed["nodes"] == ["2021_87_27"]
+    assert lidar.nodes_over(listed, CHILBOLTON) == listed["nodes"]
     link = listed["links"]["2021_87_27"]
     assert link.startswith(f"{survey}/{points}/2021/1/SU3535#")
 

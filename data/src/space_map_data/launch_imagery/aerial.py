@@ -155,6 +155,7 @@ _WEB_SIDE = 256
 _ACT = f"https://tiles.arcgis.com/tiles/E5n4f1VY84i0xSjy/arcgis/rest/services/{ACT}"
 _ACT_LEVEL, _ACT_METRES, _ACT_SIDE = 12, 611.4962262813797 / 2**12, 512
 _ACT_WEST, _ACT_NORTH = 657_000, 6_113_000
+# It shows the newest photo and does not say its year: that of a site is read by hand.
 _NSW = "https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery"
 _TASMANIA = "https://services.thelist.tas.gov.au/arcgis/rest/services/Basemaps"
 # Seconds between two tiles of theirs.

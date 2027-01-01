@@ -79,6 +79,7 @@ def test_the_lidar_has_a_file_for_a_quarter_of_a_sheet():
     with _mirror({f"{folder}/2008_latest.dbf": index}) as client:
         listed = lidar.listing(client, "nls_laser-2008", [ground], nothing)
     assert listed["nodes"] == ["2008_117_2227"]
+    assert lidar.nodes_over(listed, ground) == listed["nodes"]
     assert listed["links"]["2008_117_2227"].partition("#")[0].endswith(files[0])
 
 
