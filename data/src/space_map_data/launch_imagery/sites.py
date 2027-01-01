@@ -46,7 +46,6 @@ from .structures.config import (
     EISCAT_KIRUNA,
     ESOC,
     ESRANGE,
-    ESTEC,
     FIGL,
     GARCHING,
     GEO600,
@@ -1816,13 +1815,6 @@ _WITHOUT_PAD = (
         _ortho_hr(2025, ("Q1",)),
         LOFAR,
         host="westerbork",
-    ),
-    ImagerySite(
-        "estec",
-        "ESTEC",
-        ((4.4196, 52.2191),),
-        _ortho_hr(2025, ("Q1",)),
-        ESTEC,
     ),
     ImagerySite(
         "redu",
