@@ -65,11 +65,12 @@ export interface SiteGround {
 	minLevel: number;
 }
 
-/** The ground of a patch with meshes. Undefined where the heights have no patch. */
+/** The ground of a patch with meshes. Where the heights have no patch, the meshes
+ *  stand on the finest level of the pyramid. */
 export function siteGround(
 	{ max_level, patches }: { max_level: number; patches?: readonly PatchRange[] },
 	site: PatchRange
-): SiteGround | undefined {
+): SiteGround {
 	const chart = patchChart(site);
 	const columns = chartColumns(chart, site.max_level);
 	const rows = chartRows(chart, site.max_level);
@@ -80,7 +81,6 @@ export function siteGround(
 	const ground = patches?.find(
 		(patch) => !patchAwayRad({ ...patch, rows: undefined }, chart, x, y)
 	);
-	if (!ground) return undefined;
 
 	const turn = 2 * Math.PI;
 	const angles = (atX: number, atY: number) => {
@@ -106,7 +106,7 @@ export function siteGround(
 	return {
 		theta: [Math.min(...thetas), Math.max(...thetas)],
 		phi: hasPole ? [0, turn] : [Math.min(...phis), Math.max(...phis)],
-		minLevel: ground.min_level ?? max_level + 1
+		minLevel: ground ? (ground.min_level ?? max_level + 1) : max_level
 	};
 }
 
@@ -213,10 +213,10 @@ const SITE_REACH = 13;
 
 /** Levels past that of its cells that a vertex under meshes reads: a pixel as
  *  wide as a cell is a mean that cuts off summits. */
-const SITE_SHARPER = 2;
+export const SITE_SHARPER = 2;
 
 /** Of the coarse rows and columns beyond every band, how many a grid with a site
- *  keeps: one in this. They are behind the horizon. */
+ *  keeps: one in this, where the bands reach the horizon. */
 const SITE_SPARSE = 4;
 
 /** With more vertices than this the fine cells of a site reach less far: a very
@@ -307,6 +307,8 @@ export function planNestedGrid(
 	let radius = 0;
 	// What the radius is where the finest band is no wider than the others.
 	let plain = 0;
+	// Whether the bands of the columns go as far as the horizon.
+	let columnsReach = true;
 	for (let exponent = stepLevel; radius < reach; exponent++) {
 		const step = pixel * 2 ** exponent;
 		if (step >= rowStep) break;
@@ -324,7 +326,10 @@ export function planNestedGrid(
 		const fit = Math.ceil(Math.log2((half * (plain / radius)) / (2 * bandCells) / pixel) - 1e-9);
 		const columnExponent = Math.max(exponent + widen, fit);
 		const columnWidth = pixel * 2 ** columnExponent;
-		if (columnWidth >= columnStep) continue;
+		if (columnWidth >= columnStep) {
+			columnsReach = false;
+			continue;
+		}
 		columnBands.push({
 			intervals: arcIntervals(centrePhi, half),
 			step: columnWidth,
@@ -332,9 +337,10 @@ export function planNestedGrid(
 		});
 	}
 
+	const rowsReach = radius >= reach;
 	const finish = (rows: Band[], columns: Band[], sparse: number) => ({
-		rows: mergeBands(Math.PI, rows, rowStep, sparse),
-		columns: mergeBands(2 * Math.PI, columns, columnStep, sparse),
+		rows: mergeBands(Math.PI, rows, rowStep, rowsReach ? sparse : 1),
+		columns: mergeBands(2 * Math.PI, columns, columnStep, rowsReach && columnsReach ? sparse : 1),
 		stepLevel,
 		innerRadius: inner * pixel * 2 ** stepLevel
 	});

@@ -324,7 +324,7 @@ describe('siteGround', () => {
 		['north', 72, 90]
 	] as const)('has every point of a site on the %s cap at %d, %d', (cap, lat, lon) => {
 		const site = patchAt(cap, 14, lat, lon);
-		const ground = siteGround({ max_level: 8, patches: [patchAt(cap, 12, lat, lon)] }, site)!;
+		const ground = siteGround({ max_level: 8, patches: [patchAt(cap, 12, lat, lon)] }, site);
 		const count = 2 ** 13;
 		const [thetas, phis]: number[][] = [[], []];
 		for (let i = 0; i <= 12; i++) {
@@ -350,14 +350,14 @@ describe('siteGround', () => {
 
 	it('goes all the way round where a site has the pole', () => {
 		const site = patchAt('south', 14, -90, 0);
-		const { theta, phi } = siteGround({ max_level: 8, patches: [site] }, site)!;
+		const { theta, phi } = siteGround({ max_level: 8, patches: [site] }, site);
 		expect(theta[1]).toBeCloseTo(Math.PI, 12);
 		expect(phi).toEqual([0, 2 * Math.PI]);
 	});
 
 	it('is the rectangle of the tiles on the map', () => {
 		const site: PatchRange = { max_level: 12, x: [100, 103], y: [900, 901] };
-		const { theta, phi } = siteGround({ max_level: 8, patches: [site] }, site)!;
+		const { theta, phi } = siteGround({ max_level: 8, patches: [site] }, site);
 		const tile = Math.PI / 2 ** 12;
 		for (const [is, tiles] of [
 			[theta[0], 900],
@@ -376,15 +376,38 @@ describe('siteGround', () => {
 			{ ...site, cap: undefined },
 			{ ...site, cap: 'south' }
 		];
-		expect(siteGround({ max_level: 8, patches }, site)).toBeUndefined();
+		expect(siteGround({ max_level: 8, patches }, site).minLevel).toBe(8);
 		const own = { ...site, min_level: 10 };
-		expect(siteGround({ max_level: 8, patches: [...patches, own] }, site)?.minLevel).toBe(10);
+		expect(siteGround({ max_level: 8, patches: [...patches, own] }, site).minLevel).toBe(10);
+	});
+
+	it('keeps the horizon round high over a site near a pole', () => {
+		const site = patchAt('north', 12, 67.9, 21.1);
+		const ground = siteGround({ max_level: 8, patches: [site] }, site);
+		const altitude = 200 / 6371;
+		const step = nestedStepLevel(altitude, 12, 16, undefined, 4);
+		const widest = (under?: typeof ground) => {
+			const { at } = planNestedGrid(
+				ground.theta[0],
+				ground.phi[0],
+				altitude,
+				0.0014,
+				12,
+				16,
+				step,
+				4,
+				under,
+				altitude
+			).columns;
+			return Math.max(...at.slice(1).map((phi, i) => phi - at[i]));
+		};
+		expect(widest(ground)).toBeCloseTo(widest(), 10);
 	});
 
 	it('gives fine cells and heights on both sides of the seam', () => {
 		const metre = 1 / 6.371e6;
 		const site = patchAt('north', 12, 68, 180);
-		const ground = siteGround({ max_level: 8, patches: [site] }, site)!;
+		const ground = siteGround({ max_level: 8, patches: [site] }, site);
 		for (const phi of [1e-5, 2 * Math.PI - 1e-5]) {
 			const theta = 22 * RAD + 1500 * metre;
 			const step = nestedStepLevel(2 * metre, 12, 16, undefined, 4);

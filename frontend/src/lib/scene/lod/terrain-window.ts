@@ -15,15 +15,16 @@ import { buildTerrainGrid } from '#lib/scene/relief/client.ts';
 import { currentGraphics } from '#lib/scene/graphics.ts';
 import { effectiveRadiusKm } from '#lib/types/objects.ts';
 import type { BodyObjects, TilePatch, TilesBlock } from '#lib/scene/types.ts';
-import { gridChart } from '#lib/scene/relief/grid-heights.ts';
 import { groundRadius } from './ground-in-view';
-import { chartPoint, deepestLevel } from './tile-window';
+import { MAP, NORTH, SOUTH, chartPoint, deepestLevel } from './tile-window';
 import {
 	BASE_WIDTH_PX,
 	COARSE_SEGS,
 	type GridArrays,
 	MARGIN,
 	SIN_FLOOR,
+	SITE_SHARPER,
+	type SiteGround,
 	buildGridArrays,
 	nestedStepLevel,
 	planNestedGrid,
@@ -146,6 +147,9 @@ interface TiledState {
 	failures: number;
 	/** The worker could not build this body's grid; the shader displaces instead. */
 	dead: boolean;
+	/** The site whose meshes are on the body, and the ground under them. */
+	site?: TilePatch;
+	ground?: SiteGround;
 }
 
 const tiledStates = new WeakMap<BodyObjects, TiledState>();
@@ -172,13 +176,26 @@ function heightTilesOf(bo: BodyObjects): TilesBlock | undefined {
  * The finest level a grid around the map point `(theta, phi)` takes its
  * heights from: the pyramid's own, or a level of a patch there, as far as
  * the floats of a vertex on a sphere of `radius` still tell two cells apart.
+ * The patch can be on the map or on the cap: a vertex beside the camera can
+ * read the other chart. The meshes of a `site` with no patch need cells that
+ * are finer than the pyramid.
  */
-function gridLevel(tiles: TilesBlock, theta: number, phi: number, radius: number): number {
+function gridLevel(
+	tiles: TilesBlock,
+	theta: number,
+	phi: number,
+	radius: number,
+	site: SiteGround | undefined
+): number {
 	const y = Math.cos(theta);
-	const chart = gridChart(tiles.max_level, y);
 	const dir = [-Math.cos(phi) * Math.sin(theta), y, Math.sin(phi) * Math.sin(theta)] as const;
-	const point = chartPoint(chart, ...dir);
-	const deepest = deepestLevel(tiles.max_level, tiles.patches, chart, point.x, point.y);
+	const bare = site && site.minLevel <= tiles.max_level;
+	let deepest = tiles.max_level + (bare ? SITE_SHARPER : 0);
+	for (const chart of [MAP, y > 0 ? NORTH : SOUTH] as const) {
+		const { x, y: down } = chartPoint(chart, ...dir);
+		const level = deepestLevel(tiles.max_level, tiles.patches, chart, x, down);
+		deepest = Math.max(deepest, level);
+	}
 	if (deepest === tiles.max_level) return deepest;
 	const floatStep = 2 ** (Math.floor(Math.log2(radius)) - 23);
 	const cells = (2 * Math.PI * radius) / (CELL_FLOAT_STEPS * floatStep);
@@ -245,13 +262,17 @@ function updateTiledWindow(
 	const meta = bo.displacementMeta;
 	if (!meta) return !!held;
 	const radiusKm = effectiveRadiusKm(bo.body.data);
-	const finest = gridLevel(tiles, centerTheta, centerPhi, kmToScene(radiusKm));
+	const site = bo.structures?.patch;
+	if (state.site !== site) {
+		state.site = site;
+		state.ground = site && siteGround(tiles, site);
+	}
+	const finest = gridLevel(tiles, centerTheta, centerPhi, kmToScene(radiusKm), state.ground);
 	const texWidth = BASE_WIDTH_PX * 2 ** finest;
 	const cells = currentGraphics().terrainCells;
 	const deep = finest - tiles.max_level;
 	const bandCells = deep ? Math.min(cells, DEEP_BAND_CELLS) : cells;
 	// A level of another finest level counts other pixels.
-	const site = bo.structures?.patch;
 	const same = held?.texWidth === texWidth && held.bandCells === bandCells && held.site === site;
 	const kept = same ? held.stepLevel : undefined;
 	const stepLevel = nestedStepLevel(clearance, finest, bandCells, kept, deep);
@@ -276,7 +297,7 @@ function updateTiledWindow(
 		bandCells,
 		stepLevel,
 		deep,
-		site && siteGround(tiles, site),
+		state.ground,
 		clearance
 	);
 	const thetas = grid.rows.at;
