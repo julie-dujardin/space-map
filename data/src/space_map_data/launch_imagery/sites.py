@@ -64,6 +64,7 @@ from .structures.config import (
     JHU_APL,
     JUNGFRAUJOCH,
     KIRUNA_STATION,
+    KISO,
     KITT_PEAK,
     KLET,
     KOKEE_PARK,
@@ -98,8 +99,10 @@ from .structures.config import (
     NANCAY,
     NICE_OBSERVATORY,
     NISHI_HARIMA,
+    NOBEYAMA,
     NOEMA,
     OAK_RIDGE,
+    OKAYAMA,
     ONDREJOV,
     ONSALA,
     PALOMAR,
@@ -128,6 +131,7 @@ from .structures.config import (
     URANIBORG,
     USNO_FLAGSTAFF,
     USNO_WASHINGTON,
+    USUDA,
     VIENNA_OBSERVATORY,
     VILLAFRANCA,
     VIRGO,
@@ -2003,6 +2007,43 @@ _WITHOUT_PAD = (
         _tuscany(2024, ("Q4",)),
         VIRGO,
         near_km=1.2,
+    ),
+    ImagerySite(
+        "nobeyama",
+        "Nobeyama Radio Observatory",
+        (
+            (138.47175, 35.94149),
+            (138.472516, 35.944509),  # the 45 m dish
+            (138.47387, 35.9421),  # the middle of the radioheliograph
+        ),
+        _gsi(2022, ("Q4",)),
+        NOBEYAMA,
+    ),
+    ImagerySite(
+        "okayama-observatory",
+        "Okayama Astrophysical Observatory",
+        (
+            (133.59388, 34.57715),  # 1.88 m
+            (133.596706, 34.57689),  # Seimei
+        ),
+        _gsi(2022, ("Q4",)),
+        OKAYAMA,
+    ),
+    ImagerySite(
+        "kiso",
+        "Kiso Observatory",
+        ((137.62542, 35.79722),),
+        _gsi(2020, ("Q2",)),
+        KISO,
+    ),
+    ImagerySite(
+        "usuda",
+        "Usuda Deep Space Center and Misasa Deep Space Station",
+        # So near each other that their photos would share tiles.
+        ((138.362756, 36.132416), (138.35213, 36.14098)),
+        _gsi(2013, ("Q4",)),
+        USUDA,
+        host="nobeyama",
     ),
 )
 

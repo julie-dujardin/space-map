@@ -5561,8 +5561,8 @@
   name: Usuda Deep Space Center
   type: ground-station
   qid: Q7902244
-  lat: 36.1331
-  lon: 138.362
+  lat: 36.13242
+  lon: 138.36276
   country: JP
   mpc_code: "308"
   sources:

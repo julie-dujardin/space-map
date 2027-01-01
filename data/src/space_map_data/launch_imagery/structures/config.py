@@ -8540,3 +8540,215 @@ VIRGO = Structures(
         ),
     ),
 )
+
+_NOBEYAMA_45M = (138.472516, 35.944509), 45, 22.8, 188, 64
+# The array of 10 m dishes, parked together.
+_NOBEYAMA_10M = (
+    (138.470043, 35.941756),
+    (138.470264, 35.941756),
+    (138.470411, 35.941755),
+    (138.47093, 35.941755),
+    (138.470231, 35.941986),
+    (138.470559, 35.942338),
+)
+_NOBEYAMA_DISHES = _dishes(
+    "Nobeyama",
+    2022,
+    0,
+    (
+        _NOBEYAMA_45M,
+        *((place, 10, 7.5, 150, 46) for place in _NOBEYAMA_10M[:-1]),
+        (_NOBEYAMA_10M[-1], 10, 7.5, 150, 58),
+    ),
+)
+
+NOBEYAMA = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 28983, 4916, 28992, 4923),
+    flights=(
+        Flight(
+            2022,
+            # Nobody says the day: golden larches, and the shadow of the large dish.
+            day="2022-11-02",
+            leans=(
+                ("Control Room", 0.08, 0.05),
+                ("e5b738b0-ca0d-4e59-9654-7fbe2c8b062d", 0.08, 0.05),
+            ),
+            # The sun at 02:18 UTC there.
+            shadows=((138.4715, 35.943, -0.02, 1.2),),
+        ),
+    ),
+    # The dish of 45 m.
+    bare=("e1e9efaa-9774-4a55-9c66-5cf94d404935",),
+    # The map has the whole campus beside the photo.
+    moved=tuple(
+        (building, -5.5, 4)
+        for building in (
+            "9f8d019d-1b8c-45ea-90c7-aa82ce89d651",
+            "48d80f6d-d39e-496a-8864-c4874fdad8c2",
+            "e5b738b0-ca0d-4e59-9654-7fbe2c8b062d",
+            "9f452d5a-3fb2-4164-9856-c7e80b4d8959",
+            "11f3740f-1174-493a-af80-10d73fdb2a47",
+            "71c2a200-cd59-4052-b670-b9b0a56721a2",
+            "7b06cc43-cd08-4944-bfe9-f01bb0fdc88c",
+            "ea4f82bd-6736-4928-a2c0-12c97c3e8aa8",
+            "e3b1fb0b-64e9-431c-8f50-9ef9b960c207",
+            "23a9aad2-177d-4550-b5da-595b8cf388fc",
+        )
+    ),
+    cones=_NOBEYAMA_DISHES.cones,
+    models=_NOBEYAMA_DISHES.models,
+    stood=_NOBEYAMA_DISHES.stood,
+    unmapped_domes=_NOBEYAMA_DISHES.feet,
+    gsi=True,
+)
+
+OKAYAMA = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 28540, 5041, 28548, 5048),
+    flights=(
+        Flight(
+            2022,
+            # Nobody says the day: bare trees, a few red leaves, and the shadows.
+            day="2022-12-05",
+            leans=(
+                ("b0cf46b9-0ef4-4cc2-8bde-1b3f1391123c", 0.03, -0.1),
+                ("13d586c6-dd06-419c-b2fc-e0882146eae7", 0.15, 0),
+            ),
+            # The sun at 03:20 UTC there.
+            shadows=((133.5945, 34.5766, 0.17, 1.55),),
+        ),
+    ),
+    moved=(
+        ("d30e597b-5132-42c2-a429-ee3aeec2ac14", 0.7, -1),
+        ("da5eb9f9-983d-419e-b2a8-3741e59d2139", 1, -1.6),
+        ("13d586c6-dd06-419c-b2fc-e0882146eae7", 2, 0),
+    ),
+    # Their heights are from their shadows.
+    radomes=(
+        # The telescope of 1.88 m. Its dome is 20 m across, as published.
+        Radome(
+            "b0cf46b9-0ef4-4cc2-8bde-1b3f1391123c",
+            (133.59388, 34.57715),
+            across=20,
+            top=22,
+            roof=11,
+            wall=1,
+        ),
+        # Seimei. The shadow ends in the wood: its height can be some metres off.
+        Radome(
+            "13d586c6-dd06-419c-b2fc-e0882146eae7",
+            (133.596706, 34.57689),
+            across=15.4,
+            top=16,
+            roof=8,
+            wall=0.3,
+        ),
+        Radome(
+            "d30e597b-5132-42c2-a429-ee3aeec2ac14",
+            (133.593658, 34.576263),
+            across=8.6,
+            top=10.2,
+            roof=5,
+            wall=0.9,
+        ),
+        Radome(
+            "da5eb9f9-983d-419e-b2a8-3741e59d2139",
+            (133.593507, 34.574831),
+            across=10,
+            top=10,
+            roof=3.7,
+            wall=1.3,
+        ),
+    ),
+    gsi=True,
+)
+
+KISO = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 28906, 4930, 28915, 4937),
+    flights=(
+        Flight(
+            2020,
+            # Nobody says the day: fresh leaves, and the shadow of the dome.
+            day="2020-05-10",
+            leans=(("83e3b383-e7bc-4ea4-9987-e379f3dab212", -0.15, 0.03),),
+            # The sun at 06:10 UTC there.
+            shadows=((137.6254, 35.7972, 1.114, 0.157),),
+        ),
+    ),
+    radomes=(
+        # The Schmidt telescope: as wide as high, as published, and by its shadow.
+        Radome(
+            "83e3b383-e7bc-4ea4-9987-e379f3dab212",
+            (137.625417, 35.797228),
+            across=16.2,
+            top=16.2,
+            roof=7,
+            wall=1,
+        ),
+    ),
+    gsi=True,
+)
+
+_USUDA_64M = 138.362756, 36.132416
+
+USUDA = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 28973, 4898, 28982, 4906),
+    flights=(
+        Flight(
+            2013,
+            # Nobody says the days: the shadows of the dish, which looks up in both.
+            day="2013-10-29",
+            # A seam goes through the dish, so the offices lean another way.
+            leans=(
+                ("直径64mパラボラアンテナ", -0.29, -0.25),
+                ("24429296-62cd-4cb9-8742-48a66bd7ca2f", 0.2, 0.05),
+            ),
+            # The sun at 04:25 UTC there.
+            shadows=((138.3627, 36.1324, 0.87, 1.23),),
+        ),
+        # It ends 300 m north of the dish.
+        Flight(
+            2022,
+            day="2022-11-10",
+            leans=(
+                ("直径64mパラボラアンテナ", 0.11, 0.02),
+                ("24429296-62cd-4cb9-8742-48a66bd7ca2f", 0, 0.15),
+            ),
+            # The sun at 01:45 UTC there.
+            shadows=((138.3627, 36.1324, -0.36, 1.44),),
+        ),
+    ),
+    bare=(
+        # The dish.
+        "720467eb-f08d-48db-b9a3-366532fd63bc",
+        # The dish of 54 m at Misasa and what is around it, newer than the photo.
+        "9ffafc9f-3e5e-44aa-89f0-339cedc825e3",
+        "1990404c-34d3-4e9c-ba20-e1449201b553",
+        "1b262622-748b-4485-8d59-f482ec4fb0fb",
+        "44a56201-b2ad-43a6-9eaf-2f2ecb04b00d",
+        "4ae1a970-27bc-428d-a490-dc8dacfff9ec",
+        "d09f6de6-54f5-4ec9-a865-a5ba8743922e",
+        "e67c4423-6b8d-4654-824d-a5b0b6d93b6e",
+    ),
+    # DSN's 70 m antenna stands in for it.
+    models=(Model(_DSN_70M, *_USUDA_64M, height=None, heading=0, scale=64 / 70),),
+    stood=(
+        # The seam makes it wider in the first photo.
+        Stood(2013, *_USUDA_64M, across=72, height=49),
+        Stood(2022, *_USUDA_64M, across=67, height=49),
+        # Its mount.
+        *(Stood(year, *_USUDA_64M, across=28, height=31) for year in (2013, 2022)),
+    ),
+    gsi=True,
+)
