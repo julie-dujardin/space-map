@@ -193,6 +193,7 @@ _PAD_ERROR_DEG = 0.01
 LINZ = "hawkes-bay", "mackenzie", "auckland", "invercargill"
 GSI, ACT = "nendophoto", "ACT_Aerial_Imagery_202512"
 NSW, TASMANIA = "nsw-imagery", "thelist-aerialphoto"
+HOBART = "GreaterHobartLiDAR2013-RGB"
 NAIP_HAWAII = "HI_NAIP_2021_9668"
 # The part of the survey of the coasts that has the south of Texas.
 NGS = "GC2601a"
@@ -262,11 +263,10 @@ class Photo:
             return self.year >= _SWISS_INFRARED
         if self.collection == MAARUUM:
             return self.year <= _ESTONIAN_INFRARED
-        spain, australia = (PNOA, PNOA_NEWEST), (ACT, NSW, TASMANIA)
+        spain, australia = (PNOA, PNOA_NEWEST), (ACT, NSW, TASMANIA, HOBART)
         north = NLS, GNWT, "ea-rgb"
         central = ESTRIE, BAVARIA, HESSE, CUZK, *BEV
         others = (GSI, NGS, *central, *spain, *australia, *north)
-
         return self.collection not in others
 
     @property
@@ -831,6 +831,21 @@ _ACT_2025 = Photo(
     # The words that the ACT asks for, with the holders that its licence names.
     attribution="Imagery: “ACT Aerial Imagery 202512” from ACTmapi ©Australian "
     "Capital Territory and Aerometrex. Edited by Space Map.",
+)
+
+
+_HOBART_2013 = Photo(
+    collection=HOBART,
+    year=2013,
+    level=16,
+    metres=0.2,
+    seasons=("Q1",),
+    source="https://thredds.nci.org.au/thredds/catalog/rr1/Elevation/http/"
+    "Tasmania_LIDAR_2013/catalog.html",
+    organisation="Geoscience Australia",
+    license="CC BY 4.0",
+    attribution="Imagery of 2013: © Commonwealth of Australia (Geoscience Australia) "
+    "2014, CC BY 4.0. Edited by Space Map.",
 )
 
 

@@ -25,6 +25,7 @@
 - Quebec has a WMS with those that Géomont made of the Estrie, without.
 - The Australian Capital Territory has tiles on the grid of its zone, without near
   infrared. New South Wales and Tasmania have those of a web map, without it too.
+- Geoscience Australia has files of a square kilometre around Hobart, without it.
 - Portugal has a WMS for each year, with the near infrared in a layer of its own.
 - Tuscany has files of 3 km in zip archives, with near infrared.
 - Estonia has files of 5 km in zip archives, and others with the near infrared.
@@ -690,7 +691,7 @@ def _cut(client: httpx.Client, link: str, photo: Photo, tile: Box) -> io.BytesIO
             source.colorinterp,
             crs=source.crs,
             transform=source.window_transform(window),
-            nodata=source.nodata,
+            nodata=None if PHOTOS[photo.collection].white else source.nodata,
         )
     return io.BytesIO(content)
 

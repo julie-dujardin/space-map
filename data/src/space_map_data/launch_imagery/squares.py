@@ -1,9 +1,9 @@
 """Photos and point clouds in files of a square, most of a kilometre: those of
 swisstopo, of the states of Germany, of the Netherlands, of Estonia, of Latvia, of
-Finland, of Sweden, of Denmark, of Czechia, of Canada and of the Australian Capital
-Territory, and squares of the height models of Canada, Austria, France, Denmark, Czechia, Andalusia,
-Catalonia and some states of Germany. Each of those states has a host of its own: one
-more is an entry in ``PHOTOS`` and one in ``CLOUDS``."""
+Finland, of Sweden, of Denmark, of Czechia, of Canada, of the Australian Capital
+Territory and of Hobart, and squares of the height models of Canada, Austria, France,
+Denmark, Czechia, Andalusia, Catalonia and some states of Germany. Each of those states
+has a host of its own: one more is an entry in ``PHOTOS`` and one in ``CLOUDS``."""
 
 import json
 import re
@@ -25,6 +25,7 @@ from .sites import (
     GEODANMARK,
     HAMBURG,
     HESSE,
+    HOBART,
     LANTMATERIET,
     LGIA,
     LOWER_SAXONY,
@@ -84,6 +85,8 @@ _FUNET = "https://www.nic.funet.fi/index/geodata/mml"
 _EA = "https://environment.data.gov.uk/tiles/collections/survey/search"
 _LANTMATERIET = "https://api.lantmateriet.se/stac-{}/v1/search"
 _DATAFORDELER = "https://api.datafordeler.dk/FileDownloads"
+# The lidar of Geoscience Australia around Hobart, and the photo of its flights.
+_HOBART = "rr1/Elevation/http/Tasmania_LIDAR_2013/GreaterHobartLiDAR_2013/z55"
 _CUZK = "https://openzu.cuzk.gov.cz/opendata"
 # What the ČÚZK says of its products, a layer for each.
 _CUZK_INDEX = "https://ags.cuzk.gov.cz/arcgis/rest/services/Metadata/MapServer"
@@ -131,6 +134,8 @@ class Product:
     # nothing of a file without compression, and would fetch each part many times. It
     # does not get a login either.
     cut: bool = False
+    # Whether it says that white is no data, which its white dishes are not.
+    white: bool = False
     # Whether the numbers of a name are of its corner to the north-west.
     top: bool = False
     # Classes of the points: the ground, and what is noise or what a survey took back.
@@ -456,6 +461,13 @@ def _danish(dataset: str, client: httpx.Client, bounds: Bounds) -> Iterator[str]
         page, pages = page + 1, found["paginationMetadata"]["totalPages"]
 
 
+def _nci(folder: str, client: httpx.Client, _bounds: Bounds) -> Iterator[str]:
+    """The files of a folder of the NCI, all of them."""
+    page = fetched(client, f"{act.THREDDS}/catalog/{folder}/catalog.xml").decode()
+    for name in re.findall(r'name="([\w-]+\.(?:las|tif))"', page):
+        yield f"{act.THREDDS}/fileServer/{folder}/{name}"
+
+
 def _by_hand(_client: httpx.Client, _bounds: Bounds) -> Iterator[str]:
     """None: a captcha guards the files, or GDAL cannot read them."""
     raise DownloadError("a site has to say which files a person saved")
@@ -480,11 +492,13 @@ _LAMBERT_93, _REUNION = "EPSG:2154", "EPSG:2975"
 _CANARIES = "EPSG:4083"
 _EST97, _SHEET = "EPSG:3301", 5000
 _LKS92 = "EPSG:3059"
+_MGA_55 = "EPSG:28355"
 _SWEREF = "EPSG:3006"
 _TM35, _NLS_START = "EPSG:3067", 2000
 _BRITISH = "EPSG:27700"
 _SQUARE = r"(?P<east>\d+)[-_](?P<north>\d+)"
 _PLACE = re.compile(rf"((?<=_32_)(?=.*\.tif$)|(?<=_1km_)){_SQUARE}").search
+_HOBART_SQUARE = r"_(?P<east>\d{3})(?P<north>\d{4})_55_0001_0001"
 _AHN_SQUARE = r"C_(?P<east>\d+)000_(?P<north>\d+)000"
 PHOTOS = {
     SWISSIMAGE: Product(
@@ -580,6 +594,13 @@ PHOTOS = {
         r"(?P<year>\d{4})_1km_(?P<north>\d+)_(?P<east>\d+)\.tif",
         partial(_danish, "GeoDKO12,5cm"),
     ),
+    HOBART: Product(
+        _MGA_55,
+        rf"GreaterHobartLiDAR2013-RGB-0_2{_HOBART_SQUARE}",
+        partial(_nci, f"{_HOBART}/Imagery/Tiles_GeoTiff"),
+        cut=True,
+        white=True,
+    ),
     **{
         name: Product(
             _SWEREF,
@@ -597,6 +618,7 @@ PHOTOS = {
     },
 }
 HRDEM, BEV_ALS = "hrdem_GrandMtl", "bev_als"
+GREATER_HOBART = "GreaterHobartLiDAR2013"
 REDIAM, ICGC = "rediam_2020", "icgc_2021_2023"
 # The LiDAR HD of the mainland of France, and of La Réunion.
 LIDAR_HD, LIDAR_HD_REUNION = "LHD_FXX", "LHD_REU"
@@ -716,9 +738,16 @@ CLOUDS = {
     act.DATASET: Product(
         act.CRS_1994,
         r"ACT2015_[48]ppm-C3-AHD_(?P<east>\d{3})(?P<north>\d{4})_55_0002_0002",
-        act.links,
+        partial(_nci, act.FOLDER),
         side=2000,
         step=2,
+    ),
+    GREATER_HOBART: Product(
+        _MGA_55,
+        rf"GreaterHobartLiDAR2013-C2-MSL{_HOBART_SQUARE}",
+        partial(_nci, f"{_HOBART}/LAS/Classified_Tiles/Orthometric"),
+        # Without compression.
+        bare=True,
     ),
     "GTA_2023": Product(
         _CSRS_17,

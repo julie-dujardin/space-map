@@ -4,7 +4,15 @@ from collections import defaultdict
 
 from .. import sheets
 from ..sites import ImagerySite, Photo
-from ..squares import BEV_ALS, HRDEM, ICGC, LIDAR_HD, LIDAR_HD_REUNION, REDIAM
+from ..squares import (
+    BEV_ALS,
+    GREATER_HOBART,
+    HRDEM,
+    ICGC,
+    LIDAR_HD,
+    LIDAR_HD_REUNION,
+    REDIAM,
+)
 from . import act, bdtopo, gsi, prints
 from .config import Structures
 from .files import StructureFiles
@@ -84,6 +92,14 @@ _LIDARS = {
         "CC BY 4.0",
         "made from “ACT Elevation Acquisition 2015” ©Australian Capital Territory, "
         "through the NCI.",
+    ),
+    GREATER_HOBART: _lidar(
+        "Geoscience Australia",
+        "https://thredds.nci.org.au/thredds/catalog/rr1/Elevation/http/"
+        "Tasmania_LIDAR_2013/catalog.html",
+        "CC BY 4.0",
+        "made from the lidar of Greater Hobart 2013, © Commonwealth of Australia "
+        "(Geoscience Australia) 2014, CC BY 4.0, through the NCI.",
     ),
     "swisssurface3d": _lidar(
         "swisstopo",

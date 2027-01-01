@@ -6,11 +6,12 @@ import httpx
 import laspy
 import numpy as np
 import pytest
+import rasterio
 from PIL import Image
 from pyproj import CRS, Transformer
 
 from space_map_data.download.downloader import DownloadError
-from space_map_data.launch_imagery import aerial, sites
+from space_map_data.launch_imagery import aerial, sites, squares
 from space_map_data.launch_imagery.grid import Box
 from space_map_data.launch_imagery.structures import act, lidar
 
@@ -93,6 +94,56 @@ def test_a_state_has_the_tiles_of_a_web_map(photo, block, start, monkeypatch):
     # A pixel at an edge can be of the next tile.
     assert colour[0, 5, 5] <= 1
     assert abs(int(colour[0, -5, 5]) - (int(y[1]) - int(y[0]))) <= 1
+
+
+class TestHobart:
+    SQUARE = "5365260_55_0001_0001"
+
+    def _client(self, folder: str, name: str) -> httpx.Client:
+        def answer(request: httpx.Request) -> httpx.Response:
+            assert request.url.path.endswith(f"{folder}/catalog.xml")
+            return httpx.Response(200, text=f'<dataset name="{name}" ID="1">')
+
+        return _client(answer)
+
+    def test_the_lidar_has_squares_of_a_kilometre(self):
+        name = f"GreaterHobartLiDAR2013-C2-MSL_{self.SQUARE}"
+        client = self._client("Orthometric", f"{name}.las")
+        dish = Box.over(14, 147.4404, -42.8038, 147.4406, -42.8036)
+        listed = lidar.listing(client, squares.GREATER_HOBART, [dish], NOTHING)
+        assert lidar.nodes_over(listed, dish) == [name]
+
+    def test_white_is_a_dish_and_not_a_gap(self, tmp_path, monkeypatch):
+        path = tmp_path / "photo.tif"
+        with rasterio.open(
+            path,
+            "w",
+            driver="GTiff",
+            width=100,
+            height=100,
+            count=3,
+            dtype="uint8",
+            crs="EPSG:28355",
+            transform=rasterio.transform.from_origin(536_000, 5_261_000, 10, 10),
+            nodata=255,
+        ) as file:
+            file.write(np.full((3, 100, 100), 255, np.uint8))
+        opened = rasterio.open
+        monkeypatch.setattr(
+            rasterio,
+            "open",
+            lambda link, *args, **options: opened(
+                path if str(link).startswith("/vsicurl/") else link, *args, **options
+            ),
+        )
+        client = self._client(
+            "Tiles_GeoTiff", f"GreaterHobartLiDAR2013-RGB-0_2_{self.SQUARE}.tif"
+        )
+        ground = Box.of_tiles(14, 29804, 12087, 29804, 12087)
+        (colour,) = aerial.reader(sites._HOBART_2013, client, ground)(ground)
+        seen = colour[3] > 0
+        assert seen.any()
+        assert (colour[:3, seen] == 255).all()
 
 
 class TestLidar:

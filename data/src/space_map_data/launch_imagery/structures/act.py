@@ -5,41 +5,29 @@ The newer one of 2020 has to be ordered at elevation.fsdf.org.au.
 """
 
 import io
-import re
-from collections.abc import Iterator
 
 import httpx
 import laspy
 from laspy.vlrs.vlrlist import VLRList
 from pyproj import CRS, Transformer
 
-from .fetch import fetched, remote
+from .fetch import remote
 
 DATASET = "ACT2015"
-_FOLDER = f"rr1/Elevation/http/{DATASET}/z55/Mass_Points/LAS/Classified_Tiles/AHD"
-_THREDDS = "https://thredds.nci.org.au/thredds"
+FOLDER = f"rr1/Elevation/http/{DATASET}/z55/Mass_Points/LAS/Classified_Tiles/AHD"
+THREDDS = "https://thredds.nci.org.au/thredds"
 # The datum of 1994, and that of the photo: 1.5 m apart.
 CRS_1994, _PHOTO_CRS = "EPSG:28355", "EPSG:7855"
 # Bytes in a request, and points in a part.
 _PART, _CHUNK = 1 << 25, 1_000_000
 
 
-def links(client: httpx.Client, _bounds: tuple[float, ...]) -> Iterator[str]:
-    """All files."""
-    page = fetched(client, f"{_THREDDS}/catalog/{_FOLDER}/catalog.xml").decode()
-    for name in re.findall(r'name="(\w+-C3-AHD_\w+)\.las"', page):
-        yield _link(name)
-
-
-def _link(name: str) -> str:
-    return f"{_THREDDS}/fileServer/{_FOLDER}/{name}.las"
-
-
 def fetch(client: httpx.Client, name: str) -> bytes:
     """A file as LAZ, on the datum of the photo."""
     to_photo = Transformer.from_crs(CRS_1994, _PHOTO_CRS, always_xy=True)
     out = io.BytesIO()
-    with laspy.open(remote(client, _link(name), _PART)) as source:
+    link = f"{THREDDS}/fileServer/{FOLDER}/{name}.las"
+    with laspy.open(remote(client, link, _PART)) as source:
         header = source.header
         header.vlrs = VLRList()
         header.add_crs(CRS(_PHOTO_CRS))
