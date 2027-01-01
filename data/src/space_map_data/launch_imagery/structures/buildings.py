@@ -399,7 +399,7 @@ class Buildings:
         ground."""
         site, box = self.survey.site, self.survey.box
         known = domed(site.buildings[number])
-        if not (known or site.structures.domes):
+        if not site.structures.lidar or not (known or site.structures.domes):
             return None
         own = self.survey.owner == number
         if not own.any():

@@ -714,6 +714,13 @@ class TestTelescopes:
         (thing,) = self._things(survey, land)
         assert thing.height == pytest.approx(12, abs=0.3)
 
+    def test_a_known_dome_without_any_lidar_has_a_flat_roof(self, land, observatory):
+        survey = observatory(domes=True)
+        survey.site.structures = replace(survey.site.structures, lidar=None)
+        survey.site.sources.structures.lidar = lambda _box: []
+        survey.site.buildings[0]["domed"] = True
+        assert self._things(survey, land)
+
     @pytest.mark.parametrize("radius", [8, 9.5])
     def test_nothing_is_beside_a_dome_that_is_the_whole_building(
         self, land, observatory, radius
