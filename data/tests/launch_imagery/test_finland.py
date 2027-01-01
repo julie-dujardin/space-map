@@ -1,4 +1,7 @@
+import io
+
 import httpx
+import laspy
 import numpy as np
 import pytest
 from rasterio.io import MemoryFile
@@ -77,3 +80,15 @@ def test_the_lidar_has_a_file_for_a_quarter_of_a_sheet():
         listed = lidar.listing(client, "nls_laser-2008", [ground], nothing)
     assert listed["nodes"] == ["2008_117_2227"]
     assert listed["links"]["2008_117_2227"].partition("#")[0].endswith(files[0])
+
+
+def test_a_cloud_of_the_first_format_can_be_kept():
+    made = laspy.create(point_format=1, file_version="1.2")
+    made.x, made.y, made.z = np.array([[350_010.0], [6_680_010.0], [50.0]])
+    out = io.BytesIO()
+    made.write(out)
+    old = bytearray(out.getvalue())
+    old[25] = 0  # the minor version
+    with laspy.open(io.BytesIO(lidar._placed(bytes(old), "EPSG:3067", bare=True))) as f:
+        assert str(f.header.version) == "1.2"
+        assert f.read().x[0] == 350_010

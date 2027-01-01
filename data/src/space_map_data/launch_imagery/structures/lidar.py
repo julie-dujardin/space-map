@@ -18,6 +18,7 @@ import httpx
 import laspy
 import numpy as np
 import shapely
+from laspy.header import Version
 from pyproj import CRS, Transformer
 from pyproj.enums import TransformDirection
 from scipy import ndimage
@@ -99,6 +100,9 @@ def _placed(content: bytes, crs: str, *, bare: bool) -> bytes:
             file.seek(0)
             return file.read()
         header.add_crs(CRS(crs))
+        if header.version.minor < 2:
+            # laspy reads the older ones, and writes none.
+            header.version = Version(1, 2)
         with laspy.open(
             out, "w", header=header, do_compress=True, closefd=False
         ) as target:
