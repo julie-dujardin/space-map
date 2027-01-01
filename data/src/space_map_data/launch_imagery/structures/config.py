@@ -7480,12 +7480,14 @@ LOFAR = Structures(
 
 ESTEC = Structures(
     lidar="AHN5",
-    # The AHN has no files of the sea, and its host does not list those it has.
+    # The photo without the sea: the AHN has no files there, and its host does not
+    # list those it has.
     area=(
-        Box.of_tiles(14, 16787, 3436, 16790, 3436),
+        Box.of_tiles(14, 16787, 3436, 16788, 3436),
         Box.of_tiles(14, 16786, 3437, 16790, 3437),
-        Box.of_tiles(14, 16784, 3438, 16790, 3440),
-        Box.of_tiles(14, 16783, 3441, 16790, 3441),
+        Box.of_tiles(14, 16784, 3438, 16790, 3439),
+        Box.of_tiles(14, 16784, 3440, 16789, 3440),
+        Box.of_tiles(14, 16784, 3441, 16788, 3441),
     ),
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 16781, 3435, 16791, 3442),
