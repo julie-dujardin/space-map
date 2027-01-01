@@ -276,6 +276,69 @@ def points(
                 )
 
 
+class Cloud:
+    """The points on a box, kept in memory for the many small parts of it that are
+    asked for: a file can take seconds to read."""
+
+    # Cells on a side of the box that its points are found by.
+    _SIDE = 128
+
+    def __init__(self, box: Box) -> None:
+        self._box = box
+        self._files: dict[Path, tuple[np.ndarray, ...]] = {}
+
+    def points(
+        self, files: Iterable[Path], part: Box
+    ) -> Iterator[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+        """The places and heights that `points` has on ``part``, a box of the same
+        level, in the same order."""
+        box = self._box
+        if part.x0 < box.x0 or part.y0 < box.y0 or part.x1 > box.x1 or part.y1 > box.y1:
+            yield from (found[:3] for found in points(files, part))
+            return
+        west, south, east, north = part.bounds
+        (left, right), (bottom, top) = self._cell(
+            np.array([west, east]), np.array([south, north])
+        )
+        for path in files:
+            if path not in self._files:
+                self._files[path] = self._read(path)
+            x, y, height, order, starts = self._files[path]
+            near = np.sort(
+                np.concatenate(
+                    [
+                        order[starts[row + left] : starts[row + right + 1]]
+                        for row in range(
+                            top * self._SIDE, bottom * self._SIDE + 1, self._SIDE
+                        )
+                    ]
+                )
+            )
+            x, y, height = x[near], y[near], height[near]
+            keep = (y > south) & (y <= north) & (x >= west) & (x < east)
+            yield x[keep], y[keep], height[keep]
+
+    def _cell(self, x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The column and the row of the cells of some places."""
+        west, south, east, north = self._box.bounds
+        column = (x - west) / (east - west) * self._SIDE
+        row = (north - y) / (north - south) * self._SIDE
+        last = self._SIDE - 1
+        return column.astype(np.int32).clip(0, last), row.astype(np.int32).clip(0, last)
+
+    def _read(self, path: Path) -> tuple[np.ndarray, ...]:
+        """The places and heights in the order of the file, that order sorted by
+        cell, and where each cell starts in it."""
+        none = np.zeros(0), np.zeros(0), np.zeros(0, np.float32)
+        found = [none, *(part[:3] for part in points([path], self._box))]
+        x, y, height = (np.concatenate(values) for values in zip(*found, strict=True))
+        column, row = self._cell(x, y)
+        cell = (row * self._SIDE + column).astype(np.uint16)
+        counts = np.bincount(cell, minlength=self._SIDE**2)
+        order = np.argsort(cell, kind="stable").astype(np.uint32)
+        return x, y, height, order, np.concatenate([[0], np.cumsum(counts)])
+
+
 def cells(files: Iterable[Path], box: Box) -> np.ndarray:
     """The highest point and the lowest one of the ground in each cell of
     ``box``, in metres: -inf and inf where there is none."""

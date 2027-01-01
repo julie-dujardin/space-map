@@ -198,6 +198,10 @@ class Buildings:
         return bool(self.survey.site.pictured(middle[:1], middle[1:])[0, 0])
 
     @cached_property
+    def _cloud(self) -> lidar.Cloud:
+        return lidar.Cloud(self.survey.box)
+
+    @cached_property
     def _pads(self) -> list[_Pad]:
         decks = {deck.name: deck for deck in self.survey.site.structures.decks}
         return [
@@ -404,10 +408,10 @@ class Buildings:
         x, y = self.terrain.on_chart(shapely.get_coordinates(room))
         around = box.over(box.level, x.min(), y.min(), x.max(), y.max())
         files, *_ = site.sources.structures.lidar(around)
-        parts = [*lidar.points(files, around)]
+        parts = [*self._cloud.points(files, around)]
         if not parts:
             return None
-        x, y, heights, _ = map(np.concatenate, zip(*parts, strict=True))
+        x, y, heights = map(np.concatenate, zip(*parts, strict=True))
         places = self.terrain.plane(x, y)
         heights = heights - np.median(self.survey.ground[own])
         there = shapely.contains_xy(room, *places.T) & (heights > _LEAST_M)

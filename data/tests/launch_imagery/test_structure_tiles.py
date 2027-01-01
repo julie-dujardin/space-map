@@ -666,7 +666,7 @@ class TestTelescopes:
 
         def made(*, domes: bool, outline: shapely.Polygon = hall) -> _Survey:
             survey = _Survey([_row(outline)], domes=domes)
-            survey.site.sources.structures.lidar = lambda _box: [[]]
+            survey.site.sources.structures.lidar = lambda _box: [[Path("cloud.laz")]]
             survey.owner = np.full(CELLS.shape, -1)
             survey.owner[200:260, 200:260] = 0
             survey.ground = np.full(CELLS.shape, 100.0)
