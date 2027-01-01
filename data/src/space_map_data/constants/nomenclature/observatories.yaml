@@ -1790,8 +1790,8 @@
   name: Inuvik Satellite Station Facility
   type: ground-station
   qid: Q1671644
-  lat: 68.319
-  lon: -133.549
+  lat: 68.31952
+  lon: -133.5491
   country: CA
   sources:
     position: set by hand
@@ -4439,8 +4439,8 @@
   name: Tuorla Observatory
   type: observatory
   qid: Q776020
-  lat: 60.41583
-  lon: 22.44333
+  lat: 60.4159
+  lon: 22.44453
   country: FI
   opened: 1952
   mpc_code: "063"

@@ -59,6 +59,7 @@ from .structures.config import (
     HAYSTACK,
     HIGASHI_HIROSHIMA,
     HONEYSUCKLE_CREEK,
+    INUVIK_STATION,
     IRBENE,
     JAVALAMBRE,
     JHU_APL,
@@ -86,6 +87,7 @@ from .structures.config import (
     MAUNA_LOA,
     MAUNAKEA,
     MCDONALD,
+    METSAHOVI,
     MEUDON_OBSERVATORY,
     MITAKA,
     MIZUSAWA,
@@ -116,6 +118,7 @@ from .structures.config import (
     SAUVERNY,
     SIERRA_NEVADA,
     SNOLAB,
+    SODANKYLA,
     STARBASE,
     STOCKERT,
     TABLE_MOUNTAIN,
@@ -127,6 +130,7 @@ from .structures.config import (
     TELESCOPE_ARRAY,
     TIRA,
     TORUN,
+    TUORLA,
     UCCLE,
     UCHINOURA,
     URANIBORG,
@@ -2115,6 +2119,44 @@ _WITHOUT_PAD = (
         ((141.13261, 39.13347),),
         _gsi(2024, ("Q3",)),
         MIZUSAWA,
+        near_km=1.5,
+    ),
+    ImagerySite(
+        "metsahovi",
+        "Metsähovi Radio Observatory",
+        (
+            (24.39312, 60.2178),  # 14 m
+            (24.39504, 60.21673),  # the geodetic dish
+            (24.39449, 60.22051),  # the optical telescope
+        ),
+        _nls(2024, ("Q2",)),
+        METSAHOVI,
+        near_km=1.5,
+    ),
+    ImagerySite(
+        "tuorla",
+        "Tuorla Observatory",
+        # The tower of the 1 m telescope, then the two domes east of it.
+        ((22.44453, 60.4159), (22.44598, 60.41628), (22.44635, 60.41618)),
+        _nls(2026, ("Q2",)),
+        TUORLA,
+        near_km=1.5,
+    ),
+    ImagerySite(
+        "sodankyla",
+        "Sodankylä Geophysical Observatory",
+        # The observatory, then the dish of EISCAT.
+        ((26.62833, 67.36517), (26.6307, 67.36375)),
+        _nls(2024, ("Q3",)),
+        SODANKYLA,
+        near_km=1.5,
+    ),
+    ImagerySite(
+        "inuvik-station",
+        "Inuvik Satellite Station Facility",
+        ((-133.5491, 68.31952), (-133.55419, 68.31971), (-133.54387, 68.31828)),
+        _gnwt(2021, ("Q3",)),
+        INUVIK_STATION,
         near_km=1.5,
     ),
 )

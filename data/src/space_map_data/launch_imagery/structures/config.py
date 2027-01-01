@@ -8801,3 +8801,151 @@ MIZUSAWA = Structures(
     unmapped_domes=_MIZUSAWA_DISHES.feet,
     gsi=True,
 )
+
+# The geodetic dish, as the photo has it. Its hinge is as high as those of Onsala's,
+# which are the same.
+_METSAHOVI_DISH = _dishes(
+    "Metsähovi", 2024, 0, (((24.395041, 60.216733), 13.2, 11.4, 30, 80),)
+)
+
+_METSAHOVI_RADOME = "cd6d313c-8a71-4d76-9275-c9e0f64b1b4d"
+_METSAHOVI_OPTICAL = "0f4ab8d7-88bc-4b4a-8958-13349f2e27f5"
+
+METSAHOVI = Structures(
+    # That of the state is of 2008, sparse, and lacks the main building.
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=NorthCap.of_tiles(14, 6488, 3007, 6492, 3012),
+    flights=(
+        Flight(
+            2024,
+            # To a week, from the shadow of the radome.
+            day="2024-04-20",
+            # The sun at 8:40 UTC there.
+            shadows=((24.3931, 60.2178, -0.66, 1.1),),
+        ),
+    ),
+    bare=(
+        # Nothing in the photo: the map has things that are gone.
+        "74a63110-fee8-4d4c-9f6b-440f4702b580",
+        "1b26ad42-acbb-4a5b-8b57-3f3bd4255b80",
+        "f1a9c3bc-33f8-47e9-a93d-5e2757f40f3a",
+        "350c6469-b4e7-43fd-be8f-a3bc0aee1db3",
+        "43e36ba9-188b-40d0-a151-4a66e0d32d8f",
+        "e8b86fb3-c40d-410d-b4e5-4275527da4bb",
+        "464be4a2-f114-4d03-8315-35ab567f366d",  # a slab
+        "c34f9a8f-6dc5-4e2c-ba88-8aed6d059deb",  # the geodetic dish, drawn below
+    ),
+    cones=_METSAHOVI_DISH.cones,
+    radomes=(
+        # From the lidar. The foot, where the ball meets it, is out of sight.
+        Radome(
+            _METSAHOVI_RADOME, (24.393124, 60.217801), across=20.6, top=20.1, roof=4
+        ),
+        Radome(_METSAHOVI_OPTICAL, (24.394492, 60.220513), across=7, top=10.8, roof=6),
+        Radome(_METSAHOVI_OPTICAL, (24.394684, 60.220528), across=6, top=9.9, roof=6),
+    ),
+    models=_METSAHOVI_DISH.models,
+    stood=_METSAHOVI_DISH.stood,
+    heights=((_METSAHOVI_OPTICAL, 6),),
+    moved=(
+        (_METSAHOVI_RADOME, -9.4, 0.4, 21.3),
+        ("506aecbe-6557-4dd1-a1f0-9054c5c29c44", -5.5, 0),
+    ),
+    unmapped_domes=_METSAHOVI_DISH.feet,
+)
+
+TUORLA = Structures(
+    lidar="nls_laser-2009",
+    area=None,
+    # The photo and a block on each side.
+    mapped=NorthCap.of_tiles(14, 6507, 3096, 6511, 3101),
+    flights=(
+        Flight(
+            2026,
+            # To two weeks, from the shadows of the domes.
+            day="2026-05-05",
+            # The tower of the 1 m telescope.
+            leans=(("f1e5f491-62e7-4360-99ed-5f774db26ea5", 0, 0.3),),
+            # The sun at 12:00 UTC there.
+            shadows=((22.4455, 60.4162, 0.55, 0.92),),
+        ),
+    ),
+    bare=(
+        "368217f2-f186-4e3e-be23-82c984bd16b0",  # the tunnel for optics
+        # Nothing in the photo.
+        "049a1daf-fc5e-42eb-9192-2a7b4e666bda",
+        "5cad0e52-ddc6-47da-9647-63b58b5b0992",
+        "25d5a506-dcfa-47b8-886c-04ff156400d1",
+        "6123d8dd-7943-41c0-b7be-4c4af61cb245",
+    ),
+    # Parts of an outline with a wing.
+    unmapped_domes=(
+        ("Tuorla, north dome", 22.445983, 60.416284, 6.4),
+        ("Tuorla, east dome", 22.446352, 60.416182, 6.4),
+    ),
+    fitted=True,
+    domes=True,
+)
+
+# The dish of 32 m, with its height from the lidar and its pose from the photo.
+_SODANKYLA_DISH = _dishes(
+    "Sodankylä", 2024, 0, (((26.630698, 67.363751), 32, 19.7, 0, 87),)
+)
+
+SODANKYLA = Structures(
+    # That of the state has a point for 1.5 m², and no roofs apart from the trees.
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=NorthCap.of_tiles(14, 5862, 3206, 5867, 3211),
+    flights=(
+        Flight(
+            2024,
+            # To some weeks, from the shadow of the dish.
+            day="2024-07-15",
+            # The sun at 6:30 UTC there.
+            shadows=((26.6307, 67.36375, -1.53, 0.64),),
+        ),
+    ),
+    # The house under the dish, drawn below.
+    bare=("b6d22b0e-f249-4490-84d0-422e171c0871",),
+    cones=_SODANKYLA_DISH.cones,
+    models=_SODANKYLA_DISH.models,
+    stood=_SODANKYLA_DISH.stood,
+    unmapped_domes=_SODANKYLA_DISH.feet,
+)
+
+# The three of 13 m, in the lidar as in the photo.
+_INUVIK_DISHES = _dishes(
+    "Inuvik",
+    2021,
+    0,
+    (
+        ((-133.554186, 68.31971), 13, 10.6, 217, 70),
+        ((-133.549095, 68.319524), 13, 14.1, 319, 78),
+        ((-133.543868, 68.318276), 13, 10.7, 119, 76),
+    ),
+)
+
+INUVIK_STATION = Structures(
+    lidar="Inuvik_UTM8_2021",
+    area=None,
+    # The photo and a block on each side.
+    mapped=NorthCap.of_tiles(14, 2789, 5466, 2793, 5470),
+    flights=(Flight(2021, day="2021-07-10"),),
+    cones=_INUVIK_DISHES.cones,
+    radomes=(
+        Radome(
+            "Inuvik, radome", (-133.549783, 68.319235), across=5.2, top=5.7, roof=0.9
+        ),
+    ),
+    models=_INUVIK_DISHES.models,
+    stood=_INUVIK_DISHES.stood,
+    unmapped_domes=(
+        *_INUVIK_DISHES.feet,
+        ("Inuvik, radome", -133.549783, 68.319235, 5.2),
+    ),
+    fitted=True,
+)
