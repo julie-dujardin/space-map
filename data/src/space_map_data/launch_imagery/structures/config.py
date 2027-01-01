@@ -9889,6 +9889,131 @@ GUNMA_OBSERVATORY = Structures(
     hilly=True,
 )
 
+_KASHIMA_DISH = _dishes(
+    "Kashima",
+    2024,
+    0,
+    (((140.663056, 35.953866), 7.6, 7.3, 0, 0),),
+)
+
+KASHIMA_SPACE_TECHNOLOGY_CENTER = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 29183, 4915, 29191, 4922),
+    flights=(
+        Flight(
+            2024,
+            # Nobody says the day: the shadows are as long as then.
+            day="2024-10-05",
+            # The sun at 04:00 UTC there.
+            shadows=((140.663, 35.954, 0.578, 0.879),),
+        ),
+    ),
+    radomes=(
+        # From its shadow, to 2 m.
+        Radome(
+            "gsi-140.662742-35.953697",
+            (140.662746, 35.953689),
+            across=8.4,
+            top=9.2,
+            roof=5,
+        ),
+    ),
+    cones=_KASHIMA_DISH.cones,
+    models=_KASHIMA_DISH.models,
+    stood=_KASHIMA_DISH.stood,
+    unmapped_domes=_KASHIMA_DISH.feet,
+    gsi=True,
+)
+
+NAYORO_OBSERVATORY = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 29348, 4149, 29357, 4156),
+    flights=(
+        Flight(
+            2016,
+            # Nobody says the day: the shadows are as long as then.
+            day="2016-08-20",
+            # The sun at 04:24 UTC there.
+            shadows=((142.4828, 44.374, 0.591, 0.59),),
+        ),
+    ),
+    # Their heights are from their shadows, to 2 m.
+    radomes=(
+        Radome(
+            "Nayoro, west dome",
+            (142.482481, 44.374104),
+            across=10.2,
+            top=11.3,
+            roof=4,
+            wall=2.2,
+        ),
+        Radome(
+            "44b3255a-519f-4519-aba1-87eb975bfb01",
+            (142.483072, 44.373994),
+            across=9.8,
+            top=11,
+            roof=5,
+            wall=1,
+        ),
+    ),
+    unmapped_domes=(("Nayoro, west dome", 142.482481, 44.374104, 10.2),),
+    gsi=True,
+)
+
+_OKINAWA_DISHES = _dishes(
+    "Okinawa Station",
+    2023,
+    0,
+    (
+        ((127.901766, 26.498277), 18.4, 9.6, 0, 0),
+        ((127.900447, 26.498192), 10.4, 5.6, 0, 0),
+    ),
+)
+
+OKINAWA_STATION = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 28022, 5776, 28029, 5783),
+    flights=(
+        Flight(
+            2023,
+            # Nobody says the day: the shadows are as long as then.
+            day="2023-10-20",
+            # The sun at 00:03 UTC there.
+            shadows=((127.902, 26.499, -1.409, 0.881),),
+        ),
+    ),
+    # Balls on legs, as high as their shadows are long.
+    radomes=(
+        Radome(
+            "Okinawa, ball 1",
+            (127.903869, 26.499601),
+            across=14,
+            top=14.6,
+            roof=1,
+        ),
+        Radome(
+            "Okinawa, ball 2",
+            (127.902606, 26.499375),
+            across=14,
+            top=15.3,
+            roof=1,
+        ),
+    ),
+    cones=_OKINAWA_DISHES.cones,
+    models=_OKINAWA_DISHES.models,
+    stood=_OKINAWA_DISHES.stood,
+    unmapped_domes=(
+        ("Okinawa, ball 1", 127.903869, 26.499601, 9),
+        ("Okinawa, ball 2", 127.902606, 26.499375, 9),
+        *_OKINAWA_DISHES.feet,
+    ),
+    gsi=True,
+    hilly=True,
+)
+
 _IRIKI_DISH = _dishes(
     "Iriki",
     2023,
@@ -9925,6 +10050,92 @@ VERA_IRIKI = Structures(
     models=_IRIKI_DISH.models,
     stood=_IRIKI_DISH.stood,
     unmapped_domes=_IRIKI_DISH.feet,
+    gsi=True,
+    hilly=True,
+)
+
+_ISHIGAKIJIMA_DISH = _dishes(
+    "VERA Ishigakijima",
+    2015,
+    0,
+    (((124.171, 24.412177), 20, 11, 126, 76),),
+)
+
+VERA_ISHIGAKIJIMA = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 27682, 5966, 27690, 5973),
+    flights=(
+        Flight(
+            2015,
+            # Nobody says the day: the shadows are as long as then.
+            day="2015-09-08",
+            # The sun at 06:46 UTC there.
+            shadows=((124.171, 24.4122, 1.074, 0.288),),
+        ),
+    ),
+    cones=_ISHIGAKIJIMA_DISH.cones,
+    models=_ISHIGAKIJIMA_DISH.models,
+    stood=_ISHIGAKIJIMA_DISH.stood,
+    unmapped_domes=_ISHIGAKIJIMA_DISH.feet,
+    gsi=True,
+    hilly=True,
+)
+
+ISHIGAKIJIMA = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 27679, 5970, 27687, 5976),
+    flights=(
+        Flight(
+            2015,
+            # As at the VERA station.
+            day="2015-09-08",
+            # The sun at 06:46 UTC there.
+            shadows=((124.1393, 24.3733, 1.074, 0.288),),
+        ),
+    ),
+    radomes=(
+        # From its shadow, to 2 m.
+        Radome(
+            "Ishigakijima, dome",
+            (124.139301, 24.373287),
+            across=9.5,
+            top=10.5,
+            roof=4.5,
+            wall=1.2,
+        ),
+    ),
+    unmapped_domes=(("Ishigakijima, dome", 124.139301, 24.373287, 9.5),),
+    gsi=True,
+    hilly=True,
+)
+
+_OGASAWARA_DISH = _dishes(
+    "VERA Ogasawara",
+    2013,
+    0,
+    (((142.216617, 27.091818), 20, 11, 0, 0),),
+)
+
+VERA_OGASAWARA = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 29325, 5722, 29332, 5729),
+    flights=(
+        Flight(
+            2013,
+            # Nobody says the day: the shadows are as long as then.
+            day="2013-09-25",
+            leans=(("VERA Ogasawara, foot 1", 0.1, 0),),
+            # The sun at 00:13 UTC there.
+            shadows=((142.2166, 27.0918, -0.721, 0.534),),
+        ),
+    ),
+    cones=_OGASAWARA_DISH.cones,
+    models=_OGASAWARA_DISH.models,
+    stood=_OGASAWARA_DISH.stood,
+    unmapped_domes=_OGASAWARA_DISH.feet,
     gsi=True,
     hilly=True,
 )
