@@ -9000,7 +9000,7 @@ PARANAL = Structures(
 CANOPUS_HILL = Structures(
     lidar="GreaterHobartLiDAR2013",
     area=None,
-    # The photo and a block on each side.
+    # The photo and what is around it.
     mapped=Box.of_tiles(14, 29800, 12089, 29806, 12094),
     # Nobody says the day: the shadow of the dome does, to some weeks.
     flights=(Flight(2022, day="2023-02-11"),),
@@ -9036,7 +9036,7 @@ _VELA = 147.441694, -42.803351
 MOUNT_PLEASANT = Structures(
     lidar="GreaterHobartLiDAR2013",
     area=None,
-    # The photo and a block on each side.
+    # The photo and what is around it.
     mapped=Box.of_tiles(14, 29801, 12085, 29807, 12090),
     flights=(
         Flight(
@@ -9067,7 +9067,7 @@ _GREENHILL = "ad8fb458-080d-4ea2-894e-21cb0ba6781f"
 GREENHILL = Structures(
     lidar=None,
     area=None,
-    # The photo and a block on each side.
+    # The photo and what is around it.
     mapped=Box.of_tiles(14, 29787, 12051, 29793, 12056),
     flights=(
         Flight(
@@ -9167,7 +9167,7 @@ _MOPRA_DISH = _dishes("Mopra", 2011, 0, (((149.09963, -31.26781), 22, 12, 139, 5
 MOPRA = Structures(
     lidar=None,
     area=None,
-    # The photo and a block on each side.
+    # The photo and what is around it.
     mapped=Box.of_tiles(14, 29952, 11035, 29957, 11040),
     flights=(
         Flight(
@@ -9203,7 +9203,7 @@ _PARKES_DISHES = _dishes(
 PARKES = Structures(
     lidar=None,
     area=None,
-    # The photo and a block on each side.
+    # The photo and what is around it.
     mapped=Box.of_tiles(14, 29876, 11193, 29882, 11197),
     flights=(
         Flight(
@@ -9265,7 +9265,7 @@ _ATCA_DISHES = _dishes(
 PAUL_WILD = Structures(
     lidar=None,
     area=None,
-    # The photo and a block on each side.
+    # The photo and what is around it.
     mapped=Box.of_tiles(14, 29991, 10948, 30001, 10954),
     flights=(
         Flight(

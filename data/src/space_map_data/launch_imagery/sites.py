@@ -2309,7 +2309,7 @@ _WITHOUT_PAD = (
         ((147.43282, -42.84745),),
         _tasmania(2022, ("Q1",)),
         CANOPUS_HILL,
-        near_km=1.5,
+        near_km=1,
     ),
     ImagerySite(
         "mount-pleasant",
@@ -2319,7 +2319,7 @@ _WITHOUT_PAD = (
         _HOBART_2013,
         MOUNT_PLEASANT,
         host="canopus-hill",
-        near_km=1.5,
+        near_km=0.8,
     ),
     ImagerySite(
         "greenhill",
@@ -2328,7 +2328,7 @@ _WITHOUT_PAD = (
         _tasmania(2023, ("Q1",)),
         GREENHILL,
         host="canopus-hill",
-        near_km=1.5,
+        near_km=1.2,
     ),
     ImagerySite(
         "siding-spring",
@@ -2346,7 +2346,7 @@ _WITHOUT_PAD = (
         _nsw(2011, 0.5, ("Q2",)),
         MOPRA,
         host="siding-spring",
-        near_km=1.5,
+        near_km=1.2,
     ),
     ImagerySite(
         "parkes",
@@ -2355,7 +2355,7 @@ _WITHOUT_PAD = (
         ((148.26351, -32.99841), (148.26779, -32.99869)),
         _nsw(2009, 0.1, ("Q2",)),
         PARKES,
-        near_km=1.5,
+        near_km=1.2,
     ),
     ImagerySite(
         "paul-wild",
@@ -2370,7 +2370,7 @@ _WITHOUT_PAD = (
         ),
         _nsw(2016, 0.5, ("Q2",)),
         PAUL_WILD,
-        near_km=1.5,
+        near_km=1.2,
     ),
     ImagerySite(
         "molonglo",
