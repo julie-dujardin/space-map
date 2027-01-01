@@ -8996,3 +8996,121 @@ PARANAL = Structures(
         ),
     ),
 )
+
+CANOPUS_HILL = Structures(
+    lidar="GreaterHobartLiDAR2013",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 29800, 12089, 29806, 12094),
+    # Nobody says the day: the shadow of the dome does, to some weeks.
+    flights=(Flight(2022, day="2023-02-11"),),
+    radomes=(
+        # As the lidar has it.
+        Radome(
+            "915ad81a-a770-4d9e-8d15-8cd70bc079e1",
+            (147.432822, -42.847445),
+            across=9,
+            top=8.4,
+            roof=3.3,
+            wall=0.6,
+        ),
+    ),
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
+
+# The dish of 26 m and that of AuScope, as the lidar has them. The same flights took
+# the photo.
+_MOUNT_PLEASANT_DISHES = _dishes(
+    "Mount Pleasant",
+    2013,
+    2013,
+    (
+        ((147.440518, -42.803625), 26, 20.3, 209, 26),
+        ((147.438136, -42.805576), 12, 7.2, 0, 0),
+    ),
+)
+_VELA = 147.441694, -42.803351
+
+MOUNT_PLEASANT = Structures(
+    lidar="GreaterHobartLiDAR2013",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 29801, 12085, 29807, 12090),
+    flights=(
+        Flight(
+            2013,
+            # The lidar has the time of the week, a Sunday, and the shadows say which.
+            day="2013-03-17",
+            # Of the rims, from the lidar to the photo.
+            leans=(
+                ("Mount Pleasant, foot 1", 0.19, -0.02),
+                ("Mount Pleasant, foot 2", -0.04, -0.34),
+            ),
+        ),
+    ),
+    cones=_MOUNT_PLEASANT_DISHES.cones,
+    models=(
+        *_MOUNT_PLEASANT_DISHES.models,
+        Model(_DSN_34M, *_VELA, height=None, heading=0, scale=14 / 34),
+    ),
+    stood=(*_MOUNT_PLEASANT_DISHES.stood, Stood(2013, *_VELA, across=17, height=13)),
+    unmapped_domes=_MOUNT_PLEASANT_DISHES.feet,
+    fitted=True,
+    hilly=True,
+    domes=True,
+)
+
+_GREENHILL = "ad8fb458-080d-4ea2-894e-21cb0ba6781f"
+
+GREENHILL = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 29787, 12051, 29793, 12056),
+    flights=(
+        Flight(
+            2023,
+            # Nobody says the day: the shadow of a water tank is half as long as such a
+            # tank is high.
+            day="2024-01-30",
+            leans=((_GREENHILL, 0, 0),),
+            # The sun at 01:50 UTC there.
+            shadows=((147.2877, -42.4311, -0.156, -0.454),),
+        ),
+    ),
+    # Its outline is 4 m off.
+    moved=((_GREENHILL, -4.5, -3.5),),
+    radomes=(
+        # The telescope of 1.3 m: half a ball on a roof as high as its size says.
+        Radome(
+            _GREENHILL,
+            (147.287687, -42.431084),
+            across=6.5,
+            top=8.8,
+            roof=5,
+            wall=0.5,
+        ),
+        # As high as their shadows say.
+        Radome(
+            "Greenhill, south-west dome",
+            (147.287438, -42.431413),
+            across=7.5,
+            top=12,
+            roof=8,
+        ),
+        Radome(
+            "Greenhill, north-east dome",
+            (147.288173, -42.430642),
+            across=5.2,
+            top=13.5,
+            roof=10.5,
+        ),
+    ),
+    unmapped_domes=(
+        ("Greenhill, south-west dome", 147.287438, -42.431413, 7.5),
+        ("Greenhill, north-east dome", 147.288173, -42.430642, 5.2),
+    ),
+    hilly=True,
+)
