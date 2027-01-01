@@ -1,0 +1,132 @@
+"""Tests of the scenes of CBERS-4A."""
+
+import httpx
+import numpy as np
+import pytest
+import rasterio
+from rasterio.transform import from_origin
+from rasterio.warp import transform, transform_bounds
+
+from space_map_data.launch_imagery import wpm
+from space_map_data.launch_imagery.grid import Box, blur, enlarged, grey
+from space_map_data.launch_imagery.sites import _wpm
+
+PHOTO = _wpm("20260113_232_144", ("Q1",))
+UTM = "EPSG:32719"
+# Four blocks by four.
+GROUND = Box.of_tiles(14, 9973, 10430, 9976, 10433)
+WIDE = GROUND.at(11).grown(128)
+# Metres east and north from the ground to the scene, and from there to its red.
+OFF, RED_OFF = (-8, 48), (2, -6)
+
+
+def _land(east: np.ndarray, north: np.ndarray) -> np.ndarray:
+    """Reflectance of hills of many sizes, at places in metres."""
+    rng, out = np.random.default_rng(3), np.zeros(east.shape, np.float32)
+    for metres in (60, 90, 140, 300, 700):
+        for _ in range(8):
+            angle, phase = rng.uniform(0, 2 * np.pi, 2)
+            way = east * np.cos(angle) + north * np.sin(angle)
+            out += np.sin(2 * np.pi * way / metres + phase).astype(np.float32)
+    return 0.25 + 0.01 * out
+
+
+@pytest.fixture
+def folder(tmp_path):
+    """The bands of a scene that lies off the ground, with a red off the others."""
+    west, south, east, north = transform_bounds(GROUND.crs, UTM, *GROUND.bounds)
+    west, north = west - 200, north + 200
+    for band in range(5):
+        metres = 8 if band else 2
+        columns, rows = (
+            np.arange(int(size / metres)) * metres + metres / 2
+            for size in (east - west + 200, north - south + 200)
+        )
+        off = np.add(OFF, RED_OFF) if band == 3 else OFF
+        x, y = np.meshgrid(west + columns - off[0], north - rows - off[1])
+        counts = np.rint(150 + 800 * _land(x, y)).astype(np.int16)
+        with rasterio.open(
+            tmp_path / f"BAND{band}.tif",
+            "w",
+            driver="GTiff",
+            width=counts.shape[1],
+            height=counts.shape[0],
+            count=1,
+            dtype="int16",
+            crs=UTM,
+            transform=from_origin(west, north, metres, metres),
+            nodata=0,
+        ) as file:
+            file.write(counts, 1)
+    return tmp_path
+
+
+def _sentinel() -> np.ndarray:
+    down, right = np.indices(WIDE.shape) + 0.5
+    places = WIDE.spots(WIDE.x0 + right, WIDE.y0 + down)
+    east, north = transform(WIDE.crs, UTM, *(at.ravel() for at in places))
+    land = _land(np.array(east), np.array(north)).reshape(WIDE.shape)
+    return np.repeat((1e4 * land).astype(np.int16)[..., None], 3, -1)
+
+
+def _refused(request: httpx.Request) -> httpx.Response:
+    raise AssertionError(f"asked for {request.url}")
+
+
+def test_a_scene_is_moved_onto_the_ground_with_all_its_colours(folder):
+    season = _sentinel()
+    client = httpx.Client(transport=httpx.MockTransport(_refused))
+    read = wpm.reader(PHOTO, client, folder, GROUND, [season], WIDE, force=False)
+    tile = GROUND.of_tiles(14, 9974, 10431, 9974, 10431)
+    colour, infrared = read(tile)
+    box = tile.at(15)
+    assert colour.shape == (4, *box.shape)
+    assert infrared.shape == (2, *box.shape)
+    assert (colour[3] == 1).all()
+    assert 0 < colour[:3].min() and colour[:3].max() < 255
+    wanted = enlarged(grey(season.astype(np.float32)), WIDE, box)
+    inner = np.s_[32:-32, 32:-32]
+    # Red is as far off as the others until it is moved.
+    for band in (*colour[:3], infrared[1]):
+        like = np.corrcoef(
+            blur(band.astype(np.float32), 3)[inner].ravel(), wanted[inner].ravel()
+        )
+        assert like[0, 1] > 0.98
+
+
+def test_a_file_that_ends_before_the_ground_does_not_cover_it(folder):
+    path = folder / "BAND0.tif"
+    assert wpm._covers(path, GROUND)
+    assert not wpm._covers(path, GROUND.at(11).grown(64))
+
+
+def test_only_the_site_is_kept_of_a_scene(folder, tmp_path, monkeypatch):
+    """The files of the host have the whole scene."""
+    content = {f"BAND{n}": (folder / f"BAND{n}.tif").read_bytes() for n in range(5)}
+    asked = []
+
+    def host(request: httpx.Request) -> httpx.Response:
+        if "/items/" in request.url.path:
+            assert request.url.path.endswith("CBERS_4A_WPM_20260113_232_144_L4")
+            links = {name: {"href": f"https://x.org/{name}.tif"} for name in content}
+            return httpx.Response(200, json={"assets": links})
+        name = request.url.path[1:].removesuffix(".tif")
+        first, last = request.headers["Range"].removeprefix("bytes=").split("-")
+        part = content[name][int(first) : int(last) + 1]
+        asked.append(len(part))
+        size = {"Content-Range": f"bytes {first}-{last}/{len(content[name])}"}
+        return httpx.Response(206, content=part, headers=size)
+
+    monkeypatch.setattr(wpm, "_PART", 1 << 14)
+    ground = GROUND.of_tiles(14, 9974, 10431, 9974, 10431)
+    out = tmp_path / "scene"
+    client = httpx.Client(transport=httpx.MockTransport(host))
+    wpm._download(PHOTO, client, [out / f"{name}.tif" for name in content], ground)
+    assert sum(asked) < 0.7 * sum(map(len, content.values()))
+    with (
+        rasterio.open(out / "BAND0.tif") as part,
+        rasterio.open(folder / "BAND0.tif") as whole,
+    ):
+        window = whole.window(*part.bounds)
+        assert np.array_equal(part.read(1), whole.read(1, window=window))
+    assert wpm._covers(out / "BAND4.tif", ground)

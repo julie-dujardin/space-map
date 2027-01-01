@@ -73,11 +73,15 @@ def _coarse(image: np.ndarray, box: Box) -> np.ndarray:
 
 
 def offset(
-    photo: np.ndarray, seen: np.ndarray, ground: np.ndarray, box: Box
+    photo: np.ndarray,
+    seen: np.ndarray,
+    ground: np.ndarray,
+    box: Box,
+    most_m: float = 25,
 ) -> tuple[float, float] | None:
     """Pixels east and south that put ``photo`` on ``ground``: the median of
-    the windows that the photo fills. None if it is like the ground in none of
-    them, as a wood in leaf is not like its winter."""
+    the windows that the photo fills, each off by ``most_m`` at most. None if it is
+    like the ground in none of them, as a wood in leaf is not like its winter."""
 
     def edges(image: np.ndarray) -> np.ndarray:
         light = blur(np.log1p(np.maximum(grey(image), 0)), 5 / box.metres)
@@ -95,7 +99,7 @@ def offset(
             if not seen[part].all():
                 continue
             move, response = cv2.phaseCorrelate(ours[part], theirs[part], window)
-            if response > 0.15 and math.hypot(*move) * box.metres < 25:
+            if response > 0.15 and math.hypot(*move) * box.metres < most_m:
                 found.append(move)
     if not found:
         return None

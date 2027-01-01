@@ -7,6 +7,8 @@ On disk, under ``sources/textures/launch-sites/<site>/``::
         of the cap before them where they are on one
     <collection>-<year>/
         the files of a photo that a person saves, as its host has a captcha
+    <scene>/BAND<number>.tif, item.json
+        the ground of the site in the bands of a scene of `wpm`, and what INPE says
     <collection>-<year>-<level>/colour/<column>_<row>.tif
         one tile of level 14 of the photo at its finest level: red, green,
         blue, and 0 where the photo has no data
@@ -46,10 +48,10 @@ from space_map_data.download.providers.images.earth_sentinel2 import (
 )
 from space_map_data.utils.paths import SOURCES_TEXTURES_DIR
 
-from . import aerial
+from . import aerial, wpm
 from .grid import Box
 from .ground import find_sea, has_high_sun, is_water
-from .sites import BLOCK_LEVEL, ImagerySite, Photo, PhotoBlocks, Plan
+from .sites import BLOCK_LEVEL, WPM, ImagerySite, Photo, PhotoBlocks, Plan
 from .structures.files import StructureFiles
 
 log = logging.getLogger(__name__)
@@ -431,6 +433,12 @@ class Sources:
         if photo.saved:
             read = aerial.saved(
                 photo, self._folder / f"{photo.collection}-{photo.year}"
+            )
+        elif photo.collection.startswith(WPM):
+            folder = self._folder / photo.collection
+            seasons = [self.sentinel(quarter) for quarter in QUARTERS]
+            read = wpm.reader(
+                photo, client, folder, ground, seasons, self.wide, force=force
             )
         else:
             read = aerial.reader(photo, client, ground)

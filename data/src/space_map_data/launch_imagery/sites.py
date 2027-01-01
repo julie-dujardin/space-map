@@ -222,6 +222,8 @@ GNWT = "gnwt-airphoto"
 # With the ground size of its pixels: the wide one is for where few people live.
 LANTMATERIET = {"ortofoto-se-16": 0.16, "ortofoto-se-40": 0.4}
 DGT, TUSCANY = "dgt-ortofotos", "toscana-ofc"
+# The start of the names of the scenes of a satellite: its day, path and row follow.
+WPM = "cbers-4a-wpm"
 # The projects of Ontario, with the years of the service that has each.
 ONTARIO = {
     "ALGONQUIN2015": "2013to2017",
@@ -745,6 +747,23 @@ def _tuscany(year: int, seasons: tuple[str, ...]) -> Photo:
         attribution=f"Fonte dei dati: ortofoto {year}/{year + 1} - Regione Toscana - "
         "Base Informativa Territoriale regionale, art. 55 della L.R. 65/2014. "
         "CC BY 4.0. Edited by Space Map.",
+    )
+
+
+def _wpm(scene: str, seasons: tuple[str, ...]) -> Photo:
+    """A scene by its day, path and row."""
+    return Photo(
+        collection=f"{WPM}-{scene}",
+        year=int(scene[:4]),
+        # Finer than the scene: outlines and trees are read a level under the photo.
+        level=15,
+        metres=2,
+        seasons=seasons,
+        source="https://data.inpe.br/stac/browser/collections/CB4A-WPM-L4-DN-1",
+        organisation="INPE",
+        license="CC BY 4.0",
+        attribution=f"Imagery: CBERS-4A/WPM, INPE, CC BY 4.0, {scene[:4]}. Edited by "
+        "Space Map.",
     )
 
 
