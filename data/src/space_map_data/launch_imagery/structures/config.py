@@ -9608,3 +9608,206 @@ CAMPO_IMPERATORE = Structures(
         ),
     ),
 )
+
+# Those of 10.4 m, which came back from CARMA. All but the last look up.
+_OVRO_DISHES = _dishes(
+    "Owens Valley",
+    2024,
+    0,
+    (
+        *(
+            ((lon, 37.233384), 10.4, 6, 0, 0)
+            for lon in (-118.284128, -118.283958, -118.283731, -118.2831, -118.282836)
+        ),
+        ((-118.282265, 37.233385), 10.4, 6, 50, 35),
+    ),
+)
+# The places of the DSA-110 from west to east, 5.75 m apart, that have a dish of 4.65 m,
+# and those from south to north, 8.65 m apart.
+_DSA_DISHES = (
+    *(
+        (-118.285635 + number * 0.000064884, 37.233367)
+        for part in (range(20), range(33, 38), (41,), range(45, 51), range(54, 70))
+        for number in part
+    ),
+    *((-118.283402, 37.234693 + number * 0.00007791) for number in range(35)),
+)
+# On mounts as high as NASA's for their size: the place, the metres across, where they
+# face and how far they look down from straight up. Of 40 m, the two of 27 m, then C-BASS.
+_OVRO_OWN = (
+    ((-118.28272, 37.23145), 40, 81, 40),
+    ((-118.294033, 37.231447), 27.4, 91, 9),
+    ((-118.289225, 37.231449), 27.4, 149, 3),
+    ((-118.283388, 37.233251), 6.1, 158, 11),
+)
+_OVRO_VLBA = _vlba_dish((-118.27706, 37.231617), {2024: (182, 30)})
+
+OWENS_VALLEY = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 5612, 4799, 5622, 4806),
+    # As high as the strips are wide, as at Lick.
+    flights=(
+        Flight(2024, Seams("2024_California_Image_Dates", _CALIFORNIA), height_km=3),
+        Flight(2022, Seams("Seamlines_ca06_2022", _CALIFORNIA), height_km=3, cost=0.3),
+        Flight(
+            2020,
+            Seams("2020_California_Image_Dates", _CALIFORNIA),
+            height_km=5,
+            cost=0.5,
+        ),
+        Flight(
+            2018,
+            Seams("2018_California_Image_Dates", _CALIFORNIA),
+            height_km=5,
+            cost=0.6,
+        ),
+    ),
+    # The dishes, which turn.
+    bare=(
+        "88b05211-4dad-41aa-9179-73c4cb499b6d",
+        "99474bfc-4e4a-4590-9d8e-20087a40c0c4",
+        "0fedb228-1979-42c0-8a74-606d3d134fda",
+    ),
+    cones=_OVRO_DISHES.cones,
+    models=(
+        *(
+            Model(
+                _DSN_34M,
+                *place,
+                height=None,
+                heading=facing,
+                scale=across / 34,
+                tip=tip,
+            )
+            for place, across, facing, tip in _OVRO_OWN
+        ),
+        *_OVRO_VLBA.models,
+        *_OVRO_DISHES.models,
+        *(
+            Model(_DSN_34M, *place, height=None, heading=0, scale=4.65 / 34)
+            for place in _DSA_DISHES
+        ),
+    ),
+    stood=(
+        *(
+            spot
+            for place, across, facing, tip in _OVRO_OWN
+            for spot in _tipped(
+                2024, place, across, across / 2, 0.29 * across, facing, tip
+            )
+        ),
+        *_OVRO_VLBA.stood,
+        *_OVRO_DISHES.stood,
+        # In the other years they can face any way.
+        *(
+            Stood(year, *place, 1.2 * across + 2, 1.1 * across + 1)
+            for year in (2022, 2020, 2018)
+            for place, across in (
+                *((place, across) for place, across, *_ in _OVRO_OWN),
+                ((-118.27706, 37.231617), 25),
+                *(((dish.lon, dish.lat), 10.4) for dish in _OVRO_DISHES.models),
+            )
+        ),
+        *(
+            Stood(year, *place, across=6, height=6)
+            for year in (2024, 2022, 2020, 2018)
+            for place in _DSA_DISHES
+        ),
+    ),
+    unmapped_domes=_OVRO_DISHES.feet,
+)
+
+# The axis of the dish of 70 m, where it faces and how far it looks down.
+_DSS_14 = (-116.889535, 35.425903), 125, 36
+# The others: the axis, the metres across, where they face and how far they look down.
+_GOLDSTONE_DISHES = (
+    ((-116.887173, 35.421847), 34, 78, 6),  # DSS-15
+    ((-116.874785, 35.339883), 34, 199, 21),  # DSS-24
+    ((-116.875348, 35.337605), 34, 217, 35),  # DSS-25
+    ((-116.873007, 35.335682), 34, 217, 36),  # DSS-26
+    ((-116.794443, 35.247146), 34, 1, 7),  # DSS-13
+    ((-116.776672, 35.238276), 34, 63, 13),  # DSS-27
+    ((-116.778865, 35.238267), 34, 23, 10),  # DSS-28
+    ((-116.794911, 35.247682), 26, 89, 0),  # the older DSS-13
+    ((-116.849407, 35.389469), 26, 18, 3),  # DSS-11
+    ((-116.873655, 35.341542), 26, 76, 3),  # DSS-16
+)
+
+GOLDSTONE = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 5740, 4963, 5757, 4987),
+    # The first from how far the dishes of 34 m lean, the others as high as their strips
+    # are wide.
+    flights=(
+        Flight(2024, Seams("2024_California_Image_Dates", _CALIFORNIA), height_km=3.8),
+        Flight(2022, Seams("Seamlines_ca06_2022", _CALIFORNIA), height_km=3, cost=0.3),
+        Flight(
+            2020,
+            Seams("2020_California_Image_Dates", _CALIFORNIA),
+            height_km=5,
+            cost=0.5,
+        ),
+        Flight(
+            2018,
+            Seams("2018_California_Image_Dates", _CALIFORNIA),
+            height_km=5,
+            cost=0.6,
+        ),
+    ),
+    bare=(
+        "cdc03b55-0237-4aca-b6c3-39ad46065288",  # DSS-14
+        "ca2f3941-560a-46c8-99ad-99ed4053c08e",  # DSS-15
+        "b141057a-1ffd-4b80-b851-7e74d2a63726",  # DSS-24
+        "92ed54fb-31f1-4bc1-9abc-f93b82ceba5c",  # DSS-25
+        "6f4f8608-9026-459e-8bd2-c0207d11e0a1",  # DSS-26
+        "ff5f95a3-5b57-4434-a529-4b0af46512ac",  # DSS-13
+        "2f68347a-eeac-4fa2-bde9-5646560b4a3f",  # DSS-27
+        "78a80d41-df5b-4464-8227-794465317dd1",  # DSS-28
+        "9685e6ab-22bb-425c-a891-55cbee87f621",  # the older DSS-13
+        "74261921-19d8-4631-b304-89c55ceb198d",  # DSS-11
+        "a311016a-c857-44ac-ba92-a68e6e3e90b8",  # DSS-16
+    ),
+    models=(
+        Model(
+            _DSN_70M,
+            *_DSS_14[0],
+            height=None,
+            heading=_DSS_14[1] - 90,
+            scale=1,
+            tip=_DSS_14[2],
+        ),
+        *(
+            Model(
+                _DSN_34M,
+                *place,
+                height=None,
+                heading=facing,
+                scale=across / 34,
+                tip=tip,
+            )
+            for place, across, facing, tip in _GOLDSTONE_DISHES
+        ),
+    ),
+    stood=(
+        *_tipped(2024, _DSS_14[0], 70.2, 33.1, 19.7, *_DSS_14[1:]),
+        *(
+            spot
+            for place, across, facing, tip in _GOLDSTONE_DISHES
+            for spot in _tipped(
+                2024, place, across, 0.53 * across, 0.29 * across, facing, tip
+            )
+        ),
+        # In the other years they can face any way.
+        *(
+            Stood(year, *place, 1.2 * across + 2, 1.1 * across + 1)
+            for year in (2022, 2020, 2018)
+            for place, across in (
+                (_DSS_14[0], 70),
+                *((place, across) for place, across, *_ in _GOLDSTONE_DISHES),
+            )
+        ),
+    ),
+    hilly=True,
+)

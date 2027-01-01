@@ -53,6 +53,7 @@ from .structures.config import (
     GARCHING,
     GEO600,
     GODDARD_GEOPHYSICAL_OBSERVATORY,
+    GOLDSTONE,
     GORNERGRAT,
     GREEN_BANK,
     GREENHILL,
@@ -117,6 +118,7 @@ from .structures.config import (
     OKAYAMA,
     ONDREJOV,
     ONSALA,
+    OWENS_VALLEY,
     PALOMAR,
     PARANAL,
     PARI,
@@ -2437,6 +2439,33 @@ _WITHOUT_PAD = (
         _agea(2022, ("Q2",)),
         CAMPO_IMPERATORE,
         near_km=1.5,
+    ),
+    ImagerySite(
+        "owens-valley",
+        "Owens Valley Radio Observatory",
+        (
+            (-118.28272, 37.23145),  # 40 m
+            (-118.28396, 37.23338),  # the DSA-110 and those of 10.4 m
+            (-118.27706, 37.23162),  # VLBA
+            (-118.29403, 37.23145),  # 27 m
+        ),
+        _naip(2024, 16, 0.6, ("Q3",)),
+        OWENS_VALLEY,
+    ),
+    ImagerySite(
+        "goldstone",
+        "Goldstone Deep Space Communications Complex",
+        (
+            (-116.88954, 35.4259),  # DSS-14
+            (-116.7945, 35.247),  # DSS-13
+            (-116.87479, 35.33988),  # DSS-24
+            (-116.87535, 35.3376),  # DSS-25
+            (-116.87301, 35.33568),  # DSS-26
+            (-116.87214, 35.33956),  # DSS-23
+            (-116.84941, 35.38947),  # DSS-11
+        ),
+        _naip(2024, 16, 0.6, ("Q2",)),
+        GOLDSTONE,
     ),
 )
 

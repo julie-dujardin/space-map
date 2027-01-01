@@ -457,20 +457,22 @@
     - slug: dss-24
       name: DSS 24
       qid: Q119086208
-      lat: 35.33754
-      lon: -116.87533
+      lat: 35.33988
+      lon: -116.87479
       kind: radio
       aperture_m: 34
+      sources:
+        position: OpenStreetMap
     - slug: dss-25
       name: DSS 25
       qid: Q114245273
-      lat: 35.338
-      lon: -116.8754
+      lat: 35.3376
+      lon: -116.87535
       kind: radio
       aperture_m: 34
       mpc_code: "257"
       sources:
-        position: MPC observatory code 257
+        position: OpenStreetMap
     - slug: dss-26
       name: DSS 26
       qid: Q118976698
@@ -504,8 +506,8 @@
     - slug: ovro-40m
       name: OVRO 40 m Telescope
       qid: Q7073155
-      lat: 37.2333
-      lon: -118.284
+      lat: 37.23145
+      lon: -118.28272
       kind: radio
       aperture_m: 40
       first_light: "1968"
