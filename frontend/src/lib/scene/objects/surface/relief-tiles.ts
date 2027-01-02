@@ -612,5 +612,7 @@ export function updateReliefTiles(
 		renderer,
 		invalidate
 	);
-	relief.uniforms.uReliefRead.value = chain.kind === FINE_HEIGHT_TILES ? NUMBER_READ : BYTES_READ;
+	// Of the windows that are drawn: those of another kind can still be on their way.
+	relief.uniforms.uReliefRead.value =
+		chain.store?.kind === FINE_HEIGHT_TILES ? NUMBER_READ : BYTES_READ;
 }

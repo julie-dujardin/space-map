@@ -206,6 +206,8 @@ export interface TileChain {
 	/** Its levels past the pyramid are at even steps: see `windowChain`. */
 	spread: boolean;
 	store?: WindowStore;
+	/** Windows of other texels, which take the place of `store` once they are in. */
+	next?: WindowStore;
 	uniforms: {
 		map: { value: DataArrayTexture | null };
 		/** The store's height plane; null where its kind has none. */
@@ -939,7 +941,9 @@ function disposeStore(store: WindowStore | undefined): void {
 export function disposeChain(chain: TileChain): void {
 	switchOff(chain);
 	disposeStore(chain.store);
+	disposeStore(chain.next);
 	chain.store = undefined;
+	chain.next = undefined;
 	chain.uniforms.map.value = null;
 	chain.uniforms.heights.value = null;
 	chain.uniforms.mask.value = null;
@@ -961,6 +965,7 @@ export function reviveChain(chain: TileChain): void {
 export function chainSettled(chain: TileChain, tiles: TilesBlock): boolean {
 	const store = chain.store;
 	if (!store || chain.dead || chain.uniforms.window.value[0].w === 0) return true;
+	if (chain.next) return false;
 	return store.windows.every((win) => win.rank !== Infinity && arrived(chain, store, tiles, win));
 }
 
@@ -1029,6 +1034,16 @@ export function chainLength(tiles: TilesBlock, limit: number, deep = true): numb
 	}
 	const levels = finest - FIRST_TILE_LEVEL + 1;
 	return Math.min(limit, MAX_WINDOWS, levels + 2);
+}
+
+/** The windows that have all their tiles, as far as those come. */
+function wholeOf(chain: TileChain, store: WindowStore, tiles: TilesBlock): TileWindow[] {
+	return store.windows.filter((win) => settled(chain, store, tiles, win));
+}
+
+/** The finest level of `windows`, 0 without any. */
+function finestOf(windows: readonly TileWindow[]): number {
+	return windows.reduce((finest, win) => Math.max(finest, win.level), 0);
 }
 
 /** Of the windows that the chain dropped, the one that stands in for the new
@@ -1151,7 +1166,9 @@ export function updateChain(
 		tiles.max_level,
 		chain.spread,
 		horizon,
-		chain.store?.windows.filter((win) => win.rank !== Infinity).map((win) => win.chart),
+		(chain.next ?? chain.store)?.windows
+			.filter((win) => win.rank !== Infinity)
+			.map((win) => win.chart),
 		around
 	);
 	const now = performance.now();
@@ -1164,22 +1181,38 @@ export function updateChain(
 	// stores for a moment, and should come once.
 	const full = count + 1;
 	if (chain.store && chain.store.texture.image.depth > full) disposeChain(chain);
-	if (chain.store && !swapHeights(chain.store, chain.kind)) disposeChain(chain);
+	if (chain.store && !swapHeights(chain.store, chain.kind)) {
+		// Other texels: the windows that hold them load beside those drawn.
+		if (chain.next && chain.next.kind !== chain.kind) {
+			disposeStore(chain.next);
+			chain.next = undefined;
+		}
+		chain.next ??= createStore(chain.kind, tiles.tile_size, full);
+	} else if (chain.next) {
+		disposeStore(chain.next);
+		chain.next = undefined;
+	}
 	let layers = links.length + 1;
 	const held = chain.store;
-	if (held && held.texture.image.depth < layers && !growStore(held, full, renderer)) {
+	if (
+		held &&
+		!chain.next &&
+		held.texture.image.depth < layers &&
+		!growStore(held, full, renderer)
+	) {
 		disposeChain(chain);
 		layers = full;
 	}
-	const store = (chain.store ??= createStore(chain.kind, tiles.tile_size, layers));
-	retire(chain, store, tiles, links, cap, frame);
+	let store = (chain.store ??= createStore(chain.kind, tiles.tile_size, layers));
+	const filling = chain.next ?? store;
+	retire(chain, filling, tiles, links, cap, frame);
 
 	// Coarsest first, to place and to load: it covers the most ground for the bytes.
 	for (let i = links.length - 1; i >= 0; i--) {
 		const link = links[i];
-		let win = store.windows.find((one) => one.rank === i);
+		let win = filling.windows.find((one) => one.rank === i);
 		if (!win) {
-			const layer = store.free.pop();
+			const layer = filling.free.pop();
 			// Every layer is held: see `retire`.
 			if (layer === undefined) continue;
 			win = {
@@ -1194,15 +1227,23 @@ export function updateChain(
 				pending: new Map(),
 				staged: new Map()
 			};
-			store.windows.push(win);
+			filling.windows.push(win);
 		}
 		const point = chartPoint(link.chart, over.x, over.y, over.z);
-		aim(store, win, placeWindow(link.chart, link.level, point.x, point.y, win.target), frame);
-		follow(chain, store, tiles, win, renderer, invalidate);
-		pump(chain, store, tiles, win, point.x, point.y, renderer, invalidate);
+		aim(filling, win, placeWindow(link.chart, link.level, point.x, point.y, win.target), frame);
+		follow(chain, filling, tiles, win, renderer, invalidate);
+		pump(chain, filling, tiles, win, point.x, point.y, renderer, invalidate);
 	}
-	for (const win of store.windows) if (fade(store, tiles, win, passed)) invalidate();
+	for (const win of filling.windows) if (fade(filling, tiles, win, passed)) invalidate();
 
+	if (chain.next) {
+		const isIn = filling.windows.filter((win) => arrived(chain, filling, tiles, win));
+		if (isIn.length === links.length || finestOf(isIn) >= finestOf(wholeOf(chain, store, tiles))) {
+			disposeStore(store);
+			chain.store = store = filling;
+			chain.next = undefined;
+		}
+	}
 	chain.uniforms.map.value = store.texture;
 	chain.uniforms.heights.value = store.heights ?? null;
 	chain.uniforms.mask.value = store.mask;

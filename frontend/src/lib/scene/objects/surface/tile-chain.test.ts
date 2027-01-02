@@ -167,6 +167,19 @@ describe('updateChain', () => {
 		expect(s.windows()[0].holds.some(Boolean)).toBe(false);
 	});
 
+	it('draws windows of other texels once they are as fine as those it has', async () => {
+		const s = scene(2);
+		await s.load();
+		const store = s.chain.store;
+		s.chain.kind = { ...s.kind, format: 1 as never };
+		for (let i = 0; i < 20; i++) await s.frame();
+		expect(s.chain.store).toBe(store);
+		expect(s.full()).toHaveLength(2);
+		await s.load();
+		expect(s.chain.store?.kind).toBe(s.chain.kind);
+		expect(s.full()).toHaveLength(2);
+	});
+
 	it('asks again for tiles that a lost link did not bring', async () => {
 		const s = scene(1);
 		await s.load();
