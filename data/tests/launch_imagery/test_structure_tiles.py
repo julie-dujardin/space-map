@@ -619,8 +619,9 @@ class TestBuildings:
         (thing,) = self._things(survey, land)
         assert thing.height == 88
 
+    @pytest.mark.parametrize("level", [15, 16])
     @pytest.mark.parametrize("deck", [False, True])
-    def test_what_is_wider_than_the_photo_of_a_tile_is_cut(self, land, deck):
+    def test_what_is_wider_than_the_photo_of_a_tile_is_cut(self, land, deck, level):
         # Three tiles of the photo wide.
         wide = _square(-2000, -2000, 1536)
         works = [_row(wide, names={"primary": "Pad"}, **{"class": "apron"})]
@@ -629,6 +630,7 @@ class TestBuildings:
             if deck
             else _Survey([_row(wide, height=9)])
         )
+        survey.area = survey.area.at(level)
         things = self._things(survey, land)
         assert len(things) >= 9
         assert {round(thing.area) for thing in things} == {round(land.flat(wide).area)}

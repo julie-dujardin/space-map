@@ -68,6 +68,8 @@ _RING_M, _RING = 1, 0.15
 _COLUMNS, _ROWS = 80, 32
 # A pad's top is cut to squares this wide, to follow its ramps.
 _DECK_CELL_M = 10
+# The last level of the meshes, which a photo can lack.
+_FINEST = 16
 # The share of a roof in the colour of its walls, and what the rest is.
 _ROOF_SHARE, _PLAIN = 0.45, np.array((0.74, 0.73, 0.71))
 _TALL_M = 100
@@ -274,7 +276,8 @@ class Buildings:
         box = self.survey.area
         # The plane can be turned on the grid of the tiles.
         turned = np.abs(box.to_chart(np.eye(2))).sum(0)
-        tile = np.multiply(self.terrain.box.unit, TILE * box.step) / turned
+        step = min(box.step, box.at(_FINEST).step)
+        tile = np.multiply(self.terrain.box.unit, TILE * step) / turned
         middle = shapely.get_coordinates(shape.representative_point())
         reach = np.abs(np.reshape(shape.bounds, (2, 2)) - middle).max(0)
         if (reach <= tile).all():

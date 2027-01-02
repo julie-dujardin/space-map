@@ -8071,6 +8071,11 @@ NISHI_HARIMA = Structures(
         ),
     ),
     gsi=True,
+    # Their shadows run into others, which makes them too long: the usual height.
+    by_eye=(
+        ("dc004953-89a9-4a04-94b4-8d2b5d142d79", 8),
+        ("102a476b-5ac4-40e8-bce1-64d350fbfe4c", 10),
+    ),
 )
 
 CALAR_ALTO = Structures(
@@ -8685,6 +8690,14 @@ OKAYAMA = Structures(
         ),
     ),
     gsi=True,
+    # Their shadows run into others, which makes them too long: the usual height.
+    by_eye=(
+        ("b30f310e-a407-4ef8-9eb6-9a68bb031a61", 8),
+        ("519f6d27-77f0-4c21-a875-ecee5ece5e84", 8),
+        ("a3aa5b0f-ba76-4268-b40b-c41c5addd7d1", 8),
+        ("138a9106-d1ab-4023-b67e-0bad80eca6e4", 10),
+        ("4cb4b75c-e4a4-4813-bc81-ca60e27c371f", 10),
+    ),
 )
 
 KISO = Structures(
@@ -9938,6 +9951,15 @@ BISEI = Structures(
             shadows=((133.545, 34.672, 0.473, 1.642),),
         ),
     ),
+    # Their shadows run into woods, which makes them too long: the usual height.
+    by_eye=(
+        ("3655ae6a-dec5-486a-b36e-1cd7cab94445", 8),
+        ("c3e21e8c-2094-452b-9ae2-408fa7aa9936", 8),
+        ("66311cf0-7b5b-4ab2-a25d-af74e1ed7f0b", 8),
+        ("gsi-133.537026-34.669770", 8),
+        ("63ac0e75-e751-4743-ab57-94d115e8ea82", 8),
+        ("e54682cf-a2a1-432f-96a9-f331c66f4a05", 8),
+    ),
     # Their heights are from their shadows, to 2 m.
     radomes=(
         # The telescope of 1 m of the Spaceguard Center.
@@ -10053,16 +10075,18 @@ NAYORO_OBSERVATORY = Structures(
         Flight(
             2016,
             # Nobody says the day: the shadows are as long as then.
-            day="2016-08-20",
-            # The sun at 04:24 UTC there.
-            shadows=((142.4828, 44.374, 0.591, 0.59),),
+            day="2016-09-01",
+            leans=(("44b3255a-519f-4519-aba1-87eb975bfb01", -0.08, 0.12),),
+            # The sun at 04:00 UTC there.
+            shadows=((142.4828, 44.374, 0.503, 0.715),),
         ),
     ),
+    moved=(("44b3255a-519f-4519-aba1-87eb975bfb01", -1.5, -1),),
     # Their heights are from their shadows, to 2 m.
     radomes=(
         Radome(
             "Nayoro, west dome",
-            (142.482481, 44.374104),
+            (142.482489, 44.374095),
             across=10.2,
             top=11.3,
             roof=4,
@@ -10070,14 +10094,14 @@ NAYORO_OBSERVATORY = Structures(
         ),
         Radome(
             "44b3255a-519f-4519-aba1-87eb975bfb01",
-            (142.483072, 44.373994),
+            (142.48308, 44.373985),
             across=9.8,
             top=11,
             roof=5,
             wall=1,
         ),
     ),
-    unmapped_domes=(("Nayoro, west dome", 142.482481, 44.374104, 10.2),),
+    unmapped_domes=(("Nayoro, west dome", 142.482489, 44.374095, 10.2),),
     gsi=True,
 )
 
@@ -10351,6 +10375,8 @@ PIERRE_AUGER = Structures(
             shadows=((-69.5849, -35.4634, 0.247, -1.346),),
         ),
     ),
+    # Their shadows run into others, which makes them too long: the usual height.
+    by_eye=(("7ea9d920-a0f7-4d22-854b-df50c3723b7c", 8),),
 )
 
 EXTREMELY_LARGE_TELESCOPE = Structures(
@@ -11009,8 +11035,16 @@ CORDOBA_OBSERVATORY = Structures(
             ((-64.198599, -31.420068), 4.8),
         )
     ),
-    # From the shadow of its roof.
-    by_eye=((_CORDOBA, 5.5),),
+    by_eye=(
+        # From the shadow of its roof.
+        (_CORDOBA, 5.5),
+        # Wide and low, among towers whose shadows pass for theirs: some storeys.
+        ("d57d7bd4-fac7-49b8-a61a-3a10e96ffa4c", 12),
+        ("2263d0f2-1f2a-41f0-8226-361fcb91800b", 12),
+        ("7c3da7c6-bd71-4af0-9bf9-560ca6117d9a", 12),
+        ("1e65b85f-13b9-4e0d-8b6e-b8cf7360b5a1", 12),
+        ("fe9f0748-543a-4385-a078-9465a70f4a50", 8),
+    ),
 )
 
 ENTOTO = Structures(

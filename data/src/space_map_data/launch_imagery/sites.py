@@ -23,6 +23,7 @@ from space_map_data.utils.paths import SOURCES_POSITION_DIR
 from .cap import NorthCap, SouthCap
 from .grid import CAP_LAT, DEGREE_M, TILE, Box, shrunk
 from .structures.config import (
+    ALCANTARA,
     ALGONQUIN,
     ALLEGHENY,
     ALLEN_TELESCOPE_ARRAY,
@@ -57,6 +58,7 @@ from .structures.config import (
     EISCAT_KIRUNA,
     EL_LEONCITO,
     EL_SAUCE,
+    ENTOTO,
     ESOC,
     ESRANGE,
     ESTEC,
@@ -80,11 +82,13 @@ from .structures.config import (
     IAR,
     INUVIK_STATION,
     IRBENE,
+    ISLAND_LAGOON,
     ITAPETINGA,
     JAVALAMBRE,
     JHU_APL,
     JUNGFRAUJOCH,
     KATHERINE,
+    KATSUURA,
     KIRUNA_STATION,
     KISO,
     KITT_PEAK,
@@ -112,6 +116,7 @@ from .structures.config import (
     MATERA_OBSERVATORY,
     MAUNA_LOA,
     MAUNAKEA,
+    MAURITIUS,
     MCDONALD,
     MEDICINA_OBSERVATORY,
     METSAHOVI,
@@ -167,6 +172,7 @@ from .structures.config import (
     STARBASE,
     STOCKERT,
     TABLE_MOUNTAIN,
+    TAKAHAGI,
     TANEGASHIMA,
     TARTU_OBSERVATORY,
     TAUTENBURG,
@@ -175,15 +181,18 @@ from .structures.config import (
     TELESCOPE_ARRAY,
     TIRA,
     TORUN,
+    TUORLA,
     UCCLE,
     UCHINOURA,
     URANIBORG,
     USNO_FLAGSTAFF,
     USNO_WASHINGTON,
     USUDA,
+    VERA_IRIKI,
     VIENNA_OBSERVATORY,
     VILLAFRANCA,
     VIRGO,
+    VISNJAN,
     VLA,
     VLBA_BREWSTER,
     VLBA_FORT_DAVIS,
@@ -1076,6 +1085,11 @@ _PICTURED = {
     ),
     "wallops": _Pictured(
         "Wallops Island", _naip(2025, 16, 0.3, ("Q2",)), structures=WALLOPS
+    ),
+    "alcantara": _Pictured(
+        "Alcântara Launch Center",
+        _wpm("20241217_205_116", ("Q4",), level="L2"),
+        structures=ALCANTARA,
     ),
     "starbase": _Pictured(
         "Starbase",
@@ -2370,6 +2384,15 @@ _WITHOUT_PAD = (
         near_km=1.5,
     ),
     ImagerySite(
+        "tuorla",
+        "Tuorla Observatory",
+        # The tower of the 1 m telescope, then the two domes east of it.
+        ((22.44453, 60.4159), (22.44598, 60.41628), (22.44635, 60.41618)),
+        _nls(2026, ("Q2",)),
+        TUORLA,
+        near_km=1.5,
+    ),
+    ImagerySite(
         "sodankyla",
         "Sodankylä Geophysical Observatory",
         # The observatory, then the dish of EISCAT.
@@ -2573,6 +2596,17 @@ _WITHOUT_PAD = (
         GOLDSTONE,
     ),
     ImagerySite(
+        "vera-iriki",
+        "VERA Iriki Station",
+        (
+            # The dish, then the telescope of 1 m.
+            (130.43989, 31.74789),
+            (130.44039, 31.74909),
+        ),
+        _gsi(2023, ("Q2", "Q3")),
+        VERA_IRIKI,
+    ),
+    ImagerySite(
         "fucino",
         "Fucino Space Centre",
         ((13.60172, 41.97825),),
@@ -2767,12 +2801,26 @@ _WITHOUT_PAD = (
         host="hida",
     ),
     ImagerySite(
+        "takahagi",
+        "Takahagi Radio Telescope",
+        ((140.692163, 36.697456),),
+        _gsi(2017, ("Q3",)),
+        TAKAHAGI,
+    ),
+    ImagerySite(
         "ceduna",
         "Ceduna Radio Observatory",
         ((133.8098, -31.86771),),
         _wpm("20241219_428_153", ("Q4",), level="L2"),
         CEDUNA,
         near_km=1.5,
+    ),
+    ImagerySite(
+        "katsuura",
+        "Katsuura Tracking and Communication Station",
+        ((140.301, 35.20924),),
+        _gsi(2024, ("Q3",)),
+        KATSUURA,
     ),
     ImagerySite(
         "katherine-radio-telescope",
@@ -2798,6 +2846,38 @@ _WITHOUT_PAD = (
         _earthview("20220814_030241_SN24_50S", ("Q3",)),
         LEARMONTH,
         # The pass ends 1.6 km east of it, over the sea.
+        near_km=1.5,
+    ),
+    ImagerySite(
+        "visnjan",
+        "Višnjan Observatory",
+        ((13.74936, 45.29088),),
+        _DGU_2020,
+        VISNJAN,
+    ),
+    ImagerySite(
+        "island-lagoon",
+        "Island Lagoon Tracking Station",
+        ((136.8873, -31.3818),),
+        _wpm("20241002_425_153", ("Q4",), level="L2"),
+        ISLAND_LAGOON,
+        host="woomera",
+        near_km=1.5,
+    ),
+    ImagerySite(
+        "entoto",
+        "Entoto Observatory and Research Center",
+        ((38.80749, 9.10935),),
+        _wpm("20250304_103_101", ("Q1",), level="L2"),
+        ENTOTO,
+        near_km=1.5,
+    ),
+    ImagerySite(
+        "mauritius-radio-telescope",
+        "Mauritius Radio Telescope",
+        ((57.7253, -20.1392),),
+        _wpm("20200813_070_138", ("Q3",), level="L2"),
+        MAURITIUS,
         near_km=1.5,
     ),
 )
