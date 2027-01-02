@@ -22,7 +22,8 @@ class TestMatchLaunchVehicleSlug:
     """Longest-prefix-wins matching of GCAT lv_type strings to vehicle slugs."""
 
     def test_basic_family(self):
-        assert match_launch_vehicle_slug("Falcon 9") == "falcon"
+        assert match_launch_vehicle_slug("Falcon 9 v1.0") == "falcon"
+        assert match_launch_vehicle_slug("Falcon 1") == "falcon-1"
         assert match_launch_vehicle_slug("Atlas V 551") == "atlas"
         assert match_launch_vehicle_slug("Soyuz-2-1B") == "soyuz-rocket"
 

@@ -210,7 +210,7 @@ OPERATORS: tuple[OperatorSpec, ...] = (
         "SpaceX",
         "spacex",
         "Q193701",
-        constellations=("starlink", "crew-dragon", "falcon", "dragon"),
+        constellations=("starlink", "crew-dragon", "falcon", "falcon-1", "dragon"),
     ),
     OperatorSpec(
         "ULA - United Launch Alliance",

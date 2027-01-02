@@ -251,6 +251,16 @@ class TestMoons:
         assert all(doc["classes"] == ["moon"] for doc in built)
 
 
+class TestLaunchVehicle:
+    """A spacecraft carries its rocket's page for the filter, apart from `groups`."""
+
+    def test_the_rocket_is_no_group_of_its_payload(self, tmp_path, monkeypatch):
+        craft = {"type": "spacecraft", "name": "TESS", "launch_vehicle": "lv-falcon"}
+        docs = TestDrawable().documents(tmp_path, monkeypatch, {"probe-1": craft}, {})
+        assert docs["probe-1"]["launch_vehicle"] == "lv-falcon"
+        assert docs["probe-1"]["groups"] == ["cat-probes"]
+
+
 class TestDrawable:
     """`drawable` marks what the comparison row can size."""
 

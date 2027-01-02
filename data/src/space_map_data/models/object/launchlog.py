@@ -55,7 +55,9 @@ class Launchlog(Base):
     plname: Mapped[str | None] = mapped_column(default=None)  # payload name
     sat_owner: Mapped[str | None] = mapped_column(default=None)
     sat_state: Mapped[str | None] = mapped_column(default=None)
-    lv_type: Mapped[str | None] = mapped_column(default=None)  # launch vehicle
+    lv_type: Mapped[str | None] = mapped_column(
+        default=None
+    )  # launch vehicle, by version where launch_vehicle_version() names one
     flight_id: Mapped[str | None] = mapped_column(
         default=None
     )  # vehicle/booster serial

@@ -594,7 +594,11 @@ def _run_earth_zones(
     earth_sig = incremental.earth_zone_signature()
     earth_base = (
         session.query(Object)
-        .options(joinedload(Object.satcat), joinedload(Object.celestrak))
+        .options(
+            joinedload(Object.satcat),
+            joinedload(Object.celestrak),
+            joinedload(Object.launchlog),
+        )
         .filter(
             Object.spkid.is_(None),
             Object.object_type.in_(_SAT_TYPE_VALUES),
@@ -797,6 +801,7 @@ def _build_non_zone_object_data(
 
     probe_objs = (
         session.query(Object)
+        .options(joinedload(Object.launchlog))
         .filter(Object.orbital_source == OrbitalSource.spice_probe)
         .all()
     )

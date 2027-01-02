@@ -359,6 +359,8 @@ def build_object_documents(
             ct = g.get("celestrak") or {}
             if ct.get("ops_status"):
                 obj["ops_status"] = ct["ops_status"]
+            if g.get("launch_vehicle"):
+                obj["launch_vehicle"] = g["launch_vehicle"]
             if g.get("render_quality"):
                 obj["render_quality"] = g["render_quality"]
 

@@ -18,6 +18,7 @@ from space_map_data.constants.categories import (
     CONSTELLATIONS_SLUG,
     DEBRIS_SLUG,
     SATELLITES_SLUG,
+    SPACECRAFT_SLUG,
     category_tab_key,
 )
 from space_map_data.constants.earth_sats.constellations import (
@@ -776,9 +777,9 @@ def _child_group_refs(
 ) -> list[dict]:
     """Child-group links for a parent page, with localized names + counts.
 
-    ``child_counts`` overrides the displayed count per child slug — used by
-    constellations, whose bus chips show the within-constellation tally rather
-    than the bus group's global total. Falls back to ``member_counts``.
+    ``child_counts`` overrides the displayed count per child slug: a
+    constellation's chips count within it, the Spacecraft page's rocket chips
+    their payloads. Falls back to ``member_counts``.
     """
     refs: list[dict] = []
     for slug in child_slugs:
@@ -837,14 +838,15 @@ def _launch_site_refs(
 def _category_parent(group: Group) -> str | None:
     """Category page an Earth-orbiter group breadcrumbs to.
 
-    Spent stages (``lv-``) and breakup clouds are debris; every other earth-sat
-    group — fleets, operators, launch sites, orbit zones — sits under Satellites.
+    Rockets (``lv-``) are spacecraft and breakup clouds are debris; every other
+    earth-sat group — fleets, operators, launch sites, orbit zones — sits under
+    Satellites.
     None for group types whose parent the frontend derives from the slug prefix.
     """
     if group.applies_to is not GroupCategory.EARTH_SAT:
         return None
     if group.type is GroupType.LAUNCH_VEHICLE:
-        return DEBRIS_SLUG
+        return SPACECRAFT_SLUG
     if (
         group.type is GroupType.CONSTELLATION
         and group.slug.removeprefix(CONSTELLATION_SLUG_PREFIX)

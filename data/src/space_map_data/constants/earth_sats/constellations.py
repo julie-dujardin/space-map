@@ -476,8 +476,12 @@ CONSTELLATIONS: tuple[ConstellationSpec, ...] = (
         "falcon",
         "Q249091",
         (SatelliteCategory.ROCKET,),
-        prefix=("FALCON 1", "FALCON 9", "FALCON HEAVY"),
-    ),  # Includes one falcon 1 stage. Bare "FALCON " would catch UAE FALCON EYE.
+        # Bare "FALCON " would catch UAE FALCON EYE.
+        prefix=("FALCON 9", "FALCON HEAVY"),
+    ),
+    ConstellationSpec(
+        "falcon-1", "Q648606", (SatelliteCategory.ROCKET,), prefix="FALCON 1"
+    ),
     ConstellationSpec("atlas", "Q22949", (SatelliteCategory.ROCKET,), prefix="ATLAS"),
     ConstellationSpec("delta", "Q49506", (SatelliteCategory.ROCKET,), prefix="DELTA"),
     ConstellationSpec(

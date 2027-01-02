@@ -24,7 +24,10 @@ from space_map_data.constants.earth_sats.launch_vehicles import (
 from space_map_data.constants.earth_sats.reusable_vehicles import (
     REUSABLE_VEHICLE_EXTRACTORS,
 )
-from space_map_data.models.object import Launchlog, LaunchVehicle
+from space_map_data.export.groups.membership import NotableCandidate, rank_notable
+from space_map_data.export.names import ObjectNames
+from space_map_data.export.notable import NotableObject
+from space_map_data.models.object import Launchlog, LaunchVehicle, Object, ObjectType
 
 logger = logging.getLogger(__name__)
 
@@ -153,6 +156,37 @@ def build_launch_vehicle_stats(session: Session) -> dict[str, LaunchVehicleStats
         sum(s.launch_count for s in by_slug.values()),
     )
     return dict(by_slug)
+
+
+@dataclass
+class PayloadPages:
+    """The payloads that have a page, probes included, by lv- group slug."""
+
+    notable: dict[str, list[NotableObject]]
+    counts: dict[str, int]
+
+
+def build_payload_pages(session: Session, names: ObjectNames) -> PayloadPages:
+    rows = session.execute(
+        select(
+            Launchlog.lv_type,
+            Object.id,
+            Object.wikidata_qid,
+            Object.sitelinks_count,
+            Object.image_available,
+        )
+        .join(Object.launchlog)
+        .where(Object.object_type == ObjectType.spacecraft)
+    ).all()
+    pool: dict[str, list[NotableCandidate]] = defaultdict(list)
+    for lv_type, object_id, qid, sitelinks, image in rows:
+        if (slug := match_launch_vehicle_slug(lv_type)) is not None:
+            pool[f"{LAUNCH_VEHICLE_SLUG_PREFIX}{slug}"].append(
+                NotableCandidate(object_id, qid, sitelinks or 0, bool(image))
+            )
+    return PayloadPages(
+        rank_notable(pool, names), {slug: len(craft) for slug, craft in pool.items()}
+    )
 
 
 def _reusable_entries(reusable: dict[str, dict]) -> list[dict]:

@@ -108,8 +108,7 @@ logger = logging.getLogger(__name__)
 # Constellations are long-tailed (~190 specs); the Satellites page shows only
 # the largest fleets, ranked by member count.
 TOP_CONSTELLATIONS = 12
-# Same treatment for the Debris page's two child lists (97 launch-vehicle
-# families, 15 curated breakup clouds).
+# Same treatment for the rocket families on the Spacecraft page.
 TOP_LAUNCH_VEHICLES = 12
 
 # Notable members shown on the Solar System root (Sun + top bodies). Sized so the
@@ -1391,6 +1390,7 @@ def build_category_data(
     entities: WikidataEntityCache,
     planet_elements: dict[int, dict],
     craft_models: dict[str, CraftModel],
+    rocket_payloads: dict[str, int],
 ) -> CategoryData:
     """Assemble category children + planet members + per-category counts.
 
@@ -1398,7 +1398,7 @@ def build_category_data(
     ``feature_type_counts`` fills Surface Features. ``discovery_histograms``/
     ``largest_bodies`` roll up over each category's orbit classes;
     ``earth_orbit`` gives the same roll-up for Earth orbiters, already split
-    payload/debris.
+    payload/debris. ``rocket_payloads`` ranks the ``lv-`` families.
     """
 
     def nonempty(slug: str) -> bool:
@@ -1439,15 +1439,12 @@ def build_category_data(
     debris_clouds = by_count(
         s for s in constellation_slugs if _is_debris_constellation(s)
     )
-    launch_vehicles = by_count(
-        g.slug
-        for g in GROUPS
-        if g.type is GroupType.LAUNCH_VEHICLE and nonempty(g.slug)
+    # By payload: a family with no catalogued stage has no members.
+    launch_vehicles = sorted(
+        (slug for slug, n in rocket_payloads.items() if n > 0),
+        key=lambda slug: (-rocket_payloads[slug], slug),
     )[:TOP_LAUNCH_VEHICLES]
     satellites = earth_classes + constellations
-    # Spent stages (lv-) and breakup clouds (const-) are the two ways an object
-    # ends up here, so the Debris page lists both.
-    debris_children = debris_clouds + launch_vehicles
     # Same fleets feed the Satellites page's top-constellations bar chart
     # (keyed bare, so the bundle can rank + cap them); chips are hidden there.
     satellite_constellation_counts = {
@@ -1517,9 +1514,14 @@ def build_category_data(
         ],
         ASTEROIDS_SLUG: asteroids,
         COMETS_SLUG: comets,
-        SPACECRAFT_SLUG: [SATELLITES_SLUG, DEBRIS_SLUG, PROBES_SLUG],
+        SPACECRAFT_SLUG: [
+            SATELLITES_SLUG,
+            DEBRIS_SLUG,
+            PROBES_SLUG,
+            *launch_vehicles,
+        ],
         SATELLITES_SLUG: satellites,
-        DEBRIS_SLUG: debris_children,
+        DEBRIS_SLUG: debris_clouds,
         SURFACE_FEATURES_SLUG: feature_types,
         # Ring Systems is a page of the same kind and deliberately not a child:
         # a ring is a swarm in orbit, closer to a moon than to a layer of the
@@ -1788,7 +1790,7 @@ def build_category_data(
         len(comets),
         len(satellites),
         satellites_total,
-        len(debris_children),
+        len(debris_clouds),
         debris_total,
         len(earth_orbit.debris_source_counts),
         probes_total,

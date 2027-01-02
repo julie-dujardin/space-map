@@ -12,9 +12,10 @@ recognizable on sight. A launch vehicle (`lv-<slug>`) merges a rocket's spent st
 former ROCKET `const-` page) with its GCAT launchlog history; `UPPER_STAGE`
 constellations stay `const-`. Earth orbiters split across two category pages by
 object type: working payloads under `cat-satellites`, spent stages and breakup
-fragments under `cat-debris` (whose children are the curated breakup clouds plus
-the `lv-` families). `cat-spacecraft` is the parent of both and of `cat-probes`;
-it counts all three, lists the probes as its notable members and repeats
+fragments under `cat-debris` (whose children are the curated breakup clouds).
+`cat-spacecraft` is the parent of both, of `cat-probes` and of the `lv-`
+families, of which it lists the 12 with the most payloads, `n` being the payloads;
+it counts the three categories, lists the probes as its notable members and repeats
 `cat-debris`'s sources. Its lineup is the 20 most-linked craft and rockets, one
 per model bundle: `craft_members` holds the craft and `craft_rockets` the rocket
 bundles. The `class-` orbit zones are shared — they're regions of
@@ -192,8 +193,8 @@ interface GlobalGroupData {
   member_count: number;
   // Earth-orbiter groups only: the `cat-` slug the breadcrumb climbs to.
   // `applies_to` can't say — `cat-satellites` and `cat-debris` share `earth_sat`.
-  // Spent stages (`lv-`) and breakup clouds go to `cat-debris`; every other
-  // earth-sat group (fleets, operators, launch sites, orbit zones) to
+  // Rockets (`lv-`) go to `cat-spacecraft`, breakup clouds to `cat-debris`, every
+  // other earth-sat group (fleets, operators, launch sites, orbit zones) to
   // `cat-satellites`.
   parent_category?: string;
   // IAU-named members; present (when > 0) on asteroid orbit_class groups and
@@ -232,11 +233,11 @@ interface GlobalGroupData {
   failure_count?: number;                     // Launches with a failure outcome
   last_launch_date?: string;                  // Latest launch date (ISO string)
   variants?: {                                // Per-variant breakdown, most-launched first (top 48, paginated)
-    name: string;                             // GCAT lv_type, e.g. "Atlas V 551" — also the join key into LocalizedGroupData.variant_refs
+    name: string;                             // GCAT lv_type, or its version ("Falcon 9 Block 5") — also the join key into LocalizedGroupData.variant_refs
     n: number;                                // Distinct launches of this variant
     launch_mass_t?: number;                   // lv.tsv specs, present when GCAT records them
-    leo_capacity_kg?: number;
-    gto_capacity_kg?: number;
+    leo_capacity_kg?: number;                 // Payload of the fully expended vehicle; absent where only a reusable figure is published (Starship)
+    gto_capacity_kg?: number;                 // Same rule
     thrust_kn?: number;
     length_m?: number;
     body_length_m?: number;
@@ -394,6 +395,10 @@ interface GlobalGroupData {
   // diameter. One with no page of its own has `group` too: launch sites. A range
   // has the thumbnail of its group; a place in one has none.
   notable_members?: NotableEntry[];
+  // Launch vehicles only: the spacecraft it launched (top 20, probes included),
+  // ranked as `notable_members`, which here are its spent stages. The page lists
+  // these in place of the stages, and search holds the rest (`object.launch_vehicle`).
+  notable_payloads?: NotableEntry[];
 
   // Probes sent to anything in this collection, latest arrival first, each
   // carrying the members it reached in `visits`. Read off the same curated
@@ -787,6 +792,7 @@ interface GlobalGroupData {
   median_moid_au?: number;      // flag-neo / flag-pha — typical Earth MOID
   moon_total?: number;          // cat-planets (Solar System planets only) / cat-dwarf-planets — moons hosted across the category
   host_count?: number;          // cat-moons — planet/dwarf hosts that have at least one moon
+  payload_page_count?: number;  // lv- — the payloads with a page, out of `payload_count`
   child_group_count?: number;   // cat-comets (split families), cat-probes (missions),
                                 // cat-debris (distinct fragment sources)
   launch_year?: number;         // mission- (its launch), cat-probes (the first probe launch),
@@ -1286,12 +1292,12 @@ interface LocalizedGroupData {
   instance_of?: EntityRef[];
   launch_sites?: { name: string; n: number; primary_type: "group"; primary_id: string }[];   // Top sites by member count (top 24, paginated)
   constellations?: { name: string; n: number; primary_type: "group"; primary_id: string }[]; // Top constellations represented (top 24, or 40 on the Satellites category page; paginated). A ROCKET constellation has no `const-` page, so its row points at the `lv-` one instead. On `cat-debris` this is the "where the fragments came from" breakdown (breakup clouds + rocket families), counted once per object.
-  child_groups?: { name: string; n: number; primary_type: "group"; primary_id: string; role: GroupType }[]; // Child groups rendered as chips, sectioned by role: a category's zones/families/classes/constellations, an organization's satellite buses, and a constellation's buses (n = within-constellation count, not the bus's global total). `cat-surface-features` lists every non-empty `ft-` type, most features first; its own member_count is the feature total (features aren't objects, so it stays out of the `cat-solar-system` tally)
+  child_groups?: { name: string; n: number; primary_type: "group"; primary_id: string; role: GroupType }[]; // Child groups rendered as chips, sectioned by role: a category's zones/families/classes/constellations, an organization's satellite buses, and a constellation's buses, then the rockets that launched its spacecraft (n = within-constellation count, not the child's global total). `cat-surface-features` lists every non-empty `ft-` type, most features first; its own member_count is the feature total (features aren't objects, so it stays out of the `cat-solar-system` tally)
   variant_refs?: Record<string, EntityRef>;  // lv-<slug> only: GCAT variant name (from the global `variants` list) → its Wikipedia ref, for variants matched to a more-specific Wikidata entity than the family. The breakdown keeps the GCAT name as its label and uses this only for the per-variant link; absent for family-level / unmatched variants.
   reusable_vehicle_refs?: Record<string, EntityRef>;  // lv-<slug> only: reusable-vehicle name (from `reusable_vehicles`) → its Wikipedia ref. Shuttle orbiters resolve; Falcon cores have no article so are absent (shown as serial + count).
   pad_refs?: Record<string, EntityRef>;       // site-<slug> only: GCAT pad code (from `gcat_sites[].pads[].code`) → its Wikipedia ref, for the merged pad chart. Keyed across the whole range, so it survives the chart merging the GCAT sites away. The chart keeps the GCAT code as its label and uses this only for the link: a pad's Wikipedia title is often the parent complex's (Wallops' eight LA2 launcher rows are one article), and coverage outside en/de/ru is thin — `he` has none at all.
   value_chart_refs?: Record<string, Record<string, EntityRef>>;  // kind pages: value chart key → the Wikipedia ref of each chart label with an article in this locale (`constants/planets/wikidata.py`), and of the chart's title under the key "". No English fallback
-  notable_member_names?: Record<string, string>; // notable-member Object.id → localized label, only where it differs from the global name (feature members key on "<body id>:<feature_id>"); also covers `solar_members` on cat-planets. On `cat-satellite-systems` the planets' names, kept for deployed clients
+  notable_member_names?: Record<string, string>; // notable-member Object.id → localized label, only where it differs from the global name (feature members key on "<body id>:<feature_id>"); also covers `solar_members` on cat-planets and `notable_payloads`. On `cat-satellite-systems` the planets' names, kept for deployed clients
   notable_member_descriptions?: Record<string, string>; // same keys → the member's Wikidata description; for a launch place the name of the range that holds it ("Cape Canaveral")
   member_system_names?: Record<string, string>;  // `cat-satellite-systems` only: member Object.id → the name of the system's page in this language, only where it differs from `system_name`
   exoplanets?: { name?: string; description?: string; wikipedia?: { extract?: string; description?: string; url?: string } }; // cat-planets only: the label, description and Wikipedia text of `exoplanets_qid` in this language, for the Exoplanets tab

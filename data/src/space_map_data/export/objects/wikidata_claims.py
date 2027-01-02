@@ -10,8 +10,10 @@ from urllib.parse import quote, urlparse
 from space_map_data.constants.countries import COUNTRY_BY_QID, COUNTRY_SLUG_PREFIX
 from space_map_data.constants.earth_sats.featured import EARTH_ID
 from space_map_data.constants.earth_sats.launch_vehicles import (
+    GCAT_LV_TYPE_TO_QID,
     LAUNCH_VEHICLE_SLUG_PREFIX,
     launch_vehicle_slug_for_qid,
+    match_launch_vehicle_slug,
 )
 from space_map_data.constants.nomenclature.observatories import (
     discovery_place,
@@ -483,6 +485,21 @@ def attach_launch_vehicle_group_link(ref: EntityRef, qid: str) -> None:
         return
     ref.primary_type = "group"
     ref.primary_id = f"{LAUNCH_VEHICLE_SLUG_PREFIX}{slug}"
+
+
+def launchlog_vehicle_ref(
+    lv_type: str | None, lang: str, wikidata_entities: WikidataEntityCache
+) -> EntityRef | None:
+    """The rocket of a launchlog ``lv_type``, on its family's page."""
+    slug = match_launch_vehicle_slug(lv_type)
+    if lv_type is None or slug is None:
+        return None
+    qid = GCAT_LV_TYPE_TO_QID.get(lv_type)
+    ref = resolve_entity_ref(qid, lang, wikidata_entities) if qid else None
+    ref = ref or EntityRef(name=lv_type)
+    ref.primary_type = "group"
+    ref.primary_id = f"{LAUNCH_VEHICLE_SLUG_PREFIX}{slug}"
+    return ref
 
 
 def _point_at_place(ref: EntityRef, slug: str) -> None:

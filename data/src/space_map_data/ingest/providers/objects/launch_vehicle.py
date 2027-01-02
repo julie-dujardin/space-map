@@ -1,10 +1,11 @@
 """Ingest GCAT lv.tsv into the launch_vehicle table.
 
-GCAT lists one row per (LV_Name, LV_Variant); launchlog carries only the bare
-LV_Name, so we collapse to a single row per name — preferring the base variant
-("-") and otherwise the first seen, since physical specs are shared across the
-sub-variants of a name. The table feeds launch-vehicle group pages: `family`
-buckets names into a lineage and the spec columns populate page facts.
+GCAT lists one row per (LV_Name, LV_Variant). A variant with a version name
+(``launch_vehicle_version``) keeps a row under it; the others collapse to a
+single row per name — preferring the base variant ("-") and otherwise the first
+seen, since physical specs are shared across them. The table feeds
+launch-vehicle group pages: `family` buckets names into a lineage and the spec
+columns populate page facts.
 """
 
 import csv
@@ -13,6 +14,10 @@ from pathlib import Path
 
 from sqlalchemy import delete, insert
 
+from space_map_data.constants.earth_sats.launch_vehicles import (
+    EXPENDABLE_CAPACITY_KG,
+    launch_vehicle_version,
+)
 from space_map_data.models.object import LaunchVehicle
 from space_map_data.utils.db import get_session
 
@@ -92,10 +97,12 @@ class LaunchVehicleIngestor:
                     self.malformed += 1
                     continue
                 fields = {col: _clean(val) for col, val in zip(COLUMNS, raw)}
-                name = fields["lv_name"]
-                if name is None:
+                lv_name, variant = fields["lv_name"], fields["variant"]
+                if lv_name is None:
                     continue
-                is_base = fields["variant"] is None
+                name = fields["lv_name"] = launch_vehicle_version(lv_name, variant)
+                # A mixed stack ("FT4/5") has the specs of neither version.
+                is_base = variant is None or (name != lv_name and "/" not in variant)
                 if name in by_name:
                     collapsed += 1
                     if not is_base:
@@ -105,6 +112,10 @@ class LaunchVehicleIngestor:
                     row[k] = self._to_int(fields[k])
                 for k in _FLOAT_FIELDS:
                     row[k] = self._to_float(fields[k])
+                if name in EXPENDABLE_CAPACITY_KG:
+                    row["leo_capacity_kg"], row["gto_capacity_kg"] = (
+                        EXPENDABLE_CAPACITY_KG[name]
+                    )
                 by_name[name] = row
         if collapsed:
             logger.info(

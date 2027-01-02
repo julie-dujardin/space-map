@@ -3,6 +3,8 @@
 Runs after the earth-sat chain (satcat → probes → celestrak) so every Object
 that can carry a COSPAR already exists. Each launchlog row is matched to an
 Object by `piece` == `Object.cospar_id`; the match sets `Object.launchlog_jcat`.
+
+launchlog.tsv names the vehicle only; its version comes from launch.tsv.
 """
 
 import csv
@@ -11,6 +13,7 @@ from pathlib import Path
 
 from sqlalchemy import delete, insert, select, update
 
+from space_map_data.constants.earth_sats.launch_vehicles import launch_vehicle_version
 from space_map_data.constants.earth_sats.launchlog import parse_sat_type
 from space_map_data.ingest.convert import vague_date_to_iso
 from space_map_data.models.object import Launchlog, Object
@@ -53,13 +56,30 @@ def _clean(val: str | None) -> str | None:
     return val
 
 
+def _variants_by_tag(path: Path) -> dict[str, str | None]:
+    """Launch tag → GCAT variant of the vehicle that flew it."""
+    variants: dict[str, str | None] = {}
+    with open(path, newline="") as f:
+        # The notes column holds unbalanced quotes.
+        reader = csv.reader(f, delimiter="\t", quoting=csv.QUOTE_NONE)
+        columns = [name.lstrip("#") for name in next(reader)]
+        tag, variant = columns.index("Launch_Tag"), columns.index("Variant")
+        for raw in reader:
+            if not raw or raw[0].startswith("#"):
+                continue
+            variants[raw[tag].strip()] = _clean(raw[variant])
+    return variants
+
+
 class LaunchlogIngestor:
     BATCH = 10_000
 
     def __init__(self, download_dir: Path):
         self.session = get_session()
         self.path = download_dir / "sources" / "position" / "gcat" / "launchlog.tsv"
+        self.launches_path = self.path.with_name("launch.tsv")
         self.total_rows = 0
+        self.unknown_launches: set[str | None] = set()
         self.unparsed_dates = 0
         self.multi_piece = 0
         # piece (COSPAR) → primary JCAT, used to set Object.launchlog_jcat.
@@ -74,6 +94,7 @@ class LaunchlogIngestor:
         """
         rows: list[dict] = []
         seen_jcat: set[str] = set()
+        variants = _variants_by_tag(self.launches_path)
         with open(self.path, newline="") as f:
             reader = csv.reader(f, delimiter="\t")
             for raw in reader:
@@ -91,6 +112,12 @@ class LaunchlogIngestor:
                     logger.warning("Duplicate launchlog JCAT %s — keeping first", jcat)
                     continue
                 seen_jcat.add(jcat)
+
+                lv_type, tag = fields["lv_type"], fields["launch_tag"]
+                if tag not in variants:
+                    self.unknown_launches.add(tag)
+                elif lv_type is not None:
+                    fields["lv_type"] = launch_vehicle_version(lv_type, variants[tag])
 
                 raw_date = fields.pop("launch_date")  # not a column; kept iso + flag
                 launch_date_iso = vague_date_to_iso(raw_date)
@@ -159,6 +186,11 @@ class LaunchlogIngestor:
         self._insert(rows)
         self._link_objects()
         logger.info("Ingested %d launchlog rows", self.total_rows)
+        if self.unknown_launches:
+            logger.warning(
+                "%d launches are not in launch.tsv: their vehicles keep the bare name",
+                len(self.unknown_launches),
+            )
         if self.unparsed_dates:
             logger.warning(
                 "%d/%d launch dates could not be parsed to a datetime",

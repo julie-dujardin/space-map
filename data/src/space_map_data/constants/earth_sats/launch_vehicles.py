@@ -70,8 +70,9 @@ LAUNCH_VEHICLES: tuple[LaunchVehicleSpec, ...] = (
         "titan-rocket", ("Titan", "Commercial Titan"), constellation_slug="titan-rocket"
     ),
     LaunchVehicleSpec(
-        "falcon", ("Falcon 9", "Falcon Heavy", "Falcon 1"), constellation_slug="falcon"
+        "falcon", ("Falcon 9", "Falcon Heavy"), constellation_slug="falcon"
     ),
+    LaunchVehicleSpec("falcon-1", ("Falcon 1",), constellation_slug="falcon-1"),
     LaunchVehicleSpec("atlas", ("Atlas",), constellation_slug="atlas"),
     LaunchVehicleSpec("delta", ("Delta", "Thor Delta"), constellation_slug="delta"),
     LaunchVehicleSpec("electron", ("Electron",), constellation_slug="electron"),
@@ -350,12 +351,11 @@ LAUNCH_VEHICLE_VARIANTS: tuple[LaunchVehicleVariantSpec, ...] = (
     LaunchVehicleVariantSpec("Q50241648", "europa", ("Europa II",)),
     LaunchVehicleVariantSpec("Q50241703", "europa", ("Europa I",)),
     LaunchVehicleVariantSpec("Q1093627", "falcon", ("Falcon Heavy",)),
-    LaunchVehicleVariantSpec("Q15215794", "falcon"),
-    LaunchVehicleVariantSpec("Q16837944", "falcon"),
-    LaunchVehicleVariantSpec("Q22808999", "falcon"),
-    LaunchVehicleVariantSpec("Q28450215", "falcon"),
-    LaunchVehicleVariantSpec("Q58924629", "falcon"),
-    LaunchVehicleVariantSpec("Q648606", "falcon", ("Falcon 1",)),
+    LaunchVehicleVariantSpec("Q15215794", "falcon", ("Falcon 9 v1.1",)),
+    LaunchVehicleVariantSpec("Q16837944", "falcon", ("Falcon 9 v1.0",)),
+    LaunchVehicleVariantSpec("Q22808999", "falcon", ("Falcon 9 Full Thrust",)),
+    LaunchVehicleVariantSpec("Q28450215", "falcon", ("Falcon 9 Block 5",)),
+    LaunchVehicleVariantSpec("Q58924629", "falcon", ("Falcon 9 Block 4",)),
     LaunchVehicleVariantSpec("Q65560832", "gslv", ("GSLV Mk II",)),
     LaunchVehicleVariantSpec("Q65560833", "gslv", ("GSLV Mk I",)),
     LaunchVehicleVariantSpec("Q60580", "h-2", ("H-IIB",)),
@@ -544,6 +544,41 @@ LAUNCH_VEHICLE_VARIANT_QID: dict[str, str] = {
 GCAT_LV_TYPE_TO_QID: dict[str, str] = {
     name: v.qid for v in LAUNCH_VEHICLE_VARIANTS for name in v.gcat_names
 }
+
+# GCAT lv_type → its variant → version name, for a type that lumps together
+# versions people tell apart. "FT3/4" is a Block 3 first stage under a Block 4
+# second: it counts with its first stage.
+_GCAT_VERSIONS: dict[str, dict[str | None, str]] = {
+    "Falcon 9": {
+        None: "Falcon 9 v1.0",
+        "1.1": "Falcon 9 v1.1",
+        "FT3": "Falcon 9 Full Thrust",
+        "FT3/4": "Falcon 9 Full Thrust",
+        "FT4": "Falcon 9 Block 4",
+        "FT4/5": "Falcon 9 Block 4",
+        "FT5": "Falcon 9 Block 5",
+    },
+    "Saturn V": {"2": "Saturn V (Skylab)"},
+}
+
+
+def launch_vehicle_version(lv_type: str, variant: str | None) -> str:
+    """The name a GCAT vehicle goes by here: its version's, else ``lv_type``."""
+    return _GCAT_VERSIONS.get(lv_type, {}).get(variant, lv_type)
+
+
+# lv_name → its payload in kg to (LEO, GTO), fully expended, where GCAT has a
+# reusable or outdated figure. SpaceX publishes none for an expended Starship.
+# Falcon: spacex.com vehicle pages, 2026.
+EXPENDABLE_CAPACITY_KG: dict[str, tuple[float | None, float | None]] = {
+    "Falcon 9 Block 5": (22_800, 8_300),
+    "Falcon Heavy": (63_800, 26_700),
+    "Starship V1.0": (None, None),
+    "Starship V2": (None, None),
+    "Starship V3": (None, None),
+    "Starship V4": (None, None),
+}
+
 
 # Constellation slug → launch vehicle, for relabeling ROCKET constellation
 # membership onto the lv- group at export time.

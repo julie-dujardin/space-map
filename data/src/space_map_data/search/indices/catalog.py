@@ -64,6 +64,7 @@ def _catalog_settings() -> dict[str, Any]:
             "object.neo",
             "object.pha",
             "object.ops_status",
+            "object.launch_vehicle",
             "object.render_quality",
             "object.drawable",
             "object.magnitude",

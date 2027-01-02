@@ -20,6 +20,10 @@ from pathlib import Path
 
 import orjson
 
+from space_map_data.constants.earth_sats.launch_vehicles import (
+    LAUNCH_VEHICLE_SLUG_PREFIX,
+    match_launch_vehicle_slug,
+)
 from space_map_data.constants.planets.families import (
     NOMINAL_SOLAR_VALUES,
     SUN_LUMINOSITY_W,
@@ -87,6 +91,7 @@ from space_map_data.export.objects.wikidata_claims import (
     attach_launch_vehicle_group_link,
     drop_covered_qids,
     extract_claims,
+    launchlog_vehicle_ref,
     mpc_site_ref,
     resolve_entity_ref,
     resolve_unit,
@@ -112,6 +117,7 @@ from space_map_data.export.wikidata import (
 )
 from space_map_data.extrasolar.families import most_specific, of_spectral_type
 from space_map_data.models.object import (
+    Launchlog,
     ModelProvenance,
     Object,
     ObjectType,
@@ -517,6 +523,14 @@ def _wikidata_readings(
     return result
 
 
+def _payload_launch(obj: Object) -> Launchlog | None:
+    """The launch of a craft. A stage or a fragment shares the launchlog row of
+    a payload, but is none. Reads the FK first, as `satcat_describes` does."""
+    if obj.launchlog_jcat is None or obj.object_type != ObjectType.spacecraft:
+        return None
+    return obj.launchlog
+
+
 def _build_global(
     obj: Object,
     names: Names,
@@ -769,6 +783,11 @@ def _build_global(
         if celestrak_data:
             data["celestrak"] = celestrak_data
 
+    if (log := _payload_launch(obj)) is not None and (
+        family := match_launch_vehicle_slug(log.lv_type)
+    ):
+        data["launch_vehicle"] = f"{LAUNCH_VEHICLE_SLUG_PREFIX}{family}"
+
     # Images: pre-selected at ingest time (best per derivative tree).
     images = collect_object_images(obj.id)
     if images:
@@ -871,6 +890,11 @@ def _build_localized(
                     attach_launch_vehicle_group_link(ref, qid)
                     attach_ground_place_link(ref, qid)
                     data[claim.key] = ref.to_dict()
+
+    if "launch_vehicle" not in data and (log := _payload_launch(obj)) is not None:
+        ref = launchlog_vehicle_ref(log.lv_type, lang, wikidata_entities)
+        if ref is not None:
+            data["launch_vehicle"] = ref.to_dict()
 
     if obj.norad_cat_id is not None and obj.satcat is not None:
         # SATCAT-derived refs overwrite Wikidata-derived ones (e.g. launch_site)

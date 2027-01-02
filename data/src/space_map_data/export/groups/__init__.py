@@ -1,6 +1,7 @@
 """Group export: per-group bundles + membership index for /g/<slug> pages."""
 
 import logging
+from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -42,7 +43,10 @@ from space_map_data.export.groups.launch_site import (
     build_launch_site_stats,
     load_gcat_places,
 )
-from space_map_data.export.groups.launch_vehicle import build_launch_vehicle_stats
+from space_map_data.export.groups.launch_vehicle import (
+    build_launch_vehicle_stats,
+    build_payload_pages,
+)
 from space_map_data.export.groups.membership import (
     NOTABLE_MEMBER_COUNT,
     build_earth_groups_data,
@@ -430,6 +434,10 @@ def run_groups_tier(
             for slug, ids in mem.items()
         }
         all_counts.update(extra_member_counts)
+        launch_vehicle_stats = build_launch_vehicle_stats(session)
+        rocket_payloads = {
+            slug: stats.payload_count for slug, stats in launch_vehicle_stats.items()
+        }
         category_data = build_category_data(
             session,
             names,
@@ -445,9 +453,10 @@ def run_groups_tier(
             wikidata_entities,
             planet_elements,
             craft_models,
+            rocket_payloads,
         )
         split_comets = _split_comet_groups(session, names)
-        launch_vehicle_stats = build_launch_vehicle_stats(session)
+        payload_pages = build_payload_pages(session, names)
         launch_site_stats = build_launch_site_stats(load_gcat_places(session))
         # A planet of another star has no Object row: its map is in the bundles.
         textures = load_texture_metadata(out_dir)
@@ -493,12 +502,16 @@ def run_groups_tier(
     if planets_page is not None:
         kind_plots.add(PLANET_FILE, planets_page.plot, [PLANETS_SLUG])
 
-    # Each constellation lists the buses its members fly, most-used first; the
-    # chip count is the within-constellation tally, not the bus's global total.
-    constellation_bus_children = {
-        c_slug: sorted(counts, key=lambda s: (-counts[s], s))
-        for c_slug, counts in build.constellation_bus_counts.items()
-    }
+    # Each constellation lists the buses its members fly, then the rockets that
+    # launched them, most-used first; a chip counts within the constellation.
+    constellation_children: dict[str, list[str]] = defaultdict(list)
+    constellation_child_counts: dict[str, dict[str, int]] = defaultdict(dict)
+    for per_slug in (build.constellation_bus_counts, build.constellation_rocket_counts):
+        for c_slug, counts in per_slug.items():
+            constellation_children[c_slug] += sorted(
+                counts, key=lambda s: (-counts[s], s)
+            )
+            constellation_child_counts[c_slug] |= counts
 
     extra_member_counts.update(category_data.member_counts)
     extra_member_counts.update(split_comets.member_counts)
@@ -589,6 +602,10 @@ def run_groups_tier(
         solar_planet_counts[SOLAR_SYSTEM_SLUG] = {
             PLANETS_SLUG: len(planets_page.solar_members)
         }
+    for slug, payloads in payload_pages.notable.items():
+        extra_member_lists[slug] = {"notable_payloads": payloads}
+    for slug, n in payload_pages.counts.items():
+        extra_stats.setdefault(slug, GroupExtraStats()).payload_page_count = n
     extra_member_lists[SPACECRAFT_SLUG] = {"craft_members": category_data.craft_members}
     for slug, keys in kind_plots.pages.items():
         extra_stats.setdefault(slug, GroupExtraStats()).scatter_plots = keys
@@ -671,7 +688,7 @@ def run_groups_tier(
         child_slugs_by_group={
             **category_data.children,
             **ORGANIZATION_BUS_CHILDREN,
-            **constellation_bus_children,
+            **constellation_children,
             **star_families.children,
             **galaxy_families.children,
             **planet_families.children,
@@ -679,8 +696,9 @@ def run_groups_tier(
             **sky_pages.children,
         },
         child_counts_by_group={
-            **build.constellation_bus_counts,
+            **constellation_child_counts,
             **solar_planet_counts,
+            SPACECRAFT_SLUG: rocket_payloads,
         },
         extra_groups=(*split_comets.groups, *missions.groups),
         extra_group_names={

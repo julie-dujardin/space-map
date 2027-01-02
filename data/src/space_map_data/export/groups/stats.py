@@ -27,6 +27,8 @@ class GroupExtraStats:
     # Missions and the Probes category: year of the first launch.
     launch_year: int | None = None
     craft_rockets: list[str] | None = None
+    # Launch vehicles: the payloads with a page, which the Payloads tab lists.
+    payload_page_count: int | None = None
     # Missions: "operating" | "lost" | "ended", from the primary craft.
     mission_status: str | None = None
     # Split-comet families: year the parent comet was first observed.

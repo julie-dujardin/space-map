@@ -1,6 +1,7 @@
 from space_map_data.ingest.providers.objects.launch_vehicle import (
     LaunchVehicleIngestor,
 )
+from space_map_data.ingest.providers.objects.launchlog import LaunchlogIngestor
 
 # GCAT's lv.tsv as published since November 2026, with its GenericName column.
 _LV_TSV = (
@@ -12,11 +13,15 @@ _LV_TSV = (
     "   333.4 \t \t    9300 \t    3400 \t    4940 \tO\t   200 \t-\tFalcon 9\n"
     "Falcon 9\tFalcon9             \tSPX\tFT5\t-\t  1\t2\t 68.4 \t \t 3.65 \t \t"
     "   480.0 \t \t   13150 \t    4850 \t    5886 \tO\t   200 \t-\tFalcon 9\n"
+    "Falcon 9\tFalcon9             \tSPX\tFT4/5\t-\t  1\t2\t 68.4 \t \t 3.65 \t \t"
+    "   480.0 \t \t   13150 \t    4850 \t    5886 \tO\t   200 \t-\tFalcon 9\n"
+    "Falcon 9\tFalcon9             \tSPX\tFT4\t-\t  1\t2\t 71.0 \t \t 3.65 \t \t"
+    "   480.0 \t \t   22800 \t    8300 \t    5886 \tO\t   200 \t-\tFalcon 9\n"
 )
 
 
 class TestParseRows:
-    """lv.tsv rows parse into one launch vehicle per name."""
+    """lv.tsv rows parse into one launch vehicle per name, or per named version."""
 
     def test_a_current_row_parses(self, tmp_path):
         path = tmp_path / "lv.tsv"
@@ -29,7 +34,57 @@ class TestParseRows:
         rows = ingestor._parse_rows()
 
         assert ingestor.malformed == 0
-        assert len(rows) == 1
-        assert rows[0]["lv_name"] == "Falcon 9"
-        assert rows[0]["family"] == "Falcon9"
-        assert rows[0]["length_m"] == 54.9
+        assert [(r["lv_name"], r["family"], r["length_m"]) for r in rows] == [
+            ("Falcon 9 v1.0", "Falcon9", 54.9),
+            ("Falcon 9 Block 5", "Falcon9", 68.4),
+            ("Falcon 9 Block 4", "Falcon9", 71.0),
+        ]
+        # Block 5 is GCAT's 13,150 kg, which is not its expendable figure.
+        assert [r["leo_capacity_kg"] for r in rows] == [9_300, 22_800, 22_800]
+
+
+class TestLaunchlogVersion:
+    """launchlog.tsv names the vehicle only; launch.tsv says which version."""
+
+    def test_lv_type_takes_the_version(self, tmp_path):
+        (tmp_path / "launch.tsv").write_text(
+            "#Launch_Tag\tLaunch_JD\tLaunch_Date\tLV_Type\tVariant\tNotes\n"
+            "# Updated 2027 Jan  1 1036:01\n"
+            '2010-001  \t1\t2010\tFalcon 9\t-\tan "odd note\n'
+            "2018-001  \t2\t2018\tFalcon 9\tFT4/5\t-\n"
+            "2015-001  \t3\t2015\tAtlas V 401\tC\t-\n"
+        )
+        path = tmp_path / "launchlog.tsv"
+        path.write_text(
+            "".join(
+                "\t".join(
+                    [tag, "2015 Jan  1", tag, "P", "x", "x", f"S{i}", "US", "US", lv]
+                    + ["-"] * 10
+                )
+                + "\n"
+                for i, (tag, lv) in enumerate(
+                    [
+                        ("2010-001", "Falcon 9"),
+                        ("2018-001", "Falcon 9"),
+                        ("2015-001", "Atlas V 401"),
+                        ("2026-999", "Falcon 9"),
+                    ]
+                )
+            )
+        )
+        ingestor = LaunchlogIngestor.__new__(LaunchlogIngestor)
+        ingestor.path = path
+        ingestor.launches_path = tmp_path / "launch.tsv"
+        ingestor.unparsed_dates = ingestor.multi_piece = 0
+        ingestor.primary_by_piece = {}
+        ingestor.unknown_launches = set()
+
+        rows = ingestor._parse_rows()
+
+        assert [r["lv_type"] for r in rows] == [
+            "Falcon 9 v1.0",
+            "Falcon 9 Block 4",
+            "Atlas V 401",
+            "Falcon 9",
+        ]
+        assert ingestor.unknown_launches == {"2026-999"}

@@ -1,12 +1,13 @@
 """Manifest-field validation for the spacecraft model processor."""
 
 import json
+import struct
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from space_map_data.ingest.providers.models import bundle, processor
+from space_map_data.ingest.providers.models import bundle, conversion, processor
 from space_map_data.ingest.providers.models.config import license_distribution
 from space_map_data.ingest.providers.models.metadata import convertible_files
 from space_map_data.ingest.providers.models.processor import (
@@ -223,3 +224,41 @@ class TestTierSpan:
         monkeypatch.setattr(bundle, "is_intact", lambda out_dir, tiers: True)
         assert p._sidecar_says_unchanged("lm", key)
         assert not p._sidecar_says_unchanged("lm", key | {"schema": -1})
+
+
+class TestOptimizeSpecularGlossiness:
+    """three.js draws a ``KHR_materials_pbrSpecularGlossiness`` mesh all white,
+    so its materials are converted before the optimiser runs."""
+
+    @pytest.mark.parametrize(
+        ("extensions", "steps"),
+        [
+            (["KHR_materials_pbrSpecularGlossiness"], ["metalrough", "optimize"]),
+            (["KHR_materials_unlit"], ["optimize"]),
+        ],
+    )
+    def test_steps(self, tmp_path, monkeypatch, extensions, steps):
+        def glb(path, used):
+            body = json.dumps({"asset": {}, "extensionsUsed": used}).encode()
+            body += b" " * (-len(body) % 4)
+            path.write_bytes(
+                struct.pack("<4sII", b"glTF", 2, 20 + len(body))
+                + struct.pack("<II", len(body), 0x4E4F534A)
+                + body
+            )
+            return path
+
+        ran = []
+
+        def run(cmd, **_):
+            ran.append(cmd[1:4])
+            glb(Path(cmd[3]), [])
+
+        monkeypatch.setattr(conversion, "_gltf_transform_cmd", lambda: ["gltf"])
+        monkeypatch.setattr(conversion.subprocess, "run", run)
+        src, dst = glb(tmp_path / "a.glb", extensions), tmp_path / "out.glb"
+        conversion.gltf_transform_optimize(src, dst, tier="high")
+        assert [step for step, _, _ in ran] == steps
+        assert ran[0][1] == str(src)
+        assert ran[-1][2] == str(dst)
+        assert {p.name for p in tmp_path.iterdir()} == {"a.glb", "out.glb"}

@@ -41,6 +41,13 @@ TABLES: tuple[GCATTable, ...] = (
         "#Launch_Tag\t",
         "orbital launch log",
     ),
+    # Every launch, with the vehicle's variant: the launch log leaves it out.
+    GCATTable(
+        "launch.tsv",
+        "launch/launch.tsv",
+        "#Launch_Tag\t",
+        "launch table",
+    ),
     GCATTable(
         "lv.tsv",
         "tables/lv.tsv",

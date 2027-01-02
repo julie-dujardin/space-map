@@ -25,7 +25,7 @@ MANUFACTURERS: tuple[ManufacturerSpec, ...] = (
         "SpaceX",
         "spacex",
         "Q193701",
-        constellations=("starlink", "crew-dragon", "falcon", "dragon"),
+        constellations=("starlink", "crew-dragon", "falcon", "falcon-1", "dragon"),
     ),
     # Boeing-built GEO sats for other operators are caught via the SATELLITE_BUSES path.
     ManufacturerSpec("Boeing", "boeing", "Q66", constellations=("ius",)),

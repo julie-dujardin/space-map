@@ -23,6 +23,7 @@ from space_map_data.constants.earth_sats.launch_sites import LAUNCH_SITE_BY_CODE
 from space_map_data.constants.earth_sats.launch_vehicles import (
     LAUNCH_VEHICLE_BY_CONSTELLATION,
     LAUNCH_VEHICLE_SLUG_PREFIX,
+    match_launch_vehicle_slug,
 )
 from space_map_data.constants.earth_sats.manufacturers import MANUFACTURER_BY_QID
 from space_map_data.constants.earth_sats.operators import OPERATOR_BY_QID
@@ -39,7 +40,7 @@ from space_map_data.export.groups.registry import (
 )
 from space_map_data.export.names import ObjectNames
 from space_map_data.export.notable import NotableObject
-from space_map_data.models.object import Object, ObjectType
+from space_map_data.models.object import Launchlog, Object, ObjectType
 from space_map_data.models.object.satcat import Satcat
 
 logger = logging.getLogger(__name__)
@@ -90,8 +91,9 @@ class GroupTierBuild:
     membership: dict[GroupType, dict[str, list[str]]] = field(default_factory=dict)
     stats: dict[GroupType, dict[str, GroupSatcatStats]] = field(default_factory=dict)
     notable_members: dict[str, list[NotableObject]] = field(default_factory=dict)
-    # {const- group slug: {bus group slug: # of this constellation's sats on it}}
+    # {const- group slug: {bus or rocket group slug: # of this constellation's sats}}
     constellation_bus_counts: dict[str, dict[str, int]] = field(default_factory=dict)
+    constellation_rocket_counts: dict[str, dict[str, int]] = field(default_factory=dict)
 
     def add(self, group_type: GroupType, slug: str, obj_id: str) -> GroupSatcatStats:
         self.membership.setdefault(group_type, {}).setdefault(slug, []).append(obj_id)
@@ -122,8 +124,11 @@ def build_earth_groups_data(session: Session, names: ObjectNames) -> GroupTierBu
             Satcat.launch_date,
             Satcat.ops_status,
             Satcat.decay_date,
+            Object.object_type,
+            Launchlog.lv_type,
         )
         .join(Object.satcat)
+        .outerjoin(Object.launchlog)
         .filter(
             Object.spkid.is_(None),
             Object.object_type.in_(_SAT_TYPE_VALUES),
@@ -154,6 +159,8 @@ def build_earth_groups_data(session: Session, names: ObjectNames) -> GroupTierBu
         launch_date,
         ops_status,
         decay_date,
+        object_type,
+        lv_type,
     ) in rows:
         slugs: list[tuple[GroupType, str]] = []
         # ROCKET constellations surface as lv- launch-vehicle pages; everything
@@ -179,6 +186,17 @@ def build_earth_groups_data(session: Session, names: ObjectNames) -> GroupTierBu
                     const_group_slug, {}
                 )
                 per_bus[bus_group_slug] = per_bus.get(bus_group_slug, 0) + 1
+        # A stage shares the launchlog row of a payload; only the payload counts.
+        if (
+            const_group_slug
+            and object_type == ObjectType.spacecraft
+            and (rocket := match_launch_vehicle_slug(lv_type))
+        ):
+            per_rocket = build.constellation_rocket_counts.setdefault(
+                const_group_slug, {}
+            )
+            rocket_group_slug = f"{LAUNCH_VEHICLE_SLUG_PREFIX}{rocket}"
+            per_rocket[rocket_group_slug] = per_rocket.get(rocket_group_slug, 0) + 1
         # Operator + manufacturer roles collapse onto one org slug; dedup so a
         # sat both built and flown by the same org counts once for its fleet.
         org_slugs: set[str] = set()

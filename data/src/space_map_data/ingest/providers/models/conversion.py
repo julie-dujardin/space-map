@@ -9,10 +9,12 @@ import logging
 import os
 import shutil
 import subprocess
+import tempfile
 from functools import lru_cache
 from pathlib import Path
 
 from space_map_data.ingest.providers.models import config
+from space_map_data.ingest.providers.models.metadata import read_gltf_json
 
 log = logging.getLogger(__name__)
 
@@ -141,6 +143,15 @@ def gltf_transform_meshopt(src: Path, dst: Path) -> None:
     subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=600)
 
 
+def _uses_specular_glossiness(glb: Path) -> bool:
+    """Whether the colours sit in ``KHR_materials_pbrSpecularGlossiness``.
+
+    three.js dropped that archived extension, so such a mesh draws all white.
+    """
+    used = (read_gltf_json(glb) or {}).get("extensionsUsed", [])
+    return "KHR_materials_pbrSpecularGlossiness" in used
+
+
 def gltf_transform_optimize(src: Path, dst: Path, *, tier: str) -> None:
     """Optimise a glTF: dedup, weld, Meshopt geometry, WebP textures.
 
@@ -154,6 +165,14 @@ def gltf_transform_optimize(src: Path, dst: Path, *, tier: str) -> None:
     spacecraft model loaded at a time GPU pressure is minimal, so WebP wins
     on dep footprint.
     """
+    if _uses_specular_glossiness(src):
+        with tempfile.TemporaryDirectory(dir=dst.parent, prefix=".metalrough-") as tmp:
+            converted = Path(tmp) / "metalrough.glb"
+            cmd = [*_gltf_transform_cmd(), "metalrough", str(src), str(converted)]
+            log.debug("gltf-transform metalrough %s", src.name)
+            subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=600)
+            gltf_transform_optimize(converted, dst, tier=tier)
+        return
     base = _gltf_transform_cmd()
     cmd = [
         *base,

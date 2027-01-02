@@ -2,8 +2,8 @@
 
 One row per launch-vehicle name (`lv_name`), the join key to
 `launchlog.lv_type`. GCAT lists several sub-variant rows per name (e.g. "Atlas
-V 551" base/C/G); we collapse to a single representative row since launchlog
-carries only the bare name. `family` is GCAT's coarse design lineage (e.g.
+V 551" base/C/G); we collapse those without a version name of their own to a
+single representative row. `family` is GCAT's coarse design lineage (e.g.
 "Atlas5", "R-7") used to bucket variants under a launch-vehicle group.
 """
 

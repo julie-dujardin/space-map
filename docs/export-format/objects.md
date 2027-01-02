@@ -435,6 +435,7 @@ interface GlobalObjectData {
     categories?: string[];            // SatelliteCategory values
     country_codes?: string[];         // ISO 3166-1 alpha-2 (feed into Intl.DisplayNames)
   };
+  launch_vehicle?: string;            // spacecraft only: group slug of the rocket family that launched it ("lv-falcon"), from the GCAT launchlog. Backs the search filter and the payload list of the rocket's page; the localized `launch_vehicle` names the version
   wikidata?: {
     discovery_date?: string;  // ISO 8601
     launch_date?: string;
@@ -1360,7 +1361,7 @@ interface LocalizedObjectData {
   iau_constellation?: EntityRef;  // extrasolar stars only: Wikidata P59, the IAU constellation the star lies in
   bus?: EntityRef;                // CelesTrak-derived; links to /g/bus-<slug>
   manufacturer?: EntityRef;       // CelesTrak-derived; links to /g/org-<slug>
-  launch_vehicle?: EntityRef;     // Wikidata P375; links to the family /g/lv-<slug> for both family QIDs and known specific configurations (name stays the variant, e.g. "Atlas V 401"), else a plain Wikipedia ref
+  launch_vehicle?: EntityRef;     // Wikidata P375; links to the family /g/lv-<slug> for both family QIDs and known specific configurations (name stays the variant, e.g. "Atlas V 401"), else a plain Wikipedia ref. Without P375, the version the GCAT launchlog names
   launch_site?: EntityRef;        // CelesTrak-derived takes precedence over Wikidata P1427
   developer?: EntityRef[];
   funder?: EntityRef[];
