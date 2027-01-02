@@ -13,9 +13,10 @@ function readMessages(locale: string): Record<string, unknown> {
 const GENERATED =
 	/^(unit_name|unit_symbol|property_name|feature_type_(label|description)|group_name)_/;
 
-/** Catalogues, citations and rockets, whose names read the same everywhere. */
+/** Catalogues, citations, rockets and 3D models, whose names mostly read the
+ *  same everywhere. */
 const NAMES =
-	/^(star_xid|nebula_xid|ulx_archival|cite|compare_rocket|network|provider|source_archive)_|^source_\w+_name$/;
+	/^(star_xid|nebula_xid|ulx_archival|cite|compare_rocket|model_name|network|provider|source_archive)_|^source_\w+_name$/;
 
 /** Proper names outside those families. */
 const PROPER_NAMES = new Set([
