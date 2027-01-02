@@ -228,7 +228,8 @@ class Sources:
 
     def _block_path(self, kind: str, column: int, row: int) -> Path:
         photo = self.photo
-        name = f"{photo.collection}-{photo.year}-{photo.level}"
+        mark = wpm.MARK if photo.collection.startswith(WPM) else ""
+        name = f"{photo.collection}-{photo.year}-{photo.level}{mark}"
         return self._folder / name / kind / f"{column}_{row}.tif"
 
     @property

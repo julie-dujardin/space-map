@@ -29,6 +29,7 @@ from rasterio.windows import Window, from_bounds
 from scipy import ndimage
 
 from space_map_data.download.downloader import DownloadError
+from space_map_data.export.sidecar_io import write_atomic
 
 from .grid import Box, blur, enlarged, shrunk, to_srgb
 from .photo import edges, offset
@@ -73,6 +74,13 @@ _REFLECTANCE = 5000
 _PIECE = 5120
 # Pixels along a side of ground without data: in shade a count can be 0 too.
 _EMPTY = 25
+# The same for a colour, and how far its hue reaches from where it ends.
+_EMPTY_COLOUR, _HUE = 7, 9
+# The moves of the blocks that were made, beside the bands.
+_MOVES = "moves.json"
+# The end of the name of the folder with the blocks. A change here that alters them
+# needs another one.
+MARK = ""
 
 
 def reader(
@@ -97,19 +105,20 @@ def reader(
     ):
         _download(photo, client, paths, ground)
     scene = _Scene(*paths, far=_FAR_M[level])
-    moves = {
-        block: move
-        for group in _groups(blocks)
-        for move in [
-            off(scene.light, seasons, wide, _bounds(wide, group).at(WORK_LEVEL), most)
-        ]
-        for block in group
-    }
+    moves = {} if force else kept_moves(folder)
     reliefs = {}
-    for group in _groups(blocks) if level == "L2" else []:
-        light = partial(scene.light, move=moves[group[0]])
+    for group in _groups(blocks):
         part = _bounds(wide, group).at(WORK_LEVEL)
-        reliefs |= dict.fromkeys(group, _relief(light, seasons, wide, part))
+        # A block that comes later goes with those beside it.
+        there = [moves[block] for block in group if block in moves]
+        move = there[0] if there else off(scene.light, seasons, wide, part, most)
+        moves |= {block: moves.get(block, move) for block in group}
+        if level == "L2":
+            for own in {moves[block] for block in group}:
+                light = partial(scene.light, move=own)
+                relief = _relief(light, seasons, wide, part)
+                reliefs |= {block: relief for block in group if moves[block] == own}
+    keep_moves(folder, moves)
 
     def read(tile: Box) -> list[np.ndarray]:
         box, coarse = tile.at(photo.level), tile.at(photo.edge_level)
@@ -125,6 +134,21 @@ def reader(
         ]
 
     return read
+
+
+def kept_moves(folder: Path) -> dict[tuple[int, int], tuple[float, float]]:
+    """Metres east and north that each block of a scene went."""
+    if not (path := folder / _MOVES).exists():
+        return {}
+    return {
+        (column, row): (east, north)
+        for column, row, east, north in json.loads(path.read_text())
+    }
+
+
+def keep_moves(folder: Path, moves: dict[tuple[int, int], tuple[float, float]]) -> None:
+    rows = [[*map(int, block), *move] for block, move in sorted(moves.items())]
+    write_atomic(folder / _MOVES, json.dumps(rows).encode())
 
 
 def _bounds(wide: Box, blocks: list[tuple[int, int]]) -> Box:
@@ -241,9 +265,10 @@ def off(
     if not moves:
         raise ValueError("the scene is like the ground of no quarter")
     east, south = np.median(moves, 0)
-    east, north = east * box.metres * box.shrink, -south * box.metres
+    right, up = east * box.metres * box.shrink, -south * box.metres
+    east, north = box.to_ground(np.array([right, up])).tolist()
     log.info("the scene goes %.1f m east and %.1f m north", east, north)
-    return round(float(east), 1), round(float(north), 1)
+    return round(east, 1), round(north, 1)
 
 
 def _bases(seasons: list[np.ndarray], wide: Box, box: Box) -> Iterator[np.ndarray]:
@@ -362,6 +387,7 @@ class _Scene:
         square = np.ones((_EMPTY, _EMPTY), np.uint8)
         # Where it has data.
         self._seen = cv2.morphologyEx(empty, cv2.MORPH_OPEN, square) == 0
+        self._shown = [_ends(band.values) for band in self._colours]
         self._moves = [self._off(band) for band in self._colours]
 
     def light(self, box: Box, move: tuple[float, float] = (0, 0)) -> np.ndarray:
@@ -370,7 +396,7 @@ class _Scene:
         sharp = self._sharp
         light = np.zeros(box.shape, np.float32)
         reproject(
-            np.maximum(sharp.values - sharp.black, 1)
+            np.maximum(sharp.values - np.float32(sharp.black), 1)
             * self._seen
             / (_WHITE * _MOST - sharp.black),
             light,
@@ -463,8 +489,12 @@ class _Scene:
             self._coloured(band, *moves, rows, columns)
             for band, moves in zip(self._colours, self._moves, strict=True)
         )
+        seen = self._seen[part]
+        for band, shown in zip(self._colours, self._shown, strict=True):
+            if not shown.all():
+                seen = seen & self._within(band, shown, rows, columns)
         colours = _calmed(np.dstack(colours), light).transpose(2, 0, 1)
-        planes = [*(colours * gain), infrared * gain, self._seen[part]]
+        planes = [*(colours * gain), infrared * gain, seen]
         reproject(
             np.stack(planes).astype(np.float32),
             out,
@@ -476,6 +506,29 @@ class _Scene:
         )
         return out
 
+    def _within(
+        self, band: _Band, shown: np.ndarray, rows: np.ndarray, columns: np.ndarray
+    ) -> np.ndarray:
+        """Where some pixels of the panchromatic band are on those ``shown`` of a
+        colour."""
+        x, y = (at.astype(np.float32) for at in self._places(band, rows, columns))
+        near = cv2.remap(
+            shown.astype(np.uint8),
+            x,
+            y,
+            cv2.INTER_NEAREST,
+            borderMode=cv2.BORDER_REPLICATE,
+        )
+        return near > 0
+
+    def _places(
+        self, band: _Band, rows: np.ndarray, columns: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """The same metres on a colour as pixels of the panchromatic band have."""
+        x, y = np.meshgrid(columns + 0.5, rows + 0.5)
+        x, y = ~band.transform @ self._sharp.transform @ (x, y)
+        return x - 0.5, y - 0.5
+
     def _coloured(
         self,
         band: _Band,
@@ -485,10 +538,7 @@ class _Scene:
         columns: np.ndarray,
     ) -> np.ndarray:
         """A colour on some pixels of the panchromatic band, as light from 0 to 1."""
-        # The same metres on both.
-        x, y = np.meshgrid(columns + 0.5, rows + 0.5)
-        x, y = ~band.transform @ self._sharp.transform @ (x, y)
-        x, y = (at.astype(np.float32) - 0.5 for at in (x, y))
+        x, y = (at.astype(np.float32) for at in self._places(band, rows, columns))
         # The middle of the first window is a whole half from the corner.
         half = _SIDE / 2
         across, along = (x - half) / half, (y - half) / half
@@ -512,6 +562,17 @@ class _Scene:
         )
         white = _WHITE * _MOST - band.black
         return np.maximum(values - band.black, 0) / white
+
+
+def _ends(values: np.ndarray) -> np.ndarray:
+    """Where a colour has data: the bands of a scene do not end at the same place. A
+    dark lake inside has a count of 0 too."""
+    empty = (values == 0).astype(np.uint8)
+    square = np.ones((_EMPTY_COLOUR, _EMPTY_COLOUR), np.uint8)
+    found, _ = ndimage.label(cv2.morphologyEx(empty, cv2.MORPH_OPEN, square))
+    edges = np.concatenate([found[0], found[-1], found[:, 0], found[:, -1]])
+    past = np.isin(found, np.setdiff1d(edges, 0)).astype(np.uint8)
+    return cv2.dilate(past, np.ones((2 * _HUE + 1,) * 2, np.uint8)) == 0
 
 
 def _calmed(colours: np.ndarray, light: np.ndarray) -> np.ndarray:

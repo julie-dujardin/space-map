@@ -142,6 +142,36 @@ def test_more_blocks_bend_a_scene_as_before(tmp_path):
     )
 
 
+def _dark(path, part) -> None:
+    with rasterio.open(path, "r+") as file:
+        values = file.read(1)
+        values[part] = 0
+        file.write(values, 1)
+
+
+def test_ground_past_the_end_of_a_colour_is_no_photo(folder):
+    _dark(folder / "BAND1.tif", np.s_[:150])
+    # A lake.
+    _dark(folder / "BAND4.tif", np.s_[220:250, 90:120])
+    scene = wpm._Scene(*(folder / f"BAND{band}.tif" for band in range(5)), far=20)
+    first = scene.on(Box.of_tiles(14, 9974, 10430, 9974, 10430).at(PHOTO.level))
+    colours, seen = first
+    assert not seen[:100].any()
+    assert seen.any()
+    assert colours[:3, seen > 0].min() > 0
+    _, seen = scene.on(Box.of_tiles(14, 9973, 10431, 9973, 10431).at(PHOTO.level))
+    assert seen.all()
+
+
+def test_a_later_block_goes_with_those_beside_it(folder):
+    client = httpx.Client(transport=httpx.MockTransport(_refused))
+    wpm.keep_moves(folder, {(9973, 10430): (3.0, -4.0)})
+    blocks = [(9973, 10430), (9974, 10430)]
+    # Nothing to compare with: a move that is not kept would not be found.
+    wpm.reader(PHOTO, client, folder, blocks, [], WIDE, force=False)
+    assert wpm.kept_moves(folder) == dict.fromkeys(blocks, (3.0, -4.0))
+
+
 def test_a_file_that_ends_before_the_ground_does_not_cover_it(folder):
     path = folder / "BAND0.tif"
     assert wpm._covers(path, GROUND, 150)
