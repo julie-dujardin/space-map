@@ -2,6 +2,7 @@
 
 import logging
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from space_map_data.constants.categories import (
     DEBRIS_SLUG,
     PLANETS_SLUG,
     PROBES_SLUG,
+    ROCKETS_SLUG,
     SATELLITES_SLUG,
     SOLAR_SYSTEM_SLUG,
     SPACECRAFT_SLUG,
@@ -24,8 +26,9 @@ from space_map_data.constants.earth_sats.constellations import (
     CONSTELLATION_SLUG_PREFIX,
     ConstellationSpec,
 )
+from space_map_data.constants.providers import BASE_LOCALE, LANGUAGES
 from space_map_data.export.extrasolar.skycultures import sky_constellation_names
-from space_map_data.export.groups.bundles import write_group_bundles
+from space_map_data.export.groups.bundles import group_name, write_group_bundles
 from space_map_data.export.groups.categories import (
     build_category_data,
     star_member,
@@ -46,6 +49,7 @@ from space_map_data.export.groups.launch_site import (
 from space_map_data.export.groups.launch_vehicle import (
     build_launch_vehicle_stats,
     build_payload_pages,
+    build_rockets_page,
 )
 from space_map_data.export.groups.membership import (
     NOTABLE_MEMBER_COUNT,
@@ -70,6 +74,7 @@ from space_map_data.export.groups.probe_targets import (
     build_group_probes,
 )
 from space_map_data.export.groups.registry import (
+    GROUP_BY_SLUG,
     ORGANIZATION_BUS_CHILDREN,
     Group,
     GroupCategory,
@@ -261,6 +266,30 @@ def _earth_category_notable(
     return sorted(
         best.values(), key=lambda m: (-(m.sitelinks_count or 0), m.object_id)
     )[:NOTABLE_MEMBER_COUNT]
+
+
+def _notable_rockets(
+    families: Iterable[str], entities: WikidataEntityCache
+) -> list[NotableObject]:
+    """The best-known rocket families, for the Rockets category."""
+    rockets = []
+    for slug in families:
+        group = GROUP_BY_SLUG[slug]
+        entity = entities.get_referenced(group.wikidata_qid)
+        labels = {lang: group_name(group, lang, entities) or slug for lang in LANGUAGES}
+        rockets.append(
+            NotableObject(
+                object_id="",
+                wikidata_qid=group.wikidata_qid,
+                names=Names(labels[BASE_LOCALE], labels),
+                diameter_km=None,
+                date=None,
+                group_slug=slug,
+                sitelinks_count=len(entity["sitelinks"]) if entity else 0,
+            )
+        )
+    rockets.sort(key=lambda r: (-(r.sitelinks_count or 0), r.group_slug))
+    return rockets[:NOTABLE_MEMBER_COUNT]
 
 
 def _split_comet_orbits(
@@ -458,6 +487,9 @@ def run_groups_tier(
         split_comets = _split_comet_groups(session, names)
         payload_pages = build_payload_pages(session, names)
         launch_site_stats = build_launch_site_stats(load_gcat_places(session))
+        rockets_page = build_rockets_page(
+            session, launch_vehicle_stats, launch_site_stats
+        )
         # A planet of another star has no Object row: its map is in the bundles.
         textures = load_texture_metadata(out_dir)
         textured_ids = textured_object_ids(session, textures) | {
@@ -602,6 +634,11 @@ def run_groups_tier(
         solar_planet_counts[SOLAR_SYSTEM_SLUG] = {
             PLANETS_SLUG: len(planets_page.solar_members)
         }
+    extra_member_counts[ROCKETS_SLUG] = len(rockets_page.families)
+    extra_notable_members[ROCKETS_SLUG] = _notable_rockets(
+        rockets_page.families, wikidata_entities
+    )
+    extra_stats[ROCKETS_SLUG] = GroupExtraStats(active_count=rockets_page.active_count)
     for slug, payloads in payload_pages.notable.items():
         extra_member_lists[slug] = {"notable_payloads": payloads}
     for slug, n in payload_pages.counts.items():
@@ -687,6 +724,7 @@ def run_groups_tier(
         extra_primary_ids=missions.primary_ids,
         child_slugs_by_group={
             **category_data.children,
+            ROCKETS_SLUG: list(rockets_page.families),
             **ORGANIZATION_BUS_CHILDREN,
             **constellation_children,
             **star_families.children,
@@ -699,6 +737,7 @@ def run_groups_tier(
             **constellation_child_counts,
             **solar_planet_counts,
             SPACECRAFT_SLUG: rocket_payloads,
+            ROCKETS_SLUG: rockets_page.families,
         },
         extra_groups=(*split_comets.groups, *missions.groups),
         extra_group_names={
@@ -707,7 +746,11 @@ def run_groups_tier(
             **sky_constellation_names(wikidata_entities, sky_pages.page_labels),
             **sky_pages.names,
         },
-        launch_vehicle_stats=launch_vehicle_stats,
+        launch_vehicle_stats={
+            **launch_vehicle_stats,
+            ROCKETS_SLUG: rockets_page.total,
+        },
+        rockets_page=rockets_page,
         launch_site_stats=launch_site_stats,
         feature_type_stats=feature_types.stats,
         constellation_orbit_classes=constellation_orbit_classes,

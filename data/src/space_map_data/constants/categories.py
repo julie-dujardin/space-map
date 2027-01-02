@@ -45,6 +45,7 @@ SATELLITES_SLUG = f"{CATEGORY_SLUG_PREFIX}satellites"
 DEBRIS_SLUG = f"{CATEGORY_SLUG_PREFIX}debris"
 PROBES_SLUG = f"{CATEGORY_SLUG_PREFIX}probes"
 SPACECRAFT_SLUG = f"{CATEGORY_SLUG_PREFIX}spacecraft"
+ROCKETS_SLUG = f"{CATEGORY_SLUG_PREFIX}rockets"
 SURFACE_FEATURES_SLUG = f"{CATEGORY_SLUG_PREFIX}surface-features"
 STRUCTURE_ACTIVITY_SLUG = f"{CATEGORY_SLUG_PREFIX}structure-activity"
 ATMOSPHERES_SLUG = f"{CATEGORY_SLUG_PREFIX}atmospheres"
@@ -89,6 +90,9 @@ CATEGORIES: tuple[CategorySpec, ...] = (
     CategorySpec(DEBRIS_SLUG, "Space Debris", "Q275450"),
     CategorySpec(PROBES_SLUG, "Probes", "Q26529"),  # "space probe"
     CategorySpec(SPACECRAFT_SLUG, "Spacecraft", "Q40218"),
+    # "launch vehicle" over "rocket" (Q41291): that one is also the weapon and
+    # the engine.
+    CategorySpec(ROCKETS_SLUG, "Rockets", "Q697175"),
     # Parent of the ft- feature-type pages; the QID the IAU descriptor terms
     # hang off (`?item wdt:P361 wd:Q1463003`).
     CategorySpec(SURFACE_FEATURES_SLUG, "Surface Features", "Q1463003"),

@@ -5,8 +5,8 @@ from sqlalchemy.orm import Session
 
 from space_map_data.constants.categories import (
     DEBRIS_SLUG,
+    ROCKETS_SLUG,
     SATELLITES_SLUG,
-    SPACECRAFT_SLUG,
 )
 from space_map_data.constants.earth_sats.constellations import (
     CONSTELLATION_SLUG_PREFIX,
@@ -208,11 +208,11 @@ class TestLagrangeZones:
 class TestCategoryParent:
     """`_category_parent` decides which category page a group climbs to."""
 
-    def test_launch_vehicle_is_spacecraft(self):
+    def test_a_launch_vehicle_is_a_rocket(self):
         lv = next(
             g for g in GROUP_BY_SLUG.values() if g.type is GroupType.LAUNCH_VEHICLE
         )
-        assert _category_parent(lv) == SPACECRAFT_SLUG
+        assert _category_parent(lv) == ROCKETS_SLUG
 
     def test_breakup_cloud_is_debris(self):
         slug = f"{CONSTELLATION_SLUG_PREFIX}fengyun-1c-asat-debris"

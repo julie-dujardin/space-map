@@ -11,12 +11,18 @@ deep-space, S suborbital), char 2 the result (S success, F failure).
 """
 
 import logging
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from space_map_data.constants.countries import COUNTRY_BY_CODE, COUNTRY_SLUG_PREFIX
+from space_map_data.constants.earth_sats.gcat_states import countries_for_state
+from space_map_data.constants.earth_sats.launch_sites import (
+    LAUNCH_SITE_SLUG_PREFIX,
+    LAUNCH_SITES,
+)
 from space_map_data.constants.earth_sats.launch_vehicles import (
     LAUNCH_VEHICLE_SLUG_PREFIX,
     match_launch_vehicle_slug,
@@ -24,6 +30,7 @@ from space_map_data.constants.earth_sats.launch_vehicles import (
 from space_map_data.constants.earth_sats.reusable_vehicles import (
     REUSABLE_VEHICLE_EXTRACTORS,
 )
+from space_map_data.export.groups.launch_site import LaunchSiteStats
 from space_map_data.export.groups.membership import NotableCandidate, rank_notable
 from space_map_data.export.names import ObjectNames
 from space_map_data.export.notable import NotableObject
@@ -35,6 +42,7 @@ logger = logging.getLogger(__name__)
 # of tail rather than to what fits on screen at once.
 _TOP_VARIANTS = 48
 _TOP_REUSABLE = 40
+_TOP_CAPACITIES = 24
 # Spec fields copied from the LaunchVehicle row onto each variant entry.
 _VARIANT_SPECS = (
     "launch_mass_t",
@@ -51,6 +59,7 @@ class LaunchVehicleStats:
     """Per-vehicle launchlog roll-up consumed by the lv- group bundle."""
 
     launch_histogram: dict[int, int] = field(default_factory=dict)
+    failure_histogram: dict[int, int] = field(default_factory=dict)
     launch_count: int = 0
     payload_count: int = 0
     success_count: int = 0
@@ -66,6 +75,22 @@ class LaunchVehicleStats:
     # Top reusable vehicles (built last) + their sitelink QIDs.
     reusable_vehicles: list[dict] = field(default_factory=list)
     reusable_vehicle_qids: dict[str, str] = field(default_factory=dict)
+
+    def add_launch(self, date_iso: str | None, code: str | None) -> None:
+        self.launch_count += 1
+        outcome = code[1] if code and len(code) >= 2 else None
+        self.success_count += outcome == "S"
+        self.failure_count += outcome == "F"
+        if not date_iso:
+            return
+        year = int(date_iso[:4])
+        self.launch_histogram[year] = self.launch_histogram.get(year, 0) + 1
+        if outcome == "F":
+            self.failure_histogram[year] = self.failure_histogram.get(year, 0) + 1
+        if self.first_launch_date is None or date_iso < self.first_launch_date:
+            self.first_launch_date = date_iso
+        if self.last_launch_date is None or date_iso > self.last_launch_date:
+            self.last_launch_date = date_iso
 
 
 def build_launch_vehicle_stats(session: Session) -> dict[str, LaunchVehicleStats]:
@@ -105,7 +130,7 @@ def build_launch_vehicle_stats(session: Session) -> dict[str, LaunchVehicleStats
         if tag is None or tag in seen_launch:
             continue  # already counted this launch's launch-level fields
         seen_launch.add(tag)
-        stats.launch_count += 1
+        stats.add_launch(date_iso, code)
         if lv_type:
             stats.variant_launches[lv_type] = stats.variant_launches.get(lv_type, 0) + 1
         extractor = REUSABLE_VEHICLE_EXTRACTORS.get(slug)
@@ -120,18 +145,6 @@ def build_launch_vehicle_stats(session: Session) -> dict[str, LaunchVehicleStats
                         acc["first"] = date_iso
                     if acc["last"] is None or date_iso > acc["last"]:
                         acc["last"] = date_iso
-        if date_iso:
-            year = int(date_iso[:4])
-            stats.launch_histogram[year] = stats.launch_histogram.get(year, 0) + 1
-            if stats.first_launch_date is None or date_iso < stats.first_launch_date:
-                stats.first_launch_date = date_iso
-            if stats.last_launch_date is None or date_iso > stats.last_launch_date:
-                stats.last_launch_date = date_iso
-        if code and len(code) >= 2:
-            if code[1] == "S":
-                stats.success_count += 1
-            elif code[1] == "F":
-                stats.failure_count += 1
 
     for stats in by_slug.values():
         stats.variants = _variant_entries(stats.variant_launches, specs)
@@ -156,6 +169,87 @@ def build_launch_vehicle_stats(session: Session) -> dict[str, LaunchVehicleStats
         sum(s.launch_count for s in by_slug.values()),
     )
     return dict(by_slug)
+
+
+@dataclass
+class RocketsPage:
+    """The Rockets category: every launch, also of a vehicle with no family."""
+
+    total: LaunchVehicleStats
+    # lv- group slug → launches, the most first.
+    families: dict[str, int]
+    # The families that flew in the last two calendar years of the launch log.
+    active_count: int
+    # Group slug → launches, the most first.
+    countries: dict[str, int]
+    sites: dict[str, int]
+    # (lv_type, kg to LEO) of the strongest flown version of each family, the
+    # strongest first.
+    capacities: list[tuple[str, float]]
+
+
+def build_rockets_page(
+    session: Session,
+    families: dict[str, LaunchVehicleStats],
+    site_stats: dict[str, LaunchSiteStats],
+) -> RocketsPage:
+    total = LaunchVehicleStats()
+    countries: Counter[str] = Counter()
+    unplaced: Counter[str | None] = Counter()
+    launches = session.execute(
+        select(
+            Launchlog.launch_date_iso, Launchlog.launch_code, Launchlog.lv_state
+        ).group_by(Launchlog.launch_tag)
+    ).all()
+    for date_iso, code, state in launches:
+        total.add_launch(date_iso, code)
+        found = countries_for_state(state)
+        countries.update(
+            f"{COUNTRY_SLUG_PREFIX}{COUNTRY_BY_CODE[c].slug}" for c in found
+        )
+        if not found:
+            unplaced[state] += 1
+    if unplaced:
+        logger.warning("Launches whose state has no country: %s", dict(unplaced))
+
+    capacity = {
+        lv.lv_name: lv.leo_capacity_kg
+        for lv in session.scalars(select(LaunchVehicle))
+        if lv.leo_capacity_kg
+    }
+    # Of equal versions, the one without an added stage has the shortest name.
+    strongest = [
+        min(flown, key=lambda name: (-capacity[name], len(name), name))
+        for stats in families.values()
+        if (flown := [v for v in stats.variant_launches if v in capacity])
+    ]
+    recent = max(total.launch_histogram, default=0) - 1
+    return RocketsPage(
+        total=total,
+        families=_ranked({slug: s.launch_count for slug, s in families.items()}),
+        active_count=sum(
+            max(s.launch_histogram, default=0) >= recent for s in families.values()
+        ),
+        countries=_ranked(countries),
+        sites=_ranked(
+            {
+                slug: site_stats[slug].launch_count
+                for spec in LAUNCH_SITES
+                # Two sites can be one place, whose launches count once.
+                if spec.on_map
+                and (slug := f"{LAUNCH_SITE_SLUG_PREFIX}{spec.slug}") in site_stats
+            }
+        ),
+        capacities=sorted(
+            ((name, capacity[name]) for name in strongest),
+            key=lambda row: (-row[1], row[0]),
+        )[:_TOP_CAPACITIES],
+    )
+
+
+def _ranked(counts: dict[str, int]) -> dict[str, int]:
+    rows = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    return {slug: n for slug, n in rows if n}
 
 
 @dataclass

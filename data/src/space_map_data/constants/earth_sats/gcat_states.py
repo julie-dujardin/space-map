@@ -40,6 +40,7 @@ _ALIASES: dict[str, tuple[str, ...]] = {
     # Intergovernmental organisations, mirroring the owner-code table they
     # replace: European bodies read as EU, the rest as their seat or members.
     "I-ARAB": ("SA", "KW", "LY", "QA"),
+    "I-ELDO": ("EU",),
     "I-ESA": ("EU",),
     "I-ESRO": ("EU",),
     "I-EU": ("EU",),

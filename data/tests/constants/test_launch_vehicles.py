@@ -54,6 +54,12 @@ class TestMatchLaunchVehicleSlug:
         assert match_launch_vehicle_slug("Minotaur-C 3210") == "taurus-minotaur-c"
         assert match_launch_vehicle_slug("Minotaur IV") == "minotaur"
 
+    def test_rockets_that_share_a_name_only(self):
+        # Japan's N-I and the Soviet Moon rocket; the R-7 and a Zenit successor.
+        assert match_launch_vehicle_slug("N-1") == "n-1-japan"
+        assert match_launch_vehicle_slug("N-1 11A52") == "n1"
+        assert match_launch_vehicle_slug("Soyuz-5") == "soyuz-5"
+
     def test_launch_only_family(self):
         assert match_launch_vehicle_slug("Space Shuttle") == "space-shuttle"
         assert match_launch_vehicle_slug("Voskhod 11A57") == "voskhod"

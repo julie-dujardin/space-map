@@ -17,8 +17,8 @@ from space_map_data.constants.categories import (
     CATEGORY_TAB_PAGES,
     CONSTELLATIONS_SLUG,
     DEBRIS_SLUG,
+    ROCKETS_SLUG,
     SATELLITES_SLUG,
-    SPACECRAFT_SLUG,
     category_tab_key,
 )
 from space_map_data.constants.earth_sats.constellations import (
@@ -68,7 +68,7 @@ from space_map_data.export.groups import (
 )
 from space_map_data.export.groups.feature_type import FeatureTypeStats
 from space_map_data.export.groups.launch_site import LaunchSiteStats
-from space_map_data.export.groups.launch_vehicle import LaunchVehicleStats
+from space_map_data.export.groups.launch_vehicle import LaunchVehicleStats, RocketsPage
 from space_map_data.export.groups.membership import GroupSatcatStats
 from space_map_data.export.groups.registry import (
     BUS_SLUG_PREFIX,
@@ -104,6 +104,7 @@ from space_map_data.export.notable import (
 from space_map_data.export.objects.wikidata_claims import (
     attach_country_group_link,
     extract_claims,
+    launchlog_vehicle_ref,
     resolve_entity_ref,
 )
 from space_map_data.export.objects.wikipedia import (
@@ -346,7 +347,8 @@ def _build_global(
     # it overrides the histogram + first launch and adds launch-level facts.
     if lv_stats is not None:
         data["launch_count"] = lv_stats.launch_count
-        data["payload_count"] = lv_stats.payload_count
+        if lv_stats.payload_count:
+            data["payload_count"] = lv_stats.payload_count
         if lv_stats.success_count:
             data["success_count"] = lv_stats.success_count
         if lv_stats.failure_count:
@@ -358,6 +360,10 @@ def _build_global(
         if lv_stats.launch_histogram:
             data["launch_histogram"] = {
                 str(year): n for year, n in sorted(lv_stats.launch_histogram.items())
+            }
+        if lv_stats.failure_histogram:
+            data["failure_histogram"] = {
+                str(year): n for year, n in sorted(lv_stats.failure_histogram.items())
             }
         if lv_stats.variants:
             data["variants"] = lv_stats.variants
@@ -803,6 +809,24 @@ def _child_group_refs(
     return refs
 
 
+def _rockets_lists(
+    page: RocketsPage, lang: str, wikidata_entities: WikidataEntityCache
+) -> dict[str, list[dict]]:
+    def groups(counts: dict[str, int]) -> list[dict]:
+        refs = _child_group_refs(list(counts), lang, wikidata_entities, counts)
+        return [{k: v for k, v in ref.items() if k != "role"} for ref in refs]
+
+    return {
+        "launch_countries": groups(page.countries),
+        "launch_sites": groups(page.sites)[:_TOP_LAUNCH_SITES],
+        "leo_capacities": [
+            {"n": kg, **ref.to_dict()}
+            for lv_type, kg in page.capacities
+            if (ref := launchlog_vehicle_ref(lv_type, lang, wikidata_entities))
+        ],
+    }
+
+
 def _launch_site_refs(
     counts: dict[str, int],
     lang: str,
@@ -838,15 +862,15 @@ def _launch_site_refs(
 def _category_parent(group: Group) -> str | None:
     """Category page an Earth-orbiter group breadcrumbs to.
 
-    Rockets (``lv-``) are spacecraft and breakup clouds are debris; every other
-    earth-sat group — fleets, operators, launch sites, orbit zones — sits under
+    A rocket (``lv-``) sits under Rockets and a breakup cloud under Debris; every
+    other earth-sat group — fleets, operators, launch sites, orbit zones — under
     Satellites.
     None for group types whose parent the frontend derives from the slug prefix.
     """
     if group.applies_to is not GroupCategory.EARTH_SAT:
         return None
     if group.type is GroupType.LAUNCH_VEHICLE:
-        return SPACECRAFT_SLUG
+        return ROCKETS_SLUG
     if (
         group.type is GroupType.CONSTELLATION
         and group.slug.removeprefix(CONSTELLATION_SLUG_PREFIX)
@@ -1042,6 +1066,7 @@ def write_group_bundles(
     extra_groups: tuple[Group, ...] = (),
     extra_group_names: dict[str, Names] | None = None,
     launch_vehicle_stats: dict[str, LaunchVehicleStats] | None = None,
+    rockets_page: RocketsPage | None = None,
     launch_site_stats: dict[str, LaunchSiteStats] | None = None,
     feature_type_stats: dict[str, FeatureTypeStats] | None = None,
     constellation_orbit_classes: dict[str, list[str]] | None = None,
@@ -1222,6 +1247,8 @@ def write_group_bundles(
                 member_names.update(notable_names(listed, lang))
             if member_names:
                 lang_data["notable_member_names"] = member_names
+            if rockets_page and group.slug == ROCKETS_SLUG:
+                lang_data.update(_rockets_lists(rockets_page, lang, wikidata_entities))
             if members and (system_names := notable_system_names(members, lang)):
                 lang_data["member_system_names"] = system_names
             if probes:

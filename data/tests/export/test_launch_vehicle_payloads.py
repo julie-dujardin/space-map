@@ -1,13 +1,27 @@
-"""Tests for the link between a spacecraft and the rocket that launched it."""
+"""Tests for the rocket pages and the links between a craft and its rocket."""
 
 import pytest
 
-from space_map_data.export.groups.launch_vehicle import build_payload_pages
+from space_map_data.export.groups.launch_site import (
+    build_launch_site_stats,
+    load_gcat_places,
+)
+from space_map_data.export.groups.launch_vehicle import (
+    build_launch_vehicle_stats,
+    build_payload_pages,
+    build_rockets_page,
+)
 from space_map_data.export.groups.membership import build_earth_groups_data
 from space_map_data.export.names import ObjectNames
 from space_map_data.export.objects.wikidata_claims import launchlog_vehicle_ref
 from space_map_data.export.objects.writer import _payload_launch
-from space_map_data.models.object import Launchlog, ObjectType, OrbitalSource
+from space_map_data.models.object import (
+    Launchlog,
+    LaunchSite,
+    LaunchVehicle,
+    ObjectType,
+    OrbitalSource,
+)
 from space_map_data.models.object.satcat import Satcat
 from tests.conftest import EntityStub, labelled, make_object
 
@@ -131,3 +145,62 @@ class TestLaunchlogVehicleRef:
     def test_an_unknown_rocket(self):
         assert launchlog_vehicle_ref("NOTS EV1", "fr", EntityStub()) is None
         assert launchlog_vehicle_ref(None, "fr", EntityStub()) is None
+
+
+class TestRocketsPage:
+    """The roll-up of the whole launch log on the Rockets category."""
+
+    @pytest.fixture
+    def page(self, session):
+        def launch(tag, lv_type, date, code="OS", state="US", site="KSC"):
+            return Launchlog(
+                jcat=f"J{tag}",
+                launch_tag=tag.split("+")[0],
+                lv_type=lv_type,
+                launch_date_iso=date,
+                launch_code=code,
+                lv_state=state,
+                launch_site=site,
+            )
+
+        session.add_all(
+            [
+                LaunchSite(code="KSC", ucode="KSC", name="Kennedy"),
+                LaunchVehicle(lv_name="Saturn V", leo_capacity_kg=118_000),
+                LaunchVehicle(lv_name="Falcon 9 Block 5", leo_capacity_kg=22_800),
+                LaunchVehicle(lv_name="Falcon Heavy", leo_capacity_kg=63_800),
+                LaunchVehicle(lv_name="Ariane 1", leo_capacity_kg=0.0),
+                launch("1967-1", "Saturn V", "1967-11-09"),
+                launch("2025-1", "Falcon 9 Block 5", "2025-01-01"),
+                launch("2025-1+", "Falcon 9 Block 5", "2025-01-01"),
+                launch("2026-1", "Falcon 9 Block 5", "2026-01-01", code="OF"),
+                launch("1979-1", "Ariane 1", "1979-12-24", state="F", site="CSG"),
+                launch("1958-1", "NOTS EV1", "1958-07-25", code="OF"),
+            ]
+        )
+        session.flush()
+        return build_rockets_page(
+            session,
+            build_launch_vehicle_stats(session),
+            build_launch_site_stats(load_gcat_places(session)),
+        )
+
+    def test_counts_each_launch_once_with_or_without_a_family(self, page):
+        assert page.total.launch_count == 5
+        assert (page.total.success_count, page.total.failure_count) == (3, 2)
+        assert page.total.failure_histogram == {1958: 1, 2026: 1}
+
+    def test_ranks_the_families_by_launches(self, page):
+        assert page.families == {"lv-falcon": 2, "lv-ariane": 1, "lv-saturn": 1}
+        assert next(iter(page.families)) == "lv-falcon"
+        assert page.active_count == 1
+
+    def test_ranks_countries_and_sites(self, page):
+        assert page.countries == {"country-us": 4, "country-fr": 1}
+        assert page.sites == {"site-cape-canaveral": 4}
+
+    def test_a_family_shows_its_strongest_version_that_flew(self, page):
+        assert page.capacities == [
+            ("Saturn V", 118_000),
+            ("Falcon 9 Block 5", 22_800),
+        ]

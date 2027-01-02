@@ -13,6 +13,8 @@ from dataclasses import asdict, dataclass
 class GroupExtraStats:
     """Stat-row facts for one group slug. Unset fields stay out of the bundle."""
 
+    # Rockets: the families that flew in the last two calendar years.
+    active_count: int | None = None
     # Earth orbit zones: typical perigee of the population, in km.
     median_perigee_km: float | None = None
     # Small-body flags: typical Earth MOID, in AU — how close the population comes.

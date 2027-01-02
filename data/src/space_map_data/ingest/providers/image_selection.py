@@ -34,6 +34,7 @@ from space_map_data.constants.categories import (
     DEBRIS_SLUG,
     PROBES_SLUG,
     RING_SYSTEMS_SLUG,
+    ROCKETS_SLUG,
     SATELLITES_SLUG,
     SPACECRAFT_SLUG,
     category_tab_key,
@@ -97,7 +98,7 @@ _SCHEMATIC_OBJECT_TYPES = frozenset(
 # regardless of contents, so the ones whose members are craft are named.
 _SCHEMATIC_GROUP_CATEGORIES = frozenset({GroupCategory.EARTH_SAT, GroupCategory.PROBE})
 _SCHEMATIC_CATEGORY_SLUGS = frozenset(
-    {SATELLITES_SLUG, DEBRIS_SLUG, PROBES_SLUG, SPACECRAFT_SLUG}
+    {SATELLITES_SLUG, DEBRIS_SLUG, PROBES_SLUG, SPACECRAFT_SLUG, ROCKETS_SLUG}
 )
 # One chart, drawn for several Wikipedias: "Orion_constellation_map-fr.png",
 # "Orion_constellation_map_ru_lite.png", "Orion_constellation_PP3_map_PL.svg".

@@ -198,6 +198,8 @@ LAUNCH_VEHICLES: tuple[LaunchVehicleSpec, ...] = (
     LaunchVehicleSpec(
         "sls", ("SLS",), wikidata_qid="Q64127", name="Space Launch System"
     ),
+    LaunchVehicleSpec("n1", ("N-1 11A52",), wikidata_qid="Q622762", name="N1"),
+    LaunchVehicleSpec("soyuz-5", ("Soyuz-5",), wikidata_qid="Q20982814", name="Irtysh"),
     # Slug shadows the capsule constellation; the lv-/const- page namespaces
     # keep the two apart, and only the rocket carries a Voskhod lv_type.
     LaunchVehicleSpec("voskhod", ("Voskhod",), wikidata_qid="Q1526424", name="Voskhod"),
@@ -567,9 +569,12 @@ def launch_vehicle_version(lv_type: str, variant: str | None) -> str:
     return _GCAT_VERSIONS.get(lv_type, {}).get(variant, lv_type)
 
 
-# lv_name → its payload in kg to (LEO, GTO), fully expended, where GCAT has a
-# reusable or outdated figure. SpaceX publishes none for an expended Starship.
-# Falcon: spacex.com vehicle pages, 2026.
+# lv_name → its payload in kg to (LEO, GTO), fully expended, where GCAT has no
+# figure, or a reusable or outdated one. None where the maker publishes none: for
+# an expended Starship or New Glenn to any orbit, and for SLS to GTO.
+# Falcon: spacex.com vehicle pages, 2026. Atlas, Delta and Vulcan: ULA "Atlas V and
+# Delta IV Technical Summary", 200 km at 28.7°. Ariane 6: ESA "Ariane 6 overview".
+# LVM3: isro.gov.in. SLS: NASA "Artemis II SLS Reference Guide".
 EXPENDABLE_CAPACITY_KG: dict[str, tuple[float | None, float | None]] = {
     "Falcon 9 Block 5": (22_800, 8_300),
     "Falcon Heavy": (63_800, 26_700),
@@ -577,6 +582,26 @@ EXPENDABLE_CAPACITY_KG: dict[str, tuple[float | None, float | None]] = {
     "Starship V2": (None, None),
     "Starship V3": (None, None),
     "Starship V4": (None, None),
+    "Atlas V 401": (9_800, 4_750),
+    "Atlas V 411": (12_030, 5_950),
+    "Atlas V 421": (13_600, 6_890),
+    "Atlas V 431": (15_260, 7_700),
+    "Atlas V 501": (8_210, 3_780),
+    "Atlas V 511": (11_000, 5_250),
+    "Atlas V 521": (13_500, 6_480),
+    "Atlas V 531": (15_530, 7_450),
+    "Atlas V 541": (17_410, 8_290),
+    "Atlas V 551": (18_850, 8_900),
+    "Delta 4H": (28_370, 14_210),
+    "Vulcan Centaur VC0S": (10_800, 3_500),
+    "Vulcan Centaur VC2S": (19_000, 8_400),
+    "Vulcan Centaur VC4S": (24_600, 11_700),
+    "Vulcan Centaur VC6S": (27_200, 14_500),
+    "Vulcan Centaur VC6L": (27_200, 14_500),
+    "Ariane 62": (10_300, 4_500),
+    "Ariane 64": (21_600, 11_500),
+    "LVM3": (8_000, 4_000),
+    "SLS Block 1": (95_000, None),
 }
 
 
