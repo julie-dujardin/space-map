@@ -99,7 +99,7 @@ j    = L · rgb / (r + g + b of rgb) / texture_scale
 
 ## `metadata.json`
 
-- `format` is 2 for the default bake with analytic Clouds or 3 for `bake --separate-clouds`. Serve format 2 to existing clients. In format 3 the outer model omits both Clouds. Read `clouds.lmc` and `clouds.smc` for their paths, frames, half spans in kpc, layer names and `foreground_a0`. Each file holds four 1024² RGBA16F layers, texture 6 or 7 respectively, shared across tiers with tier code 0. Sample layers independently with linear filtering in x and y.
+- `format` is 2 for the default bake with analytic Clouds or 3 for `bake --separate-clouds`. The SDK reads format 3 from 0.1.27. In format 3 the outer model omits both Clouds. Read `clouds.lmc` and `clouds.smc` for their paths, frames, half spans in kpc, layer names and `foreground_a0`. Each file holds four 1024² RGBA16F layers, texture 6 or 7 respectively, shared across tiers with tier code 0. Sample layers independently with linear filtering in x and y.
 - A map holds the light seen from the Sun, through the Galaxy's dust. `foreground_a0` is the nest's column A0 (mag at 550 nm) from the Sun to the Cloud's centre. A client that dims the Cloud by its own column of the Galaxy's dust multiplies its light by `10^(0.4 · k_rgb · foreground_a0)`, so the view from the Sun keeps the map's.
 - For each Cloud, subtract the drawn fraction of its resolved layer from total V. Stars outside the map have no resolved texel. Also subtract their drawn fraction times `outside_diffuse_share` times (total − resolved). Apply tint after both subtractions.
 - `token` covers all texture files, computed as for a table of the star tree.

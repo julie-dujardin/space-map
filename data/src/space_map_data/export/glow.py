@@ -412,11 +412,6 @@ def _write(root: Path, build_dir: Path, model_dir: Path, emission_dir: Path) -> 
         emission = read_emission(emission_dir, model_dir, root, model)
         maps = {}
         if model is not None and model["encoding"]["separate_clouds"]:
-            # Deployed clients read only the analytic-Cloud format.
-            if root.resolve() == TILES_DIR.resolve():
-                raise swap.ExportRefused(
-                    f"separate Cloud maps: name a root other than {TILES_DIR}"
-                )
             maps = _with_foreground(cloud_maps.read(), root)
         distribution = _distribution(root, emission)
         return Inputs(

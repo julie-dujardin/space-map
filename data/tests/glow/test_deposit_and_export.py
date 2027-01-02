@@ -549,17 +549,6 @@ class TestExportWithModel:
             assert np.array_equal(payload.numpy("texels"), bits.ravel() + i)
         assert "smash-clouds" in {c["key"] for c in metadata["credits"]}
 
-    def test_separate_maps_are_refused_at_the_served_root(
-        self, small, tmp_path, monkeypatch
-    ):
-        model = tmp_path / "model"
-        _model_build(model, small, separate=True)
-        root = _root(tmp_path / "out", tier="open")
-        monkeypatch.setattr(glow_export, "TILES_DIR", root)
-        with pytest.raises(swap.ExportRefused, match="separate Cloud maps"):
-            glow_export.export_glow(root, small, model)
-        assert not (root / "v1/glow/metadata.json").exists()
-
     def test_separate_model_requires_both_maps(self, small, tmp_path, monkeypatch):
         model = tmp_path / "model"
         _model_build(model, small, separate=True)
