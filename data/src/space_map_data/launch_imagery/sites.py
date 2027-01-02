@@ -371,8 +371,8 @@ class ImagerySite:
     lava: bool = False
     # Whether its shade is so wide and deep that Sentinel-2 has it below zero.
     cliffs: bool = False
-    # The quarters, as "Q3", whose mosaic is mostly cloud: they have the ground of
-    # the one before.
+    # The quarters, as "Q3", whose mosaic is mostly cloud or polar night: they have
+    # the ground of the one before.
     cloudy: tuple[str, ...] = ()
 
     @property
@@ -3099,6 +3099,61 @@ _WITHOUT_PAD = (
             (115.71311, -31.35595),  # Zadko
         ),
     ),
+    ImagerySite("sutherland", "Sutherland Observatory", ((20.8108, -32.3759),)),
+    ImagerySite("meerkat", "MeerKAT", ((21.44306, -30.71322),)),
+    ImagerySite(
+        "hartrao",
+        "Hartebeesthoek Radio Astronomy Observatory",
+        (
+            (27.68558, -25.89037),
+            (27.7062, -25.8852),  # SANSA
+        ),
+    ),
+    ImagerySite("piszkesteto", "Piszkéstető Station", ((19.8943, 47.91807),)),
+    ImagerySite(
+        "fast",
+        "Five-hundred-meter Aperture Spherical Telescope",
+        ((106.85667, 25.65306),),
+        cloudy=("Q1", "Q2", "Q3"),
+    ),
+    ImagerySite("gmrt", "Giant Metrewave Radio Telescope", ((74.04974, 19.09652),)),
+    ImagerySite(
+        "special-astrophysical-observatory",
+        "Special Astrophysical Observatory",
+        (
+            (41.44067, 43.64668),
+            (41.58714, 43.826),  # RATAN-600
+        ),
+    ),
+    ImagerySite(
+        "mcmurdo",
+        "McMurdo Station",
+        ((166.6554, -77.8324),),
+        cloudy=("Q2", "Q3"),
+    ),
+    ImagerySite("greenland-telescope", "Greenland Telescope", ((-68.68582, 76.5351),)),
+    ImagerySite(
+        "svalsat",
+        "Svalbard Satellite Station",
+        (
+            (15.4078, 78.2298),
+            (16.02975, 78.15281),  # EISCAT
+        ),
+    ),
+    ImagerySite(
+        "concordia",
+        "Concordia Station",
+        ((123.33261, -75.09998),),
+        cloudy=("Q2", "Q3"),
+    ),
+    ImagerySite("haarp", "HAARP", ((-145.15, 62.39167),)),
+    ImagerySite(
+        "cape-observatory",
+        "Royal Observatory, Cape of Good Hope",
+        ((18.47739, -33.93436),),
+    ),
+    ImagerySite("pulkovo", "Pulkovo Observatory", ((30.32611, 59.77167),)),
+    ImagerySite("ulugh-beg", "Ulugh Beg Observatory", ((67.00556, 39.67472),)),
 )
 
 
