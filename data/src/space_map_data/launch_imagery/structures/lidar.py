@@ -111,6 +111,13 @@ def _placed(content: bytes, crs: str, *, bare: bool) -> bytes:
     return out.getvalue()
 
 
+def has_small_nodes(dataset: str) -> bool:
+    """Whether a `listing` of it depends on what is built: the others have whole files
+    of squares or sheets."""
+    sheet = dataset in _SHEETS or dataset.partition("-")[0] == sheets.DATASET
+    return not (cloud(dataset) or sheet)
+
+
 def listing(
     client: httpx.Client, dataset: str, ground: list[Box], built: np.ndarray
 ) -> dict:

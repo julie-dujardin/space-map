@@ -94,7 +94,7 @@ class _Search:
 
 def fitted(files: StructureFiles, rows: list[dict]) -> list[dict]:
     """``rows`` with the outlines where the lidar has their buildings."""
-    rows = _holed(rows, files.mapped.unit[1])
+    rows = _holed(rows, files.structures.mapped.unit[1])
     structures = files.structures
     known = {name for name, *_ in (*structures.moved, *structures.traced)}
     searches = _searches(
@@ -119,7 +119,9 @@ def fitted(files: StructureFiles, rows: list[dict]) -> list[dict]:
         taken.append(shape)
         out[number] = rows[number] | {"geometry": shape}
         if right or up:
-            far.append(np.hypot(*np.multiply((right, up), files.mapped.unit)))
+            far.append(
+                np.hypot(*np.multiply((right, up), files.structures.mapped.unit))
+            )
     log.info(
         "%d of %d outlines moved to their buildings, half of them more than %.1f m",
         len(far),
@@ -150,7 +152,7 @@ def _searches(files: StructureFiles, shapes: dict[int, Polygon]) -> dict[int, _S
     boxes = {
         number: box
         for number, shape in shapes.items()
-        if (box := _around(files.mapped, shape))
+        if (box := _around(files.structures.mapped, shape))
     }
     # A file of points takes seconds to read.
     near = defaultdict(list)
@@ -160,7 +162,7 @@ def _searches(files: StructureFiles, shapes: dict[int, Polygon]) -> dict[int, _S
     for numbers in near.values():
         corners = np.array([astuple(boxes[number])[1:] for number in numbers])
         low, high = corners.min(0).tolist(), corners.max(0).tolist()
-        whole = type(files.mapped)(_LEVEL, *low[:2], *high[2:])
+        whole = type(files.structures.mapped)(_LEVEL, *low[:2], *high[2:])
         cells = lidar.cells(files.lidar(whole)[0], whole)
         for number in numbers:
             box = boxes[number]

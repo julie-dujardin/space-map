@@ -142,10 +142,13 @@ class StructureFiles:
                 listed = lidar.listing(
                     client,
                     cloud,
-                    [block_box(self.mapped, block, BLOCK_LEVEL) for block in blocks],
+                    [
+                        block_box(self.structures.mapped, block, BLOCK_LEVEL)
+                        for block in blocks
+                    ],
                     _shapes(self._rows("building")),
                 )
-                content = json.dumps(listed | self._asked(blocks))
+                content = json.dumps(listed | self._asked(cloud, blocks))
                 write_atomic(self._list(cloud), content.encode())
             listed = self._listed(cloud)
             nodes = listed["nodes"]
@@ -177,18 +180,13 @@ class StructureFiles:
             HEIGHTS,
         ]
 
-    @property
-    def mapped(self) -> Box:
-        """The ground whose outlines are there, on the chart of the site."""
-        return self.structures.mapped
-
     def outlines(self, kind: str) -> list[dict]:
         """The rows of a kind, with their ``geometry`` on the chart of the site."""
         return self._charted(self._rows(kind))
 
     def _charted(self, rows: list[dict]) -> list[dict]:
         def place(points: np.ndarray) -> np.ndarray:
-            return np.stack(self.mapped.place(*points.T), -1)
+            return np.stack(self.structures.mapped.place(*points.T), -1)
 
         shapes = shapely.transform(_shapes(rows), place)
         return [
@@ -258,11 +256,15 @@ class StructureFiles:
         """Those of ``blocks`` that a building or a dish can lean over or put in
         shadow."""
         dishes = [
-            shapely.Point(self.mapped.place(np.array(spot.lon), np.array(spot.lat)))
+            shapely.Point(
+                self.structures.mapped.place(np.array(spot.lon), np.array(spot.lat))
+            )
             for spot in self.structures.stood
         ]
         shapes = *_shapes(self.outlines("building")), *dishes
-        near = set[Block]().union(*(_reached(self.mapped, one) for one in shapes))
+        near = set[Block]().union(
+            *(_reached(self.structures.mapped, one) for one in shapes)
+        )
         return [block for block in blocks if block in near]
 
     def standing(self, blocks: Collection[Block]) -> list[dict]:
@@ -290,7 +292,7 @@ class StructureFiles:
         return [
             row
             for row in self._charted(rows)
-            if not _reached(self.mapped, row["geometry"]).isdisjoint(blocks)
+            if not _reached(self.structures.mapped, row["geometry"]).isdisjoint(blocks)
         ]
 
     @property
@@ -395,16 +397,13 @@ class StructureFiles:
             return {"dataset": cloud, "nodes": saved}
         return json.loads(self._list(cloud).read_text())
 
-    def _asked(self, blocks: list[Block]) -> dict:
-        """What a list of the lidar is for, as JSON has it."""
-        paths = self._outline("building"), *self._bdtopo
-        mapped = b"".join(path.read_bytes() for path in paths)
-        feet = [tower.foot for tower in self.structures.towers if tower.foot]
-        asked = hashlib.sha256(mapped + json.dumps(feet).encode())
-        return {
-            "blocks": [*map(list, blocks)],
-            "buildings": asked.hexdigest()[:10],
-        }
+    def _asked(self, cloud: str, blocks: list[Block]) -> dict:
+        """What a list of a point cloud is for, as JSON has it."""
+        asked: dict = {"blocks": [*map(list, blocks)]}
+        if lidar.has_small_nodes(cloud):
+            shapes = b"".join(shapely.to_wkb(_shapes(self._rows("building"))))
+            asked["shapes"] = hashlib.sha256(shapes).hexdigest()[:10]
+        return asked
 
     def _lists(self, cloud: str, blocks: list[Block]) -> bool:
         """Whether the list is there, for ``blocks`` and the buildings mapped
@@ -413,7 +412,7 @@ class StructureFiles:
             return True
         if not self._list(cloud).exists() or not self._outline("building").exists():
             return False
-        return self._asked(blocks).items() <= self._listed(cloud).items()
+        return self._asked(cloud, blocks).items() <= self._listed(cloud).items()
 
     def _missing_outlines(self) -> bool:
         return not all(self._outline(kind).exists() for kind in outlines.KINDS)

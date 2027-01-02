@@ -439,7 +439,18 @@ def test_a_tower_that_the_map_lacks_is_an_outline(tmp_path, monkeypatch):
     path = files._outline("building")
     path.parent.mkdir()
     path.touch()
-    assert files._asked(BLOCKS) != without._asked(BLOCKS)
+    assert files._asked(LIDAR, BLOCKS) != without._asked(LIDAR, BLOCKS)
+
+
+def test_only_a_list_with_small_nodes_is_for_the_shapes(tmp_path, monkeypatch):
+    monkeypatch.setattr(outlines, "read", lambda _path: [])
+    domes = (("Dome", -80.6, 28.6, 10),)
+    without, files = (
+        StructureFiles(replace(CAPE_CANAVERAL, unmapped_domes=found), tmp_path)
+        for found in ((), domes)
+    )
+    assert files._asked(LIDAR, BLOCKS) != without._asked(LIDAR, BLOCKS)
+    assert files._asked("bev_als", BLOCKS) == without._asked("bev_als", BLOCKS)
 
 
 LIDAR = str(CAPE_CANAVERAL.lidar)
@@ -458,10 +469,12 @@ class TestStructureFiles:
         for path in paths:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
-        listed = {"bounds": [0] * 6, "nodes": ["0-0-0-0", "1-0-0-0"]}
-        files._list(LIDAR).write_text(json.dumps(listed | files._asked(BLOCKS)))
         rows = [{"geometry": shapely.box(*AREA.bounds).centroid.buffer(1e-4)}]
-        monkeypatch.setattr(StructureFiles, "outlines", lambda _self, _kind: rows)
+        for name in ("outlines", "_rows"):
+            monkeypatch.setattr(StructureFiles, name, lambda _self, _kind: rows)
+        listed = {"bounds": [0] * 6, "nodes": ["0-0-0-0", "1-0-0-0"]}
+        asked = files._asked(LIDAR, BLOCKS)
+        files._list(LIDAR).write_text(json.dumps(listed | asked))
         monkeypatch.setattr(structures_files, "HEIGHTS", tmp_path / "heights.tif")
         structures_files.HEIGHTS.touch()
         return files
@@ -496,8 +509,9 @@ class TestStructureFiles:
     def test_other_blocks_need_another_list(self, files):
         assert not files.complete([*BLOCKS, (9043, 5589)])
 
-    def test_other_outlines_need_another_list(self, files):
-        files._outline("building").write_bytes(b"more")
+    def test_other_outlines_need_another_list(self, files, monkeypatch):
+        rows = [{"geometry": shapely.box(0, 0, 1, 1)}]
+        monkeypatch.setattr(StructureFiles, "_rows", lambda _self, _kind: rows)
         assert not files.complete(BLOCKS)
 
     def test_only_blocks_near_a_building_are_built(self, files, monkeypatch):

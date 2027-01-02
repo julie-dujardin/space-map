@@ -45,10 +45,10 @@ def moved(monkeypatch):
         return np.stack([top, low]).astype(np.float32)
 
     monkeypatch.setattr(lidar, "cells", cells)
-    known = SimpleNamespace(moved=(("known", 1, 1),), traced=(("drawn", ()),))
-    files: Any = SimpleNamespace(
-        structures=known, mapped=Box(0, 0, 0, 0, 0), lidar=lambda _box: [[]]
+    known = SimpleNamespace(
+        moved=(("known", 1, 1),), traced=(("drawn", ()),), mapped=Box(0, 0, 0, 0, 0)
     )
+    files: Any = SimpleNamespace(structures=known, lidar=lambda _box: [[]])
 
     def fit(*outlines: shapely.Polygon, **extra) -> list[tuple[float, float]]:
         rows = [
