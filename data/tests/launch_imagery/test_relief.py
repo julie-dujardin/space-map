@@ -1,12 +1,16 @@
 from types import SimpleNamespace
+from typing import cast
 
 import numpy as np
 import pytest
+import shapely
 
 from space_map_data.launch_imagery.grid import TILE, Box
 from space_map_data.launch_imagery.sites import BLOCK_LEVEL
+from space_map_data.launch_imagery.structures import lidar
 from space_map_data.launch_imagery.structures.shade import covered
-from space_map_data.launch_imagery.structures.survey import Survey, _levelled
+from space_map_data.launch_imagery.structures.site import Site
+from space_map_data.launch_imagery.structures.survey import _levelled
 
 EQUATOR = TILE << 14
 # There a cell is as wide as it is high.
@@ -55,29 +59,34 @@ class TestCovered:
         assert not cover.any()
 
 
-def test_a_roof_among_the_ground_is_none_where_the_site_says_so():
-    seen = np.full((2, TILE, TILE), 100, np.float32)
-    seen[:, 90:100, 50:60] = 107
-    owner = np.full(BOX.shape, -1)
-    owner[90:100, 50:60] = 0
-    rows = [{"id": "service"}]
+def test_a_roof_among_the_ground_is_none_where_the_site_says_so(monkeypatch):
+    block = BOX.at(BLOCK_LEVEL).tiles()[:2]
 
-    def height(*mistaken: str) -> float:
-        structures = SimpleNamespace(lidar="any", hilly=False, mistaken=mistaken)
-        x, y, _, _ = BOX.at(BLOCK_LEVEL).tiles()
-        window = SimpleNamespace(
-            box=BOX,
-            owner=owner,
-            site=SimpleNamespace(
-                structures=structures, buildings=rows, cells=lambda _block: seen
+    def cells(_files: object, box: Box) -> np.ndarray:
+        seen = np.full((2, *box.shape), 100, np.float32)
+        seen[:, 90:100, 50:60] = 107
+        return seen
+
+    monkeypatch.setattr(lidar, "cells", cells)
+    left, top = BOX.transform @ (51, 91)
+    right, low = BOX.transform @ (59, 99)
+    roof = {"id": "service", "geometry": shapely.box(left, low, right, top)}
+
+    def ground(*mistaken: str) -> np.ndarray:
+        files = SimpleNamespace(canopy=None, lidar=lambda _box: [None])
+        site = SimpleNamespace(
+            structures=SimpleNamespace(mapped=BOX, mistaken=mistaken),
+            sources=SimpleNamespace(
+                structures=files, photo=SimpleNamespace(level=BOX.level + 1)
             ),
+            buildings=[roof],
             store=SimpleNamespace(made=lambda _name, make: make()),
-            _surveyed=lambda: [((x, y), BOX)],
         )
-        return Survey._land.func(window)[0][95, 55]
+        return Site.cells(cast(Site, site), block)[1]
 
-    assert height() < 2
-    assert height("service") == pytest.approx(7)
+    assert ground()[95, 55] == 107
+    assert np.isinf(ground("service")[90:100, 50:60]).all()
+    assert ground("service")[95, 75] == 100
 
 
 def test_a_building_stands_on_level_ground():

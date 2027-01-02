@@ -60,6 +60,10 @@ _GAPS_RECIPE = 1
 _LIDAR_RECIPE = 1
 # The same for the sites where a part of a building is a known dome.
 _DOMED_PART_RECIPE = 1
+# The same for the sites where the lidar has roofs as ground.
+_MISTAKEN_RECIPE = 1
+# The same for the sites where a building has more than one radome.
+_SHARED_RADOMES_RECIPE = 1
 # Processes that cut tiles, of 2.2 GB each.
 _WORKERS = 3
 # Windows of structures at a time, of 3.5 GB each.
@@ -107,6 +111,7 @@ _LATER = {
     "fitted",
     "hilly",
     "domes",
+    "domes_km",
     "solar_telescopes",
     "cones",
     "pictured",
@@ -184,6 +189,10 @@ class SiteBuilder:
                 signature["relief"] = served.heights.signature
             if site.structures.domed_parts:
                 signature["domed_parts"] = _DOMED_PART_RECIPE
+            if site.structures.mistaken:
+                signature["mistaken"] = _MISTAKEN_RECIPE
+            if site.structures.shared_radomes:
+                signature["shared_radomes"] = _SHARED_RADOMES_RECIPE
         if site.others:
             signature["gaps"] = _GAPS_RECIPE
         self.version = signature_version(signature)
@@ -205,6 +214,7 @@ class SiteBuilder:
         if self.standing:
             # What can fail on a new download or on another machine does so
             # before the hours of work.
+            self.sources.check_grid()
             pack.check()
             buildings.check(self.standing)
             files = self.sources.structures
@@ -214,7 +224,6 @@ class SiteBuilder:
             }
         self.store.folder.mkdir(parents=True, exist_ok=True)
         for quarter in QUARTERS:
-            self.sources.check_grid()
             self._ground(quarter)
         if self.standing:
             straighten(self.standing)

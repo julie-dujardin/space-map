@@ -19,9 +19,9 @@ from rasterio.features import rasterize, shapes, sieve
 from scipy import ndimage
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
-from shapely import Point, Polygon
+from shapely import MultiPoint, Point, Polygon
 
-from ..grid import TILE, to_linear
+from ..grid import TILE, Box, to_linear
 from . import lidar
 from .config import Cone, Deck, Radome, SolarTelescope, Tower, WaterTower
 from .domes import Dome
@@ -48,6 +48,8 @@ from .walls import WallPhotos
 
 log = logging.getLogger(__name__)
 
+# Metres around an outline whose points can be of its dome.
+_ROOM_M = 1
 # Metres that an outline can be simplified by.
 _SIMPLE_M = 0.15
 # A water tower is drawn in place of what is mapped this near to it.
@@ -201,7 +203,23 @@ class Buildings:
 
     @cached_property
     def _cloud(self) -> lidar.Cloud:
-        return lidar.Cloud(self.survey.box)
+        site = self.survey.site
+        return lidar.Cloud(
+            self.survey.box,
+            [
+                self._around(flat)
+                for number in np.flatnonzero(self.survey.own).tolist()
+                for outline in polygons(site.buildings[number]["geometry"])
+                for flat in [self.terrain.flat(outline)]
+                if domed(site.buildings[number]) or self._may_be_dome(flat)
+            ],
+        )
+
+    def _around(self, flat: Polygon) -> Box:
+        """The ground that the points of a dome on an outline are on."""
+        x, y = self.terrain.on_chart(shapely.get_coordinates(flat.buffer(_ROOM_M)))
+        level = self.survey.box.level
+        return self.survey.box.over(level, x.min(), y.min(), x.max(), y.max())
 
     @cached_property
     def _pads(self) -> list[_Pad]:
@@ -353,10 +371,12 @@ class Buildings:
             for outline in polygons(shape):
                 yield from self._coned(number, outline, cones)
             return
-        for radome in site.structures.radomes:
-            if radome.building == row["id"]:
-                yield from self._radome(number, shape, radome)
-                return
+        radomes = [
+            radome for radome in site.structures.radomes if radome.building == row["id"]
+        ]
+        if radomes:
+            yield from self._radomes(number, shape, radomes)
+            return
         empty = site.empty[number]
         if empty and not site.newer[number]:
             self._found["outlines that the photo has empty"] += 1
@@ -401,25 +421,35 @@ class Buildings:
     def _dome(self, number: int, flat: Polygon) -> Dome | None:
         """The dome that the lidar has on an outline, with its heights over the
         ground."""
-        site, box = self.survey.site, self.survey.box
+        site = self.survey.site
         known = domed(site.buildings[number])
-        if not site.structures.lidar or not (known or site.structures.domes):
+        if not site.structures.lidar or not (known or self._may_be_dome(flat)):
             return None
         own = self.survey.owner == number
         if not own.any():
             return None
-        room = flat.buffer(1)
-        x, y = self.terrain.on_chart(shapely.get_coordinates(room))
-        around = box.over(box.level, x.min(), y.min(), x.max(), y.max())
-        files, *_ = site.sources.structures.lidar(around)
-        parts = [*self._cloud.points(files, around)]
-        if not parts:
-            return None
-        x, y, heights = map(np.concatenate, zip(*parts, strict=True))
-        places = self.terrain.plane(x, y)
-        heights = heights - np.median(self.survey.ground[own])
-        there = shapely.contains_xy(room, *places.T) & (heights > _LEAST_M)
-        return Dome.of(flat, places[there], heights[there], whole=known)
+        room, around = flat.buffer(_ROOM_M), self._around(flat)
+        for files in site.sources.structures.lidar(around):
+            parts = [*self._cloud.points(files, around)]
+            if not parts:
+                continue
+            x, y, heights = map(np.concatenate, zip(*parts, strict=True))
+            places = self.terrain.plane(x, y)
+            there = shapely.contains_xy(room, *places.T)
+            if not there.any():
+                continue
+            heights = heights - np.median(self.survey.ground[own])
+            there &= heights > _LEAST_M
+            return Dome.of(flat, places[there], heights[there], whole=known)
+        return None
+
+    def _may_be_dome(self, flat: Polygon) -> bool:
+        site = self.survey.site
+        if not site.structures.domes_km:
+            return site.structures.domes
+        places = np.array(site.sources.site.places).T
+        away = MultiPoint(self.terrain.at(*places)).distance(flat)
+        return site.structures.domes and away < 1000 * site.structures.domes_km
 
     def _domed(
         self, number: int, flat: Polygon, foot: float, dome: Dome
@@ -459,26 +489,32 @@ class Buildings:
             yield thing
         self._found["cones"] += 1
 
-    def _radome(
-        self, number: int, shape: shapely.Geometry, radome: Radome
+    def _radomes(
+        self, number: int, shape: shapely.Geometry, radomes: list[Radome]
     ) -> Iterator[Thing]:
-        """The whole building up to its roof, and the ball on that."""
-        middle = self.terrain.at(*np.array(radome.place))
-        spring = radome.roof + radome.wall
-        ball, high = radome.across / 2, radome.top - spring
-        rim = math.sqrt(high * (2 * ball - high))
-        dome = Dome(tuple(middle), rim, spring, radome.top)
-        foot = self._foot(Point(middle))
-        roofs = [(part, radome.roof) for part in polygons(shape)]
-        if radome.wall:
-            roofs.append((dome.ground, spring))
+        """The whole building up to its roof, and the balls on that."""
+        roofs = [(part, radomes[0].roof) for part in polygons(shape)]
+        domes = []
+        for radome in radomes:
+            middle = self.terrain.at(*np.array(radome.place))
+            spring = radome.roof + radome.wall
+            ball, high = radome.across / 2, radome.top - spring
+            rim = math.sqrt(high * (2 * ball - high))
+            dome = Dome(tuple(middle), rim, spring, radome.top)
+            domes.append((Point(middle), ball, dome))
+            if radome.wall:
+                roofs.append((dome.ground, spring))
+        foot = self._foot(domes[0][0])
         yield from self._roofed(number, foot, roofs)
-        thing = self._thing(Point(middle), math.pi * ball**2, radome.top)
-        thing.casts = not self.survey.site.shaded[number]
-        colour = to_linear(255 * self._photos.colour(number, *_on_dome(dome)))
-        thing.painted.append(cupola(self.terrain, dome, foot, _COLUMNS, colour, _ROWS))
-        self._found["radomes"] += 1
-        yield thing
+        for middle, ball, dome in domes:
+            thing = self._thing(middle, math.pi * ball**2, dome.top)
+            thing.casts = not self.survey.site.shaded[number]
+            colour = to_linear(255 * self._photos.colour(number, *_on_dome(dome)))
+            thing.painted.append(
+                cupola(self.terrain, dome, foot, _COLUMNS, colour, _ROWS)
+            )
+            self._found["radomes"] += 1
+            yield thing
 
     def _beside(
         self, number: int, foot: float, flat: Polygon, ground: Polygon
@@ -511,7 +547,9 @@ class Buildings:
                 guess = row["height"] or min(max(0.7 * across, 3), 14)
                 self._found["tanks"] += 1
                 foot = self._foot(flat.representative_point())
-                known = [(flat, given)] if given else self._roofs(outline)
+                known = [(flat, given)] if given else []
+                if not known and self.survey.site.structures.lidar:
+                    known = self._roofs(outline)
                 for part, height in known or [(flat, guess)]:
                     # The building on its outline casts it, or the photo has it.
                     yield from self._solids(part, foot, height, casts=False)

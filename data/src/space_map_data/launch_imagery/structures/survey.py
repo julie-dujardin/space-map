@@ -39,7 +39,7 @@ log = logging.getLogger(__name__)
 # Pixels that the margin of a window is a multiple of, for its coarsest arrays.
 _MARGIN_STEP = 256
 # Metres around an outline that are still the building: many are one off.
-_LOOSE_M = 1.5e-5 * DEGREE_M
+LOOSE_M = 1.5e-5 * DEGREE_M
 # The share of an outline that a building fills: on less stand a mast or the
 # rims of a deck.
 _FILLED = 0.5
@@ -173,9 +173,6 @@ class Survey:
                 # Trees that hang over a building, or a fault of the model.
                 cells[0][self.owner >= 0] = 0
             top, low = cells
-            for name in self.site.structures.mistaken:
-                number = [row["id"] for row in self.site.buildings].index(name)
-                low[self.owner == number] = np.inf
             ground = lidar.ground(low)
             if self.site.structures.hilly:
                 ground = _levelled(ground, self.owner)
@@ -205,7 +202,7 @@ class Survey:
 
     @property
     def _loose(self) -> float:
-        return _LOOSE_M / self.box.unit[1]
+        return LOOSE_M / self.box.unit[1]
 
     @cached_property
     def owner(self) -> np.ndarray:

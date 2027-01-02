@@ -224,6 +224,12 @@ class Unseamed:
         places = np.stack([lon, lat], -1)
         near = np.empty((*places.shape[:-1], 4))
         sides, west = _west(self.flight, self.leans), _west(self.flight, places)
+        if missing := set(west.flat) - set(sides):
+            side = "west" if missing.pop() else "east"
+            raise ValueError(
+                f"no building says how those {side} of the seam of "
+                f"{self.flight.year} lean"
+            )
         for side in np.unique(west):
             known, here = self.leans[sides == side], west == side
             near[here] = known[_nearest(known, *places[here].T)]

@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 import cv2
 import numpy as np
 import shapely
+from rasterio.features import rasterize
 
 from space_map_data.ingest.providers.textures.earth_quarterly import QUARTERS
 
@@ -30,7 +31,7 @@ from .findings import Finding, measure, settled
 from .fitting import fitted
 from .frames import Frames, Overhead, days_of
 from .outlines import measured
-from .survey import Survey
+from .survey import LOOSE_M, Survey
 from .terrain import Terrain
 from .unseamed import Unseamed, scored
 
@@ -326,6 +327,15 @@ class Site:
             found = lidar.cells(first, box)
             for older in others:
                 found = lidar.patched(found, lidar.cells(older, box))
+            if names := self.structures.mistaken:
+                loose = LOOSE_M / box.unit[1]
+                roofs = [
+                    row["geometry"].buffer(loose)
+                    for row in self.buildings
+                    if row["id"] in names
+                ]
+                there = rasterize(roofs, box.shape, transform=box.transform) > 0
+                found[1][there] = np.inf
             return found
 
         return self.store.made(name_of("lidar", block), make)

@@ -288,14 +288,17 @@ def points(
 
 
 class Cloud:
-    """The points on a box, kept in memory for the many small parts of it that are
-    asked for: a file can take seconds to read."""
+    """The points on the ``parts`` of a box that are asked for, kept in memory: a file
+    can take seconds to read, and all of its points gigabytes."""
 
     # Cells on a side of the box that its points are found by.
     _SIDE = 128
 
-    def __init__(self, box: Box) -> None:
+    def __init__(self, box: Box, parts: Iterable[Box]) -> None:
         self._box = box
+        self._kept = np.zeros((self._SIDE, self._SIDE), bool)
+        for part in parts:
+            self._kept[self._cells(part)] = True
         self._files: dict[Path, tuple[np.ndarray, ...]] = {}
 
     def points(
@@ -303,14 +306,12 @@ class Cloud:
     ) -> Iterator[tuple[np.ndarray, np.ndarray, np.ndarray]]:
         """The places and heights that `points` has on ``part``, a box of the same
         level, in the same order."""
-        box = self._box
-        if part.x0 < box.x0 or part.y0 < box.y0 or part.x1 > box.x1 or part.y1 > box.y1:
+        box, (rows, columns) = self._box, self._cells(part)
+        inside = part.overlap(box) == part
+        if not inside or not self._kept[rows, columns].all():
             yield from (found[:3] for found in points(files, part))
             return
         west, south, east, north = part.bounds
-        (left, right), (bottom, top) = self._cell(
-            np.array([west, east]), np.array([south, north])
-        )
         for path in files:
             if path not in self._files:
                 self._files[path] = self._read(path)
@@ -318,9 +319,9 @@ class Cloud:
             near = np.sort(
                 np.concatenate(
                     [
-                        order[starts[row + left] : starts[row + right + 1]]
+                        order[starts[row + columns.start] : starts[row + columns.stop]]
                         for row in range(
-                            top * self._SIDE, bottom * self._SIDE + 1, self._SIDE
+                            rows.start * self._SIDE, rows.stop * self._SIDE, self._SIDE
                         )
                     ]
                 )
@@ -328,6 +329,14 @@ class Cloud:
             x, y, height = x[near], y[near], height[near]
             keep = (y > south) & (y <= north) & (x >= west) & (x < east)
             yield x[keep], y[keep], height[keep]
+
+    def _cells(self, part: Box) -> tuple[slice, slice]:
+        """The rows and the columns of the cells that a part touches."""
+        west, south, east, north = part.bounds
+        (left, right), (bottom, top) = self._cell(
+            np.array([west, east]), np.array([south, north])
+        )
+        return slice(top, bottom + 1), slice(left, right + 1)
 
     def _cell(self, x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """The column and the row of the cells of some places."""
@@ -341,7 +350,11 @@ class Cloud:
         """The places and heights in the order of the file, that order sorted by
         cell, and where each cell starts in it."""
         none = np.zeros(0), np.zeros(0), np.zeros(0, np.float32)
-        found = [none, *(part[:3] for part in points([path], self._box))]
+        found = [none]
+        for *part, _ in points([path], self._box):
+            column, row = self._cell(*part[:2])
+            kept = self._kept[row, column]
+            found.append(tuple(values[kept] for values in part))
         x, y, height = (np.concatenate(values) for values in zip(*found, strict=True))
         column, row = self._cell(x, y)
         cell = (row * self._SIDE + column).astype(np.uint16)

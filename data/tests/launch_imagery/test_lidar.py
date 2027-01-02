@@ -1,5 +1,6 @@
 """The points of a cloud on a small part of a box."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import laspy
@@ -53,11 +54,20 @@ def files(tmp_path: Path) -> list[Path]:
         ),
     ],
 )
-def test_a_cloud_has_the_points_of_its_files(files: list[Path], part: Box):
-    cloud = lidar.Cloud(_BOX)
+@pytest.mark.parametrize("asked", [True, False])
+def test_a_cloud_has_the_points_of_its_files(files: list[Path], part: Box, asked: bool):
+    beside = replace(part, x0=part.x1, x1=part.x1 + 1)
+    cloud = lidar.Cloud(_BOX, [part] if asked else [beside])
     for order in (files, files[::-1]):
         expected = [np.concatenate(v) for v in zip(*lidar.points(order, part))]
         found = [np.concatenate(v) for v in zip(*cloud.points(order, part))]
         assert len(found[0]) > 0
         for ours, theirs in zip(found, expected[:3], strict=True):
             np.testing.assert_array_equal(ours, theirs)
+
+
+def test_a_cloud_keeps_only_the_points_around_its_parts(files: list[Path]):
+    part = Box(14, _BOX.x0 + 7, _BOX.y0 + 30, _BOX.x0 + 20, _BOX.y0 + 50)
+    cloud = lidar.Cloud(_BOX, [part])
+    assert sum(len(x) for x, _, _ in cloud.points(files, part)) > 0
+    assert sum(len(x) for x, *_ in cloud._files.values()) < 3000

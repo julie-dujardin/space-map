@@ -352,6 +352,8 @@ class Structures:
     # for those whose metres across are known. In a town, many a hipped roof and
     # tree over a house would pass for one.
     domes: bool = False
+    # How far from a place of the site one can be, where its photo has a town too.
+    domes_km: float = 0
     # Whether wide buildings have narrow towers, such as the headframe of a mine.
     narrow: bool = False
     # Whether buildings that touch keep the heights of the lidar over each other. On a
@@ -369,6 +371,12 @@ class Structures:
         if not self.overgrown or area > _HOUSE_M2 or building in dict(self.heights):
             return math.inf
         return min(max(math.sqrt(area), _HUT_M), _HOUSE_M)
+
+    @property
+    def shared_radomes(self) -> set[str]:
+        """The buildings with more than one radome."""
+        names = [radome.building for radome in self.radomes]
+        return {name for name in names if names.count(name) > 1}
 
     @property
     def domed_parts(self) -> set[str]:
@@ -3120,13 +3128,13 @@ ROQUE_DE_LOS_MUCHACHOS = Structures(
                 ("c72a1ec2-0619-4012-b60e-57f746397597", 0.15, -0.05),
                 ("4ac32dd5-7437-4673-a069-a929d356576d", 0.1, -0.03),
                 # The fourth, MAGIC and the Galileo telescope.
-                ("c772978d-d9fb-4d14-b788-e8525319be2b", -0.35, -0.1),
+                ("c772978d-d9fb-4d14-b788-e8525319be2b", -0.23, -0.01),
                 ("5a6502ad-1a4b-459d-92e3-dc3b6f24d320", -0.18, -0.1),
                 ("ee40bdd5-e897-4328-8bb3-014ee1c508d1", -0.18, 0),
                 ("eceeed7b-9f06-4c82-863e-ac9aef029043", -0.2, -0.1),
                 ("19828175-3a80-4aa7-8aa7-91bf2aa6991e", -0.16, 0.05),
                 # The third, the NOT, the Residencia and the hall beside it.
-                ("15867092-2dd4-4d31-b71a-bb6646f120c3", -0.04, 0),
+                ("15867092-2dd4-4d31-b71a-bb6646f120c3", 0.17, 0.08),
                 ("f29bc5d6-656d-44ef-aaeb-a5b56b26b9fa", 0.07, 0.03),
                 ("d2c9267e-1dab-44e3-98b8-10c06b333c3b", 0.01, 0.06),
                 ("a30012b1-5ab5-435a-9f50-6270209c93d2", -0.01, 0.06),
@@ -3140,8 +3148,8 @@ ROQUE_DE_LOS_MUCHACHOS = Structures(
                 ("695b2fff-a10f-4954-97ca-d864195cfc1e", 0.47, 0),
                 ("6c71cef8-2433-4fe2-997c-f09e7f6a692f", 0.45, 0.07),
             ),
-            # The sun at 13:52 on that day, from the shadows of the NOT, the Dutch Open
-            # Telescope and Mercator.
+            # The sun at 13:52 UTC on that day, from the shadows of the NOT, the Dutch
+            # Open Telescope and Mercator.
             shadows=((-17.885, 28.7585, 0.19, 0.165),),
         ),
     ),
@@ -3241,19 +3249,19 @@ ROQUE_DE_LOS_MUCHACHOS = Structures(
         (
             "c772978d-d9fb-4d14-b788-e8525319be2b",
             (
-                (-17.8913878, 28.7627444),
-                (-17.8912976, 28.7627444),
-                (-17.8912976, 28.7626698),
-                (-17.8913878, 28.7626698),
+                (-17.8914334, 28.7627361),
+                (-17.8913432, 28.7627361),
+                (-17.8913432, 28.7626615),
+                (-17.8914334, 28.7626615),
             ),
         ),
         (
             "15867092-2dd4-4d31-b71a-bb6646f120c3",
             (
-                (-17.8925658, 28.7631484),
-                (-17.8924756, 28.7631484),
-                (-17.8924756, 28.7630738),
-                (-17.8925658, 28.7630738),
+                (-17.8926004, 28.7631368),
+                (-17.8925102, 28.7631368),
+                (-17.8925102, 28.7630622),
+                (-17.8926004, 28.7630622),
             ),
         ),
         (
@@ -3326,13 +3334,9 @@ ROQUE_DE_LOS_MUCHACHOS = Structures(
             ),
         ),
     ),
-    # The towers to the cameras of the other telescopes of 23 m, built after the lidar,
-    # as high as that of the first.
-    heights=(
-        ("c772978d-d9fb-4d14-b788-e8525319be2b", 13.5),
-        ("15867092-2dd4-4d31-b71a-bb6646f120c3", 13.5),
-        ("4ac32dd5-7437-4673-a069-a929d356576d", 13.5),
-    ),
+    # The tower to the cameras of the second telescope of 23 m, half built in the
+    # lidar, as high as that of the first.
+    heights=(("4ac32dd5-7437-4673-a069-a929d356576d", 13.5),),
     mistaken=(
         "e4cd1f85-e7a6-4994-afba-2ac06c2c9dc5",
         "847e9d92-f4f9-4ea4-92e9-a58afd7b1dc8",
@@ -3509,30 +3513,28 @@ MAGDALENA_RIDGE = Structures(
         (
             "Langmuir Laboratory",
             (
-                (-107.181280, 33.975416),
-                (-107.181192, 33.975416),
-                (-107.181192, 33.975286),
-                (-107.181207, 33.975250),
-                (-107.181230, 33.975230),
-                (-107.181252, 33.975226),
-                (-107.181301, 33.975237),
-                (-107.181324, 33.975255),
-                (-107.181327, 33.975275),
-                (-107.181320, 33.975314),
-                (-107.181301, 33.975327),
-                (-107.181301, 33.975346),
-                (-107.181281, 33.975355),
+                (-107.181316, 33.975454),
+                (-107.181192, 33.975454),
+                (-107.181193, 33.975276),
+                (-107.181206, 33.975237),
+                (-107.181240, 33.975209),
+                (-107.181286, 33.975199),
+                (-107.181333, 33.975209),
+                (-107.181367, 33.975237),
+                (-107.181380, 33.975276),
+                (-107.181367, 33.975315),
+                (-107.181316, 33.975350),
             ),
         ),
         (
             "East building of the Langmuir Laboratory",
             (
-                (-107.181131, 33.975345),
-                (-107.180986, 33.975345),
-                (-107.180986, 33.975259),
-                (-107.181048, 33.975259),
-                (-107.181051, 33.975281),
-                (-107.181131, 33.975281),
+                (-107.181113, 33.975360),
+                (-107.180921, 33.975360),
+                (-107.180921, 33.975240),
+                (-107.181020, 33.975240),
+                (-107.181020, 33.975279),
+                (-107.181113, 33.975279),
             ),
         ),
     ),
@@ -3632,7 +3634,6 @@ LINCOLN_LABORATORY_TEST_SITE = Structures(
         ("South dome of GEODSS", -106.6597345, 33.8170444, 6.6),
         ("Dome at the corner of the test site's hall", -106.6593244, 33.8180911, 6.2),
         ("North-east dome of the test site", -106.6589221, 33.8184235, 5.9),
-        ("South dome of the test site", -106.6592299, 33.8176559, 6.3),
     ),
     unmapped_buildings=(
         (
@@ -4297,7 +4298,7 @@ TAUTENBURG = Structures(
         for north in (5650, 5651)
     ),
     # Where the lidar has its ball.
-    moved=((_TAUTENBURG_2M, 0.2, 2.6, 21.4),),
+    moved=((_TAUTENBURG_2M, -0.9, 2.0, 21.4),),
     annexed=(_TAUTENBURG_2M,),
     # Three huts whose outlines have crowns alone.
     wooded=(
@@ -4346,6 +4347,58 @@ _DSS_63 = (-4.2480132, 40.4312093), 165, 32
 _DSS_53 = (-4.2534057, 40.4270767), 34.3, 37
 _DSS_61 = (-4.2490241, 40.4286953), 34.3, 39
 _DSS_66 = (-4.251418, 40.4299709), 26.4, 35
+
+
+# Its axis, the metres across, those up to the hinge, where it faces and how far it looks
+# down from straight up.
+type _Dish = tuple[tuple[float, float], float, float, float, float]
+
+
+class _Dishes(NamedTuple):
+    """NASA's dish of 34 m, scaled, for each of the smaller ones of a station."""
+
+    feet: tuple[tuple[str, float, float, float], ...]
+    cones: tuple[Cone, ...]
+    models: tuple[Model, ...]
+    stood: tuple[Stood, ...]
+
+
+def _dishes(
+    station: str,
+    photo: int,
+    lidar: int,
+    dishes: tuple[_Dish, ...],
+) -> _Dishes:
+    """``dishes`` as in the ``photo``. In the year of the ``lidar`` they can face any
+    way."""
+    feet, cones, models, stood = [], [], [], []
+    for number, (place, across, hinge, facing, tip) in enumerate(dishes, 1):
+        foot, raised = f"{station}, foot {number}", round(hinge - across / 2, 1)
+        width = round(0.58 * across, 1)
+        feet.append((foot, *place, width))
+        cones.append(Cone(foot, place, 8, width, width, raised - 0.1, raised))
+        models.append(
+            Model(
+                _DSN_34M,
+                *place,
+                height=None,
+                heading=facing,
+                scale=across / 34,
+                tip=tip,
+                raised=raised,
+            )
+        )
+        stood += _tipped(photo, place, across, hinge, 0.29 * across, facing, tip)
+        stood.append(
+            Stood(lidar, *place, 1.2 * across + 2, round(hinge + 0.6 * across + 1, 1))
+        )
+    return _Dishes(*map(tuple, (feet, cones, models, stood)))
+
+
+# An older kind than the model, 5 m higher, and one on another mount, 8 m higher.
+_MADRID_RAISED = _dishes(
+    "Madrid", 2023, 2024, ((_DSS_61[0], 34, 21.9, 45, 0), (_DSS_66[0], 26, 20.7, 0, 0))
+)
 
 MADRID_DEEP_SPACE = Structures(
     lidar="PNOA-2024-MAD",
@@ -4406,11 +4459,10 @@ MADRID_DEEP_SPACE = Structures(
             tip=_DSS_63[2],
         ),
         Model(_DSN_34M, *_DSS_53[0], height=None, heading=0, scale=1),
-        # An older kind, 4 m higher.
-        Model(_DSN_34M, *_DSS_61[0], height=None, heading=45, scale=1),
-        # On another mount, 8 m higher.
-        Model(_DSN_34M, *_DSS_66[0], height=None, heading=0, scale=26 / 34),
+        *_MADRID_RAISED.models,
     ),
+    cones=_MADRID_RAISED.cones,
+    unmapped_domes=_MADRID_RAISED.feet,
     stood=(
         *(
             step
@@ -5158,52 +5210,6 @@ EISCAT_KIRUNA = Structures(
     fitted=True,
     domes=True,
 )
-
-
-# Its axis, the metres across, those up to the hinge, where it faces and how far it looks
-# down from straight up.
-type _Dish = tuple[tuple[float, float], float, float, float, float]
-
-
-class _Dishes(NamedTuple):
-    """NASA's dish of 34 m, scaled, for each of the smaller ones of a station."""
-
-    feet: tuple[tuple[str, float, float, float], ...]
-    cones: tuple[Cone, ...]
-    models: tuple[Model, ...]
-    stood: tuple[Stood, ...]
-
-
-def _dishes(
-    station: str,
-    photo: int,
-    lidar: int,
-    dishes: tuple[_Dish, ...],
-) -> _Dishes:
-    """``dishes`` as in the ``photo``. In the year of the ``lidar`` they can face any
-    way."""
-    feet, cones, models, stood = [], [], [], []
-    for number, (place, across, hinge, facing, tip) in enumerate(dishes, 1):
-        foot, raised = f"{station}, foot {number}", round(hinge - across / 2, 1)
-        width = round(0.58 * across, 1)
-        feet.append((foot, *place, width))
-        cones.append(Cone(foot, place, 8, width, width, raised - 0.1, raised))
-        models.append(
-            Model(
-                _DSN_34M,
-                *place,
-                height=None,
-                heading=facing,
-                scale=across / 34,
-                tip=tip,
-                raised=raised,
-            )
-        )
-        stood += _tipped(photo, place, across, hinge, 0.29 * across, facing, tip)
-        stood.append(
-            Stood(lidar, *place, 1.2 * across + 2, round(hinge + 0.6 * across + 1, 1))
-        )
-    return _Dishes(*map(tuple, (feet, cones, models, stood)))
 
 
 def _in_other_years(
@@ -6291,6 +6297,7 @@ PIC_DU_MIDI = Structures(
         ),
     ),
     unmapped_domes=(
+        ("Pic du Midi, north dome", 0.141513, 42.936798, 5.5),
         ("Pic du Midi, west dome", 0.141589, 42.936654, 8.3),
         ("Pic du Midi, dome by the wall", 0.14175, 42.936675, 5),
         ("Pic du Midi, dome by the hall", 0.141681, 42.936562, 4.8),
@@ -6313,6 +6320,7 @@ HAUTE_PROVENCE = Structures(
     fitted=True,
     hilly=True,
     domes=True,
+    domes_km=0.25,
 )
 
 NANCAY = Structures(
@@ -6333,6 +6341,7 @@ NANCAY = Structures(
     bdtopo=True,
     fitted=True,
     domes=True,
+    domes_km=0.25,
 )
 
 CALERN = Structures(
@@ -6457,6 +6466,7 @@ BRORFELDE = Structures(
     ),
     fitted=True,
     domes=True,
+    domes_km=0.25,
     hilly=True,
 )
 
@@ -6995,11 +7005,15 @@ NICE_OBSERVATORY = Structures(
     flights=(Flight(2023, day="2023-06-26"),),
     # A round terrace.
     bare=("4a317e6b-ff32-4543-a29d-469697ac883d",),
-    unmapped_domes=(("Nice, great dome", 7.299065, 43.727433, 24),),
+    unmapped_domes=(
+        ("Nice, great dome", 7.299065, 43.727433, 24),
+        ("Nice, dome in the town", 7.302218, 43.722294, 7.7),
+    ),
     bdtopo=True,
     fitted=True,
     hilly=True,
     domes=True,
+    domes_km=0.33,
 )
 
 _AUSSAGUEL_DISHES = _dishes(
@@ -7092,6 +7106,7 @@ AUSSAGUEL = Structures(
     fitted=True,
     hilly=True,
     domes=True,
+    domes_km=0.25,
 )
 
 LES_MAKES = Structures(
@@ -7113,6 +7128,7 @@ LES_MAKES = Structures(
     fitted=True,
     hilly=True,
     domes=True,
+    domes_km=0.25,
 )
 
 
@@ -7165,6 +7181,7 @@ WETTZELL = Structures(
     fitted=True,
     hilly=True,
     domes=True,
+    domes_km=0.25,
 )
 
 _WEILHEIM_DISHES = _dishes(
@@ -7260,6 +7277,7 @@ WEILHEIM_RAISTING = Structures(
     unmapped_domes=(*_WEILHEIM_DISHES.feet, *_RAISTING_DISHES.feet),
     fitted=True,
     domes=True,
+    domes_km=0.25,
 )
 
 GEO600 = Structures(
@@ -7281,6 +7299,16 @@ BERGEDORF = Structures(
     mapped=Box.of_tiles(14, 17311, 3320, 17321, 3327),
     flights=(Flight(2024, day="2024-05-01"),),
     unmapped_domes=(("Hamburg Observatory, small dome", 10.241475, 53.480361, 4.3),),
+    # Too small for the points of the lidar to say its shape.
+    radomes=(
+        Radome(
+            "Hamburg Observatory, small dome",
+            (10.241475, 53.480361),
+            across=4.3,
+            top=4.2,
+            roof=2,
+        ),
+    ),
     # Sheds whose outlines have crowns.
     wooded=(
         Box.over(14, 10.2398, 53.4805, 10.24087, 53.4813),
@@ -7391,6 +7419,7 @@ WESTERBORK = Structures(
     ),
     fitted=True,
     domes=True,
+    domes_km=0.25,
 )
 
 # As in the lidar of the same day.
@@ -7421,6 +7450,7 @@ DWINGELOO = Structures(
     unmapped_domes=_DWINGELOO_DISH.feet,
     fitted=True,
     domes=True,
+    domes_km=0.25,
 )
 
 LOFAR = Structures(
@@ -7495,6 +7525,7 @@ LOFAR = Structures(
     ),
     fitted=True,
     domes=True,
+    domes_km=0.25,
 )
 
 ESTEC = Structures(
@@ -7654,6 +7685,7 @@ GARCHING = Structures(
     bare=("d9e6c18e-45e0-4abd-a29c-d68f4bad9be3",),
     fitted=True,
     domes=True,
+    domes_km=0.25,
 )
 
 ESOC = Structures(
@@ -7664,6 +7696,11 @@ ESOC = Structures(
     flights=(Flight(2025, day="2025-06-20"),),
     fitted=True,
     domes=True,
+    domes_km=0.25,
+    unmapped_domes=(
+        ("Darmstadt, east dome", 8.613515, 49.870404, 10.2),
+        ("Darmstadt, west dome", 8.612202, 49.870223, 11),
+    ),
 )
 
 TELEGRAFENBERG = Structures(
@@ -7723,6 +7760,16 @@ FIGL = Structures(
         ("Leopold Figl Observatory, great dome", 15.920745, 48.082547, 11.8),
         ("Leopold Figl Observatory, small dome", 15.921337, 48.082514, 4),
     ),
+    # Too small for the points of the lidar to say its shape.
+    radomes=(
+        Radome(
+            "Leopold Figl Observatory, small dome",
+            (15.921337, 48.082514),
+            across=4,
+            top=9.8,
+            roof=7.8,
+        ),
+    ),
     fitted=True,
     hilly=True,
     domes=True,
@@ -7752,6 +7799,7 @@ VIENNA_OBSERVATORY = Structures(
     fitted=True,
     hilly=True,
     domes=True,
+    domes_km=0.15,
 )
 
 # The two that stand open, both pointing up.
@@ -7762,6 +7810,7 @@ _AWARUA_DISHES = _dishes(
     (
         ((168.381203, -46.528683), 3.9, 2.8, 0, 0),
         ((168.381785, -46.529532), 3.8, 2.4, 0, 0),
+        ((168.381233, -46.529678), 3.2, 2.8, 0, 0),
     ),
 )
 _AWARUA_NEW_DOMES = (
@@ -7793,11 +7842,11 @@ AWARUA = Structures(
         # The dishes.
         "6a659670-fd8a-4e5a-8022-226f9d29cee0",
         "6da72694-9e66-4b8d-9376-71f56450f4c6",
+        "ebef9cc3-f03e-446f-9aee-442e13a0cbfd",
         # An open antenna.
         "67613b49-6e13-445e-906f-13af6712eeb8",
-        # Slabs.
+        # A slab.
         "3400a844-99d8-45e9-a315-159db1df7a4e",
-        "ebef9cc3-f03e-446f-9aee-442e13a0cbfd",
     ),
     # Newer than the lidar: as high as their shadows are long, like those beside them.
     radomes=tuple(
@@ -7854,6 +7903,7 @@ WARKWORTH = Structures(
     fitted=True,
     hilly=True,
     domes=True,
+    domes_km=0.25,
 )
 
 MOUNT_JOHN = Structures(

@@ -1,3 +1,4 @@
+import gc
 import json
 import struct
 from collections.abc import Callable
@@ -240,6 +241,14 @@ def _write_heights(path: Path, box: Box) -> None:
         transform=from_origin(west, north, 1 / 1200, 1 / 1200),
     ) as file:
         file.write(np.repeat(rows[:, None], 400, 1), 1)
+
+
+@pytest.fixture(autouse=True)
+def _freed():
+    """Frees the arrays of each test: the stubs of a site and its window hold each
+    other."""
+    yield
+    gc.collect()
 
 
 @pytest.fixture(autouse=True)
@@ -747,6 +756,35 @@ class TestTelescopes:
         (thing,) = self._things(observatory(domes=False), land)
         assert thing.height == pytest.approx(12, abs=0.3)
 
+    @pytest.mark.parametrize(("km", "round_one"), [(0.5, True), (0.05, False)])
+    def test_a_dome_in_the_town_of_a_site_is_a_roof(
+        self, land, observatory, km, round_one
+    ):
+        survey = observatory(domes=True)
+        survey.site.structures = replace(survey.site.structures, domes_km=km)
+        outline = survey.site.buildings[0]["geometry"]
+        # 200 m to the north.
+        away = outline.centroid.x, outline.centroid.y + 200 / 111_320
+        survey.site.sources.site = SimpleNamespace(places=(away,))
+        tallest = max(thing.height for thing in self._things(survey, land))
+        assert tallest == pytest.approx(20 if round_one else 12, abs=0.3)
+
+    def test_a_dome_that_the_newer_lidar_lacks_is_of_the_older(
+        self, land, observatory, monkeypatch
+    ):
+        survey, both = observatory(domes=True), lidar.points
+        survey.site.sources.structures.lidar = lambda _box: [
+            [Path("new.laz")],
+            [Path("old.laz")],
+        ]
+        monkeypatch.setattr(
+            lidar,
+            "points",
+            lambda files, box: both(files, box) if files == [Path("old.laz")] else (),
+        )
+        tallest = max(thing.height for thing in self._things(survey, land))
+        assert tallest == pytest.approx(20, abs=0.3)
+
     def test_a_known_dome_needs_no_search_of_the_site(self, land, observatory):
         middle = land.flat(_square(200, 200, 60)).centroid
         round_one = shapely.transform(
@@ -887,6 +925,18 @@ class TestTelescopes:
         assert np.ptp(rim[:, 0]) == pytest.approx(20, abs=0.1)
         assert np.ptp(cap.points[:, 1]) == pytest.approx(10, abs=0.05)
         assert cap.points[:, 1].min() == pytest.approx(rim[:, 1].max(), abs=0.05)
+
+    def test_a_building_has_all_of_its_radomes(self, land, observatory):
+        survey = observatory(domes=True)
+        x, y = survey.site.buildings[0]["geometry"].centroid.coords[0]
+        balls = (
+            Radome("id", (x, y), across=8, top=18, roof=12),
+            Radome("id", (x + 1e-4, y), across=6, top=16, roof=12),
+        )
+        survey.site.structures = replace(survey.site.structures, radomes=balls)
+        house, first, second = self._things(survey, land)
+        assert (house.height, first.height, second.height) == (12, 18, 16)
+        assert len(survey.site.structures.shared_radomes) == 1
 
     def test_the_ground_where_the_photo_shows_a_model_is_repainted(self, land):
         west, south = _square(200, 200, 0).bounds[:2]
