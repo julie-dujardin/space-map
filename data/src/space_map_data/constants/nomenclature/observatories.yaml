@@ -438,13 +438,13 @@
     - slug: dss-13
       name: DSS 13
       qid: Q114074589
-      lat: 35.247
-      lon: -116.7945
+      lat: 35.247146
+      lon: -116.794443
       kind: radio
       aperture_m: 34
       mpc_code: "252"
       sources:
-        position: MPC observatory code 252
+        position: set by hand
     - slug: dss-23
       name: DSS 23
       qid: Q119092243
@@ -512,6 +512,8 @@
       aperture_m: 40
       first_light: "1968"
       operators: [Q161562]
+      sources:
+        position: set by hand
     - slug: vlba-owens-valley
       name: Owens Valley VLBA Station
       qid: Q41543180
@@ -3337,6 +3339,8 @@
       lon: 2.336775
       kind: optical
       aperture_m: 0.38
+      sources:
+        position: set by hand
     - slug: paris-coude-equatorial
       name: Large Equatorial Coudé
       qid: Q35155796
@@ -3422,6 +3426,8 @@
   aperture_m: 64
   first_light: "2012-08-08"
   operators: [Q542656]
+  sources:
+    position: set by hand
 - slug: vatican-observatory
   name: Vatican Observatory
   type: observatory
@@ -3446,6 +3452,8 @@
       lon: 11.64693
       kind: radio
       aperture_m: 32
+      sources:
+        position: set by hand
     - slug: northern-cross
       name: Northern Cross Radio Telescope
       qid: Q30303368
@@ -3493,6 +3501,7 @@
       kind: optical
       mpc_code: "098"
       sources:
+        position: set by hand
         mpc_code: "https://data.minorplanetcenter.net/api/obscodes"
 - slug: campo-imperatore
   name: Campo Imperatore Observatory
@@ -3513,6 +3522,8 @@
   country: IT
   mpc_code: "598"
   mpc_sites: [Loiano]
+  sources:
+    position: set by hand
 - slug: matera-observatory
   name: Giuseppe Colombo Centre for Space Geodesy
   type: observatory
@@ -3539,6 +3550,8 @@
   country: IT
   opened: 1966
   mpc_code: "559"
+  sources:
+    position: set by hand
 - slug: pino-torinese
   name: Turin Astrophysical Observatory
   type: observatory
@@ -4461,6 +4474,8 @@
   opened: 1952
   mpc_code: "063"
   operators: [Q501841]
+  sources:
+    position: set by hand
 - slug: sodankyla
   name: Sodankylä Geophysical Observatory
   type: observatory
@@ -4791,6 +4806,8 @@
       aperture_m: 3.9
       first_light: "1974-04-27"
       operators: [Q2608932]
+      sources:
+        position: set by hand
     - slug: siding-spring-2-3m
       name: Siding Spring 2.3 m Telescope
       qid: Q7508847
@@ -4829,6 +4846,8 @@
       first_light: "2008"
       mpc_code: Q55
       operators: [Q1310548]
+      sources:
+        position: set by hand
     - slug: uk-schmidt-telescope
       name: UK Schmidt Telescope
       qid: Q3547219
@@ -4838,6 +4857,8 @@
       aperture_m: 1.2
       first_light: "1973-06"
       operators: [Q3106882, Q2608932]
+      sources:
+        position: set by hand
     - slug: uppsala-southern-schmidt-telescope
       name: Uppsala Southern Schmidt Telescope
       qid: Q3552098
@@ -4847,6 +4868,8 @@
       aperture_m: 0.5
       ended: "2013"
       operators: [Q127990]
+      sources:
+        position: set by hand
 - slug: parkes
   name: Parkes Observatory
   type: observatory
@@ -4864,6 +4887,8 @@
       lon: 148.26351
       kind: radio
       aperture_m: 64
+      sources:
+        position: set by hand
     - slug: parkes-18m
       name: Parkes 18 m Telescope
       qid: Q41804193
@@ -4914,6 +4939,8 @@
   light: [millimetre, radio]
   aperture_m: 22
   operators: [Q1117048]
+  sources:
+    position: set by hand
 - slug: molonglo
   name: Molonglo Observatory Synthesis Telescope
   type: telescope
@@ -4922,6 +4949,8 @@
   lon: 149.42468
   country: AU
   kind: radio
+  sources:
+    position: set by hand
 - slug: mount-stromlo
   name: Mount Stromlo Observatory
   type: observatory
@@ -5021,6 +5050,8 @@
   lat: -42.84745
   lon: 147.43282
   country: AU
+  sources:
+    position: set by hand
 - slug: greenhill
   name: Greenhill Observatory
   type: observatory
@@ -5032,6 +5063,7 @@
   mpc_code: Q54
   operators: [Q962011]
   sources:
+    position: set by hand
     mpc_code: "https://data.minorplanetcenter.net/api/obscodes"
 - slug: mount-pleasant
   name: Mount Pleasant Radio Observatory
@@ -5062,6 +5094,8 @@
       kind: radio
       aperture_m: 14
       operators: [Q962011]
+      sources:
+        position: set by hand
     - slug: auscope-hobart
       name: AuScope Hobart Antenna
       qid: Q32049295
@@ -5475,11 +5509,12 @@
     - slug: seimei-telescope
       name: Seimei Telescope
       qid: Q55529088
-      lat: 34.57681
-      lon: 133.59675
+      lat: 34.57689
+      lon: 133.596706
       kind: optical
       aperture_m: 3.8
       sources:
+        position: set by hand
         aperture_m: the name
     - slug: okayama-1-88m
       name: Okayama 1.88 m Telescope
@@ -5582,6 +5617,7 @@
   country: JP
   mpc_code: "308"
   sources:
+    position: set by hand
     mpc_code: "https://data.minorplanetcenter.net/api/obscodes"
 - slug: misasa
   name: Misasa Deep Space Station
