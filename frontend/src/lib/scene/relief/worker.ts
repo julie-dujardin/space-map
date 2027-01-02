@@ -173,14 +173,21 @@ async function sendGrid(request: GridRequest, signal: AbortSignal): Promise<void
 			const fine = level > maxLevel;
 			const version = fine ? patchOf(chart, level, x, y)?.version : request.version;
 			const url = `${request.root}${tilePath(CHART_FOLDER[chart], level, x, y)}?v=${version}`;
+			// Safari has `AbortSignal.any` only from 17.4.
+			const limit = new AbortController();
+			const stop = () => limit.abort();
+			const timer = setTimeout(stop, GRID_FETCH_TIMEOUT_MS);
+			signal.addEventListener('abort', stop);
 			try {
-				const limit = AbortSignal.any([signal, AbortSignal.timeout(GRID_FETCH_TIMEOUT_MS)]);
-				const { rgba, size } = await decodeTile(url, limit);
+				const { rgba, size } = await decodeTile(url, limit.signal);
 				gridCache.set(key, heightValues(rgba, size, fine, nullValue));
 			} catch (err) {
 				if (signal.aborted) return;
 				// Its vertices take the level below.
 				if (!(err instanceof TileRefused)) partial = true;
+			} finally {
+				clearTimeout(timer);
+				signal.removeEventListener('abort', stop);
 			}
 		}
 	};

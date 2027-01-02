@@ -13,6 +13,11 @@ import {
 } from './tile-chain';
 
 const TILES = { id: 'naif-301', tile_size: 4, max_level: 12, version: 'v' } as TilesBlock;
+/** The same, with a patch of finer tiles over the whole map. */
+const PATCHED = {
+	...TILES,
+	patches: [{ id: 'p', max_level: 15, x: [0, 65_535], y: [0, 32_767], version: 'p' }]
+} as unknown as TilesBlock;
 const RENDERER = {
 	copyTextureToTexture: () => {},
 	capabilities: { getMaxAnisotropy: () => 1 },
@@ -21,7 +26,7 @@ const RENDERER = {
 } as unknown as WebGLRenderer;
 
 /** A chain of `count` windows over a host whose tiles the test lets through. */
-function scene(count: number, extra: Partial<TileKind> = {}) {
+function scene(count: number, extra: Partial<TileKind> = {}, tiles = TILES) {
 	const asked: { url: string; give: () => void; refuse: (err: Error) => void }[] = [];
 	const live = { tiles: 0 };
 	const kind: TileKind = {
@@ -39,12 +44,12 @@ function scene(count: number, extra: Partial<TileKind> = {}) {
 			}),
 		...extra
 	};
-	const chain = createChain(kind);
+	const chain = createChain(kind, tiles === PATCHED);
 	const view = { level: 5, lon: 0.01, frame: undefined as number | undefined };
 	const frame = async (ms = 16) => {
 		await vi.advanceTimersByTimeAsync(ms);
 		const over = new Vector3(-Math.cos(view.lon), 0.01, Math.sin(view.lon)).normalize();
-		updateChain(chain, TILES, count, view.level, over, 1, 1, view.frame, RENDERER, () => {});
+		updateChain(chain, tiles, count, view.level, over, 1, 1, view.frame, RENDERER, () => {});
 	};
 	/** Frames in which every tile asked for comes. */
 	const load = async (frames = 200) => {
@@ -178,6 +183,65 @@ describe('updateChain', () => {
 		await s.load();
 		expect(s.chain.store?.kind).toBe(s.chain.kind);
 		expect(s.full()).toHaveLength(2);
+	});
+
+	it('keeps the tiles of a window that is not whole until other texels are in', async () => {
+		const s = scene(1);
+		await s.frame();
+		s.asked.shift()!.give();
+		for (let i = 0; i < 40; i++) await s.frame();
+		const held = () => s.windows().flatMap((win) => win.holds.filter(Boolean)).length;
+		expect(held()).toBe(1);
+		s.chain.kind = { ...s.kind, format: 1 as never };
+		for (let i = 0; i < 20; i++) await s.frame();
+		expect(held()).toBe(1);
+		await s.load();
+		expect(s.chain.store?.kind).toBe(s.chain.kind);
+		expect(s.full()).toHaveLength(1);
+	});
+
+	it('keeps the window of the level in view when a spread chain steps past it', async () => {
+		const s = scene(2, {}, PATCHED);
+		s.view.level = 15;
+		await s.load();
+		expect(s.levels(s.full())).toEqual([14, 12]);
+		s.view.level = 14;
+		for (let i = 0; i < 20; i++) await s.frame();
+		expect(s.levels(s.full())).toEqual([14, 12]);
+		await s.load();
+		expect(s.levels(s.full())).toEqual([13, 12]);
+	});
+
+	it('drops a tile whose decode outlives its time limit and its window', async () => {
+		const gives: (() => void)[] = [];
+		let released = 0;
+		const s = scene(1, {
+			load: () =>
+				new Promise((resolve) => {
+					gives.push(() => resolve({ texture: new Texture(), release: () => released++ }));
+				})
+		});
+		await s.frame();
+		const late = gives.splice(0);
+		await s.frame(31_000);
+		s.view.lon += 3 * tileRad(5);
+		await s.frame();
+		for (const give of late) give();
+		await s.frame();
+		const held = s.windows().flatMap((win) => win.holds.filter(Boolean)).length;
+		expect(released).toBe(late.length);
+		expect(held).toBeLessThan(late.length);
+	});
+
+	it('blanks a tile of the last frame where the host refuses the next', async () => {
+		const s = scene(1);
+		s.view.frame = 1;
+		await s.load();
+		s.view.frame = 2;
+		await s.frame();
+		s.asked.shift()!.refuse(new TileRefused(404));
+		for (let i = 0; i < 3; i++) await s.frame();
+		expect(s.windows()[0].holds.filter(Boolean)).toHaveLength(15);
 	});
 
 	it('asks again for tiles that a lost link did not bring', async () => {

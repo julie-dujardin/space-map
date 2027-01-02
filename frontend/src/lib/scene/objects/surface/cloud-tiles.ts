@@ -226,7 +226,6 @@ export function updateCloudTiles(
 	hookClouds(node);
 	const chain = node.tileChain;
 	if (!chain) return;
-	// Another kind starts the store over.
 	chain.kind = cloudTileKind(node, heights);
 	updateChain(
 		chain,

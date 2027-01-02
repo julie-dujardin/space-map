@@ -180,7 +180,7 @@ interface TileWindow {
 }
 
 interface WindowStore {
-	/** What its layers hold. A chain that takes a kind of other texels starts over. */
+	/** What its layers hold. */
 	kind: TileKind;
 	/** Every window, one layer each, and one layer to spare. */
 	texture: DataArrayTexture;
@@ -862,7 +862,15 @@ function pump(
 		if (win.pending.has(want.key) || win.staged.has(want.key)) continue;
 		const stale = store.stale?.has(win.layer * SLOTS + slot);
 		if (win.holds[slot]?.key === want.key && !stale) continue;
-		if (setAside(chain, want.key)) continue;
+		if (setAside(chain, want.key)) {
+			// No picture of this frame will come to take the old one's place.
+			const refused = chain.failed.get(want.key)!.until === Infinity;
+			if (refused && !stale && win.holds[slot] && hasSlot(win, slot)) {
+				setHeld(store, win, slot, undefined);
+				invalidate();
+			}
+			continue;
+		}
 		const holds = groundHolds(tiles, win, presence, want);
 		if (holds === 'ocean' && tiles.ocean && hasSlot(win, slot)) {
 			fillOcean(store, tiles.ocean, win, slot, renderer);
@@ -901,7 +909,8 @@ function pump(
 		store.kind
 			.load(tileUrl(pyramid, folder, win.level, want.x, want.y, win.frame), abort.signal)
 			.then((loaded) => {
-				if (abort.signal.aborted && !timedOut) {
+				// A decode outlives its abort, and the slot may be another tile's by now.
+				if (win.pending.get(key) !== abort) {
 					loaded.release();
 					return;
 				}
@@ -914,7 +923,7 @@ function pump(
 			})
 			.catch((err) => {
 				// The slot keeps what it has, or the layer below shows through.
-				if (!abort.signal.aborted || timedOut) fail(chain, key, err, timedOut, invalidate);
+				if (win.pending.get(key) === abort) fail(chain, key, err, timedOut, invalidate);
 			})
 			.finally(() => {
 				clearTimeout(timer);
@@ -1071,7 +1080,7 @@ function bestOf(
  * until a finer one is in.
  *
  * Some go at once: a window that the one of its level on another chart
- * replaced, one finer than the screen needs, which weighs nothing, and one on
+ * replaced, one finer than the screen's `level`, which weighs nothing, and one on
  * the other pole's `cap`.
  */
 function retire(
@@ -1079,6 +1088,7 @@ function retire(
 	store: WindowStore,
 	tiles: TilesBlock,
 	links: readonly { chart: Chart; level: number }[],
+	level: number,
 	cap: Chart,
 	frame: number | string | undefined
 ): void {
@@ -1102,7 +1112,7 @@ function retire(
 		const past =
 			(win.chart !== MAP && win.chart !== cap) ||
 			(!!store.kind.snapshots && win.frame !== frame) ||
-			(heir >= 0 ? isIn(inChain[heir]) : win.level > links[0].level);
+			(heir >= 0 ? isIn(inChain[heir]) : win.level > level);
 		if (past || (win.leaving && win.shown.every((shown) => shown === 0))) {
 			release(store, win);
 			return false;
@@ -1205,7 +1215,7 @@ export function updateChain(
 	}
 	let store = (chain.store ??= createStore(chain.kind, tiles.tile_size, layers));
 	const filling = chain.next ?? store;
-	retire(chain, filling, tiles, links, cap, frame);
+	retire(chain, filling, tiles, links, level, cap, frame);
 
 	// Coarsest first, to place and to load: it covers the most ground for the bytes.
 	for (let i = links.length - 1; i >= 0; i--) {
@@ -1238,7 +1248,9 @@ export function updateChain(
 
 	if (chain.next) {
 		const isIn = filling.windows.filter((win) => arrived(chain, filling, tiles, win));
-		if (isIn.length === links.length || finestOf(isIn) >= finestOf(wholeOf(chain, store, tiles))) {
+		const drawn = store.windows.some((win) => win.holds.some(Boolean));
+		const asFine = finestOf(isIn) >= finestOf(wholeOf(chain, store, tiles));
+		if (isIn.length === links.length || (asFine && (isIn.length > 0 || !drawn))) {
 			disposeStore(store);
 			chain.store = store = filling;
 			chain.next = undefined;
