@@ -9,6 +9,7 @@
  * the grid's vertices read, so those megabytes never reach the main thread.
  */
 
+import { TileRefused, fetchTile } from '#lib/fetch/tile-fetch.ts';
 import { tilePath } from '#lib/fetch/tile-path.ts';
 import { type GridAxis, buildGridArrays } from '#lib/scene/lod/terrain-grid.ts';
 import {
@@ -84,17 +85,26 @@ export interface GridResponse {
 	indices: Uint32Array;
 	/** Height of each vertex above the sphere, row by row. */
 	riseKm: Float32Array;
+	/** Tiles did not come that the host may still give: the grid has coarser
+	 *  heights there. */
+	partial: boolean;
 }
 
 export interface FailedResponse {
 	type: 'failed';
 	id: number;
+	/** What the host answered, where that is why. */
+	status?: number;
 }
 
 export type ReliefResponse = TileResponse | GridResponse | FailedResponse;
 
 /** Tile fetches the grid has in flight at once. */
 const GRID_FETCHES = 6;
+
+/** Most time that one of them may take, so a host that hangs does not hold
+ *  the grid back. */
+const GRID_FETCH_TIMEOUT_MS = 60_000;
 
 const post = self as unknown as Worker;
 const inflight = new Map<number, AbortController>();
@@ -106,8 +116,7 @@ async function decodeTile(
 	url: string,
 	signal: AbortSignal
 ): Promise<{ rgba: Uint8ClampedArray; size: number }> {
-	const response = await fetch(url, { signal });
-	if (!response.ok) throw new Error(`tile ${response.status}`);
+	const response = await fetchTile(url, signal);
 	// The bytes are heights: nothing may convert them on the way.
 	const bitmap = await createImageBitmap(await response.blob(), {
 		premultiplyAlpha: 'none',
@@ -157,6 +166,7 @@ async function sendGrid(request: GridRequest, signal: AbortSignal): Promise<void
 		(chart, level, x, y) => patchOf(chart, level, x, y) !== undefined
 	);
 	const queue = [...needed].filter((key) => !gridCache.has(key));
+	let partial = false;
 	const fetchNext = async (): Promise<void> => {
 		for (let key = queue.pop(); key !== undefined; key = queue.pop()) {
 			const { chart, level, x, y } = tileOfKey(key);
@@ -164,11 +174,13 @@ async function sendGrid(request: GridRequest, signal: AbortSignal): Promise<void
 			const version = fine ? patchOf(chart, level, x, y)?.version : request.version;
 			const url = `${request.root}${tilePath(CHART_FOLDER[chart], level, x, y)}?v=${version}`;
 			try {
-				const { rgba, size } = await decodeTile(url, signal);
+				const limit = AbortSignal.any([signal, AbortSignal.timeout(GRID_FETCH_TIMEOUT_MS)]);
+				const { rgba, size } = await decodeTile(url, limit);
 				gridCache.set(key, heightValues(rgba, size, fine, nullValue));
-			} catch {
-				// Its vertices take the level below.
+			} catch (err) {
 				if (signal.aborted) return;
+				// Its vertices take the level below.
+				if (!(err instanceof TileRefused)) partial = true;
 			}
 		}
 	};
@@ -183,7 +195,7 @@ async function sendGrid(request: GridRequest, signal: AbortSignal): Promise<void
 	// The index array is a view of a longer buffer.
 	const indices = grid.indices.slice();
 	post.postMessage(
-		{ type: 'grid', id: request.id, ...grid, indices, riseKm } satisfies GridResponse,
+		{ type: 'grid', id: request.id, ...grid, indices, riseKm, partial } satisfies GridResponse,
 		[grid.positions.buffer, grid.normals.buffer, grid.uvs.buffer, indices.buffer, riseKm.buffer]
 	);
 }
@@ -194,8 +206,9 @@ async function answer(request: TileRequest | GridRequest): Promise<void> {
 	try {
 		if (request.type === 'tile') await sendTile(request, abort.signal);
 		else await sendGrid(request, abort.signal);
-	} catch {
-		post.postMessage({ type: 'failed', id: request.id } satisfies FailedResponse);
+	} catch (err) {
+		const status = err instanceof TileRefused ? err.status : undefined;
+		post.postMessage({ type: 'failed', id: request.id, status } satisfies FailedResponse);
 	} finally {
 		inflight.delete(request.id);
 	}

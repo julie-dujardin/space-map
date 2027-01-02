@@ -1,4 +1,5 @@
 import { NoColorSpace, RedFormat, Texture, UnsignedByteType, type WebGLRenderer } from 'three';
+import { fetchTile } from '#lib/fetch/tile-fetch.ts';
 import { FIRST_TILE_LEVEL, neededLevel } from '#lib/scene/lod/tile-window.ts';
 import { currentGraphics } from '#lib/scene/graphics.ts';
 import type { GroundInView } from '#lib/scene/lod/ground-in-view.ts';
@@ -65,8 +66,7 @@ const CLOUD_FRAGMENT = /* glsl */ `
 `;
 
 async function loadCloudTile(url: string, signal: AbortSignal): Promise<LoadedTile> {
-	const response = await fetch(url, { signal });
-	if (!response.ok) throw new Error(`tile ${response.status}`);
+	const response = await fetchTile(url, signal);
 	const bitmap = await createImageBitmap(await response.blob(), {
 		imageOrientation: 'flipY',
 		colorSpaceConversion: 'none'
@@ -90,8 +90,7 @@ async function loadStackTile(
 	signal: AbortSignal,
 	heights: boolean
 ): Promise<LoadedTile> {
-	const response = await fetch(url, { signal });
-	if (!response.ok) throw new Error(`tile ${response.status}`);
+	const response = await fetchTile(url, signal);
 	const halves = await decodeStack(await response.blob(), heights);
 	const plane = (bitmap: ImageBitmap) => {
 		const texture = new Texture(bitmap);
@@ -114,7 +113,12 @@ async function loadStackTile(
 	};
 }
 
-const GREY = { format: RedFormat, type: UnsignedByteType, colorSpace: NoColorSpace } as const;
+const GREY = {
+	format: RedFormat,
+	type: UnsignedByteType,
+	colorSpace: NoColorSpace,
+	snapshots: true
+} as const;
 
 export const CLOUD_TILES: TileKind = { ...GREY, load: loadCloudTile };
 

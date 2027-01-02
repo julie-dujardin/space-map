@@ -64,6 +64,8 @@ export interface TerrainWindowState {
 	/** Height of each vertex above the sphere, in km, row by row: set on a
 	 *  grid that carries its own heights, which the shader then leaves alone. */
 	riseKm?: Float32Array;
+	/** Some of its tiles did not come: the grid is built again after a while. */
+	partial?: boolean;
 }
 
 /** Fine cells across the window diameter. Bounds the grid to roughly
@@ -78,6 +80,8 @@ const RECENTER_FRAC = 0.35;
 /** Rebuild rate cap — unthrottled, fast time-speeds can cross the drift
  *  threshold every frame: gigabytes/min of GC churn from fresh grids. */
 const REBUILD_MIN_MS = 300;
+/** Wait before a grid that lacks tiles is built again. */
+const PARTIAL_RETRY_MS = 15_000;
 /** Bail-out: a grid this big means a sizing bug, not a legitimate window. */
 const MAX_VERTS = 400_000;
 /**
@@ -253,7 +257,8 @@ function updateTiledWindow(
 	const stepLevel = nestedStepLevel(clearance, finest, bandCells, kept, deep);
 	if (held) {
 		const still = drift(centerTheta, centerPhi, held.centerTheta, held.centerPhi);
-		if (kept === stepLevel && still < RECENTER_FRAC * held.angRadius) return true;
+		const retry = held.partial && performance.now() - held.builtAt >= PARTIAL_RETRY_MS;
+		if (kept === stepLevel && still < RECENTER_FRAC * held.angRadius && !retry) return true;
 		// Rate cap: lagging a spinning body briefly beats rebuilding every frame.
 		if (performance.now() - held.builtAt < REBUILD_MIN_MS) {
 			deferred.add(bo);
@@ -336,8 +341,10 @@ function updateTiledWindow(
 				bandCells,
 				builtAt: performance.now(),
 				site,
-				riseKm: built.riseKm
+				riseKm: built.riseKm,
+				partial: built.partial
 			};
+			if (built.partial) setTimeout(invalidate, PARTIAL_RETRY_MS);
 			bo.currentSegments = COARSE_SEGS;
 			console.debug(
 				`terrain grid ${bo.body.data.id}: ${thetas.length}×${phis.length}, level ${stepLevel}, ${Math.round(performance.now() - asked)} ms`

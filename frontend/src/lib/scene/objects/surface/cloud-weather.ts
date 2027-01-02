@@ -374,7 +374,8 @@ export class CloudWeather {
 		for (let i = 0; i < tiles.window.value.length; i++) {
 			const w = tiles.window.value[i];
 			const g = tiles.grid.value[i];
-			now.push(w.x, w.y, w.z, w.w, g.x, g.y, g.z, g.w, tiles.loaded.value[i]);
+			now.push(w.x, w.y, w.z, w.w, g.x, g.y, g.z, g.w);
+			now.push(tiles.loaded.value[i], tiles.shown.value[i]);
 		}
 		const made = this.made;
 		if (made.length !== now.length || now.some((v, i) => v !== made[i])) return true;

@@ -294,6 +294,17 @@ export function placeWindow(
 	return { chart, level, tx0, ty0 };
 }
 
+/** How far apart two windows of one level of one chart are, in tiles along the
+ *  axis where they are further. */
+export function tilesApart(a: WindowPlacement, b: WindowPlacement): number {
+	let east = a.tx0 - b.tx0;
+	if (a.chart === MAP) {
+		const columns = chartColumns(a.chart, a.level);
+		east -= columns * Math.round(east / columns);
+	}
+	return Math.max(Math.abs(east), Math.abs(a.ty0 - b.ty0));
+}
+
 /** The tiles of a patch: the levels of a pyramid past its finest, over the
  *  ground of one regional mosaic, on the map or on a cap. */
 export interface PatchRange {

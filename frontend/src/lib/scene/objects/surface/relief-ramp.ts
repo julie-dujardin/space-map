@@ -62,7 +62,8 @@ float rampTileValue( out float covered${nulls ? ', out float known' : ''} ) {
 		float alpha = tileWindowWeight( map, cap, side, window, uReliefGrid[ i ], uReliefHome[ i ], uReliefFilter, spot, major, minor );
 		if ( alpha <= 0.0 ) continue;
 		// As for the slope: a pixel beside a missing tile would read its blank slot.
-		alpha *= smoothstep( 0.51, 0.55, texture( uReliefMask, vec3( spot / rows, window.y ) ).r );
+		vec2 mask = texture( uReliefMask, vec3( spot / rows, window.y ) ).rg;
+		alpha *= smoothstep( 0.51, 0.55, mask.r ) * tileShown( mask.g );
 		if ( alpha <= 0.0 ) continue;
 		vec3 st = vec3( spot.x / rows, - spot.y / rows, window.y );
 		vec2 texel = vec2( 1.0, - 1.0 ) / ( rows * uReliefFilter.y );

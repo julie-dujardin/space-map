@@ -197,7 +197,8 @@ vec3 reliefTileSlope( vec3 dir, mat3x2 map, mat3x2 cap, float side, out float co
 		if ( alpha <= 0.0 ) continue;
 		// Filtered, the mask falls towards a missing tile. The pixels beside
 		// one are left out: their slope would read its blank slot.
-		alpha *= smoothstep( 0.51, 0.55, texture( uReliefMask, vec3( spot / rows, window.y ) ).r );
+		vec2 mask = texture( uReliefMask, vec3( spot / rows, window.y ) ).rg;
+		alpha *= smoothstep( 0.51, 0.55, mask.r ) * tileShown( mask.g );
 		if ( alpha <= 0.0 ) continue;
 		if ( first < 0 ) first = i;
 

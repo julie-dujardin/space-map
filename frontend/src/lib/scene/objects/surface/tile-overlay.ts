@@ -11,6 +11,7 @@ import {
 	type WebGLRenderer
 } from 'three';
 import { tilesBase } from '#lib/fetch/data-base.ts';
+import { fetchTile } from '#lib/fetch/tile-fetch.ts';
 import { opaqueWebpBlob } from '#lib/fetch/webp-opaque.ts';
 import { textureAllowed } from '#lib/host.ts';
 import {
@@ -110,7 +111,7 @@ vec3 ${fn}At( mat3x2 map, mat3x2 cap, float side, vec3 below, out float covered,
 		float alpha = tileWindowWeight( map, cap, side, window, u${name}Grid[ i ], u${name}Home[ i ], u${name}Filter, spot, major, minor );
 		if ( alpha <= 0.0 ) continue;
 		ivec3 slot = ivec3( int( mod( spot.x, rows ) ), int( mod( spot.y, rows ) ), int( window.y ) );
-		alpha *= texelFetch( u${name}Mask, slot, 0 ).r;
+		alpha *= texelFetch( u${name}Mask, slot, 0 ).r * tileShown( texture( u${name}Mask, vec3( spot / rows, window.y ) ).g );
 		if ( alpha <= 0.0 ) continue;
 
 		// Beside a missing tile the filter would mix in its blank slot.
@@ -182,8 +183,7 @@ const EMISSIVE_FRAGMENT = /* glsl */ `
 `;
 
 async function loadColourTile(url: string, signal: AbortSignal): Promise<LoadedTile> {
-	const response = await fetch(url, { signal });
-	if (!response.ok) throw new Error(`tile ${response.status}`);
+	const response = await fetchTile(url, signal);
 	const blob = (await probeTileAlpha()) ? await response.blob() : await opaqueWebpBlob(response);
 	// Flipped at decode: a bitmap ignores the upload's flip flag.
 	const bitmap = await createImageBitmap(blob, {

@@ -4,6 +4,7 @@
  * pays for it.
  */
 
+import { TileRefused } from '#lib/fetch/tile-fetch.ts';
 import type {
 	GridRequest,
 	GridResponse,
@@ -40,8 +41,9 @@ function ensureWorker(): Worker {
 		const request = pending.get(msg.id);
 		pending.delete(msg.id);
 		if (!request) return;
-		if (msg.type === 'failed') request.reject(new Error('relief worker could not answer'));
-		else request.resolve(msg);
+		if (msg.type !== 'failed') request.resolve(msg);
+		else if (msg.status !== undefined) request.reject(new TileRefused(msg.status));
+		else request.reject(new Error('relief worker could not answer'));
 	};
 	worker.onerror = (ev) => drop(`relief worker error: ${ev.message || 'unknown'}`);
 	worker.onmessageerror = () => drop('relief worker sent a message that could not be read');

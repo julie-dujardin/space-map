@@ -11,7 +11,7 @@ import {
 	type PerspectiveCamera,
 	FloatType,
 	RGBAFormat,
-	RedFormat,
+	RGFormat,
 	RepeatWrapping,
 	type Texture,
 	type TextureDataType,
@@ -23,6 +23,7 @@ import {
 	type WebGLRenderer
 } from 'three';
 import { tileUrl } from '#lib/fetch/data-base.ts';
+import { TileRefused } from '#lib/fetch/tile-fetch.ts';
 import {
 	CAP_EDGE,
 	CHART_FOLDER,
@@ -44,6 +45,7 @@ import {
 	placeWindow,
 	slotTile,
 	tileVersion,
+	tilesApart,
 	windowChain,
 	windowHome
 } from '#lib/scene/lod/tile-window.ts';
@@ -61,8 +63,14 @@ import { filterAnisotropic } from './anisotropy';
  * a slow or unreachable tile host only costs detail.
  *
  * Near a pole the windows are on that pole's cap, where a tile is as wide on
- * the ground as it is tall. A window that changes chart loads on a spare
- * layer while the one it replaces stays drawn, so the change does not show.
+ * the ground as it is tall.
+ *
+ * What is drawn stays until what replaces it is in. A window that the chain no
+ * longer wants holds its layer while the new ones load, as far as the layers
+ * go (`retire`). A window that follows the camera moves once the tiles of its
+ * new line are decoded (`follow`), and a tile of another frame draws until the
+ * one due is in. Tiles fade in and out, with soft sides towards a tile that is
+ * still to come.
  *
  * Near a patch the chain goes past the pyramid's finest level, as deep as a
  * window still reaches the patch. Those levels have tiles on the ground of the
@@ -76,19 +84,35 @@ import { filterAnisotropic } from './anisotropy';
 /** Windows a chain can hold. A device holds as many as its tier allows. */
 export const MAX_WINDOWS = 6;
 
-/** Windows drawn at once: the chain, and one on its way out. */
+/** Windows drawn at once: a layer each, the spare one included. */
 export const MAX_DRAWN = MAX_WINDOWS + 1;
 
 /** Tile fetches in flight per chain. */
 const MAX_INFLIGHT = 6;
 
+/** Milliseconds a tile takes to fade in, and to fade out. */
+const FADE_IN_MS = 450;
+const FADE_OUT_MS = 200;
+
+/** Longest step of a fade: the first frame after a rest must not end it. */
+const FADE_STEP_MS = 50;
+
+/** Tiles by which a window may lag behind the camera while its next line
+ *  loads. Past it, it moves with what is in. */
+const MAX_LAG_TILES = 1;
+
 /** Failed fetches after which the pyramid is given up for the session: the
  *  host is down or does not carry it, and the tiers are the fallback. */
 const MAX_FAILURES = 4;
 
-/** Seconds a tile may take. A host that hangs, as a server on an absent
- *  network mount does, must count as failed like one that refuses. */
+/** Seconds a tile may take at its first try. Each later try has twice as
+ *  long, up to the limit: on a slow link a tile can need it. */
 const FETCH_TIMEOUT_S = 30;
+const MAX_TIMEOUT_S = 240;
+
+/** Seconds until a tile that did not come is asked for again, doubled at each try. */
+const RETRY_S = 2;
+const MAX_RETRY_S = 60;
 
 /** Seconds a chain's windows outlive the last frame that needed them. */
 const IDLE_DISPOSE_S = 5;
@@ -113,8 +137,18 @@ export interface TileKind {
 	colorSpace: ColorSpace;
 	/** A second plane per tile, of the same format: the height of a cloud layer. */
 	heights?: boolean;
+	/** Two frames do not fit side by side, as the clouds of two times: a new one
+	 *  blanks the tiles of the last. */
+	snapshots?: boolean;
 	/** Fetch and decode one tile, south row first: the window is stored north up. */
 	load(url: string, signal: AbortSignal): Promise<LoadedTile>;
+}
+
+/** A tile of a window, with the key of its picture: another frame has another. */
+interface SlotTile {
+	key: string;
+	x: number;
+	y: number;
 }
 
 /** One layer of the window texture: a window of one level of one chart. */
@@ -122,14 +156,27 @@ interface TileWindow {
 	layer: number;
 	chart: Chart;
 	level: number;
+	/** Where it is drawn. */
 	placement?: WindowPlacement;
+	/** Where it belongs, which it moves to once the tiles there are in. */
+	target?: WindowPlacement;
 	frame?: number | string;
-	/** Place in the chain, finest first; past it for a window on its way out. */
+	/** Place in the chain, finest first; Infinity for one the chain dropped. */
 	rank: number;
-	/** Per slot: the tile it shows or waits for. */
-	wanted: (string | undefined)[];
-	/** Per slot: the fetch in flight, keyed like `wanted`. */
-	pending: Map<number, { key: string; abort: AbortController }>;
+	/** A dropped window that fades out, and then gives its layer back. */
+	leaving: boolean;
+	/** The tiles of `target` are in: those that it leaves behind fade out. */
+	moving: boolean;
+	/** Per slot, the tile of `target`. */
+	wants: SlotTile[];
+	/** Per slot, the tile whose picture it holds. */
+	holds: (SlotTile | undefined)[];
+	/** Per slot, how far its tile has faded in. */
+	shown: Float32Array;
+	/** The fetches in flight, by key. */
+	pending: Map<string, AbortController>;
+	/** Decoded tiles of `target` outside `placement`, by key. */
+	staged: Map<string, LoadedTile>;
 }
 
 interface WindowStore {
@@ -142,7 +189,8 @@ interface WindowStore {
 	/** Slots (`layer · SLOTS + slot`) that are in without their heights. They
 	 *  draw, and load again. */
 	stale?: Set<number>;
-	/** Per layer, a row of slots per tile row: 255 where the tile is in. */
+	/** Per layer, a row of slots per tile row. Red is 255 where the tile is in.
+	 *  Green is how much of it shows, and 255 where none will come. */
 	mask: DataArrayTexture;
 	windows: TileWindow[];
 	free: number[];
@@ -174,15 +222,21 @@ export interface TileChain {
 		/** Per window: a bit per slot, set where its tile is in. For a reader
 		 *  that cannot afford a look at the mask each time. */
 		loaded: { value: Int32Array };
+		/** The same for the tiles that have faded in. No shader reads it: it
+		 *  tells a reader that bakes the windows when to do so again. */
+		shown: { value: Int32Array };
 		/** Most taps of the anisotropic filter, and a tile's side in pixels. */
 		filter: { value: Vector2 };
 	};
 	/** Chart of the camera's own windows, kept near the line between two. */
 	chart?: Chart;
 	inflight: number;
-	/** Fetches failed in a row, and the tiles they were for: not asked again. */
+	/** Fetches in a row that tell of a host that cannot serve the pyramid. */
 	failures: number;
-	failed: Set<string>;
+	/** The tiles that did not come, their tries, and when to ask again. */
+	failed: Map<string, { tries: number; until: number }>;
+	/** The host gave a tile: one that does not come is then the link's fault. */
+	answered: boolean;
 	/** The tile host could not serve this pyramid; the tiers stand alone. */
 	dead: boolean;
 	/** `performance.now()` of the last frame that wanted windows. */
@@ -200,6 +254,12 @@ export interface TileChain {
 export const TILE_CHAIN_GLSL = /* glsl */ `
 #ifndef TILE_CHAIN
 #define TILE_CHAIN
+
+// How much of a tile shows, from the green of the mask, filtered. Nothing does
+// along a side or at a corner that it shares with a tile still to come.
+float tileShown( float mask ) {
+	return smoothstep( 0.75, 1.0, mask );
+}
 
 // A fragment on one chart is a mat3x2: its place, as a fraction of the
 // chart, then what a screen pixel adds to that along x and along y.
@@ -340,11 +400,13 @@ export function createChain(kind: TileKind, spread = false): TileChain {
 			home: { value: Array.from({ length: MAX_DRAWN }, () => new Vector2()) },
 			anchor: { value: new Vector3(1, 0, 0) },
 			loaded: { value: new Int32Array(MAX_DRAWN) },
+			shown: { value: new Int32Array(MAX_DRAWN) },
 			filter: { value: new Vector2(1, 1) }
 		},
 		inflight: 0,
 		failures: 0,
-		failed: new Set(),
+		failed: new Map(),
+		answered: false,
 		dead: false,
 		lastUsed: 0
 	};
@@ -389,12 +451,12 @@ function createTextures(
 	const texture = createPlane(kind, tileSize, layers);
 	const heights = kind.heights ? createPlane(kind, tileSize, layers) : undefined;
 	const mask = new DataArrayTexture(
-		new Uint8Array(SLOTS * layers),
+		new Uint8Array(2 * SLOTS * layers),
 		WINDOW_TILES,
 		WINDOW_TILES,
 		layers
 	);
-	mask.format = RedFormat;
+	mask.format = RGFormat;
 	mask.type = UnsignedByteType;
 	// Filtered, a reader can tell a tile whose neighbour is missing.
 	mask.minFilter = mask.magFilter = LinearFilter;
@@ -439,10 +501,35 @@ function growStore(store: WindowStore, layers: number, renderer: WebGLRenderer):
 	return true;
 }
 
-function setLoaded(store: WindowStore, layer: number, slot: number, loaded: boolean): void {
-	(store.mask.image.data as Uint8Array)[layer * SLOTS + slot] = loaded ? 255 : 0;
+function setMask(
+	store: WindowStore,
+	layer: number,
+	slot: number,
+	channel: 0 | 1,
+	to: number
+): void {
+	const data = store.mask.image.data as Uint8Array;
+	const at = 2 * (layer * SLOTS + slot) + channel;
+	if (data[at] === to) return;
+	data[at] = to;
 	store.mask.needsUpdate = true;
-	store.stale?.delete(layer * SLOTS + slot);
+}
+
+function isLoaded(store: WindowStore, layer: number, slot: number): boolean {
+	return (store.mask.image.data as Uint8Array)[2 * (layer * SLOTS + slot)] !== 0;
+}
+
+/** Say what picture a slot holds now; undefined blanks it. */
+function setHeld(
+	store: WindowStore,
+	win: TileWindow,
+	slot: number,
+	tile: SlotTile | undefined
+): void {
+	win.holds[slot] = tile;
+	if (!tile) win.shown[slot] = 0;
+	setMask(store, win.layer, slot, 0, tile ? 255 : 0);
+	store.stale?.delete(win.layer * SLOTS + slot);
 	store.patches = undefined;
 }
 
@@ -464,9 +551,12 @@ function swapHeights(store: WindowStore, kind: TileKind): boolean {
 		store.stale = undefined;
 	} else if (!store.heights) {
 		store.heights = createPlane(kind, store.tileSize, store.texture.image.depth);
-		const mask = store.mask.image.data as Uint8Array;
 		store.stale = new Set();
-		for (let i = 0; i < mask.length; i++) if (mask[i]) store.stale.add(i);
+		for (const { layer } of store.windows) {
+			for (let slot = 0; slot < SLOTS; slot++) {
+				if (isLoaded(store, layer, slot)) store.stale.add(layer * SLOTS + slot);
+			}
+		}
 	}
 	return true;
 }
@@ -476,39 +566,53 @@ export function chainHeightsIn(chain: TileChain): boolean {
 	return !!chain.store?.heights && !chain.store.stale?.size;
 }
 
-function isLoaded(store: WindowStore, layer: number, slot: number): boolean {
-	return (store.mask.image.data as Uint8Array)[layer * SLOTS + slot] !== 0;
+function sameGround(a: SlotTile | undefined, b: SlotTile | undefined): boolean {
+	return !!a && !!b && a.x === b.x && a.y === b.y;
 }
 
-/** Point a window at `placement`: slots whose tile changed go blank and wait. */
-function retarget(
+/** End the loads of a window, and free the tiles that wait to go in it. Only
+ *  those that `keep` does not name. */
+function dropLoads(win: TileWindow, keep?: ReadonlySet<string>): void {
+	for (const [key, abort] of win.pending) {
+		if (keep?.has(key)) continue;
+		abort.abort();
+		win.pending.delete(key);
+	}
+	for (const [key, loaded] of win.staged) {
+		if (keep?.has(key)) continue;
+		loaded.release();
+		win.staged.delete(key);
+	}
+}
+
+/** Say where a window belongs, and the frame of its tiles there. */
+function aim(
 	store: WindowStore,
 	win: TileWindow,
-	placement: WindowPlacement,
+	target: WindowPlacement,
 	frame: number | string | undefined
 ): void {
-	if (win.placement === placement && win.frame === frame) return;
-	win.placement = placement;
-	win.frame = frame;
-	for (let slot = 0; slot < SLOTS; slot++) {
-		const { x, y } = slotTile(placement, slot % WINDOW_TILES, Math.floor(slot / WINDOW_TILES));
-		const key = `${frame ?? 0}/${win.chart}/${win.level}/${x}/${y}`;
-		if (win.wanted[slot] === key) continue;
-		win.wanted[slot] = key;
-		setLoaded(store, win.layer, slot, false);
-		const stale = win.pending.get(slot);
-		if (stale) {
-			stale.abort.abort();
-			win.pending.delete(slot);
-		}
+	if (win.target === target && win.frame === frame) return;
+	if (store.kind.snapshots && win.frame !== frame) {
+		for (let slot = 0; slot < SLOTS; slot++) setHeld(store, win, slot, undefined);
 	}
+	win.target = target;
+	win.frame = frame;
+	win.moving = false;
+	for (let slot = 0; slot < SLOTS; slot++) {
+		const { x, y } = slotTile(target, slot % WINDOW_TILES, Math.floor(slot / WINDOW_TILES));
+		win.wants[slot] = { key: `${frame ?? 0}/${win.chart}/${win.level}/${x}/${y}`, x, y };
+	}
+	dropLoads(win, new Set(win.wants.map((want) => want.key)));
 }
 
 /** Give a window's layer back, blank. */
 function release(store: WindowStore, win: TileWindow): void {
-	for (const { abort } of win.pending.values()) abort.abort();
-	win.pending.clear();
-	for (let slot = 0; slot < SLOTS; slot++) setLoaded(store, win.layer, slot, false);
+	dropLoads(win);
+	for (let slot = 0; slot < SLOTS; slot++) {
+		setHeld(store, win, slot, undefined);
+		setMask(store, win.layer, slot, 1, 0);
+	}
 	store.free.push(win.layer);
 }
 
@@ -524,23 +628,27 @@ function presenceOf(tiles: TilesBlock, win: TileWindow): PresenceLoad {
 	return tilePresence(tiles, win.chart, win.frame);
 }
 
-/** What fills a slot: its tile, the ocean of a sparse pyramid, or nothing.
- *  Undefined while the list of tiles loads. */
-function slotHolds(
+/** What fills the ground of a tile: its picture, the ocean of a sparse
+ *  pyramid, or nothing. Undefined while the list of tiles loads. */
+function groundHolds(
 	tiles: TilesBlock,
 	win: TileWindow,
 	presence: PresenceLoad,
-	slot: number
+	tile: { x: number; y: number }
 ): 'tile' | 'ocean' | 'none' | undefined {
-	if (!win.placement) return 'none';
-	const tile = slotTile(win.placement, slot % WINDOW_TILES, Math.floor(slot / WINDOW_TILES));
 	if (!onChart(win.chart, win.level, tile.x, tile.y)) return 'none';
 	if (win.level > tiles.max_level) return patchOf(tiles, win, tile) ? 'tile' : 'none';
 	if (!presence.settled) return undefined;
 	return presence.settled.has(win.level, tile.x, tile.y) ? 'tile' : 'ocean';
 }
 
-/** Whether every tile of the window is in, or will not come. */
+/** Whether a tile did not come, and its time to be asked for again has not. */
+function setAside(chain: TileChain, key: string): boolean {
+	const failed = chain.failed.get(key);
+	return !!failed && performance.now() < failed.until;
+}
+
+/** Whether every tile of the window is in, or will not come for now. */
 function settled(
 	chain: TileChain,
 	store: WindowStore,
@@ -549,13 +657,53 @@ function settled(
 ): boolean {
 	const presence = presenceOf(tiles, win);
 	if (presence.settled === null) return true;
+	if (!win.target || win.placement !== win.target) return false;
 	for (let slot = 0; slot < SLOTS; slot++) {
-		const key = win.wanted[slot];
-		if (!key) return false;
-		if (isLoaded(store, win.layer, slot) || chain.failed.has(key)) continue;
-		if (slotHolds(tiles, win, presence, slot) !== 'none') return false;
+		const want = win.wants[slot];
+		if (win.holds[slot]?.key === want.key || setAside(chain, want.key)) continue;
+		if (groundHolds(tiles, win, presence, want) !== 'none') return false;
 	}
 	return true;
+}
+
+/** Whether the window is settled, and its tiles have faded in. */
+function arrived(
+	chain: TileChain,
+	store: WindowStore,
+	tiles: TilesBlock,
+	win: TileWindow
+): boolean {
+	return (
+		settled(chain, store, tiles, win) &&
+		win.holds.every((held, slot) => !held || win.shown[slot] === 1)
+	);
+}
+
+function slotCorner(store: WindowStore, win: TileWindow, slot: number): Vector3 {
+	const row = WINDOW_TILES - 1 - Math.floor(slot / WINDOW_TILES);
+	const size = store.tileSize;
+	return copyAt.set((slot % WINDOW_TILES) * size, row * size, win.layer);
+}
+
+/** Copy a tile into its slot, and free it. */
+function putTile(
+	store: WindowStore,
+	win: TileWindow,
+	slot: number,
+	loaded: LoadedTile,
+	renderer: WebGLRenderer
+): void {
+	const at = slotCorner(store, win, slot);
+	renderer.copyTextureToTexture(loaded.texture, store.texture, null, at);
+	if (store.heights && loaded.heights) {
+		renderer.copyTextureToTexture(loaded.heights, store.heights, null, at);
+	}
+	setHeld(store, win, slot, win.wants[slot]);
+	// A load from before the store took heights.
+	if (store.heights && !loaded.heights) {
+		(store.stale ??= new Set()).add(win.layer * SLOTS + slot);
+	}
+	loaded.release();
 }
 
 /** Put the ocean colour of a sparse pyramid in a slot, as open water. */
@@ -573,11 +721,112 @@ function fillOcean(
 		store.ocean = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType);
 		store.ocean.colorSpace = SRGBColorSpace;
 	}
-	const sx = slot % WINDOW_TILES;
-	const sy = Math.floor(slot / WINDOW_TILES);
-	copyAt.set(sx * store.tileSize, (WINDOW_TILES - 1 - sy) * store.tileSize, win.layer);
-	renderer.copyTextureToTexture(store.ocean, store.texture, null, copyAt);
-	setLoaded(store, win.layer, slot, true);
+	renderer.copyTextureToTexture(store.ocean, store.texture, null, slotCorner(store, win, slot));
+	setHeld(store, win, slot, win.wants[slot]);
+}
+
+/** The tile that a slot draws: that of `target` once the window is there. */
+function drawnTile(win: TileWindow, slot: number): { x: number; y: number } | undefined {
+	if (!win.placement || win.placement === win.target) return win.wants[slot];
+	return slotTile(win.placement, slot % WINDOW_TILES, Math.floor(slot / WINDOW_TILES));
+}
+
+/** Whether a tile of `target` has its slot in the window as it is drawn. */
+function hasSlot(win: TileWindow, slot: number): boolean {
+	const drawn = drawnTile(win, slot);
+	const want = win.wants[slot];
+	return !!drawn && drawn.x === want.x && drawn.y === want.y;
+}
+
+/**
+ * Move a window to where it belongs: once the tiles that come into it are
+ * decoded and those they replace have faded out, or at once where it lags too
+ * far behind or has nothing to lose.
+ */
+function follow(
+	chain: TileChain,
+	store: WindowStore,
+	tiles: TilesBlock,
+	win: TileWindow,
+	renderer: WebGLRenderer,
+	invalidate: () => void
+): void {
+	const target = win.target!;
+	if (win.placement !== target) {
+		const presence = presenceOf(tiles, win);
+		let gone = true;
+		let ready = true;
+		for (let slot = 0; slot < SLOTS; slot++) {
+			if (hasSlot(win, slot)) continue;
+			const want = win.wants[slot];
+			if (win.holds[slot] && win.shown[slot] > 0) gone = false;
+			if (win.staged.has(want.key) || setAside(chain, want.key)) continue;
+			const holds = groundHolds(tiles, win, presence, want);
+			if (holds === 'tile' || holds === undefined) ready = false;
+		}
+		win.moving = ready;
+		const lags = !win.placement || tilesApart(win.placement, target) > MAX_LAG_TILES;
+		if (!gone && !lags) return;
+		win.placement = target;
+		win.moving = false;
+		for (let slot = 0; slot < SLOTS; slot++) {
+			if (win.holds[slot] && !sameGround(win.holds[slot], win.wants[slot])) {
+				setHeld(store, win, slot, undefined);
+			}
+		}
+	}
+	// One a frame: each is an upload of megabytes.
+	for (let slot = 0; slot < SLOTS; slot++) {
+		const { key } = win.wants[slot];
+		const loaded = win.staged.get(key);
+		if (!loaded) continue;
+		win.staged.delete(key);
+		putTile(store, win, slot, loaded, renderer);
+		invalidate();
+		return;
+	}
+}
+
+/** Take the fades of a window `ms` further. False once they are at their ends. */
+function fade(store: WindowStore, tiles: TilesBlock, win: TileWindow, ms: number): boolean {
+	const presence = presenceOf(tiles, win);
+	let busy = false;
+	for (let slot = 0; slot < SLOTS; slot++) {
+		if (!win.holds[slot]) {
+			const tile = drawnTile(win, slot);
+			const none = !!tile && groundHolds(tiles, win, presence, tile) === 'none';
+			setMask(store, win.layer, slot, 1, none ? 255 : 0);
+			continue;
+		}
+		const out = win.leaving || (win.moving && !hasSlot(win, slot));
+		const from = win.shown[slot];
+		const to = out ? Math.max(from - ms / FADE_OUT_MS, 0) : Math.min(from + ms / FADE_IN_MS, 1);
+		win.shown[slot] = to;
+		if (to !== from) busy = true;
+		setMask(store, win.layer, slot, 1, Math.round(255 * (1 - (1 - to) ** 2)));
+	}
+	return busy;
+}
+
+/** A tile did not come: set it aside for a while, or for good where the host
+ *  refused it. */
+function fail(
+	chain: TileChain,
+	key: string,
+	err: unknown,
+	timedOut: boolean,
+	invalidate: () => void
+): void {
+	const tries = (chain.failed.get(key)?.tries ?? 0) + 1;
+	const refused = err instanceof TileRefused;
+	const wait = Math.min(RETRY_S * 2 ** (tries - 1), MAX_RETRY_S) * 1000;
+	chain.failed.set(key, { tries, until: refused ? Infinity : performance.now() + wait });
+	// A first time-out can be a slow link with many tiles to share it.
+	const hostFails = refused || (!chain.answered && (!timedOut || tries > 1));
+	if (hostFails && ++chain.failures >= MAX_FAILURES) chain.dead = true;
+	// An idle scene draws no frame that would ask again.
+	if (!refused) setTimeout(invalidate, wait);
+	invalidate();
 }
 
 const queue: { slot: number; far: number }[] = [];
@@ -594,8 +843,6 @@ function pump(
 	renderer: WebGLRenderer,
 	invalidate: () => void
 ): void {
-	const placement = win.placement;
-	if (!placement) return;
 	const presence = presenceOf(tiles, win);
 	// Without its list, the host's 404s for the ocean would end the chain anyway.
 	if (presence.settled === null) {
@@ -609,71 +856,68 @@ function pump(
 
 	queue.length = 0;
 	for (let slot = 0; slot < SLOTS; slot++) {
-		const key = win.wanted[slot];
-		if (!key || win.pending.has(slot) || chain.failed.has(key)) continue;
-		if (isLoaded(store, win.layer, slot) && !store.stale?.has(win.layer * SLOTS + slot)) continue;
-		const holds = slotHolds(tiles, win, presence, slot);
-		if (holds === 'ocean' && tiles.ocean) {
+		const want = win.wants[slot];
+		if (win.pending.has(want.key) || win.staged.has(want.key)) continue;
+		const stale = store.stale?.has(win.layer * SLOTS + slot);
+		if (win.holds[slot]?.key === want.key && !stale) continue;
+		if (setAside(chain, want.key)) continue;
+		const holds = groundHolds(tiles, win, presence, want);
+		if (holds === 'ocean' && tiles.ocean && hasSlot(win, slot)) {
 			fillOcean(store, tiles.ocean, win, slot, renderer);
 			invalidate();
 		}
 		if (holds !== 'tile') continue;
-		const tile = slotTile(placement, slot % WINDOW_TILES, Math.floor(slot / WINDOW_TILES));
-		let dx = tile.x + 0.5 - cx;
+		let dx = want.x + 0.5 - cx;
 		if (win.chart === MAP) dx -= columns * Math.round(dx / columns);
-		queue.push({ slot, far: Math.hypot(dx, tile.y + 0.5 - cy) });
+		queue.push({ slot, far: Math.hypot(dx, want.y + 0.5 - cy) });
 	}
 	queue.sort((a, b) => a.far - b.far);
 
 	for (const { slot } of queue) {
 		if (chain.inflight >= MAX_INFLIGHT) return;
-		const key = win.wanted[slot] as string;
-		const sx = slot % WINDOW_TILES;
-		const sy = Math.floor(slot / WINDOW_TILES);
-		const tile = slotTile(placement, sx, sy);
+		const want = win.wants[slot];
+		const { key } = want;
 		const abort = new AbortController();
 		let timedOut = false;
-		const timer = setTimeout(() => {
-			timedOut = true;
-			abort.abort();
-		}, FETCH_TIMEOUT_S * 1000);
-		win.pending.set(slot, { key, abort });
+		const allowed = FETCH_TIMEOUT_S * 2 ** (chain.failed.get(key)?.tries ?? 0);
+		const timer = setTimeout(
+			() => {
+				timedOut = true;
+				abort.abort();
+			},
+			Math.min(allowed, MAX_TIMEOUT_S) * 1000
+		);
+		win.pending.set(key, abort);
 		chain.inflight++;
 		const folder = CHART_FOLDER[win.chart];
 		// A patch is built apart from its pyramid, and has its own cache token.
 		// So have the tiles of the pyramid that it is drawn over.
 		const version =
-			patchOf(tiles, win, tile)?.version ??
-			tileVersion(tiles, win.chart, win.level, tile.x, tile.y);
+			patchOf(tiles, win, want)?.version ??
+			tileVersion(tiles, win.chart, win.level, want.x, want.y);
 		const pyramid = { id: tiles.id, version };
-		chain.kind
-			.load(tileUrl(pyramid, folder, win.level, tile.x, tile.y, win.frame), abort.signal)
+		store.kind
+			.load(tileUrl(pyramid, folder, win.level, want.x, want.y, win.frame), abort.signal)
 			.then((loaded) => {
-				if (win.wanted[slot] === key && !abort.signal.aborted) {
-					copyAt.set(sx * store.tileSize, (WINDOW_TILES - 1 - sy) * store.tileSize, win.layer);
-					renderer.copyTextureToTexture(loaded.texture, store.texture, null, copyAt);
-					if (store.heights && loaded.heights) {
-						renderer.copyTextureToTexture(loaded.heights, store.heights, null, copyAt);
-					}
-					setLoaded(store, win.layer, slot, true);
-					// A load from before the store took heights.
-					if (store.heights && !loaded.heights)
-						(store.stale ??= new Set()).add(win.layer * SLOTS + slot);
-					chain.failures = 0;
-					invalidate();
+				if (abort.signal.aborted && !timedOut) {
+					loaded.release();
+					return;
 				}
-				loaded.release();
+				chain.answered = true;
+				chain.failures = 0;
+				chain.failed.delete(key);
+				if (hasSlot(win, slot)) putTile(store, win, slot, loaded, renderer);
+				else win.staged.set(key, loaded);
+				invalidate();
 			})
-			.catch(() => {
-				if (abort.signal.aborted && !timedOut) return;
-				// The slot stays blank and the layer below shows through.
-				chain.failed.add(key);
-				if (++chain.failures >= MAX_FAILURES) chain.dead = true;
+			.catch((err) => {
+				// The slot keeps what it has, or the layer below shows through.
+				if (!abort.signal.aborted || timedOut) fail(chain, key, err, timedOut, invalidate);
 			})
 			.finally(() => {
 				clearTimeout(timer);
 				chain.inflight--;
-				if (win.pending.get(slot)?.key === key) win.pending.delete(slot);
+				if (win.pending.get(key) === abort) win.pending.delete(key);
 			});
 	}
 }
@@ -682,16 +926,19 @@ function switchOff(chain: TileChain): void {
 	for (const link of chain.uniforms.window.value) link.w = 0;
 }
 
-/** Free a chain's windows. Its uniforms stay, switched off. */
-export function disposeChain(chain: TileChain): void {
-	switchOff(chain);
-	const store = chain.store;
+function disposeStore(store: WindowStore | undefined): void {
 	if (!store) return;
-	for (const win of store.windows) for (const { abort } of win.pending.values()) abort.abort();
+	for (const win of store.windows) dropLoads(win);
 	store.texture.dispose();
 	store.heights?.dispose();
 	store.mask.dispose();
 	store.ocean?.dispose();
+}
+
+/** Free a chain's windows. Its uniforms stay, switched off. */
+export function disposeChain(chain: TileChain): void {
+	switchOff(chain);
+	disposeStore(chain.store);
 	chain.store = undefined;
 	chain.uniforms.map.value = null;
 	chain.uniforms.heights.value = null;
@@ -704,15 +951,17 @@ export function reviveChain(chain: TileChain): void {
 	disposeChain(chain);
 	chain.failures = 0;
 	chain.failed.clear();
+	chain.answered = false;
 	chain.dead = false;
 }
 
-/** Whether every tile of the windows the chain draws is in, or will not come.
+/** Whether the chain is at rest: every tile of its windows is in, or will not
+ *  come for now, and nothing fades.
  *  A chain that draws no window has nothing to wait for. */
 export function chainSettled(chain: TileChain, tiles: TilesBlock): boolean {
 	const store = chain.store;
 	if (!store || chain.dead || chain.uniforms.window.value[0].w === 0) return true;
-	return store.windows.every((win) => settled(chain, store, tiles, win));
+	return store.windows.every((win) => win.rank !== Infinity && arrived(chain, store, tiles, win));
 }
 
 const NO_PATCHES: readonly TilePatch[] = [];
@@ -724,12 +973,10 @@ export function shownPatches(chain: TileChain, tiles: TilesBlock): readonly Tile
 	if (!store || chain.uniforms.window.value[0].w === 0) return NO_PATCHES;
 	if (store.patches) return store.patches;
 	const found = new Set<TilePatch>();
-	for (const { placement, layer, chart, level } of store.windows) {
-		if (!placement) continue;
-		for (let slot = 0; slot < SLOTS; slot++) {
-			if (!isLoaded(store, layer, slot)) continue;
-			const { x, y } = slotTile(placement, slot % WINDOW_TILES, Math.floor(slot / WINDOW_TILES));
-			for (const patch of patchesInTile(tiles, chart, level, x, y)) found.add(patch);
+	for (const { holds, chart, level } of store.windows) {
+		for (const tile of holds) {
+			if (!tile) continue;
+			for (const patch of patchesInTile(tiles, chart, level, tile.x, tile.y)) found.add(patch);
 		}
 	}
 	return (store.patches = [...found]);
@@ -784,13 +1031,97 @@ export function chainLength(tiles: TilesBlock, limit: number, deep = true): numb
 	return Math.min(limit, MAX_WINDOWS, levels + 2);
 }
 
+/** Of the windows that the chain dropped, the one that stands in for the new
+ *  ones best: whole if one is, and then the finest. */
+function bestOf(
+	chain: TileChain,
+	store: WindowStore,
+	tiles: TilesBlock,
+	dropped: readonly TileWindow[]
+): TileWindow | undefined {
+	const score = (win: TileWindow): number => {
+		const held = win.holds.filter(Boolean).length;
+		return (settled(chain, store, tiles, win) ? SLOTS + 1 : held) * 64 + win.level;
+	};
+	return dropped.reduce<TileWindow | undefined>(
+		(best, win) => (!best || score(win) > score(best) ? win : best),
+		undefined
+	);
+}
+
+/**
+ * Rank the windows by the chain's `links`, and let go of those it dropped: all
+ * of them once the chain is in, and before that only as many as the links
+ * without a window need layers. The coarsest go first, and the best one stays
+ * until a finer one is in.
+ *
+ * Some go at once: a window that the one of its level on another chart
+ * replaced, one finer than the screen needs, which weighs nothing, and one on
+ * the other pole's `cap`.
+ */
+function retire(
+	chain: TileChain,
+	store: WindowStore,
+	tiles: TilesBlock,
+	links: readonly { chart: Chart; level: number }[],
+	cap: Chart,
+	frame: number | string | undefined
+): void {
+	const windowOf = (link: { chart: Chart; level: number }) =>
+		store.windows.find((win) => win.chart === link.chart && win.level === link.level);
+	const inChain = links.map(windowOf);
+	const isIn = (win: TileWindow | undefined) => !!win && arrived(chain, store, tiles, win);
+	const replaced: TileWindow[] = [];
+	const dropped: TileWindow[] = [];
+
+	store.windows = store.windows.filter((win) => {
+		const rank = inChain.indexOf(win);
+		if (rank >= 0) {
+			win.rank = rank;
+			win.leaving = false;
+			return true;
+		}
+		if (win.rank !== Infinity) dropLoads(win);
+		win.rank = Infinity;
+		const heir = links.findIndex((link) => link.level === win.level);
+		const past =
+			(win.chart !== MAP && win.chart !== cap) ||
+			(!!store.kind.snapshots && win.frame !== frame) ||
+			(heir >= 0 ? isIn(inChain[heir]) : win.level > links[0].level);
+		if (past || (win.leaving && win.shown.every((shown) => shown === 0))) {
+			release(store, win);
+			return false;
+		}
+		if (!win.leaving) (heir >= 0 ? replaced : dropped).push(win);
+		return true;
+	});
+
+	const missing = inChain.filter((win) => !win).length;
+	if (!missing && inChain.every(isIn)) {
+		for (const win of dropped) win.leaving = true;
+		return;
+	}
+	const due = store.windows.filter((win) => win.leaving).length;
+	let short = missing - store.free.length - due;
+	const best = bestOf(chain, store, tiles, dropped);
+	const spare = dropped.filter((win) => win !== best).sort((a, b) => a.level - b.level);
+	if (best && inChain.some((win) => isIn(win) && win!.level > best.level)) spare.push(best);
+	for (const win of spare) if (short-- > 0) win.leaving = true;
+	// No layer will come free by itself: the links that have a window are in.
+	const stuck = missing > 0 && !store.free.length && !store.windows.some((win) => win.leaving);
+	if (stuck && inChain.every((win) => !win || isIn(win))) {
+		const last = best ?? replaced[0];
+		if (last) last.leaving = true;
+	}
+}
+
 /**
  * Per-frame: keep the chain's windows on the ground in view. `over` is the
  * point they centre on (`groundInView`), as a direction in the body's frame,
  * and `level` the level the screen needs there. Up to `count` windows are held,
- * and one layer more for a window that changes chart. `radius` is that of the
- * mesh, in its own frame, and `horizon` is `horizonOf` the body. `frame` is that of a map with frames, from 1, or the id of
- * a cloud snapshot.
+ * and one layer more for a window on its way out. `radius` is that of the mesh,
+ * in its own frame, and `horizon` is `horizonOf` the body. `frame` is that of a
+ * map with frames, from 1, or the id of a cloud snapshot.
  */
 export function updateChain(
 	chain: TileChain,
@@ -820,25 +1151,58 @@ export function updateChain(
 		tiles.max_level,
 		chain.spread,
 		horizon,
-		chain.store?.windows.map((win) => win.chart),
+		chain.store?.windows.filter((win) => win.rank !== Infinity).map((win) => win.chart),
 		around
 	);
-	chain.lastUsed = performance.now();
+	const now = performance.now();
+	const passed = Math.min(now - chain.lastUsed, FADE_STEP_MS);
+	chain.lastUsed = now;
 
 	// A layer is as large at every level, so a far body, which wants few
 	// windows, starts with layers for those and a spare. Once it wants more,
 	// the store takes all that `count` may want at once: a growth holds both
 	// stores for a moment, and should come once.
-	const held = chain.store;
 	const full = count + 1;
+	if (chain.store && chain.store.texture.image.depth > full) disposeChain(chain);
+	if (chain.store && !swapHeights(chain.store, chain.kind)) disposeChain(chain);
 	let layers = links.length + 1;
-	const swapped = !held || held.kind === chain.kind || swapHeights(held, chain.kind);
-	if (held && (!swapped || held.texture.image.depth > full)) disposeChain(chain);
-	else if (held && held.texture.image.depth < layers && !growStore(held, full, renderer)) {
+	const held = chain.store;
+	if (held && held.texture.image.depth < layers && !growStore(held, full, renderer)) {
 		disposeChain(chain);
 		layers = full;
 	}
 	const store = (chain.store ??= createStore(chain.kind, tiles.tile_size, layers));
+	retire(chain, store, tiles, links, cap, frame);
+
+	// Coarsest first, to place and to load: it covers the most ground for the bytes.
+	for (let i = links.length - 1; i >= 0; i--) {
+		const link = links[i];
+		let win = store.windows.find((one) => one.rank === i);
+		if (!win) {
+			const layer = store.free.pop();
+			// Every layer is held: see `retire`.
+			if (layer === undefined) continue;
+			win = {
+				layer,
+				...link,
+				rank: i,
+				leaving: false,
+				moving: false,
+				wants: [],
+				holds: new Array(SLOTS).fill(undefined),
+				shown: new Float32Array(SLOTS),
+				pending: new Map(),
+				staged: new Map()
+			};
+			store.windows.push(win);
+		}
+		const point = chartPoint(link.chart, over.x, over.y, over.z);
+		aim(store, win, placeWindow(link.chart, link.level, point.x, point.y, win.target), frame);
+		follow(chain, store, tiles, win, renderer, invalidate);
+		pump(chain, store, tiles, win, point.x, point.y, renderer, invalidate);
+	}
+	for (const win of store.windows) if (fade(store, tiles, win, passed)) invalidate();
+
 	chain.uniforms.map.value = store.texture;
 	chain.uniforms.heights.value = store.heights ?? null;
 	chain.uniforms.mask.value = store.mask;
@@ -858,45 +1222,6 @@ export function updateChain(
 	const homes = [MAP, NORTH, SOUTH].map((chart) =>
 		chartPoint(chart as Chart, anchor.x / range, anchor.y / range, anchor.z / range)
 	);
-
-	const windowOf = (link: { chart: Chart; level: number }) =>
-		store.windows.find((win) => win.chart === link.chart && win.level === link.level);
-
-	// A window the chain dropped stays while the one that replaces it, the
-	// same level on the chart the camera moved to, still loads.
-	store.windows = store.windows.filter((win) => {
-		win.rank = links.findIndex((link) => link.chart === win.chart && link.level === win.level);
-		if (win.rank >= 0) return true;
-		win.rank = links.length;
-		const heir = links.find((link) => link.level === win.level);
-		const heirWindow = heir && windowOf(heir);
-		const near = win.chart === MAP || win.chart === cap;
-		if (heir && near && !(heirWindow && settled(chain, store, tiles, heirWindow))) return true;
-		release(store, win);
-		return false;
-	});
-
-	// Coarsest first, to place and to load: it covers the most ground for the bytes.
-	for (let i = links.length - 1; i >= 0; i--) {
-		const link = links[i];
-		let win = windowOf(link);
-		if (!win) {
-			const layer = store.free.pop();
-			// Every layer is held: one frees when a window on its way out is replaced.
-			if (layer === undefined) continue;
-			win = { layer, ...link, rank: i, wanted: new Array(SLOTS), pending: new Map() };
-			store.windows.push(win);
-		}
-		const point = chartPoint(link.chart, over.x, over.y, over.z);
-		// Also on a new frame: the keys carry it, so every slot reloads.
-		retarget(
-			store,
-			win,
-			placeWindow(link.chart, link.level, point.x, point.y, win.placement),
-			frame
-		);
-		pump(chain, store, tiles, win, point.x, point.y, renderer, invalidate);
-	}
 
 	// Finest first; at one level the chain's window over the one it replaces.
 	store.windows.sort((a, b) => b.level - a.level || a.rank - b.rank);
@@ -918,9 +1243,12 @@ export function updateChain(
 		chain.uniforms.home.value[i].set(from.x, from.y);
 		link.set(win.chart, win.layer, win.level, 1);
 		let loaded = 0;
+		let shown = 0;
 		for (let slot = 0; slot < SLOTS; slot++) {
-			if (isLoaded(store, win.layer, slot)) loaded |= 1 << slot;
+			if (win.holds[slot]) loaded |= 1 << slot;
+			if (win.shown[slot] === 1) shown |= 1 << slot;
 		}
 		chain.uniforms.loaded.value[i] = loaded;
+		chain.uniforms.shown.value[i] = shown;
 	}
 }
