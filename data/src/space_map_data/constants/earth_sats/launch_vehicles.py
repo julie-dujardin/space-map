@@ -571,10 +571,11 @@ def launch_vehicle_version(lv_type: str, variant: str | None) -> str:
 
 # lv_name → its payload in kg to (LEO, GTO), fully expended, where GCAT has no
 # figure, or a reusable or outdated one. None where the maker publishes none: for
-# an expended Starship or New Glenn to any orbit, and for SLS to GTO.
+# an expended Starship or New Glenn to any orbit, and for SLS and Lijian-2 to GTO.
 # Falcon: spacex.com vehicle pages, 2026. Atlas, Delta and Vulcan: ULA "Atlas V and
 # Delta IV Technical Summary", 200 km at 28.7°. Ariane 6: ESA "Ariane 6 overview".
-# LVM3: isro.gov.in. SLS: NASA "Artemis II SLS Reference Guide".
+# LVM3: isro.gov.in. SLS: NASA "Artemis II SLS Reference Guide". Lijian-2:
+# cas-space.com product page.
 EXPENDABLE_CAPACITY_KG: dict[str, tuple[float | None, float | None]] = {
     "Falcon 9 Block 5": (22_800, 8_300),
     "Falcon Heavy": (63_800, 26_700),
@@ -602,6 +603,7 @@ EXPENDABLE_CAPACITY_KG: dict[str, tuple[float | None, float | None]] = {
     "Ariane 64": (21_600, 11_500),
     "LVM3": (8_000, 4_000),
     "SLS Block 1": (95_000, None),
+    "Lijian-2": (12_000, None),
 }
 
 

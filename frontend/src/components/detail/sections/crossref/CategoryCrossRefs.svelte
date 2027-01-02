@@ -38,11 +38,11 @@
 
 	// The pages that each page links to beside its own tree. Dwarf planets join
 	// the planets to the small bodies. Moons pair with rings. The three
-	// collections of craft link to each other, and Rockets to what they leave in orbit. A page outside the Solar System
-	// in the breadcrumb links to it here. Stars links to the remnants of stars,
-	// which have a tree of their own, and to the planetary systems of stars.
-	// Constellations links what the sky's constellations hold. Galaxies also
-	// links the galaxy that holds the Sun.
+	// collections of craft link to each other, and Rockets to what they leave in
+	// orbit. A page outside the Solar System in the breadcrumb links to it here.
+	// Stars links to the remnants of stars, which have a tree of their own, and
+	// to the planetary systems of stars. Constellations links what the sky's
+	// constellations hold. Galaxies also links the galaxy that holds the Sun.
 	const SIBLINGS: Record<string, string[]> = {
 		[CAT_PLANETS]: [CAT_DWARF_PLANETS, CAT_MOONS],
 		[CAT_DWARF_PLANETS]: [CAT_PLANETS, CAT_ASTEROIDS],

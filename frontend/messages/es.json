@@ -2894,7 +2894,17 @@
 	"tidal_role_past": "Pasado",
 	"group_stat_launches": "Lanzamientos",
 	"group_stat_success": "Éxitos",
-	"group_stat_failures": "{count} fallos",
+	"group_stat_failures": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} fallo",
+				"countPlural=many": "{count} fallos",
+				"countPlural=other": "{count} fallos"
+			}
+		}
+	],
 	"group_stat_objects": "Objetos",
 	"group_stat_stars": "Estrellas",
 	"group_stat_nebulae": "Nebulosas",

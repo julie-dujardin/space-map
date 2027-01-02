@@ -2926,7 +2926,18 @@
 	"tidal_role_past": "В прошлом",
 	"group_stat_launches": "Запуски",
 	"group_stat_success": "Успешные",
-	"group_stat_failures": "{count} неудач",
+	"group_stat_failures": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} неудача",
+				"countPlural=few": "{count} неудачи",
+				"countPlural=many": "{count} неудач",
+				"countPlural=other": "{count} неудачи"
+			}
+		}
+	],
 	"group_stat_objects": "Объекты",
 	"group_stat_stars": "Звёзды",
 	"group_stat_nebulae": "Туманности",

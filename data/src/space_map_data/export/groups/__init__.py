@@ -634,7 +634,10 @@ def run_groups_tier(
         solar_planet_counts[SOLAR_SYSTEM_SLUG] = {
             PLANETS_SLUG: len(planets_page.solar_members)
         }
-    extra_member_counts[ROCKETS_SLUG] = len(rockets_page.families)
+    # Every rocket page, as the Members tab lists them, also of one that never flew.
+    extra_member_counts[ROCKETS_SLUG] = sum(
+        g.type is GroupType.LAUNCH_VEHICLE for g in GROUP_BY_SLUG.values()
+    )
     extra_notable_members[ROCKETS_SLUG] = _notable_rockets(
         rockets_page.families, wikidata_entities
     )

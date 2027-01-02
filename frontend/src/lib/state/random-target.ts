@@ -37,6 +37,7 @@ import {
 	CAT_PLANETS,
 	CAT_SATELLITE_SYSTEMS,
 	CAT_RING_SYSTEMS,
+	CAT_ROCKETS,
 	CAT_SATELLITES,
 	CAT_SOLAR_SYSTEM,
 	CAT_STRUCTURE_ACTIVITY
@@ -101,11 +102,11 @@ interface Node {
 	name: string;
 }
 
-/** The child collections a page lists. No rocket: what one launched is mostly
- *  outside the page, and in the collections beside it. */
+/** The child collections a page lists. No rocket, nor the page of them all: what
+ *  one launched is mostly outside the page, and in the collections beside it. */
 function childNodes(children: ChildGroupEntry[] | undefined): Node[] {
 	return (children ?? [])
-		.filter((c) => c.primary_id && c.role !== 'launch_vehicle')
+		.filter((c) => c.primary_id && c.primary_id !== CAT_ROCKETS && c.role !== 'launch_vehicle')
 		.map((c) => ({ slug: c.primary_id as string, name: c.name }));
 }
 

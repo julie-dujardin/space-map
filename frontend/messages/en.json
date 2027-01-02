@@ -764,7 +764,16 @@
 	"group_stat_pha": "Hazardous",
 	"group_stat_launches": "Launches",
 	"group_stat_success": "Success",
-	"group_stat_failures": "{count} failures",
+	"group_stat_failures": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} failure",
+				"countPlural=other": "{count} failures"
+			}
+		}
+	],
 	"group_stat_objects": "Objects",
 	"group_stat_stars": "Stars",
 	"group_stat_nebulae": "Nebulae",

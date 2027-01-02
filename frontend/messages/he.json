@@ -2891,7 +2891,18 @@
 	"tidal_role_past": "בעבר",
 	"group_stat_launches": "שיגורים",
 	"group_stat_success": "הצלחה",
-	"group_stat_failures": "{count} כשלים",
+	"group_stat_failures": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "כשל {count}",
+				"countPlural=two": "{count} כשלים",
+				"countPlural=many": "{count} כשלים",
+				"countPlural=other": "{count} כשלים"
+			}
+		}
+	],
 	"group_stat_objects": "עצמים",
 	"group_stat_stars": "כוכבים",
 	"group_stat_nebulae": "ערפיליות",

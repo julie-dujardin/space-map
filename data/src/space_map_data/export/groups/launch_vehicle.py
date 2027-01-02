@@ -217,11 +217,11 @@ def build_rockets_page(
         for lv in session.scalars(select(LaunchVehicle))
         if lv.leo_capacity_kg
     }
-    # Of equal versions, the one without an added stage has the shortest name.
+    # Of equal versions, the most flown one.
     strongest = [
-        min(flown, key=lambda name: (-capacity[name], len(name), name))
+        min(flown, key=lambda name: (-capacity[name], -flown[name], name))
         for stats in families.values()
-        if (flown := [v for v in stats.variant_launches if v in capacity])
+        if (flown := {v: n for v, n in stats.variant_launches.items() if v in capacity})
     ]
     recent = max(total.launch_histogram, default=0) - 1
     return RocketsPage(

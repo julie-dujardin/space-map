@@ -31,7 +31,7 @@ export interface Rocket {
 export const ROCKETS: Rocket[] = [
 	{ slug: 'saturn-v', label: m.compare_rocket_saturn_v, group: 'lv-saturn' },
 	{ slug: 'saturn-ib', label: m.compare_rocket_saturn_ib, group: 'lv-saturn' },
-	{ slug: 'n1', label: m.compare_rocket_n1 },
+	{ slug: 'n1', label: m.compare_rocket_n1, group: 'lv-n1' },
 	{ slug: 'sls-block-1', label: m.compare_rocket_sls, group: 'lv-sls' },
 	{ slug: 'space-shuttle', label: m.compare_rocket_space_shuttle, group: 'lv-space-shuttle' },
 	{

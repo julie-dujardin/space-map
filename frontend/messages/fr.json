@@ -847,7 +847,17 @@
 	"tidal_role_minor": "Mineure",
 	"tidal_role_negligible": "Négligeable",
 	"tidal_role_past": "Passée",
-	"group_stat_failures": "{count} échecs",
+	"group_stat_failures": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} échec",
+				"countPlural=many": "{count} échecs",
+				"countPlural=other": "{count} échecs"
+			}
+		}
+	],
 	"group_stat_objects": "Objets",
 	"group_stat_stars": "Étoiles",
 	"group_stat_nebulae": "Nébuleuses",

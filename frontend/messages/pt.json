@@ -2889,7 +2889,17 @@
 	"tidal_role_past": "Passado",
 	"group_stat_launches": "Lançamentos",
 	"group_stat_success": "Sucesso",
-	"group_stat_failures": "{count} falhas",
+	"group_stat_failures": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} falha",
+				"countPlural=many": "{count} falhas",
+				"countPlural=other": "{count} falhas"
+			}
+		}
+	],
 	"group_stat_objects": "Objetos",
 	"group_stat_stars": "Estrelas",
 	"group_stat_nebulae": "Nebulosas",

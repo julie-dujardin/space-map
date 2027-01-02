@@ -3017,7 +3017,20 @@
 	"tidal_role_past": "سابق",
 	"group_stat_launches": "عمليات الإطلاق",
 	"group_stat_success": "النجاح",
-	"group_stat_failures": "‎{count}‎ حالات فشل",
+	"group_stat_failures": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=zero": "لا حالات فشل",
+				"countPlural=one": "حالة فشل واحدة",
+				"countPlural=two": "حالتا فشل",
+				"countPlural=few": "{count} حالات فشل",
+				"countPlural=many": "{count} حالة فشل",
+				"countPlural=other": "{count} حالة فشل"
+			}
+		}
+	],
 	"group_stat_objects": "الأجسام",
 	"group_stat_stars": "النجوم",
 	"group_stat_nebulae": "السدم",

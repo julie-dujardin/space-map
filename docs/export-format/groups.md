@@ -230,8 +230,8 @@ interface GlobalGroupData {
   // still catalogued in orbit; active_count / decayed_count keep that view).
   // Launches dedupe by GCAT launch_tag; payloads are the raw per-object rows
   // (many share one launch). Outcome from GCAT Launch_Code char 2 (S/F).
-  // cat-rockets has the same fields, except `variants` and `reusable_vehicles`, over
-  // every launch, also those of a vehicle with no family.
+  // cat-rockets has the same fields, except `payload_count`, `variants` and
+  // `reusable_vehicles`, over every launch, also those of a vehicle with no family.
   launch_count?: number;                      // Distinct launches (also emitted on site- groups, see below)
   payload_count?: number;                     // Payload rows across all launches
   success_count?: number;                     // Launches with a success outcome
@@ -1299,7 +1299,7 @@ interface LocalizedGroupData {
   instance_of?: EntityRef[];
   launch_sites?: { name: string; n: number; primary_type: "group"; primary_id: string }[];   // Top sites by member count (top 24, paginated); on cat-rockets by launches, from the launchlog
   launch_countries?: { name: string; n: number; primary_type: "group"; primary_id: string }[]; // cat-rockets only: launches by the state that GCAT gives the rocket, the most first
-  leo_capacities?: { name: string; n: number; primary_type: "group"; primary_id: string }[];  // cat-rockets only: the strongest flown version of each family by its payload to LEO, fully expended (`n`, kg; top 24). Linked to the family. A family with no published figure is absent
+  leo_capacities?: { name: string; short_name?: string; n: number; primary_type: "group"; primary_id: string }[];  // cat-rockets only: the strongest flown version of each family by its payload to LEO, fully expended (`n`, kg; top 24). Linked to the family. A family with no published figure is absent
   constellations?: { name: string; n: number; primary_type: "group"; primary_id: string }[]; // Top constellations represented (top 24, or 40 on the Satellites category page; paginated). A ROCKET constellation has no `const-` page, so its row points at the `lv-` one instead. On `cat-debris` this is the "where the fragments came from" breakdown (breakup clouds + rocket families), counted once per object.
   child_groups?: { name: string; n: number; primary_type: "group"; primary_id: string; role: GroupType }[]; // Child groups rendered as chips, sectioned by role: a category's zones/families/classes/constellations, an organization's satellite buses, and a constellation's buses, then the rockets that launched its spacecraft (n = within-constellation count, not the child's global total). `cat-rockets` lists every family that flew, n being its launches. `cat-surface-features` lists every non-empty `ft-` type, most features first; its own member_count is the feature total (features aren't objects, so it stays out of the `cat-solar-system` tally)
   variant_refs?: Record<string, EntityRef>;  // lv-<slug> only: GCAT variant name (from the global `variants` list) → its Wikipedia ref, for variants matched to a more-specific Wikidata entity than the family. The breakdown keeps the GCAT name as its label and uses this only for the per-variant link; absent for family-level / unmatched variants.

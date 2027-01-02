@@ -2853,7 +2853,16 @@
 	"tidal_role_past": "Vergangen",
 	"group_stat_launches": "Starts",
 	"group_stat_success": "Erfolg",
-	"group_stat_failures": "{count} Fehlschläge",
+	"group_stat_failures": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} Fehlschlag",
+				"countPlural=other": "{count} Fehlschläge"
+			}
+		}
+	],
 	"group_stat_objects": "Objekte",
 	"group_stat_stars": "Sterne",
 	"group_stat_nebulae": "Nebel",

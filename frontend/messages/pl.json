@@ -2925,7 +2925,18 @@
 	"tidal_role_past": "Dawne",
 	"group_stat_launches": "Starty",
 	"group_stat_success": "Udane",
-	"group_stat_failures": "{count} nieudanych",
+	"group_stat_failures": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} nieudany",
+				"countPlural=few": "{count} nieudane",
+				"countPlural=many": "{count} nieudanych",
+				"countPlural=other": "{count} nieudanego"
+			}
+		}
+	],
 	"group_stat_objects": "Obiekty",
 	"group_stat_stars": "Gwiazdy",
 	"group_stat_nebulae": "Mgławice",

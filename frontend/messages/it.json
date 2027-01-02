@@ -2885,7 +2885,17 @@
 	"tidal_role_past": "Passato",
 	"group_stat_launches": "Lanci",
 	"group_stat_success": "Successi",
-	"group_stat_failures": "{count} fallimenti",
+	"group_stat_failures": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} fallimento",
+				"countPlural=many": "{count} fallimenti",
+				"countPlural=other": "{count} fallimenti"
+			}
+		}
+	],
 	"group_stat_objects": "Oggetti",
 	"group_stat_stars": "Stelle",
 	"group_stat_nebulae": "Nebulose",
