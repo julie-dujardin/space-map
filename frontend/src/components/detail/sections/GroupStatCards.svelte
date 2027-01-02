@@ -21,6 +21,7 @@
 		CAT_STAR_SYSTEMS,
 		CAT_PLANETARY_SYSTEMS,
 		CAT_PROBES,
+		CAT_ROCKETS,
 		CAT_SPACECRAFT,
 		CAT_RING_SYSTEMS,
 		CAT_SATELLITES,
@@ -233,6 +234,16 @@
 			share: g.member_count ? g.active_count / g.member_count : undefined,
 			dot: 'bg-emerald-400'
 		};
+	}
+
+	/** The rocket families that flew in the last two calendar years of the log. */
+	function activeRockets(g: GlobalGroupData): Stat | null {
+		const stat = active(g);
+		if (!stat || !g.last_launch_date) return stat;
+		const since = m.tooltip_group_stat_active_rockets({
+			year: String(Number(g.last_launch_date.slice(0, 4)) - 1)
+		});
+		return { ...stat, tooltip: [since, stat.tooltip].filter(Boolean).join(': ') };
 	}
 
 	function largestBody(g: GlobalGroupData): Stat | null {
@@ -623,6 +634,8 @@
 				];
 			case CAT_SPACECRAFT:
 				return [members(g, m.group_stat_objects()), year(m.group_stat_launched(), g.launch_year)];
+			case CAT_ROCKETS:
+				return [count(m.group_stat_launches(), g.launch_count), success(g), activeRockets(g)];
 			case CAT_SURFACE_FEATURES:
 				return [
 					members(g, m.group_stat_features()),

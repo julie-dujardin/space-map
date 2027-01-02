@@ -3,6 +3,7 @@ import { page } from '$app/state';
 import {
 	CATEGORY_SLUG_PREFIX,
 	CAT_DEBRIS,
+	CAT_ROCKETS,
 	CAT_SATELLITES,
 	CLASS_SLUG_PREFIX,
 	COMET_FAMILY_SLUG_PREFIX,
@@ -119,9 +120,9 @@ export function groupAnchor(slug: string): PageAnchor & { zoom: number } {
  *  category currently centers on Earth. */
 function bodyAnchor(slug: string): { id: string; zoom: number } {
 	if (slug.startsWith(CATEGORY_SLUG_PREFIX)) {
-		// The two Earth-orbiter collections frame on Earth; the rest of the tree is
+		// The Earth-orbiter collections frame on Earth; the rest of the tree is
 		// heliocentric.
-		return slug === CAT_SATELLITES || slug === CAT_DEBRIS
+		return slug === CAT_SATELLITES || slug === CAT_DEBRIS || slug === CAT_ROCKETS
 			? { id: EARTH_ID, zoom: EARTH_GROUP_ZOOM }
 			: { id: SUN_ID, zoom: SUN_GROUP_ZOOM };
 	}

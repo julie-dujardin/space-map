@@ -179,9 +179,12 @@ export interface GlobalGroupData {
 	categories?: SatelliteCategory[];
 	/** Launches per year across SATCAT members, sorted by year ascending. */
 	launch_histogram?: Record<string, number>;
+	/** Rockets and lv- only: the launches of ``launch_histogram`` that failed. */
+	failure_histogram?: Record<string, number>;
 	/** Earliest SATCAT ``launch_date`` across members (ISO date string, precision may vary). */
 	first_launch_date?: string;
-	/** Members with ``ops_status`` operational/partial/extended and no decay. */
+	/** Members with ``ops_status`` operational/partial/extended and no decay. On
+	 *  Rockets, the families that flew in the last two calendar years. */
 	active_count?: number;
 	/** Members with a SATCAT decay_date. */
 	decayed_count?: number;
@@ -451,8 +454,12 @@ export interface LocalizedGroupData {
 	manufacturers?: EntityRef[];
 	country_of_origin?: EntityRef[];
 	instance_of?: EntityRef[];
-	/** Top launch sites by member count, with localized name. */
+	/** Top launch sites by member count, or by launches on Rockets, with localized name. */
 	launch_sites?: LaunchSiteEntry[];
+	/** Rockets only: launches by the country of the rocket. */
+	launch_countries?: LaunchSiteEntry[];
+	/** Rockets only: the strongest version of each family, `n` being kg to LEO. */
+	leo_capacities?: LaunchSiteEntry[];
 	/** Top constellations represented in this group's fleet (non-constellation groups only). */
 	constellations?: ConstellationEntry[];
 	/** Category-only: the child groups this category lists (zones, families, classes, constellations). */

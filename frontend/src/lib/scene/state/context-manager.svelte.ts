@@ -26,6 +26,7 @@ import {
 	CAT_COMETS,
 	CAT_DEBRIS,
 	CAT_PROBES,
+	CAT_ROCKETS,
 	CAT_SATELLITES,
 	CLASS_SLUG_PREFIX,
 	MISSION_SLUG_PREFIX,
@@ -321,7 +322,8 @@ export class ContextManager {
 		if (slug !== this.currentGroupSlug) return;
 
 		const nextSmallBody = this.resolveSmallBodyFilter(slug, entry?.applies_to, entry?.n);
-		const nextEarthSlug = entry?.applies_to === 'earth_sat' ? slug : null;
+		const nextEarthSlug =
+			entry && (entry.applies_to === 'earth_sat' || slug === CAT_ROCKETS) ? slug : null;
 		const nextTypes = EARTH_TYPES_BY_CATEGORY[slug ?? ''] ?? null;
 		if (!smallBodyFiltersEqual(this.smallBodyFilter, nextSmallBody)) {
 			this.smallBodyFilter = nextSmallBody;

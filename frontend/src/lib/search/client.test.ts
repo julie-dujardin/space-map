@@ -287,6 +287,14 @@ describe('endpoint search', () => {
 		expect(search.mock.lastCall?.[1].filter).toBe('object.groups = "lv-fregat"');
 	});
 
+	it('lists the rocket families on the Rockets page', async () => {
+		search.mockResolvedValue({ hits: [], estimatedTotalHits: 0 });
+
+		await searchGroupMembers('cat-rockets', 0, 10, 'en');
+
+		expect(search.mock.lastCall?.[1].filter).toBe('group.type = "launch_vehicle"');
+	});
+
 	it('orders features by launches first, which only launch sites have', async () => {
 		search.mockResolvedValue({ hits: [], estimatedTotalHits: 0 });
 		await searchBodyFeatures('naif-399', 0, 10, 'en');

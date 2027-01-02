@@ -19,6 +19,7 @@ import {
 	CAT_NEBULAE,
 	CAT_PLANETS,
 	CAT_PROBES,
+	CAT_ROCKETS,
 	CAT_RING_SYSTEMS,
 	CAT_SATELLITES,
 	CAT_SATELLITE_SYSTEMS,
@@ -325,7 +326,7 @@ describe('parentCrumb: the category tree', () => {
 	});
 
 	it('climbs from the collections of craft to Spacecraft', () => {
-		for (const slug of [CAT_SATELLITES, CAT_DEBRIS, CAT_PROBES]) {
+		for (const slug of [CAT_SATELLITES, CAT_DEBRIS, CAT_PROBES, CAT_ROCKETS]) {
 			expect(parentOf(slug)?.target, slug).toMatchObject({ slug: CAT_SPACECRAFT });
 		}
 	});
@@ -355,9 +356,9 @@ describe('parentCrumb: the category tree', () => {
 	it('takes a rocket to the category its bundle names', () => {
 		const crumb = parentCrumb({ kind: 'group', slug: 'lv-saturn' }, undefined, null, {
 			applies_to: 'earth_sat',
-			parent_category: CAT_SPACECRAFT
+			parent_category: CAT_ROCKETS
 		} as never);
-		expect(crumb?.target).toMatchObject({ slug: CAT_SPACECRAFT });
+		expect(crumb?.target).toMatchObject({ slug: CAT_ROCKETS });
 	});
 
 	it('keeps a split-comet family, a kind of comet, on Comets', () => {

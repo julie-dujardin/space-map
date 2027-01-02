@@ -15,6 +15,7 @@
 		CAT_PLANETS,
 		CAT_PROBES,
 		CAT_RING_SYSTEMS,
+		CAT_ROCKETS,
 		CAT_SATELLITES,
 		CAT_SOLAR_SYSTEM,
 		CAT_STARS,
@@ -37,7 +38,7 @@
 
 	// The pages that each page links to beside its own tree. Dwarf planets join
 	// the planets to the small bodies. Moons pair with rings. The three
-	// spacecraft collections link to each other. A page outside the Solar System
+	// collections of craft link to each other, and Rockets to what they leave in orbit. A page outside the Solar System
 	// in the breadcrumb links to it here. Stars links to the remnants of stars,
 	// which have a tree of their own, and to the planetary systems of stars.
 	// Constellations links what the sky's constellations hold. Galaxies also
@@ -60,7 +61,8 @@
 		[CAT_NEBULAE]: [CAT_STARS, CAT_CONSTELLATIONS],
 		[CAT_SATELLITES]: [CAT_DEBRIS, CAT_PROBES],
 		[CAT_DEBRIS]: [CAT_SATELLITES, CAT_PROBES],
-		[CAT_PROBES]: [CAT_SATELLITES, CAT_DEBRIS]
+		[CAT_PROBES]: [CAT_SATELLITES, CAT_DEBRIS],
+		[CAT_ROCKETS]: [CAT_SATELLITES, CAT_DEBRIS]
 	};
 	let siblings = $derived(SIBLINGS[slug] ?? []);
 

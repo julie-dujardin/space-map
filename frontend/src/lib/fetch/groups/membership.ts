@@ -7,6 +7,7 @@
 import { versionedUrl } from '#lib/fetch/data-base.ts';
 import { fetchWithTimeout } from '#lib/fetch/fetch-timeout.ts';
 import { memoizedGzJson } from '#lib/fetch/gz.ts';
+import { CAT_ROCKETS, LAUNCH_VEHICLE_SLUG_PREFIX } from '#lib/fetch/groups/registry.ts';
 import { fetchMetadata } from '#lib/fetch/metadata.ts';
 
 export type EarthMembership = Record<string, string[]>;
@@ -27,8 +28,13 @@ export const fetchEarthMembership = memoizedGzJson<EarthMembership>(
 	}
 );
 
-/** Resolve a slug to the set of member object ids (empty set if unknown). */
+/** Resolve a slug to the set of member object ids (empty set if unknown). The
+ *  Rockets page has the spent stages of every rocket. */
 export async function fetchEarthGroupMembers(slug: string): Promise<Set<string>> {
 	const m = await fetchEarthMembership();
+	if (slug === CAT_ROCKETS) {
+		const rockets = Object.keys(m).filter((s) => s.startsWith(LAUNCH_VEHICLE_SLUG_PREFIX));
+		return new Set(rockets.flatMap((s) => m[s]));
+	}
 	return new Set(m[slug] ?? []);
 }

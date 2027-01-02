@@ -3,14 +3,17 @@
 	import { formatNumber } from '#lib/format/quantities.ts';
 	import BinnedBars from '#lib/charts/BinnedBars.svelte';
 	import OverlayLine from '#lib/charts/OverlayLine.svelte';
+	import Bars from '#lib/charts/Bars.svelte';
 
 	type Kind = 'launch' | 'discovery' | 'asteroid' | 'naming';
 	interface Props {
 		histogram: Record<string, number>;
+		/** The launches of `histogram` that failed. */
+		failures?: Record<string, number>;
 		kind: Kind;
 		height?: number;
 	}
-	let { histogram, kind, height = 110 }: Props = $props();
+	let { histogram, failures, kind, height = 110 }: Props = $props();
 
 	function tooltipCount(n: number): string {
 		if (kind === 'discovery') return m.tooltip_discoveries_count({ count: n });
@@ -51,20 +54,24 @@
 			year: number;
 			yearEnd: number;
 			count: number;
+			failed: number;
 			cumulative: number;
 			binSize: number;
 		}[] = [];
 		for (let binStart = binStartFloor; binStart <= end; binStart += binSize) {
 			const binEnd = binStart + binSize - 1;
 			let count = 0;
+			let failed = 0;
 			for (let y = binStart; y <= binEnd; y++) {
 				count += histogram[String(y)] ?? 0;
+				failed += failures?.[String(y)] ?? 0;
 			}
 			running += count;
 			out.push({
 				year: binStart,
 				yearEnd: Math.min(binEnd, end),
 				count,
+				failed,
 				cumulative: running,
 				binSize
 			});
@@ -99,6 +106,12 @@
 				<span class="bg-foreground inline-block size-2 rounded-[1px] opacity-70"></span>
 				{binSize === 1 ? m.legend_per_year() : m.legend_per_n_years({ n: binSize })}
 			</span>
+			{#if failures}
+				<span class="flex items-center gap-1">
+					<span class="bg-rose-500 inline-block size-2 rounded-[1px]"></span>
+					{m.legend_failed()}
+				</span>
+			{/if}
 			<span class="flex items-center gap-1">
 				<span class="bg-sky-400 inline-block h-px w-2.5"></span>
 				{m.legend_cumulative()}
@@ -106,6 +119,9 @@
 		</div>
 		<BinnedBars data={series} x="year" ariaLabel={ariaLabel()} {ticks} format={formatYear} {height}>
 			{#snippet overlay()}
+				{#if failures}
+					<Bars field="failed" fill="var(--color-rose-500)" />
+				{/if}
 				<OverlayLine yAccessor={(d) => Number(d.cumulative)} />
 			{/snippet}
 			{#snippet tooltip(d)}
@@ -115,6 +131,11 @@
 				<div class="text-muted-foreground tabular-nums">
 					{tooltipCount(d.count as number)}
 				</div>
+				{#if d.failed}
+					<div class="text-muted-foreground tabular-nums">
+						{m.group_stat_failures({ count: d.failed as number })}
+					</div>
+				{/if}
 				<div class="text-muted-foreground tabular-nums">
 					{formatNumber(d.cumulative as number)}
 					{m.legend_cumulative()}

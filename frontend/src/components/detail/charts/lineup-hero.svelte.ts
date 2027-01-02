@@ -415,11 +415,9 @@ export class LineupHero {
 		$effect(() => {
 			const group = d.launchVehicle();
 			const picked = d.craftRockets();
-			const rockets = picked
-				? ROCKETS.filter((r) => picked.includes(r.slug))
-				: group
-					? rocketsOf(group)
-					: null;
+			let rockets = group ? rocketsOf(group) : null;
+			if (d.cat().rockets) rockets = ROCKETS;
+			if (picked) rockets = ROCKETS.filter((r) => picked.includes(r.slug));
 			this.#rockets = [];
 			if (!rockets) return;
 			let stale = false;

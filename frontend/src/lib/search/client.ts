@@ -14,6 +14,7 @@ import {
 	CAT_NEBULAE,
 	CAT_PLANETARY_SYSTEMS,
 	CAT_PLANETS,
+	CAT_ROCKETS,
 	CAT_SOLAR_SYSTEM,
 	CAT_STAR_SYSTEMS,
 	CAT_STARS,
@@ -502,6 +503,7 @@ async function searchMemberPage(
 const CATEGORY_MEMBER_FILTER: Record<string, string> = {
 	'cat-asteroids': 'object.type = "asteroid"',
 	'cat-comets': 'object.type = "comet"',
+	[CAT_ROCKETS]: 'group.type = "launch_vehicle"',
 	'cat-spacecraft': 'object.groups IN ["cat-satellites", "cat-probes"]',
 	[CAT_SOLAR_SYSTEM]: `kind = "object" AND ${NOT_EXTRASOLAR}`
 };

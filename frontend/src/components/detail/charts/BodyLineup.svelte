@@ -409,6 +409,9 @@
 	// A craft fills its box to the edge, so a paginated row must keep clear of the
 	// page chevrons; spheres taper away from them on their own.
 	const CHEVRON_PAD = 26;
+	// What stands on the floor of a paginated row must keep clear of its dots too.
+	const DOTS_PAD = 24;
+	let standing = $derived(align === 'bottom' && pageCount > 1 ? Math.max(floor, DOTS_PAD) : floor);
 	// In a row that steps bodies rather than boxing them, a name with less room
 	// than this goes unnamed rather than overlapping its neighbour's.
 	const LABEL_MIN_WIDTH = 44;
@@ -422,7 +425,7 @@
 		const n = ordered.length;
 		// Largest fits the height with equal top/bottom padding, unless the caller
 		// holds the row to a scale of its own; true-linear from there.
-		const heightK = pxPerKm ?? fullScale(raw[0], height - (floor - VPAD));
+		const heightK = pxPerKm ?? fullScale(raw[0], height - (standing - VPAD));
 		// Overlapping discs still read as discs, so spheres take the height and
 		// crowd. A craft's mesh is its own silhouette — two of them overlapping
 		// read as one machine — so the row must fit them side by side as well,
@@ -451,7 +454,7 @@
 		const step = n > 1 ? (spanWidth - prs[0] - prs[n - 1]) / (n - 1) : 0;
 		const boxRun = slots.reduce((a, slot) => a + slot, 0) + (n - 1) * BOX_GAP;
 		let boxX = sidePad + padStart + (boxRun0 - boxRun) / 2;
-		const baseline = height - floor;
+		const baseline = height - standing;
 		const laid: LaidOut[] = ordered.map((p, i) => {
 			const pr = prs[i];
 			let cx: number;
@@ -518,7 +521,7 @@
 						: width - shown + pr;
 			// On the floor with the row when it fits there; a limb larger than
 			// the row stays on the middle line, where its edge still shows.
-			const cy = align === 'bottom' ? Math.max(height / 2, height - floor - pr) : height / 2;
+			const cy = align === 'bottom' ? Math.max(height / 2, height - standing - pr) : height / 2;
 			return { ...b, pr, cx, cy, colLeft: 0, colWidth: 0, labelWidth: 0 };
 		});
 	});
@@ -1316,7 +1319,7 @@
 			fit = { mark, low: Number.isFinite(low) ? (low - obj.position.y) / p.pr : -1 };
 			floorFit.set(p.id, fit);
 		}
-		return floor - (obj.position.y + fit.low * p.pr);
+		return standing - (obj.position.y + fit.low * p.pr);
 	}
 
 	/** The lowest point `obj` draws, in row pixels. Relief is added in the

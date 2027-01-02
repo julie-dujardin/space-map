@@ -8,12 +8,17 @@
 	import type { AppState } from '#lib/state/app-state.svelte.ts';
 	import type { FocusObject } from '#lib/state/focusable.ts';
 	import { formatIsoDate, yearLabel } from '#lib/format/date.ts';
-	import { formatNumber } from '#lib/format/quantities.ts';
+	import { formatNumber, formatUnit } from '#lib/format/quantities.ts';
 	import { focusClick, focusHref, groupClick, groupHref } from '#lib/state/focus-link.ts';
 	import { fetchEarthMembership } from '#lib/fetch/groups/membership.ts';
 	import { featureTypeDescription } from '#lib/format/feature-type.ts';
 	import { namingOriginLabel } from '#lib/format/naming-origin.ts';
-	import { CAT_DEBRIS, CAT_SPACECRAFT, featureTypeCode } from '#lib/fetch/groups/registry.ts';
+	import {
+		CAT_DEBRIS,
+		CAT_ROCKETS,
+		CAT_SPACECRAFT,
+		featureTypeCode
+	} from '#lib/fetch/groups/registry.ts';
 	import { SAT_ORBIT_ZONES, CLASS_SLUG_PREFIX, orbitClassLabel } from '#lib/charts/orbit-zones.ts';
 	import SeeAllLink from '../members/SeeAllLink.svelte';
 	import Section from './kit/Section.svelte';
@@ -94,10 +99,32 @@
 	let constellations = $derived(localized?.constellations ?? []);
 	// Debris comes from breakups and spent rockets as well as from fleets.
 	let debrisSources = $derived(global?.slug === CAT_DEBRIS || global?.slug === CAT_SPACECRAFT);
-	// The buses this group's members fly, and the rockets that launched them.
+	let isRockets = $derived(global?.slug === CAT_ROCKETS);
+	// The buses this group's members fly, and the rockets that launched them. The
+	// Rockets page ranks its own in a chart.
 	let craftChildGroups = $derived(
-		(localized?.child_groups ?? []).filter((c) => c.role === 'bus' || c.role === 'launch_vehicle')
+		(isRockets ? [] : (localized?.child_groups ?? [])).filter(
+			(c) => c.role === 'bus' || c.role === 'launch_vehicle'
+		)
 	);
+
+	let rocketCharts = $derived([
+		{
+			title: m.group_most_launched(),
+			unit: m.group_variants_launches(),
+			entries: localized?.child_groups ?? []
+		},
+		{
+			title: m.group_leo_payload(),
+			unit: formatUnit('kilogram'),
+			entries: localized?.leo_capacities ?? []
+		},
+		{
+			title: m.group_launches_by_country(),
+			unit: m.group_variants_launches(),
+			entries: localized?.launch_countries ?? []
+		}
+	]);
 
 	// Hide the top-launch-sites and orbit-class breakdowns when constellations
 	// are shown — each constellation already surfaces its own, so they're redundant.
@@ -237,7 +264,11 @@
 		<h3 class="text-sm font-medium">{m.group_launch_activity()}</h3>
 		<div class="border-border/60 border-t"></div>
 		<div class="pt-1">
-			<YearHistogramChart histogram={launchHistogram} kind="launch" />
+			<YearHistogramChart
+				histogram={launchHistogram}
+				failures={global?.failure_histogram}
+				kind="launch"
+			/>
 		</div>
 	</div>
 {/if}
@@ -360,7 +391,10 @@
 {/if}
 
 {#if craftChildGroups.length}
-	<ChildGroups childGroups={craftChildGroups} />
+	<ChildGroups
+		childGroups={craftChildGroups}
+		seeAll={global?.slug === CAT_SPACECRAFT ? CAT_ROCKETS : undefined}
+	/>
 {/if}
 
 {#if orbitClassRefs.length > 0 && constellations.length === 0}
@@ -397,11 +431,21 @@
 	{/if}
 {/snippet}
 
+{#if isRockets}
+	{#each rocketCharts as chart (chart.title)}
+		<PagedBarList entries={chart.entries} title={chart.title} unit={chart.unit}>
+			{#snippet label(e)}
+				{@render groupOrWikipediaLabel(e)}
+			{/snippet}
+		</PagedBarList>
+	{/each}
+{/if}
+
 {#if showLaunchSites}
 	<PagedBarList
 		entries={launchSites}
 		title={m.group_top_launch_sites()}
-		unit={m.satellites_label()}
+		unit={isRockets ? m.group_variants_launches() : m.satellites_label()}
 	>
 		{#snippet label(site)}
 			{@render groupOrWikipediaLabel(site)}

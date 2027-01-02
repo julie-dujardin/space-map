@@ -408,6 +408,7 @@
 	"category_name_debris": "حطام فضائي",
 	"category_name_probes": "مسبارات فضائية",
 	"category_name_spacecraft": "المركبات الفضائية",
+	"category_name_rockets": "صواريخ",
 	"category_name_surface_features": "التضاريس السطحية",
 	"category_name_structure_activity": "البنية والنشاط",
 	"category_name_atmospheres": "الأغلفة الجوية",
@@ -536,6 +537,9 @@
 	"group_top_debris_sources": "أكبر مصادر الحطام",
 	"group_earth_orbit_map": "خريطة مدارات الأرض",
 	"group_top_launch_sites": "أبرز مواقع الإطلاق",
+	"group_most_launched": "الأكثر إطلاقًا",
+	"group_leo_payload": "الحمولة إلى المدار الأرضي المنخفض",
+	"group_launches_by_country": "الإطلاقات حسب الدولة",
 	"satellites_label": "أقمار صناعية",
 	"legend_per_year": "سنويًا",
 	"legend_per_n_years": [
@@ -553,6 +557,7 @@
 		}
 	],
 	"legend_cumulative": "تراكميًا",
+	"legend_failed": "فاشلة",
 	"tooltip_launches_count": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -711,6 +716,7 @@
 	],
 	"group_stat_named": "المُسمّاة",
 	"group_stat_active": "نشط",
+	"tooltip_group_stat_active_rockets": "أُطلقت منذ {year}",
 	"group_stat_first_launch": "أول إطلاق",
 	"group_type_feature_type": "نوع التضاريس",
 	"group_type_plural_feature_type": "أنواع التضاريس",
@@ -2964,7 +2970,7 @@
 	"credits_see_all": "عرض الاعتمادات الكاملة",
 	"credits_other_bodies": "أجرام أخرى",
 	"credits_images_individual_note": "راجع كل صورة على حدة للاطلاع على الاعتمادات والترخيص",
-	"group_type_plural_launch_vehicle": "مركبات إطلاق",
+	"group_type_plural_launch_vehicle": "صواريخ",
 	"pagination_go_to_page": "الانتقال إلى الصفحة ‎{n}‎",
 	"group_moons_per_planet": "الأقمار لكل كوكب",
 	"group_targets_title": "الأهداف",
@@ -3942,6 +3948,7 @@
 	"group_name_lv-long-march": "لونغ مارش (عائلة صواريخ)",
 	"group_name_lv-lvm3": "انطلاق القمر الصناعي مارك الثالث",
 	"group_name_lv-molniya-rocket": "مولنيا",
+	"group_name_lv-n1": "إن_1",
 	"group_name_lv-naro": "نارو-1",
 	"group_name_lv-new-glenn": "نيو غلين",
 	"group_name_lv-nuri": "نوري (صاروخ)",
@@ -3954,6 +3961,7 @@
 	"group_name_lv-shavit": "شافيت",
 	"group_name_lv-simorgh": "سيمرغ",
 	"group_name_lv-sls": "نظام إقلاع للفضاء",
+	"group_name_lv-soyuz-5": "سايوز-5_(صاروخ)",
 	"group_name_lv-soyuz-rocket": "سويوز",
 	"group_name_lv-space-shuttle": "مكوك فضاء",
 	"group_name_lv-starship": "مركبة ستارشيب",

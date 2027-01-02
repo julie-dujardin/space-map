@@ -19,6 +19,7 @@ import {
 	CAT_SATELLITES,
 	CAT_DEBRIS,
 	CAT_PROBES,
+	CAT_ROCKETS,
 	CAT_SPACECRAFT,
 	CAT_STRUCTURE_ACTIVITY,
 	CAT_SURFACE_FEATURES,
@@ -47,6 +48,8 @@ export interface CategoryConfig {
 	/** Spacecraft: the page samples Satellites, Space Debris and Probes, and
 	 *  draws every craft and rocket in one lineup. */
 	spacecraft: boolean;
+	/** Rockets: one lineup of every rocket that has a model. */
+	rockets: boolean;
 	moons: boolean;
 	dwarfPlanets: boolean;
 	solarSystem: boolean;
@@ -95,6 +98,7 @@ const NONE: CategoryConfig = {
 	planets: false,
 	plots: [],
 	spacecraft: false,
+	rockets: false,
 	moons: false,
 	dwarfPlanets: false,
 	solarSystem: false,
@@ -141,6 +145,7 @@ const BY_SLUG: Record<string, Partial<CategoryConfig>> = {
 	[CAT_DEBRIS]: { crossRefs: true },
 	[CAT_PROBES]: { crossRefs: true },
 	[CAT_SPACECRAFT]: { spacecraft: true },
+	[CAT_ROCKETS]: { rockets: true, crossRefs: true },
 	[CAT_SURFACE_FEATURES]: { crossRefs: true },
 	[CAT_STRUCTURE_ACTIVITY]: { crossRefs: true },
 	// Every member is listed in the overview with its own drawing, so the tab
