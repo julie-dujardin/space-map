@@ -264,6 +264,15 @@ class TestServed:
         assert "patches" not in served.heights.info
         assert {path.parts[-3] for path in root.rglob("*.webp")} == {str(BASE)}
 
+    def test_goes_out_after_a_new_pyramid_of_the_colours(self, served):
+        _install(served, "a")
+        info = served.info
+        del info["patches"]
+        served.descriptor.write_text(json.dumps(info))
+        served.keep([])
+        assert not served.heights.names
+        assert not served.heights._kept("a").exists()
+
     def test_a_new_height_pyramid_needs_the_site_again(self, served):
         _install(served, "a")
         info = served.heights.info

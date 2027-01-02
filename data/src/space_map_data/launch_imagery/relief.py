@@ -92,6 +92,11 @@ class Heights:
         """What decides the heights of a patch beside its site."""
         return [RECIPE, patches.HEIGHT_RECIPE, self.info["version"]]
 
+    @property
+    def names(self) -> list[str]:
+        """The sites whose patch is served."""
+        return [p["id"] for p in _own(self.info)] if self.descriptor.exists() else []
+
     def version(self, name: str) -> str | None:
         """The version of the site ``name`` whose patch is served."""
         return next((p["build"] for p in _own(self.info) if p["id"] == name), None)

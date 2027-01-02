@@ -176,7 +176,9 @@ class Served:
         install left."""
         self._settle()
         wanted = {name for site in sites for name in site.ids}
-        if gone := [p["id"] for p in self._patches() if p["id"] not in wanted]:
+        # A new pyramid of the colours lists no patch, that of the heights still does.
+        there = {*(patch["id"] for patch in self._patches()), *self.heights.names}
+        if gone := sorted(there - wanted):
             self._replace(gone, [], None)
         # A new pyramid lists no patch, but the meshes are not in it.
         for folder in self.structures.glob("*"):
