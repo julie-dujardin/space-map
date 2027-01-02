@@ -214,6 +214,7 @@ class SiteBuilder:
             }
         self.store.folder.mkdir(parents=True, exist_ok=True)
         for quarter in QUARTERS:
+            self.sources.check_grid()
             self._ground(quarter)
         if self.standing:
             straighten(self.standing)

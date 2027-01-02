@@ -7,11 +7,12 @@ has a host of its own: one more is an entry in ``PHOTOS`` and one in ``CLOUDS``.
 
 import json
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from functools import partial
 
 import httpx
+from pyproj.transformer import TransformerGroup
 from rasterio.warp import transform_bounds
 
 from space_map_data.download.downloader import DownloadError
@@ -468,6 +469,19 @@ def _nci(folder: str, client: httpx.Client, _bounds: Bounds) -> Iterator[str]:
         yield f"{act.THREDDS}/fileServer/{folder}/{name}"
 
 
+def check_grid(names: Iterable[str | None]) -> None:
+    """Refuse the photos and clouds ``names`` whose projection needs a grid that PROJ
+    lacks here: it then takes another way, some metres off, and says nothing."""
+    products = (PHOTOS.get(name or "") or CLOUDS.get(name or "") for name in names)
+    if not any(product and product.crs == _BRITISH for product in products):
+        return
+    if not TransformerGroup("EPSG:4326", _BRITISH).best_available:
+        raise DownloadError(
+            f"PROJ lacks the grid of {_BRITISH}: run `uv run pyproj sync "
+            "--file uk_os_OSTN15_NTv2_OSGBtoETRS`"
+        )
+
+
 def _by_hand(_client: httpx.Client, _bounds: Bounds) -> Iterator[str]:
     """None: a captcha guards the files, or GDAL cannot read them."""
     raise DownloadError("a site has to say which files a person saved")
@@ -612,6 +626,8 @@ PHOTOS = {
             ),
             side=100 * step,
             step=step,
+            # Those of 0.4 m do not say it.
+            black=True,
             cut=True,
         )
         for name, step in zip(LANTMATERIET, (25, 50), strict=True)

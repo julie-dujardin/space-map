@@ -87,7 +87,7 @@ class TestDownload:
 
         def reader(_photo, _client, ground):
             looked.append(ground)
-            return lambda _tile: ([], [])
+            return lambda _tile: (np.ones((4, 1, 1)), [])
 
         monkeypatch.setattr(sources.aerial, "reader", reader)
         monkeypatch.setattr(sources, "write_block", lambda *_: None)
@@ -103,11 +103,14 @@ class TestDownload:
 
         def saved(photo, folder):
             looked.append(folder)
-            return lambda _tile: ([], [])
+            return lambda _tile: (np.ones((4, 1, 1)), [])
 
         monkeypatch.setattr(sources.aerial, "saved", saved)
         monkeypatch.setattr(sources, "write_block", lambda *_: None)
-        files.download(None, force=False)  # ty: ignore[invalid-argument-type]
+        files.download(
+            None,  # ty: ignore[invalid-argument-type] (nothing is fetched)
+            force=False,
+        )
         assert looked == [files._folder / "TH-DOP20-2024"]
         assert (
             files._folder / "TH-DOP20-2024-16"

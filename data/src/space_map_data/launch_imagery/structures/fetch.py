@@ -90,6 +90,19 @@ def fetched(
     it, end excluded. The host has ``wait`` seconds to answer."""
     if _INSIDE in url:
         return _member(client, url)
+    content = _answer(client, url, span, wait).content
+    # Datafordeleren has the key in the links of some answers.
+    login = _login(url)
+    return content.replace(login.value, b"") if isinstance(login, _Key) else content
+
+
+def _answer(
+    client: httpx.Client,
+    url: str,
+    span: tuple[int, int] | None,
+    wait: float,
+) -> httpx.Response:
+    """That of `fetched`, after as many attempts as it takes."""
     headers = {"Range": f"bytes={span[0]}-{span[1] - 1}"} if span else {}
     login = _login(url)
     key = login.value if isinstance(login, _Key) else b""
@@ -117,8 +130,7 @@ def fetched(
                 response.raise_for_status()
                 if span and len(response.content) != span[1] - span[0]:
                     raise DownloadError(f"{url} did not send only {span}")
-                # Datafordeleren has the key in the links of some answers.
-                return response.content.replace(key, b"") if key else response.content
+                return response
             reason, pause = f"HTTP {response.status_code}", min(rest, _LONGEST)
     raise DownloadError(f"{url} did not answer: {reason}")
 
@@ -172,12 +184,8 @@ class _Remote(io.RawIOBase):
     def __init__(self, client: httpx.Client, url: str, part: int) -> None:
         self._client, self._url, self._part = client, url, part
         # Hesse refuses HEAD.
-        first = {"Range": "bytes=0-0", "Accept-Encoding": "identity"}
-        with client.stream(
-            "GET", url, headers=first, timeout=60, auth=_login(url)
-        ) as response:
-            response.raise_for_status()
-            size = response.headers["Content-Range"].rpartition("/")[2]
+        response = _answer(client, url, (0, 1), 60)
+        size = response.headers["Content-Range"].rpartition("/")[2]
         self._size, self._at = int(size), 0
 
     def readable(self) -> bool:

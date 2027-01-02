@@ -324,7 +324,7 @@ class Photo:
     organisation: str
     license: str
     attribution: str
-    # The names of its files where its host has a captcha: a person saves them.
+    # The names of its files where no code can fetch or read them: a person saves them.
     saved: tuple[str, ...] = ()
 
     @property

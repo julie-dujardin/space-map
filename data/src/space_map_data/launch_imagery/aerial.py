@@ -312,6 +312,8 @@ def saved(photo: Photo, folder: Path) -> Callable[[Box], Block]:
     if missing := [str(path) for path in paths.values() if not path.exists()]:
         raise DownloadError(f"only a person can save {', '.join(missing)}")
     product = PHOTOS[photo.collection]
+    if odd := [name for name in photo.saved if not re.fullmatch(product.name, name)]:
+        raise ValueError(f"no square in the names {', '.join(odd)}")
 
     def files(tile: Box) -> Iterator[Path]:
         return (paths[name] for name in product.over([*paths], tile))
@@ -718,12 +720,15 @@ def _cut(client: httpx.Client, link: str, photo: Photo, tile: Box) -> io.BytesIO
         )
         window = window.round_offsets().round_lengths()
         window = window.crop(source.height, source.width)
+        product, nodata = PHOTOS[photo.collection], source.nodata
+        if product.white or product.black:
+            nodata = 0 if product.black else None
         content = _tiff(
             source.read(window=window),
             source.colorinterp,
             crs=source.crs,
             transform=source.window_transform(window),
-            nodata=None if PHOTOS[photo.collection].white else source.nodata,
+            nodata=nodata,
         )
     return io.BytesIO(content)
 

@@ -6,7 +6,7 @@ On disk, under ``sources/textures/launch-sites/<site>/``::
         int16 reflectance * 10 000 on those tiles of level 11, with the name
         of the cap before them where they are on one
     <collection>-<year>/
-        the files of a photo that a person saves, as its host has a captcha
+        the files of a photo that a person saves
     <scene>/BAND<number>.tif, item.json
         the ground of the site in the bands of a scene of `wpm`, and what INPE says
     <collection>/counts.tif
@@ -63,6 +63,7 @@ from .sites import (
     PhotoBlocks,
     Plan,
 )
+from .squares import check_grid
 from .structures.files import StructureFiles
 
 log = logging.getLogger(__name__)
@@ -146,6 +147,7 @@ class Sources:
 
     def download(self, client: httpx.Client, *, force: bool) -> None:
         """Fetch what is missing, or everything."""
+        self.check_grid()
         self._download_sentinel(
             client,
             # Those of a host come with it.
@@ -157,6 +159,11 @@ class Sources:
             self.structures.download(client, self.surveyed, force=force)
             for photo in self._other_photos:
                 photo._download_photo(client, self._blocks_of(photo), force=force)
+
+    def check_grid(self) -> None:
+        photo, structures = self.site.photo, self.site.structures
+        clouds = (structures.lidar, structures.older_lidar) if structures else ()
+        check_grid([photo.collection if photo else None, *clouds])
 
     @property
     def _mosaics(self) -> list[tuple[str, tuple[str, ...]]]:
@@ -465,14 +472,23 @@ class Sources:
         else:
             read = aerial.reader(photo, client, ground)
 
-        def fetch(block: tuple[int, int]) -> None:
+        def fetch(block: tuple[int, int]) -> bool:
             tile = ground.of_tiles(BLOCK_LEVEL, *block, *block)
-            kinds = self.photo_levels.items()
-            for (kind, level), bands in zip(kinds, read(tile), strict=True):
+            kinds, found = self.photo_levels.items(), read(tile)
+            for (kind, level), bands in zip(kinds, found, strict=True):
                 write_block(self._block_path(kind, *block), bands, tile.at(level))
+            return bool(found[0][3].any())
 
         with ThreadPoolExecutor(aerial.WORKERS) as pool:
-            list(pool.map(fetch, todo))
+            shown = list(pool.map(fetch, todo))
+        if len(todo) == len(blocks) and not any(shown):
+            # A web map answers for a year that it lacks too.
+            for block in todo:
+                for kind in self.photo_levels:
+                    self._block_path(kind, *block).unlink()
+            raise DownloadError(
+                f"{photo.collection} of {photo.year} has nothing at {self.site.slug}"
+            )
 
 
 def moved(image: np.ndarray, east: float, south: float, how: int) -> np.ndarray:
