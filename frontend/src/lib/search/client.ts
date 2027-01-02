@@ -19,6 +19,7 @@ import {
 	CAT_STARS,
 	CLASS_SLUG_PREFIX,
 	FEATURE_TYPE_SLUG_PREFIX,
+	LAUNCH_VEHICLE_SLUG_PREFIX,
 	featureTypeCode,
 	isFamilySlug
 } from '#lib/fetch/groups/registry.ts';
@@ -540,6 +541,9 @@ export async function searchGroupMembers(
 		}
 		return searchMemberPage(`feature.type = "${code}"`, offset, limit, locale, FEATURE_SORT);
 	}
+	// A rocket page lists what the rocket launched; `object.groups` holds its stages.
+	if (slug.startsWith(LAUNCH_VEHICLE_SLUG_PREFIX))
+		return searchMemberPage(`object.launch_vehicle = ${quote(slug)}`, offset, limit, locale);
 	// Earth-sat zones (class-*) also surface the constellations that call them
 	// home, interleaved with sats by the shared sitelinks_count sort. (Small-body
 	// classes share the prefix but no group points at them, so the OR is inert.)
@@ -657,6 +661,8 @@ export const ARRAY_FACETS = {
 	type: { attr: 'classes', token: 'type', faceted: true },
 	/** Group slugs: orbit class, constellation, country, family, category, … */
 	groups: { attr: 'object.groups', token: 'groups', faceted: true },
+	/** The rocket family that launched a spacecraft, by group slug. */
+	launchVehicle: { attr: 'object.launch_vehicle', token: 'lv', faceted: true },
 	/** The body a moon orbits. */
 	moonHost: { attr: 'object.moon_host', token: 'mhost', faceted: true },
 	/** planetary | minor_planet */

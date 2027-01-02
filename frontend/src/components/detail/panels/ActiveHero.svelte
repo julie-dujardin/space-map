@@ -130,6 +130,7 @@
 			perPage={lineup.hero.perPage}
 			bandRatio={lineup.hero.bandRatio}
 			compare={lineup.hero.compare ?? true}
+			align={lineup.hero.align}
 		/>
 	{/if}
 {/snippet}

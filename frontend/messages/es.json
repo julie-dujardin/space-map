@@ -966,6 +966,7 @@
 	"tab_images": "Fotos",
 	"tab_members": "Miembros",
 	"members_notable": "Miembros destacados",
+	"payloads_notable": "Cargas útiles destacadas",
 	"members_see_all": "Ver todos",
 	"gallery_see_all": "Ver todas",
 	"gallery_all": "Todas las galerías",
@@ -2662,6 +2663,14 @@
 	"model_name_apollo_lm_descent_stage": "LM Apolo, etapa de descenso",
 	"model_name_apollo_lunar_module": "LM Apolo",
 	"model_name_lunokhod": "Lunojod 1 / Lunojod 2",
+	"model_name_falcon_9_crew_dragon": "Falcon 9 con Crew Dragon",
+	"model_name_falcon_9_landed_booster": "Primera etapa del Falcon 9 aterrizada",
+	"model_name_saturn_v_skylab": "Saturno V (Skylab)",
+	"model_name_saturn_ib_apollo_5": "Saturno IB (Apolo 5)",
+	"model_name_saturn_ib_as_203": "Saturno IB (AS-203)",
+	"model_name_saturn_i_block_1": "Saturno I Block I",
+	"model_name_saturn_i_block_2": "Saturno I Block II",
+	"model_name_saturn_i_apollo": "Saturno I Block II (Apolo)",
 	"compare_object_count": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

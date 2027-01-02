@@ -1095,6 +1095,7 @@
 	"tab_images": "Images",
 	"tab_members": "Membres",
 	"members_notable": "Membres notables",
+	"payloads_notable": "Charges utiles notables",
 	"members_see_all": "Tout voir",
 	"gallery_see_all": "Tout voir",
 	"gallery_all": "Toutes les galeries",
@@ -2840,6 +2841,8 @@
 	"model_name_salyut_7": "Saliout 6 / Saliout 7",
 	"model_name_apollo_lm_descent_stage": "LM Apollo, étage de descente",
 	"model_name_apollo_lunar_module": "LM Apollo",
+	"model_name_falcon_9_crew_dragon": "Falcon 9 avec Crew Dragon",
+	"model_name_falcon_9_landed_booster": "Premier étage de Falcon 9 posé",
 	"compare_object_count": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

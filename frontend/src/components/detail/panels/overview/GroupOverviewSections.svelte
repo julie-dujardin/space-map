@@ -90,11 +90,14 @@
 	// Surface Features only: its type chips group by landform family.
 	let featureFamilies = $derived(groupDetail?.global?.feature_families);
 	let visibleChildGroups = $derived.by(() => {
-		// Bus chips live in GroupProperties; zones live in the orbit map;
+		// Bus and rocket chips live in GroupProperties; zones live in the orbit map;
 		// constellations fold into the top-constellations bar chart when present.
 		const hasConstellationBars = (groupDetail?.localized?.constellations?.length ?? 0) > 0;
 		const cg = (groupDetail?.localized?.child_groups ?? []).filter(
-			(c) => c.role !== 'bus' && !(hasConstellationBars && c.role === 'constellation')
+			(c) =>
+				c.role !== 'bus' &&
+				c.role !== 'launch_vehicle' &&
+				!(hasConstellationBars && c.role === 'constellation')
 		);
 		if (!categoryPlot) return cg;
 		const onScatter = scatterZoneSlugs(categoryPlot);

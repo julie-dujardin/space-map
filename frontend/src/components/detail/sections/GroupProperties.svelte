@@ -94,8 +94,10 @@
 	let constellations = $derived(localized?.constellations ?? []);
 	// Debris comes from breakups and spent rockets as well as from fleets.
 	let debrisSources = $derived(global?.slug === CAT_DEBRIS || global?.slug === CAT_SPACECRAFT);
-	// Satellite buses flown by this group's members (constellations + manufacturers).
-	let busChildGroups = $derived((localized?.child_groups ?? []).filter((c) => c.role === 'bus'));
+	// The buses this group's members fly, and the rockets that launched them.
+	let craftChildGroups = $derived(
+		(localized?.child_groups ?? []).filter((c) => c.role === 'bus' || c.role === 'launch_vehicle')
+	);
 
 	// Hide the top-launch-sites and orbit-class breakdowns when constellations
 	// are shown — each constellation already surfaces its own, so they're redundant.
@@ -357,8 +359,8 @@
 	</Section>
 {/if}
 
-{#if busChildGroups.length}
-	<ChildGroups childGroups={busChildGroups} />
+{#if craftChildGroups.length}
+	<ChildGroups childGroups={craftChildGroups} />
 {/if}
 
 {#if orbitClassRefs.length > 0 && constellations.length === 0}

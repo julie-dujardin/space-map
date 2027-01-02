@@ -45,6 +45,10 @@ export type GroupCategory =
  *  ``data/constants/earth_sats/constellations.py``. */
 export const CONSTELLATION_SLUG_PREFIX = 'const-';
 
+/** Mirrors ``LAUNCH_VEHICLE_SLUG_PREFIX`` in
+ *  ``data/constants/earth_sats/launch_vehicles.py``. */
+export const LAUNCH_VEHICLE_SLUG_PREFIX = 'lv-';
+
 /** Mirrors ``CLASS_SLUG_PREFIX`` in ``data/export/groups/registry.py``. */
 export const CLASS_SLUG_PREFIX = 'class-';
 

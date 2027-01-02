@@ -10,6 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	CAT_ASTEROIDS,
 	CAT_DEBRIS,
+	CAT_PROBES,
+	CAT_SPACECRAFT,
 	CAT_MOONS,
 	CAT_PLANETS,
 	CAT_SATELLITES,
@@ -32,7 +34,7 @@ function detail(memberCount: number, children: string[] = [], name?: string): Gr
 			child_groups: children.map((slug) => ({
 				name: slug,
 				primary_id: slug,
-				role: 'category',
+				role: slug.startsWith('lv-') ? 'launch_vehicle' : 'category',
 				n: 1
 			}))
 		} as GroupDetailData['localized']
@@ -223,6 +225,17 @@ describe('randomTarget: the root slots', () => {
 		draws(SATELLITES, 0.5);
 		await randomTarget();
 		expect(lastQuery?.slug).toBe(CAT_SATELLITES);
+	});
+
+	it('goes down from Spacecraft into a category, not into a rocket', async () => {
+		const root = groups[CAT_SOLAR_SYSTEM];
+		groups[CAT_SOLAR_SYSTEM] = detail(1, [CAT_SPACECRAFT]);
+		groups[CAT_SPACECRAFT] = detail(1, [CAT_PROBES, 'lv-falcon', 'lv-saturn']);
+		groups[CAT_PROBES] = detail(300);
+		draws(0.3, 0.9);
+		await randomTarget();
+		groups[CAT_SOLAR_SYSTEM] = root;
+		expect(lastQuery?.slug).toBe(CAT_PROBES);
 	});
 
 	it("draws a member out of the collection's own count", async () => {

@@ -981,6 +981,7 @@
 	"tab_images": "Obrazy",
 	"tab_members": "Elementy",
 	"members_notable": "Znaczące elementy",
+	"payloads_notable": "Znaczące ładunki",
 	"members_see_all": "Zobacz wszystkie",
 	"gallery_see_all": "Zobacz wszystkie",
 	"gallery_all": "Wszystkie galerie",
@@ -2697,6 +2698,8 @@
 	"model_name_apollo_lm_descent_stage": "Apollo LM, człon zniżania",
 	"model_name_luna_9": "Łuna 9 / Łuna 13",
 	"model_name_lunokhod": "Łunochod 1 / Łunochod 2",
+	"model_name_falcon_9_crew_dragon": "Falcon 9 z Crew Dragon",
+	"model_name_falcon_9_landed_booster": "Pierwszy stopień Falcon 9 po lądowaniu",
 	"compare_object_count": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

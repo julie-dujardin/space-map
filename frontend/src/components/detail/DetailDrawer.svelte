@@ -313,7 +313,12 @@
 		groupDetail: () => groupDetail,
 		appState: () => appState
 	});
-	const OWN_PICTURE: ReadonlySet<GroupType> = new Set(['launch_site', 'country', 'organization']);
+	const OWN_PICTURE: ReadonlySet<GroupType> = new Set([
+		'launch_site',
+		'launch_vehicle',
+		'country',
+		'organization'
+	]);
 	// Sphere-lineup hero + its imagery/metadata credits (see lineup-hero.svelte.ts).
 	const lineup = new LineupHero({
 		isGroupMode: () => isGroupMode,

@@ -16,7 +16,7 @@
 	import { creditSources } from '#lib/credits/credit-works.ts';
 	import { layerLabel } from '#lib/credits/imagery-layers.ts';
 	import { COMPARABLES } from '#lib/compare/comparables.ts';
-	import { rocketBySlug, rocketsCompareHref } from '#lib/compare/rockets.ts';
+	import { ROCKET_MODELS, rocketsCompareHref } from '#lib/compare/rockets.ts';
 	import { bodyHref } from '#lib/state/page-href.ts';
 	import PageContents, { type ContentsEntry } from '../nav/PageContents.svelte';
 	import ObjectTable from './ObjectTable.svelte';
@@ -397,8 +397,8 @@
 			const object = named(model.object.id, model.object.name);
 			return { ...line, name: own ?? object, href: bodyHref(model.object.id, object) };
 		}
-		const rocket = rocketBySlug(model.slug);
-		if (rocket) return { ...line, name: rocket.label(), href: rocketsCompareHref(rocket.slug) };
+		const rocket = ROCKET_MODELS.find((entry) => entry.slug === model.slug);
+		if (rocket) return { ...line, name: rocket.label(), href: rocketsCompareHref(rocket) };
 		const comparable = COMPARABLES.find((entry) => entry.slug === model.slug);
 		if (comparable) return { ...line, name: comparable.label() };
 		return { ...line, name: own ?? model.slug };

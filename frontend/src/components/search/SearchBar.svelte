@@ -357,6 +357,7 @@
 		'organization',
 		'constellation',
 		'bus',
+		'launch_vehicle',
 		'launch_site',
 		'country',
 		'earth_orbit_class'
@@ -379,7 +380,6 @@
 		const kindDist = dist('kind');
 		const neoCount = flagCount('neo');
 		const phaCount = flagCount('pha');
-		const selGroups = new Set(model.filters.groups ?? []);
 		const selTypes = new Set(model.filters.type ?? []);
 
 		const sumType = (keys: string[]) => keys.reduce((n, k) => n + (typeDist[k] ?? 0), 0);
@@ -396,16 +396,24 @@
 			{ id: `${idp}-pha`, kind: 'bool', facet: 'pha', label: m.search_prop_pha(), count: phaCount }
 		];
 		// Group memberships → leaves (drop 0-count unless currently selected).
-		const groupLeaves = (idp: string, gs: GroupHit[]): FilterLeaf[] =>
+		const groupLeaves = (
+			idp: string,
+			gs: GroupHit[],
+			facet: 'groups' | 'launchVehicle' = 'groups'
+		): FilterLeaf[] =>
 			gs
-				.map((g) => ({ slug: g.slug, label: groupName(g, locale), count: groupDist[g.slug] ?? 0 }))
-				.filter((l) => l.count > 0 || selGroups.has(l.slug))
+				.map((g) => ({
+					slug: g.slug,
+					label: groupName(g, locale),
+					count: dist(facet)[g.slug] ?? 0
+				}))
+				.filter((l) => l.count > 0 || model.filters[facet]?.includes(l.slug))
 				.sort((a, b) => b.count - a.count)
 				.slice(0, 80)
 				.map((l) => ({
 					id: `${idp}-${l.slug}`,
 					kind: 'array',
-					facet: 'groups',
+					facet,
 					values: [l.slug],
 					label: l.label,
 					count: l.count
@@ -422,7 +430,9 @@
 			smallBodyCategory(classNameFromSlug(g.slug) ?? '') === 'comet';
 		// A drillable sub-category from one group type (null when it has no leaves).
 		const groupTypeNode = (id: string, type: GroupType): FilterNode | null => {
-			const lv = groupLeaves(id, byType.get(type) ?? []);
+			// A spacecraft is no member of its rocket's page, whose members are stages.
+			const facet = type === 'launch_vehicle' ? 'launchVehicle' : 'groups';
+			const lv = groupLeaves(id, byType.get(type) ?? [], facet);
 			return lv.length ? { id, label: groupTypeLabelPlural(type), leaves: lv } : null;
 		};
 
@@ -882,10 +892,11 @@
 			const label = g ? groupName(g, locale) : cls ? starClassLabel(cls) : typeLabelPlural(v);
 			out.push({ key: 'type', value: v, label });
 		}
-		for (const slug of model.filters.groups ?? []) {
-			const g = groupBySlug.get(slug);
-			out.push({ key: 'groups', value: slug, label: g ? groupName(g, locale) : slug });
-		}
+		for (const key of ['groups', 'launchVehicle'] as const)
+			for (const slug of model.filters[key] ?? []) {
+				const g = groupBySlug.get(slug);
+				out.push({ key, value: slug, label: g ? groupName(g, locale) : slug });
+			}
 		for (const id of model.filters.moonHost ?? [])
 			out.push({ key: 'moonHost', value: id, label: bodyName(id) });
 		for (const c of model.filters.moonClass ?? [])

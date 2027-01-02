@@ -220,9 +220,8 @@ export function parentCrumb(
 		if (appliesTo === 'small_body') {
 			return categoryCrumb(classNameFromSlug(slug) ? CAT_SOLAR_SYSTEM : CAT_ASTEROIDS);
 		}
-		// Earth orbiters split between Satellites and Debris; the export resolves
-		// which, since spent stages and breakup clouds look like any other fleet
-		// from here.
+		// The export resolves the parent: a rocket and a breakup cloud look like
+		// any other fleet from here.
 		if (appliesTo === 'earth_sat') {
 			return categoryCrumb(groupGlobal?.parent_category ?? CAT_SATELLITES);
 		}

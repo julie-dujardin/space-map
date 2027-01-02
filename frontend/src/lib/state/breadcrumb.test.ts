@@ -352,6 +352,14 @@ describe('parentCrumb: the category tree', () => {
 		expect(crumb?.target).toMatchObject({ slug: CAT_SATELLITES });
 	});
 
+	it('takes a rocket to the category its bundle names', () => {
+		const crumb = parentCrumb({ kind: 'group', slug: 'lv-saturn' }, undefined, null, {
+			applies_to: 'earth_sat',
+			parent_category: CAT_SPACECRAFT
+		} as never);
+		expect(crumb?.target).toMatchObject({ slug: CAT_SPACECRAFT });
+	});
+
 	it('keeps a split-comet family, a kind of comet, on Comets', () => {
 		const crumb = parentOf('comet-family-483p');
 		expect(crumb?.target).toMatchObject({ slug: CAT_COMETS });

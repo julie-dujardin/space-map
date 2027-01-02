@@ -951,6 +951,7 @@
 	"tab_images": "Bilder",
 	"tab_members": "Mitglieder",
 	"members_notable": "Bemerkenswerte Mitglieder",
+	"payloads_notable": "Bemerkenswerte Nutzlasten",
 	"members_see_all": "Alle anzeigen",
 	"gallery_see_all": "Alle anzeigen",
 	"gallery_all": "Alle Galerien",
@@ -2629,6 +2630,8 @@
 	"model_name_apollo_lm_descent_stage": "Apollo-Mondlandefähre, Abstiegsstufe",
 	"model_name_apollo_lunar_module": "Apollo-Mondlandefähre",
 	"model_name_lunokhod": "Lunochod 1 / Lunochod 2",
+	"model_name_falcon_9_crew_dragon": "Falcon 9 mit Crew Dragon",
+	"model_name_falcon_9_landed_booster": "Gelandete Falcon-9-Erststufe",
 	"compare_object_count": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

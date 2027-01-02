@@ -77,6 +77,7 @@ describe('parseSearchSuffix', () => {
 				moonHost: ['naif-599'],
 				moonClass: ['planetary'],
 				groups: ['country-us'],
+				launchVehicle: ['lv-falcon', 'lv-saturn'],
 				pha: true
 			},
 			sort: 'brightness',

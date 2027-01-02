@@ -51,6 +51,9 @@
 		 *  names: a rocket's launch-vehicle family. Null for a body with no page
 		 *  anywhere, which the row then offers no link to. */
 		href?: string | null;
+		/** Explicit `false` leaves the body out of the row's `/compare` link:
+		 *  that page does not know it. */
+		compare?: false;
 		/** Whether a `v1/textures/<id>/` surface map exists. Explicit `false`
 		 *  skips the fetch entirely; absent (pre-flag export) probes as before. */
 		texture?: boolean;
@@ -352,12 +355,11 @@
 	// by giants on another page.
 	let sorted = $derived<Body[]>([...items].sort((a, b) => b.diameterKm - a.diameterKm));
 
-	// The whole row, not the page on screen: the link carries every body the
-	// lineup holds. A single body has nothing to compare itself with.
+	// The whole row, not the page on screen: the link carries every body of the
+	// lineup that can be compared. One alone has nothing to compare itself with.
+	let compared = $derived(sorted.filter((b) => b.compare !== false).map((b) => b.id));
 	let compareHref = $derived(
-		compare && sorted.length > 1
-			? `${resolve('/compare')}?m=${sorted.map((b) => b.id).join(',')}`
-			: null
+		compare && compared.length > 1 ? `${resolve('/compare')}?m=${compared.join(',')}` : null
 	);
 	let pages = $derived(
 		perPage ? sizeBands(sorted, (b) => b.diameterKm, perPage, bandRatio ?? Infinity) : [sorted]

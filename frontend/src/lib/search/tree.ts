@@ -9,6 +9,7 @@ import {
 	CAT_PLANETARY_SYSTEMS,
 	CAT_PROBES,
 	CAT_SATELLITES,
+	CAT_SPACECRAFT,
 	CAT_STARS,
 	CAT_SURFACE_FEATURES,
 	type GroupType
@@ -61,10 +62,11 @@ export const COLLECTION_SECTIONS: readonly {
 	{ category: CAT_NEBULAE, types: ['nebula_family'] },
 	{ category: CAT_CONSTELLATIONS, types: ['sky_culture', 'sky_constellation'] },
 	{ category: CAT_SURFACE_FEATURES, types: ['feature_type'] },
+	{ category: CAT_SPACECRAFT, types: ['launch_vehicle'] },
 	{
 		category: CAT_SATELLITES,
 		types: ['fleet', 'earth_orbit_class', 'organization', 'country', 'bus', 'launch_site']
 	},
-	{ category: CAT_DEBRIS, types: ['launch_vehicle', 'breakup_cloud'] },
+	{ category: CAT_DEBRIS, types: ['breakup_cloud'] },
 	{ category: CAT_PROBES, types: ['mission'] }
 ];

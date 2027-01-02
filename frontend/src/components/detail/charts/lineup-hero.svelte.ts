@@ -34,6 +34,8 @@ const STAR_BAND_RATIO = 20;
 // Rockets and cubesats share a row, so a page holds what one scale can draw.
 const CRAFT_PAGE = 4;
 const CRAFT_BAND_RATIO = 20;
+// Rockets alone stand narrow, so more of them share a scale.
+const ROCKET_PAGE = 8;
 
 // A small-body zone earns a sphere lineup once enough members carry a measured
 // diameter; below the floor it falls back to the plain member-strip page.
@@ -104,6 +106,8 @@ export interface LineupHeroSpec {
 	bandRatio?: number;
 	/** False keeps the row from offering its way out to `/compare`. */
 	compare?: false;
+	/** See BodyLineup. */
+	align?: 'center' | 'bottom';
 }
 
 type ImageryCredit = { key: string; label: string; url: string };
@@ -230,7 +234,12 @@ export class LineupHero {
 			// its rocket to show.
 			if (spacecraftRow) return spacecraftRow;
 			if (this.#rockets.length > 0)
-				return { bodies: this.#rockets, ariaLabel: d.fallbackName(), perPage: 4 };
+				return {
+					bodies: this.#rockets,
+					ariaLabel: d.fallbackName(),
+					perPage: ROCKET_PAGE,
+					align: 'bottom'
+				};
 			if (starRow) return starRow;
 			const members = notable;
 			if (!members || members.length === 0) return null;
@@ -414,7 +423,7 @@ export class LineupHero {
 			this.#rockets = [];
 			if (!rockets) return;
 			let stale = false;
-			rocketBodies(rockets, (r) => rocketsCompareHref(r.slug)).then((bodies) => {
+			rocketBodies(rockets, rocketsCompareHref).then((bodies) => {
 				if (!stale) this.#rockets = bodies;
 			});
 			return () => {

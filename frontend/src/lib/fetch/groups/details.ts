@@ -191,6 +191,8 @@ export interface GlobalGroupData {
 	launch_count?: number;
 	/** Launch-vehicle only: payload rows across all launches (many per launch). */
 	payload_count?: number;
+	/** Launch-vehicle only: the payloads with a page, which the Payloads tab lists. */
+	payload_page_count?: number;
 	/** Launch-vehicle only: launches with a successful outcome (GCAT Launch_Code). */
 	success_count?: number;
 	/** Launch-vehicle only: launches with a failure outcome. */
@@ -294,6 +296,9 @@ export interface GlobalGroupData {
 	/** Planets only: the eight of the Solar System in heliocentric order, with
 	 *  the lineup fields. Their localized names are in `notable_member_names`. */
 	solar_members?: NotableMemberEntry[];
+	/** Launch vehicles only: the best-known spacecraft it launched. Their
+	 *  localized names are in `notable_member_names`. */
+	notable_payloads?: NotableMemberEntry[];
 	/** Spacecraft page only: the craft of its lineup. */
 	craft_members?: NotableMemberEntry[];
 	/** Spacecraft page only: the rocket bundles of its lineup. */

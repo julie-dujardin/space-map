@@ -271,6 +271,14 @@ describe('endpoint search', () => {
 		expect(search.mock.lastCall?.[1].filter).toContain('object.type NOT IN ["star"');
 	});
 
+	it('lists what a rocket launched, not its stages', async () => {
+		search.mockResolvedValue({ hits: [], estimatedTotalHits: 0 });
+
+		await searchGroupMembers('lv-falcon', 0, 10, 'en');
+
+		expect(search.mock.lastCall?.[1].filter).toBe('object.launch_vehicle = "lv-falcon"');
+	});
+
 	it('orders features by launches first, which only launch sites have', async () => {
 		search.mockResolvedValue({ hits: [], estimatedTotalHits: 0 });
 		await searchBodyFeatures('naif-399', 0, 10, 'en');
