@@ -398,6 +398,7 @@ interface GlobalGroupData {
   // Launch vehicles only: the spacecraft it launched (top 20, probes included),
   // ranked as `notable_members`, which here are its spent stages. The page lists
   // these in place of the stages, and search holds the rest (`object.launch_vehicle`).
+  // Absent when no payload has a page (Fregat, an upper stage): the page lists the stages.
   notable_payloads?: NotableEntry[];
 
   // Probes sent to anything in this collection, latest arrival first, each

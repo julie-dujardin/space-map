@@ -2,7 +2,8 @@
 
 Runs after the earth-sat chain (satcat → probes → celestrak) so every Object
 that can carry a COSPAR already exists. Each launchlog row is matched to an
-Object by `piece` == `Object.cospar_id`; the match sets `Object.launchlog_jcat`.
+Object by `piece` == `Object.cospar_id`, else by catalogue number; the match sets
+`Object.launchlog_jcat`.
 
 launchlog.tsv names the vehicle only; its version comes from launch.tsv.
 """
@@ -11,7 +12,7 @@ import csv
 import logging
 from pathlib import Path
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, insert, or_, select, update
 
 from space_map_data.constants.earth_sats.launch_vehicles import launch_vehicle_version
 from space_map_data.constants.earth_sats.launchlog import parse_sat_type
@@ -84,6 +85,7 @@ class LaunchlogIngestor:
         self.multi_piece = 0
         # piece (COSPAR) → primary JCAT, used to set Object.launchlog_jcat.
         self.primary_by_piece: dict[str, str] = {}
+        self.jcats: set[str] = set()
 
     def _parse_rows(self) -> list[dict]:
         """Parse launchlog rows and build the piece → primary-JCAT link map.
@@ -93,7 +95,6 @@ class LaunchlogIngestor:
         flight) are identical across pieces of the same launch anyway.
         """
         rows: list[dict] = []
-        seen_jcat: set[str] = set()
         variants = _variants_by_tag(self.launches_path)
         with open(self.path, newline="") as f:
             reader = csv.reader(f, delimiter="\t")
@@ -108,10 +109,10 @@ class LaunchlogIngestor:
                 jcat = fields["jcat"]
                 if jcat is None:
                     continue
-                if jcat in seen_jcat:
+                if jcat in self.jcats:
                     logger.warning("Duplicate launchlog JCAT %s — keeping first", jcat)
                     continue
-                seen_jcat.add(jcat)
+                self.jcats.add(jcat)
 
                 lv_type, tag = fields["lv_type"], fields["launch_tag"]
                 if tag not in variants:
@@ -148,22 +149,35 @@ class LaunchlogIngestor:
         self.session.commit()
 
     def _link_objects(self) -> None:
-        """Set Object.launchlog_jcat by matching launchlog.piece to cospar_id."""
+        """Set Object.launchlog_jcat by COSPAR, else by catalogue number.
+
+        GCAT writes the pieces of before 1963 in Greek letters ("1957 ALP 2"),
+        so those match on the number only. The COSPAR goes first: objects that
+        share a launch's number each have their own piece.
+        """
         object_rows = self.session.execute(
-            select(Object.id, Object.cospar_id).where(Object.cospar_id.is_not(None))
+            select(Object.id, Object.cospar_id, Object.norad_cat_id).where(
+                or_(Object.cospar_id.is_not(None), Object.norad_cat_id.is_not(None))
+            )
         ).all()
-        updates = [
-            {"id": oid, "launchlog_jcat": self.primary_by_piece[cospar]}
-            for oid, cospar in object_rows
-            if cospar in self.primary_by_piece
-        ]
+        updates = []
+        by_number = 0
+        for oid, cospar, norad in object_rows:
+            jcat = self.primary_by_piece.get(cospar)
+            if jcat is None and norad is not None and f"S{norad:05d}" in self.jcats:
+                jcat = f"S{norad:05d}"
+                by_number += 1
+            if jcat is not None:
+                updates.append({"id": oid, "launchlog_jcat": jcat})
         for i in range(0, len(updates), self.BATCH):
             self.session.execute(update(Object), updates[i : i + self.BATCH])
         self.session.commit()
 
         logger.info(
-            "Linked %d objects to launchlog rows (%d pieces shared by >1 JCAT)",
+            "Linked %d objects to launchlog rows, %d of them by catalogue number "
+            "(%d pieces shared by >1 JCAT)",
             len(updates),
+            by_number,
             self.multi_piece,
         )
 
@@ -177,11 +191,12 @@ class LaunchlogIngestor:
         self.session.commit()
 
     def run(self) -> None:
-        if not self.path.exists():
-            logger.warning("launchlog.tsv not found at %s, skipping", self.path)
-            return
-        self._clear()
+        for path in (self.path, self.launches_path):
+            if not path.exists():
+                logger.warning("%s not found, skipping the launch log", path)
+                return
         rows = self._parse_rows()
+        self._clear()
         self.total_rows = len(rows)
         self._insert(rows)
         self._link_objects()

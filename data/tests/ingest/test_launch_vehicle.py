@@ -1,7 +1,11 @@
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from space_map_data.ingest.providers.objects.launch_vehicle import (
     LaunchVehicleIngestor,
 )
 from space_map_data.ingest.providers.objects.launchlog import LaunchlogIngestor
+from space_map_data.models.object import Object, ObjectType, OrbitalSource
 
 # GCAT's lv.tsv as published since November 2026, with its GenericName column.
 _LV_TSV = (
@@ -77,6 +81,7 @@ class TestLaunchlogVersion:
         ingestor.launches_path = tmp_path / "launch.tsv"
         ingestor.unparsed_dates = ingestor.multi_piece = 0
         ingestor.primary_by_piece = {}
+        ingestor.jcats = set()
         ingestor.unknown_launches = set()
 
         rows = ingestor._parse_rows()
@@ -88,3 +93,38 @@ class TestLaunchlogVersion:
             "Falcon 9",
         ]
         assert ingestor.unknown_launches == {"2026-999"}
+
+
+def test_objects_link_by_cospar_then_by_catalogue_number(engine, monkeypatch, tmp_path):
+    """GCAT writes the pieces of before 1963 in Greek letters."""
+    session = Session(engine)
+    monkeypatch.setattr("space_map_data.utils.db._session", session)
+    for oid, norad, cospar in (
+        ("norad_satcat-2", 2, "1957-001B"),
+        ("norad_satcat-9", 9, "1997-061A"),
+        ("norad_satcat-7", 7, "1997-061Z"),
+    ):
+        session.add(
+            Object(
+                id=oid,
+                norad_cat_id=norad,
+                cospar_id=cospar,
+                object_type=ObjectType.spacecraft,
+                orbital_source=OrbitalSource.celestrak,
+            )
+        )
+    session.commit()
+    ingestor = LaunchlogIngestor(tmp_path)
+    rows = [("S00002", "1957 ALP 2"), ("S00009", "1997-061B"), ("S00010", "1997-061A")]
+    ingestor._insert([{"jcat": jcat, "piece": piece} for jcat, piece in rows])
+    ingestor.jcats = {jcat for jcat, _ in rows}
+    ingestor.primary_by_piece = {piece: jcat for jcat, piece in rows}
+
+    ingestor._link_objects()
+
+    links = session.execute(select(Object.id, Object.launchlog_jcat)).all()
+    assert {oid: jcat for oid, jcat in links} == {
+        "norad_satcat-2": "S00002",
+        "norad_satcat-9": "S00010",
+        "norad_satcat-7": None,
+    }

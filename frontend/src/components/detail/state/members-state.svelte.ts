@@ -105,11 +105,12 @@ export class MembersState {
 			if (!slug) return;
 			fetchGroupIndex().then((idx) => (this.#satelliteGroupCount = idx[slug]?.n ?? 0));
 		});
-		// A rocket's members are its spent stages: its page lists what it launched.
-		const isRocket = $derived(d.groupDetail()?.global?.type === 'launch_vehicle');
+		// A rocket's members are its spent stages: its page lists what it launched,
+		// unless none of that has a page.
+		const listsPayloads = $derived(!!d.groupDetail()?.global?.payload_page_count);
 		this.notableMembers = $derived(
 			d.isGroupMode()
-				? isRocket
+				? listsPayloads
 					? d.groupDetail()?.global?.notable_payloads
 					: d.groupDetail()?.global?.notable_members
 				: this.satellitesGroup
@@ -144,7 +145,7 @@ export class MembersState {
 					? (this.notableMembers?.length ?? 0)
 					: d.cat().spacecraft
 						? childCount(CAT_SATELLITES) + childCount(CAT_PROBES)
-						: ((isRocket
+						: ((listsPayloads
 								? d.groupDetail()?.global?.payload_page_count
 								: d.groupDetail()?.global?.member_count) ?? 0)
 				: (d.data()?.global?.moon_count ?? 0) +
@@ -161,7 +162,7 @@ export class MembersState {
 						? m.mission_members_section()
 						: isFigure
 							? m.group_stat_stars()
-							: isRocket
+							: listsPayloads
 								? m.payloads_notable()
 								: d.cat().spacecraft
 									? m.probes_section()
@@ -178,7 +179,7 @@ export class MembersState {
 						? m.mission_members_section()
 						: isFigure
 							? m.group_stat_stars()
-							: isRocket
+							: listsPayloads
 								? m.group_stat_payloads()
 								: d.cat().moons
 									? m.tab_moons()

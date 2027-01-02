@@ -542,8 +542,12 @@ export async function searchGroupMembers(
 		return searchMemberPage(`feature.type = "${code}"`, offset, limit, locale, FEATURE_SORT);
 	}
 	// A rocket page lists what the rocket launched; `object.groups` holds its stages.
-	if (slug.startsWith(LAUNCH_VEHICLE_SLUG_PREFIX))
-		return searchMemberPage(`object.launch_vehicle = ${quote(slug)}`, offset, limit, locale);
+	// An upper stage that is its own family, such as Fregat, has stages only.
+	if (slug.startsWith(LAUNCH_VEHICLE_SLUG_PREFIX)) {
+		const filter = `object.launch_vehicle = ${quote(slug)}`;
+		const payloads = await searchMemberPage(filter, offset, limit, locale);
+		if (payloads.estimatedTotalHits > 0) return payloads;
+	}
 	// Earth-sat zones (class-*) also surface the constellations that call them
 	// home, interleaved with sats by the shared sitelinks_count sort. (Small-body
 	// classes share the prefix but no group points at them, so the OR is inert.)

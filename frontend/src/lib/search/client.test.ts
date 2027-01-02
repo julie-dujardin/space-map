@@ -272,11 +272,19 @@ describe('endpoint search', () => {
 	});
 
 	it('lists what a rocket launched, not its stages', async () => {
-		search.mockResolvedValue({ hits: [], estimatedTotalHits: 0 });
+		search.mockResolvedValue({ hits: [], estimatedTotalHits: 5 });
 
 		await searchGroupMembers('lv-falcon', 0, 10, 'en');
 
 		expect(search.mock.lastCall?.[1].filter).toBe('object.launch_vehicle = "lv-falcon"');
+	});
+
+	it('lists the stages of a family that launched nothing itself', async () => {
+		search.mockResolvedValue({ hits: [], estimatedTotalHits: 0 });
+
+		await searchGroupMembers('lv-fregat', 0, 10, 'en');
+
+		expect(search.mock.lastCall?.[1].filter).toBe('object.groups = "lv-fregat"');
 	});
 
 	it('orders features by launches first, which only launch sites have', async () => {

@@ -120,7 +120,8 @@ def build_group_documents(
                 "type": g["type"],
                 "types": _types(g),
                 "applies_to": g["applies_to"],
-                "member_count": g.get("member_count", 0),
+                # What the page lists: of a rocket, its payloads.
+                "member_count": g.get("payload_page_count") or g.get("member_count", 0),
             },
         }
         if feature := features.get(slug):
