@@ -10300,6 +10300,7 @@ VERA_OGASAWARA = Structures(
     models=_OGASAWARA_DISH.models,
     stood=_OGASAWARA_DISH.stood,
     unmapped_domes=_OGASAWARA_DISH.feet,
+    bare=("3f215aef-ad35-407d-b10c-747db8640d3b",),  # the dish, which turns
     gsi=True,
     hilly=True,
 )

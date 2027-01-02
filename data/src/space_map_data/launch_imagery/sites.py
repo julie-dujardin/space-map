@@ -85,6 +85,7 @@ from .structures.config import (
     IAR,
     INUVIK_STATION,
     IRBENE,
+    ISHIGAKIJIMA,
     ISLAND_LAGOON,
     ITAPETINGA,
     JAVALAMBRE,
@@ -98,6 +99,7 @@ from .structures.config import (
     KITT_PEAK,
     KLET,
     KOKEE_PARK,
+    KOUROU,
     LA_SAGRA,
     LA_SILLA,
     LEARMONTH,
@@ -149,6 +151,7 @@ from .structures.config import (
     NY_ALESUND,
     OAK_RIDGE,
     OKAYAMA,
+    OKINAWA_STATION,
     ONDREJOV,
     ONSALA,
     OWENS_VALLEY,
@@ -196,6 +199,7 @@ from .structures.config import (
     USUDA,
     VERA_IRIKI,
     VERA_ISHIGAKIJIMA,
+    VERA_OGASAWARA,
     VIENNA_OBSERVATORY,
     VILLAFRANCA,
     VIRGO,
@@ -1097,6 +1101,13 @@ _PICTURED = {
         "Alcântara Launch Center",
         _wpm("20241217_205_116", ("Q4",), level="L2"),
         structures=ALCANTARA,
+    ),
+    "kourou": _Pictured(
+        "Europe's Spaceport",
+        _wpm("20230906_218_106", ("Q3",), level="L2"),
+        # The station Diane of ESA, on the ground of the photo.
+        also=((-52.8047, 5.25144),),
+        structures=KOUROU,
     ),
     "starbase": _Pictured(
         "Starbase",
@@ -2645,6 +2656,19 @@ _WITHOUT_PAD = (
         NAYORO_OBSERVATORY,
     ),
     ImagerySite(
+        "okinawa-station",
+        "Okinawa Tracking and Communication Station",
+        (
+            # The two balls, then the dishes of 18 m and of 10 m.
+            (127.90387, 26.4996),
+            (127.90261, 26.49938),
+            (127.90177, 26.49828),
+            (127.90045, 26.49819),
+        ),
+        _gsi(2023, ("Q4",)),
+        OKINAWA_STATION,
+    ),
+    ImagerySite(
         "vera-iriki",
         "VERA Iriki Station",
         (
@@ -2663,6 +2687,22 @@ _WITHOUT_PAD = (
         VERA_ISHIGAKIJIMA,
         # So that the two photos share no tile.
         near_km=1.5,
+    ),
+    ImagerySite(
+        "ishigakijima",
+        "Ishigakijima Astronomical Observatory",
+        ((124.1393, 24.37329),),
+        _gsi(2015, ("Q3",)),
+        ISHIGAKIJIMA,
+        host="vera-ishigakijima",
+        near_km=1.5,
+    ),
+    ImagerySite(
+        "vera-ogasawara",
+        "VERA Ogasawara Station",
+        ((142.21662, 27.09182),),
+        _gsi(2013, ("Q3",)),
+        VERA_OGASAWARA,
     ),
     ImagerySite(
         "fucino",
@@ -2961,6 +3001,34 @@ _WITHOUT_PAD = (
         near_km=1.5,
     ),
     ImagerySite("jodrell-bank", "Jodrell Bank Observatory", ((-2.30714, 53.23625),)),
+    ImagerySite(
+        "goonhilly", "Goonhilly Satellite Earth Station", ((-5.18194, 50.04806),)
+    ),
+    ImagerySite("mrao", "Mullard Radio Astronomy Observatory", ((0.03264, 52.1674),)),
+    ImagerySite("armagh-observatory", "Armagh Observatory", ((-6.64998, 54.353),)),
+    ImagerySite(
+        "leviathan-of-parsonstown", "Leviathan of Parsonstown", ((-7.91758, 53.09677),)
+    ),
+    ImagerySite("dunsink", "Dunsink Observatory", ((-6.33756, 53.38708),)),
+    ImagerySite(
+        "eiscat-tromso",
+        "EISCAT Tromsø",
+        (
+            (19.22586, 69.58649),
+            (20.3133, 69.3401),  # EISCAT 3D
+        ),
+    ),
+    ImagerySite("moletai", "Molėtai Astronomical Observatory", ((25.56333, 55.31597),)),
+    ImagerySite("rozhen", "Rozhen Observatory", ((24.73782, 41.69333),)),
+    ImagerySite(
+        "chelmos",
+        "Chelmos Observatory",
+        (
+            (22.1983, 37.9857),
+            (22.61862, 37.97196),  # Kryoneri
+        ),
+    ),
+    ImagerySite("skinakas", "Skinakas Observatory", ((24.8975, 35.2118),)),
 )
 
 
