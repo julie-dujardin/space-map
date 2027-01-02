@@ -40,6 +40,7 @@
 - AGEA has tiles for each year of Italy, without near infrared, and Basilicata a WMS
   with its finer photo.
 - The IGN of Argentina has a WMS with a layer for each town, without near infrared.
+- Croatia has a WMS for each flight of the country, of two years, without it.
 - Denmark has files of a square kilometre, with near infrared, that need a key.
 """
 
@@ -87,6 +88,7 @@ from .sites import (
     BD_ORTHO,
     BEV,
     DGT,
+    DGU,
     ESTRIE,
     GNWT,
     GSI,
@@ -192,6 +194,7 @@ _BASILICATA = (
     "OI.OrthoimageCoverage/wms"
 )
 _ARGENTINA = "https://imagenes.ign.gob.ar/geoserver/ows"
+_CROATIA = "https://geoportal.dgu.hr/services/inspire/orthophoto_2019_{}/wms"
 # The WMS and the layer of the colours of a year, and those of its near infrared.
 _WMS = {
     PNOA: (("https://www.ign.es/wms/pnoa-historico", "PNOA{}"),),
@@ -213,6 +216,7 @@ _WMS = {
     OMZ: ((_FLANDERS, "OMZRGB{1}VL"), (_FLANDERS, "OMZNIR{1}VL")),
     DGT: ((_PORTUGAL, "Ortos{}-RGB"), (_PORTUGAL, "Ortos{}-IRG")),
     BASILICATA: ((_BASILICATA, "OI.OrthoimageCoverage"),),
+    DGU: ((_CROATIA, "OI.OrthoimageCoverage"),),
     IGN_ARGENTINA: ((_ARGENTINA, "ortomosaicos_fotogrametria:malargue_{}"),),
 }
 # Those that are read as JPEG, as that of the Netherlands has no PNG. They are white

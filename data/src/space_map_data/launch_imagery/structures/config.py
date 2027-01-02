@@ -10034,7 +10034,7 @@ OKINAWA_STATION = Structures(
             (127.902606, 26.499375),
             across=14,
             top=15.3,
-            roof=1,
+            roof=1.7,
         ),
     ),
     cones=_OKINAWA_DISHES.cones,
@@ -10653,9 +10653,163 @@ TAKAHAGI = Structures(
             shadows=((140.6935, 36.698, -0.545, 0.198),),
         ),
     ),
+    bare=(
+        # What the dish in Takahagi stands on, and that a second time beside it.
+        "gsi-140.694702-36.698479",
+        "799d51cf-d0c3-4fb9-8c79-ec9b03dd959b",
+    ),
     cones=_TAKAHAGI_DISHES.cones,
     models=_TAKAHAGI_DISHES.models,
     stood=_TAKAHAGI_DISHES.stood,
     unmapped_domes=_TAKAHAGI_DISHES.feet,
     gsi=True,
+)
+
+CEDUNA = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 28561, 11090, 28566, 11094),
+    flights=(Flight(2024, day="2024-12-19T01:14", orbit=True),),
+    # It is 30 m across and faces up in the photo.
+    models=(Model(_DSN_34M, 133.8098, -31.86771, None, 0, 30 / 34),),
+)
+
+KATHERINE = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 28410, 9498, 28415, 9502),
+    flights=(Flight(2024, day="2024-10-09T01:36", orbit=True),),
+    # The dish, which is 12 m across and faces up in the photo.
+    bare=("71b4bdbe-bb9c-49d9-a400-dd53fbc1bbdd",),
+    models=(Model(_DSN_34M, 132.15241, -14.37545, None, 0, 12 / 34),),
+)
+
+SAN_MARCO = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 20039, 8456, 20047, 8468),
+    flights=(Flight(2025, day="2025-02-25T07:46", orbit=True),),
+    # A dish of Malindi.
+    bare=("5a44bd98-f8dc-41be-9d32-2e05dd561743",),
+    # Those of 10 m and of 6 m, which face up in the photo.
+    models=tuple(
+        Model(_DSN_34M, lon, lat, None, 0, across / 34)
+        for lon, lat, across in (
+            (40.193848, -2.996383, 10),
+            (40.194677, -2.996104, 10),
+            (40.193709, -2.996594, 6),
+        )
+    ),
+)
+
+_KATSUURA_DISHES = _dishes(
+    "Katsuura",
+    2024,
+    0,
+    (
+        # Their shadows give the heights: to a metre or two, as they also give the day,
+        # and that of the first falls in trees.
+        ((140.300535, 35.210441), 20, 11.7, 0, 0),
+        ((140.298913, 35.210784), 11, 6.8, 93, 20),
+        ((140.300794, 35.208918), 10, 8, 0, 0),
+    ),
+)
+
+KATSUURA = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 29150, 4983, 29158, 4990),
+    flights=(
+        Flight(
+            2024,
+            # Nobody says the day: the shadows of the dishes, and the first fields
+            # without their rice.
+            day="2024-08-23",
+            leans=(
+                ("Katsuura, foot 1", 0, 0),
+                ("Katsuura, foot 2", 0, 0),
+                ("Katsuura, foot 3", 0, 0),
+            ),
+            # The sun at 06:08 UTC there.
+            shadows=((140.3005, 35.2097, 1.27, 0.317),),
+        ),
+    ),
+    bare=(
+        # The dishes of 20 and 11 m.
+        "e6f0fb30-de26-43d0-a2a9-aa3131ed9371",
+        "a6d132e2-5edd-4aa7-8255-f61e30e44235",
+        # North of the hall, where the map has it beside its place.
+        "gsi-140.300803-35.209521",
+    ),
+    # The map has them all some metres to the north-west.
+    moved=(
+        ("be89197d-70c2-4f5b-9337-fb22fa27f0c2", 6, -6.8),
+        ("b513ce7a-fb77-4ec5-95ca-c9d2fca8914a", 6.5, -5),
+        ("221ff440-7271-421e-ae87-740326f6cd7e", 6, -6.3),
+    ),
+    unmapped_buildings=(
+        (
+            "Katsuura, north of the hall",
+            (
+                (140.300720, 35.209631),
+                (140.300907, 35.209614),
+                (140.300890, 35.209492),
+                (140.300718, 35.209504),
+            ),
+        ),
+    ),
+    cones=_KATSUURA_DISHES.cones,
+    models=_KATSUURA_DISHES.models,
+    stood=_KATSUURA_DISHES.stood,
+    unmapped_domes=_KATSUURA_DISHES.feet,
+    gsi=True,
+)
+
+VANDENBERG = Structures(
+    lidar="CA_CaliforniaGaps_3_B23",
+    older_lidar="USGS_LPC_CA_SoCal_Wildfires_B4_2018_LAS_2019",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 5400, 5025, 5410, 5047),
+    flights=(Flight(2012, Seams("NAIP_2012_Seamlines", _CALIFORNIA), height_km=9.6),),
+    hilly=True,
+)
+
+DAO_VICTORIA = Structures(
+    lidar="hrdem_VancouverIsland",
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 5147, 3773, 5153, 3777),
+    flights=(Flight(2022, day="2022-10-01T22:00", orbit=True),),
+    domes=True,
+)
+
+VISNJAN = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 17631, 4066, 17640, 4072),
+    flights=(
+        Flight(
+            2020,
+            # Nobody says the day: from the shadows, to some weeks. They fit April too.
+            day="2020-08-20",
+            leans=(("62150a8e-2ca8-4197-9cb0-dd24cdb5cf95", 0, 0),),
+            # The sun at 8:42 UTC there.
+            shadows=((13.7494, 45.2909, -0.85, 0.61),),
+        ),
+    ),
+    unmapped_domes=(("Višnjan, dome", 13.749352, 45.29088, 8.5),),
+)
+
+LEARMONTH = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 26767, 10212, 26772, 10216),
+    flights=(Flight(2022, day="2022-08-14T03:02", orbit=True),),
 )

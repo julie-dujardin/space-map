@@ -3,7 +3,8 @@
 A scene has a panchromatic band of 2 m, and blue, green, red and near infrared of 8 m,
 each in a file of its own with the counts of the sensor. Each band sees the ground at
 another moment, so the colours lie up to 10 m off the panchromatic one, not everywhere
-as far. The whole scene lies up to 50 m off the ground, so it is moved onto Sentinel-2.
+as far. The whole scene lies off the ground, by up to 50 m in L4 and 90 m in L2, so it
+is moved onto Sentinel-2.
 """
 
 import json
@@ -34,12 +35,12 @@ from .structures.fetch import fetched, remote
 
 log = logging.getLogger(__name__)
 
-_STAC = "https://data.inpe.br/bdc/stac/v1/collections/CB4A-WPM-L4-DN-1/items"
+_STAC = "https://data.inpe.br/bdc/stac/v1/collections/CB4A-WPM-{}-DN-1/items"
 _BANDS = 5
 # Bytes that are read at once: the host gives 0.3 MB/s, and its files are in rows.
 _PART = 1 << 20
 # Metres that a scene can lie off the ground, and those around a site that are kept.
-_OFF_M, _AROUND_M = 90, 200
+_OFF_M, _AROUND_M = 150, 200
 
 # The side of a window that says how far a colour is off, in its pixels, and the least
 # likeness and the most metres that count.
@@ -90,7 +91,9 @@ def reader(
     moves = {
         block: move
         for group in _groups(blocks)
-        for move in [scene.off(seasons, wide, _bounds(wide, group).at(WORK_LEVEL))]
+        for move in [
+            off(scene.light, seasons, wide, _bounds(wide, group).at(WORK_LEVEL))
+        ]
         for block in group
     }
 
@@ -152,8 +155,10 @@ def _download(
     photo: Photo, client: httpx.Client, paths: list[Path], ground: Box
 ) -> None:
     """Fetch the rows of each band over ``ground``, and keep the site's part of them."""
-    name = f"CBERS_4A_WPM_{photo.collection.removeprefix(f'{WPM}-')}_L4"
-    item = fetched(client, f"{_STAC}/{name}")
+    day, path, row, *other = photo.collection.removeprefix(f"{WPM}-").split("_")
+    level = other[0] if other else "L4"
+    name = f"CBERS_4A_WPM_{day}_{path}_{row}_{level}"
+    item = fetched(client, f"{_STAC.format(level)}/{name}")
     paths[0].parent.mkdir(parents=True, exist_ok=True)
     (paths[0].parent / "item.json").write_bytes(item)
     assets = json.loads(item)["assets"]
@@ -191,6 +196,32 @@ def _download(
         log.info("%s %s: %d rows", name, path.stem, window.height)
 
 
+def off(
+    light: Callable[[Box], np.ndarray], seasons: list[np.ndarray], wide: Box, box: Box
+) -> tuple[float, float]:
+    """Metres east and north from where a satellite has ``box`` to where ``seasons``
+    have it. ``light`` gives what it sees on a box: 1 is white, and 0 is no data."""
+    moves = []
+    for y0, x0 in product(
+        *(range(*ends, _PIECE) for ends in ((box.y0, box.y1), (box.x0, box.x1)))
+    ):
+        x1, y1 = min(x0 + _PIECE, box.x1), min(y0 + _PIECE, box.y1)
+        piece = replace(box, x0=x0, y0=y0, x1=x1, y1=y1)
+        seen, part = light(piece), piece.at(wide.level)
+        shown = np.dstack([to_srgb(seen)] * 3)
+        for season in seasons:
+            near = np.maximum(season[part.within(wide)], 0) / _REFLECTANCE
+            base = enlarged(to_srgb(near), part, piece)
+            if move := offset(shown, seen > 0, base, piece, _OFF_M):
+                moves.append(move)
+    if not moves:
+        raise ValueError("the scene is like the ground of no quarter")
+    east, south = np.median(moves, 0)
+    east, north = east * box.metres * box.shrink, -south * box.metres
+    log.info("the scene goes %.1f m east and %.1f m north", east, north)
+    return round(float(east), 1), round(float(north), 1)
+
+
 @dataclass(frozen=True)
 class _Band:
     values: np.ndarray
@@ -221,34 +252,8 @@ class _Scene:
         self._seen = cv2.morphologyEx(empty, cv2.MORPH_OPEN, square) == 0
         self._moves = [self._off(band) for band in self._colours]
 
-    def off(
-        self, seasons: list[np.ndarray], wide: Box, box: Box
-    ) -> tuple[float, float]:
-        """Metres east and north from where the scene has ``box`` to where ``seasons``
-        have it."""
-        moves = []
-        for y0, x0 in product(
-            *(range(*ends, _PIECE) for ends in ((box.y0, box.y1), (box.x0, box.x1)))
-        ):
-            part = replace(
-                box,
-                x0=x0,
-                y0=y0,
-                x1=min(x0 + _PIECE, box.x1),
-                y1=min(y0 + _PIECE, box.y1),
-            )
-            moves += self._moves_on(seasons, wide, part)
-        if not moves:
-            raise ValueError("the scene is like the ground of no quarter")
-        east, south = np.median(moves, 0)
-        east, north = east * box.metres * box.shrink, -south * box.metres
-        log.info("the scene goes %.1f m east and %.1f m north", east, north)
-        return round(east, 1), round(north, 1)
-
-    def _moves_on(
-        self, seasons: list[np.ndarray], wide: Box, box: Box
-    ) -> list[tuple[float, float]]:
-        """`offset` on ``box`` for each of ``seasons`` that is like the scene."""
+    def light(self, box: Box) -> np.ndarray:
+        """The panchromatic band on ``box``: 1 is white, and 0 is no data."""
         sharp = self._sharp
         light = np.zeros(box.shape, np.float32)
         reproject(
@@ -262,14 +267,7 @@ class _Scene:
             dst_crs=box.crs,
             resampling=Resampling.average,
         )
-        shown, part = np.dstack([to_srgb(light)] * 3), box.at(wide.level)
-        moves = []
-        for season in seasons:
-            near = np.maximum(season[part.within(wide)], 0) / _REFLECTANCE
-            base = enlarged(to_srgb(near), part, box)
-            if move := offset(shown, light > 0, base, box, _OFF_M):
-                moves.append(move)
-        return moves
+        return light
 
     def _off(self, band: _Band) -> tuple[np.ndarray, np.ndarray]:
         """How far a colour lies off the panchromatic band, in its pixels to the right

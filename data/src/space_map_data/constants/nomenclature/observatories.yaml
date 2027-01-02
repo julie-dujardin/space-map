@@ -4526,8 +4526,8 @@
   name: Višnjan Observatory
   type: observatory
   qid: Q1519999
-  lat: 45.2775
-  lon: 13.72611
+  lat: 45.29088
+  lon: 13.74936
   country: HR
   mpc_code: "120"
   mpc_sites: [Visnjan]
@@ -5136,8 +5136,8 @@
 - slug: katherine-radio-telescope
   name: Katherine Radio Telescope
   type: telescope
-  lat: -14.3755
-  lon: 132.1521
+  lat: -14.37545
+  lon: 132.15241
   country: AU
   kind: radio
   sources:
@@ -5164,7 +5164,7 @@
 - slug: ceduna
   name: Ceduna Radio Observatory
   type: telescope
-  lat: -31.8678
+  lat: -31.86771
   lon: 133.8098
   country: AU
   kind: radio

@@ -11,6 +11,7 @@ from space_map_data.launch_imagery.grid import Box
 NOTO = Box.of_tiles(14, 17747, 4835, 17747, 4835)
 MATERA = Box.of_tiles(14, 17904, 4491, 17904, 4491)
 MALARGUE = Box.of_tiles(14, 10049, 11419, 10049, 11419)
+TICAN = Box.of_tiles(14, 17635, 4069, 17635, 4069)
 
 
 def _client(answer) -> httpx.Client:
@@ -54,6 +55,7 @@ def test_agea_has_its_rows_before_its_columns(monkeypatch):
             MALARGUE,
             "ortomosaicos_fotogrametria:malargue_2014",
         ),
+        (sites._DGU_2020, TICAN, "OI.OrthoimageCoverage"),
     ],
 )
 def test_the_layer_of_a_photo_without_infrared(photo, ground, layer):

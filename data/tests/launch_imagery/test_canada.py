@@ -14,7 +14,7 @@ from rasterio.transform import from_origin
 from space_map_data.download.downloader import DownloadError
 from space_map_data.launch_imagery import aerial, sites
 from space_map_data.launch_imagery.grid import Box
-from space_map_data.launch_imagery.squares import CLOUDS, HRDEM
+from space_map_data.launch_imagery.squares import CLOUDS
 from space_map_data.launch_imagery.structures import credits, fetch, lidar, rasters
 
 DUNLAP = Box.over(14, -79.42271, 43.86299, -79.4227, 43.863)
@@ -146,13 +146,21 @@ class TestClouds:
             listed = lidar.listing(client, "fri_spl-2019", [ground], NOTHING)
         assert listed["nodes"] == names[:1]
 
+    def test_each_project_of_height_models_has_its_file(self):
+        ground = Box.over(20, -123.418, 48.5198, -123.41799, 48.51981)
+        with _client(lambda _: httpx.Response(500)) as client:
+            listed = lidar.listing(client, "hrdem_VancouverIsland", [ground], NOTHING)
+        ((square, link),) = listed["links"].items()
+        assert square == "-2034_408"
+        assert "/BC-Vancouver_Island_Sunshine_Coast_2018-1m-{}.tif#" in link
+
     def test_height_models_become_a_cloud(self, tmp_path, monkeypatch):
         """A tower of one metre on a slope that goes up to the east."""
         monkeypatch.setattr(rasters, "GDAL", {})
         ground = Box.over(20, -71.1527, 45.4558, -71.15269, 45.45581)
         with _client(lambda _: httpx.Response(500)) as client:
             client.headers["User-Agent"] = "agent"
-            listed = lidar.listing(client, HRDEM, [ground], NOTHING)
+            listed = lidar.listing(client, "hrdem_GrandMtl", [ground], NOTHING)
             (square,) = lidar.nodes_over(listed, ground)
             x, y = (int(edge) * 1000 for edge in square.split("_"))
             assert y < 0
@@ -180,7 +188,7 @@ class TestClouds:
                 "open",
                 lambda path: opened(tmp_path / f"{path.rpartition('-')[2]}"),
             )
-            content = lidar.fetch(client, HRDEM, listed, square)
+            content = lidar.fetch(client, "hrdem_GrandMtl", listed, square)
         path = tmp_path / "cloud.laz"
         path.write_bytes(content)
         cloud = laspy.read(path)

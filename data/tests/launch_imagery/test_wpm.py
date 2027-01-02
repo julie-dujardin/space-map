@@ -101,14 +101,17 @@ def test_a_file_that_ends_before_the_ground_does_not_cover_it(folder):
     assert not wpm._covers(path, GROUND.at(11).grown(64))
 
 
-def test_only_the_site_is_kept_of_a_scene(folder, tmp_path, monkeypatch):
+@pytest.mark.parametrize("level", ["L4", "L2"])
+def test_only_the_site_is_kept_of_a_scene(folder, tmp_path, monkeypatch, level):
     """The files of the host have the whole scene."""
     content = {f"BAND{n}": (folder / f"BAND{n}.tif").read_bytes() for n in range(5)}
     asked = []
 
     def host(request: httpx.Request) -> httpx.Response:
         if "/items/" in request.url.path:
-            assert request.url.path.endswith("CBERS_4A_WPM_20260113_232_144_L4")
+            assert request.url.path.endswith(
+                f"/CB4A-WPM-{level}-DN-1/items/CBERS_4A_WPM_20260113_232_144_{level}"
+            )
             links = {name: {"href": f"https://x.org/{name}.tif"} for name in content}
             return httpx.Response(200, json={"assets": links})
         name = request.url.path[1:].removesuffix(".tif")
@@ -122,7 +125,8 @@ def test_only_the_site_is_kept_of_a_scene(folder, tmp_path, monkeypatch):
     ground = GROUND.of_tiles(14, 9974, 10431, 9974, 10431)
     out = tmp_path / "scene"
     client = httpx.Client(transport=httpx.MockTransport(host))
-    wpm._download(PHOTO, client, [out / f"{name}.tif" for name in content], ground)
+    photo = _wpm("20260113_232_144", ("Q1",), level)
+    wpm._download(photo, client, [out / f"{name}.tif" for name in content], ground)
     assert sum(asked) < 0.7 * sum(map(len, content.values()))
     with (
         rasterio.open(out / "BAND0.tif") as part,

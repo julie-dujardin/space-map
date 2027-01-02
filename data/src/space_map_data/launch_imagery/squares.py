@@ -617,7 +617,12 @@ PHOTOS = {
         for name, step in zip(LANTMATERIET, (25, 50), strict=True)
     },
 }
-HRDEM, BEV_ALS = "hrdem_GrandMtl", "bev_als"
+BEV_ALS = "bev_als"
+# The projects of the height models of Canada, with the names of their files.
+HRDEM = {
+    "hrdem_GrandMtl": "QC-DIF_GrandMtl_MTM7_2018",
+    "hrdem_VancouverIsland": "BC-Vancouver_Island_Sunshine_Coast_2018",
+}
 GREATER_HOBART = "GreaterHobartLiDAR2013"
 REDIAM, ICGC = "rediam_2020", "icgc_2021_2023"
 # The LiDAR HD of the mainland of France, and of La Réunion.
@@ -769,16 +774,19 @@ CLOUDS = {
         r"1kmZ17(?P<east>\d{3})0(?P<north>\d{4})0(?P<year>\d{4})L",
         _forest,
     ),
-    HRDEM: Product(
-        _ATLAS,
-        r"(?P<east>-?\d+)_(?P<north>-?\d+)$",
-        partial(
-            _unlisted,
+    **{
+        name: Product(
             _ATLAS,
-            lambda x, y: f"{_HRDEM}/QC-DIF_GrandMtl_MTM7_2018-1m-{{}}.tif#{x}_{y}",
-        ),
-        models=("dsm", "dtm"),
-    ),
+            r"(?P<east>-?\d+)_(?P<north>-?\d+)$",
+            partial(
+                _unlisted,
+                _ATLAS,
+                lambda x, y, file=file: f"{_HRDEM}/{file}-1m-{{}}.tif#{x}_{y}",
+            ),
+            models=("dsm", "dtm"),
+        )
+        for name, file in HRDEM.items()
+    },
     BEV_ALS: Product(
         _LAEA,
         rf"{_SQUARE}$",

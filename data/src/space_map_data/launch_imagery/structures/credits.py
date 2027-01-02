@@ -249,11 +249,14 @@ _LIDARS = {
     "GTA_2023": _CANELEVATION,
     "ON_Sudbury_UTM17_2023": _CANELEVATION,
     "Inuvik_UTM8_2021": _CANELEVATION,
-    HRDEM: _CANELEVATION
-    | {
-        "source": "https://open.canada.ca/data/en/dataset/"
-        "957782bf-847c-4644-a757-e383c0057995"
-    },
+    **dict.fromkeys(
+        HRDEM,
+        _CANELEVATION
+        | {
+            "source": "https://open.canada.ca/data/en/dataset/"
+            "957782bf-847c-4644-a757-e383c0057995"
+        },
+    ),
     "maaruum_tava": _lidar(
         "Maa- ja Ruumiamet",
         "https://geoportaal.maaruum.ee/eng/spatial-data/elevation-data/"

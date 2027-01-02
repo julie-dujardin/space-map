@@ -35,18 +35,26 @@ from .structures.config import (
     BERGEDORF,
     BIG_BEAR,
     BOROWIEC,
+    BOSQUE_ALEGRE,
     BRORFELDE,
     CALAR_ALTO,
     CALERN,
     CAMPO_IMPERATORE,
     CANBERRA_DSCC,
+    CANOPUS_HILL,
     CAPE_CANAVERAL,
     CEBREROS,
+    CERRO_PACHON,
+    CERRO_TOLOLO,
+    CHAJNANTOR,
+    CORDOBA_GROUND_STATION,
     CTAO_SOUTH,
     DAVID_DUNLAP,
     DWINGELOO,
     EFFELSBERG,
     EISCAT_KIRUNA,
+    EL_LEONCITO,
+    EL_SAUCE,
     ESOC,
     ESRANGE,
     ESTEC,
@@ -59,13 +67,16 @@ from .structures.config import (
     GOLDSTONE,
     GORNERGRAT,
     GREEN_BANK,
+    GREENHILL,
     HALEAKALA,
     HARVARD_COLLEGE_OBSERVATORY,
     HAUTE_PROVENCE,
     HAYSTACK,
     HIGASHI_HIROSHIMA,
     HONEYSUCKLE_CREEK,
+    IAR,
     IRBENE,
+    ITAPETINGA,
     JAVALAMBRE,
     JHU_APL,
     JUNGFRAUJOCH,
@@ -75,12 +86,14 @@ from .structures.config import (
     KLET,
     KOKEE_PARK,
     LA_SAGRA,
+    LA_SILLA,
     LES_MAKES,
     LICK,
     LIGO_HANFORD,
     LIGO_LIVINGSTON,
     LINCOLN_LABORATORY_TEST_SITE,
     LISBON_OBSERVATORY,
+    LLAMA,
     LOFAR,
     LOIANO,
     LOWELL,
@@ -107,6 +120,7 @@ from .structures.config import (
     MOUNT_GRAHAM,
     MOUNT_JOHN,
     MOUNT_LEMMON,
+    MOUNT_PLEASANT,
     MOUNT_STROMLO,
     MOUNT_WILSON,
     NANCAY,
@@ -126,16 +140,20 @@ from .structures.config import (
     PARIS_OBSERVATORY,
     PAUL_WILD,
     PIC_DU_MIDI,
+    PICO_DOS_DIAS,
+    PIERRE_AUGER,
     PINO_TORINESE,
     REDU,
     ROQUE_DE_LOS_MUCHACHOS,
     SAGAMIHARA,
+    SANTIAGO_PELDEHUE,
     SARDINIA_RADIO_TELESCOPE,
     SAUVERNY,
     SERRA_LA_NAVE,
     SIDING_SPRING,
     SIERRA_NEVADA,
     SNOLAB,
+    SODANKYLA,
     STARBASE,
     STOCKERT,
     TABLE_MOUNTAIN,
@@ -240,10 +258,14 @@ GNWT = "gnwt-airphoto"
 # With the ground size of its pixels: the wide one is for where few people live.
 LANTMATERIET = {"ortofoto-se-16": 0.16, "ortofoto-se-40": 0.4}
 DGT, TUSCANY = "dgt-ortofotos", "toscana-ofc"
-# The start of the names of the scenes of a satellite: its day, path and row follow.
+# The start of the names of the scenes of a satellite: its day, path and row follow,
+# and its level where that is not L4.
 WPM = "cbers-4a-wpm"
 AGEA, BASILICATA = "ortofoto-agea", "ortofoto-basilicata"
 IGN_ARGENTINA = "ortomosaico-ign-ar"
+DGU = "dof5-hr"
+# What `counts` reads: the pass of a satellite and its zone follow the first.
+EARTHVIEW, MACS = "earthview", "macs-bayelva"
 # The projects of Ontario, with the years of the service that has each.
 ONTARIO = {
     "ALGONQUIN2015": "2013to2017",
@@ -283,7 +305,7 @@ class Photo:
         spain, australia = (PNOA, PNOA_NEWEST), (ACT, NSW, TASMANIA, HOBART)
         north = NLS, GNWT, "ea-rgb"
         central = ESTRIE, BAVARIA, HESSE, CUZK, *BEV
-        south = AGEA, BASILICATA, IGN_ARGENTINA
+        south = AGEA, BASILICATA, IGN_ARGENTINA, DGU
         others = (GSI, NGS, *central, *spain, *australia, *north, *south)
         return self.collection not in others
 
@@ -771,21 +793,52 @@ def _tuscany(year: int, seasons: tuple[str, ...]) -> Photo:
     )
 
 
-def _wpm(scene: str, seasons: tuple[str, ...]) -> Photo:
-    """A scene by its day, path and row."""
+def _wpm(scene: str, seasons: tuple[str, ...], level: str = "L4") -> Photo:
+    """A scene by its day, path and row. INPE has placed those of ``level`` L4 with
+    points on the ground."""
     return Photo(
-        collection=f"{WPM}-{scene}",
+        collection=f"{WPM}-{scene}" + ("" if level == "L4" else f"_{level}"),
         year=int(scene[:4]),
         # Finer than the scene: outlines and trees are read a level under the photo.
         level=15,
         metres=2,
         seasons=seasons,
-        source="https://data.inpe.br/stac/browser/collections/CB4A-WPM-L4-DN-1",
+        source=f"https://data.inpe.br/stac/browser/collections/CB4A-WPM-{level}-DN-1",
         organisation="INPE",
         license="CC BY 4.0",
         attribution=f"Imagery: CBERS-4A/WPM, INPE, CC BY 4.0, {scene[:4]}. Edited by "
         "Space Map.",
     )
+
+
+def _earthview(scene: str, seasons: tuple[str, ...]) -> Photo:
+    """A pass by its day, time, satellite and zone."""
+    return Photo(
+        collection=f"{EARTHVIEW}-{scene}",
+        year=int(scene[:4]),
+        level=16,
+        metres=1,
+        seasons=seasons,
+        source="https://satellogic-earthview.s3.us-west-2.amazonaws.com/index.html",
+        organisation="Satellogic",
+        license="CC BY 4.0",
+        attribution=f"Imagery: Satellogic EarthView, CC BY 4.0, {scene[:4]}. Edited by "
+        "Space Map.",
+    )
+
+
+_MACS_2020 = Photo(
+    collection=MACS,
+    year=2020,
+    level=16,
+    metres=0.1,
+    seasons=("Q3",),
+    source="https://doi.org/10.1594/PANGAEA.972779",
+    organisation="AWI / DLR",
+    license="CC BY 4.0",
+    attribution="Imagery: Hammar et al. (2024), PANGAEA, doi.org/10.1594/PANGAEA.972779, "
+    "CC BY 4.0, flown in 2020. Edited by Space Map.",
+)
 
 
 def _agea(year: int, seasons: tuple[str, ...]) -> Photo:
@@ -814,6 +867,22 @@ _BASILICATA_2013 = Photo(
     license="IODL 2.0",
     attribution="Imagery: Regione Basilicata, Ortofoto 2013, IODL 2.0. Edited by Space "
     "Map.",
+)
+
+
+# The west of Croatia, flown in 2020. Those of 2022 and 2024 have a mark on them.
+_DGU_2020 = Photo(
+    collection=DGU,
+    year=2020,
+    level=16,
+    metres=0.5,
+    # Nobody says the day.
+    seasons=("Q2", "Q3"),
+    source="https://geoportal.dgu.hr/",
+    organisation="DGU",
+    license="Otvorena dozvola",
+    attribution="Imagery: Državna geodetska uprava, Digitalni ortofoto 2020, Otvorena "
+    "dozvola (data.gov.hr/otvorena-dozvola). Edited by Space Map.",
 )
 
 
@@ -2264,6 +2333,15 @@ _WITHOUT_PAD = (
         near_km=1.5,
     ),
     ImagerySite(
+        "sodankyla",
+        "Sodankylä Geophysical Observatory",
+        # The observatory, then the dish of EISCAT.
+        ((26.62833, 67.36517), (26.6307, 67.36375)),
+        _nls(2024, ("Q3",)),
+        SODANKYLA,
+        near_km=1.5,
+    ),
+    ImagerySite(
         "paranal",
         "Paranal Observatory",
         (
@@ -2276,13 +2354,41 @@ _WITHOUT_PAD = (
         PARANAL,
     ),
     ImagerySite(
+        "canopus-hill",
+        "Canopus Hill Observatory",
+        ((147.43282, -42.84745),),
+        _tasmania(2022, ("Q1",)),
+        CANOPUS_HILL,
+        near_km=1,
+    ),
+    ImagerySite(
+        "mount-pleasant",
+        "Mount Pleasant Radio Observatory",
+        # The dish of 26 m, with the Vela antenna beside it, then that of AuScope.
+        ((147.44052, -42.80363), (147.43814, -42.80558)),
+        _HOBART_2013,
+        MOUNT_PLEASANT,
+        host="canopus-hill",
+        near_km=0.8,
+    ),
+    ImagerySite(
+        "greenhill",
+        "Greenhill Observatory",
+        ((147.28769, -42.43108),),
+        _tasmania(2023, ("Q1",)),
+        GREENHILL,
+        host="canopus-hill",
+        near_km=1.2,
+    ),
+    ImagerySite(
         "siding-spring",
         "Siding Spring Observatory",
         # The Anglo-Australian, that of 2.3 m, and the Schmidt.
         ((149.06729, -31.27556), (149.06235, -31.27169), (149.07113, -31.27235)),
         _nsw(2011, 0.5, ("Q2",)),
         SIDING_SPRING,
-        near_km=1.5,
+        # Short of the tiles of Mopra's photo.
+        near_km=1.2,
     ),
     ImagerySite(
         "mopra",
@@ -2431,6 +2537,15 @@ _WITHOUT_PAD = (
         near_km=0.75,
     ),
     ImagerySite(
+        "pierre-auger",
+        "Pierre Auger Observatory, Malargüe",
+        # The campus: the detectors are on the plain around the town.
+        ((-69.58486, -35.463395),),
+        _MALARGUE_2014,
+        PIERRE_AUGER,
+        near_km=1.5,
+    ),
+    ImagerySite(
         "extremely-large-telescope",
         "Extremely Large Telescope",
         ((-70.1916, -24.5893),),
@@ -2439,12 +2554,140 @@ _WITHOUT_PAD = (
         host="paranal",
     ),
     ImagerySite(
+        "chajnantor",
+        "Llano de Chajnantor Observatory",
+        (
+            (-67.755, -23.02278),
+            (-67.75318, -23.01928),
+            (-67.75917, -23.00583),
+            (-67.70278, -22.97139),
+            (-67.74222, -22.98667),
+            (-67.7875, -22.95861),
+            (-67.74028, -22.98592),
+            (-67.70222, -22.96972),
+            (-67.76169, -23.02847),
+            (-67.76667, -23.03333),
+        ),
+        _wpm("20260527_230_142", ("Q2",)),
+        CHAJNANTOR,
+    ),
+    ImagerySite(
+        "cerro-tololo",
+        "Cerro Tololo Inter-American Observatory",
+        (
+            (-70.80652, -30.16966),
+            (-70.804, -30.16722),
+            (-70.7992, -30.17215),
+        ),
+        _wpm("20251117_231_151", ("Q4",)),
+        CERRO_TOLOLO,
+    ),
+    ImagerySite(
+        "cerro-pachon",
+        "Cerro Pachón Observatory",
+        (
+            (-70.743, -30.2425),
+            (-70.74942, -30.24464),
+            (-70.73669, -30.24075),
+            (-70.73372, -30.238),
+            (-70.74772, -30.2448),
+        ),
+        _wpm("20251117_231_151", ("Q4",)),
+        CERRO_PACHON,
+        host="cerro-tololo",
+    ),
+    ImagerySite(
+        "la-silla",
+        "La Silla and Las Campanas observatories",
+        (
+            (-70.7337, -29.259),
+            (-70.7313, -29.2612),
+            (-70.73665, -29.25786),
+            (-70.73892, -29.25587),
+            (-70.7379, -29.257),
+            (-70.73333, -29.25),
+            (-70.73942, -29.25453),
+            (-70.69208, -29.01597),
+            (-70.68361, -29.04833),
+            (-70.70395, -29.00739),
+            (-70.70164, -29.00994),
+            (-70.70036, -29.01203),
+        ),
+        _wpm("20261225_231_150", ("Q4",)),
+        LA_SILLA,
+    ),
+    ImagerySite(
         "ctao-south",
         "CTAO South",
         ((-70.316, -24.683),),
         _wpm("20260113_232_144", ("Q1",)),
         CTAO_SOUTH,
         host="paranal",
+    ),
+    ImagerySite(
+        "el-sauce",
+        "El Sauce Observatory",
+        ((-70.763, -30.4725),),
+        _wpm("20251117_231_151", ("Q4",)),
+        EL_SAUCE,
+        host="cerro-tololo",
+    ),
+    ImagerySite(
+        "el-leoncito",
+        "Leoncito Astronomical Complex",
+        ((-69.2956, -31.7986),),
+        _wpm("20241020_229_153", ("Q4",)),
+        EL_LEONCITO,
+    ),
+    ImagerySite(
+        "llama",
+        "Large Latin American Millimeter Array",
+        ((-66.47483, -24.19206),),
+        _wpm("20261214_227_144", ("Q4",)),
+        LLAMA,
+    ),
+    ImagerySite(
+        "iar",
+        "Argentine Institute of Radio Astronomy",
+        ((-58.14, -34.867),),
+        _wpm("20261222_213_157", ("Q4",)),
+        IAR,
+    ),
+    ImagerySite(
+        "cordoba-ground-station",
+        "Teófilo Tabanera Space Center",
+        ((-64.464, -31.524),),
+        _wpm("20260430_223_153", ("Q2",)),
+        CORDOBA_GROUND_STATION,
+    ),
+    ImagerySite(
+        "bosque-alegre",
+        "Bosque Alegre Astrophysical Station",
+        ((-64.546, -31.5985),),
+        _wpm("20260430_223_153", ("Q2",)),
+        BOSQUE_ALEGRE,
+        host="cordoba-ground-station",
+    ),
+    ImagerySite(
+        "itapetinga",
+        "Itapetinga Radio Observatory",
+        ((-46.5583, -23.18522),),
+        _wpm("20260507_203_142", ("Q2",)),
+        ITAPETINGA,
+    ),
+    ImagerySite(
+        "pico-dos-dias",
+        "Pico dos Dias Observatory",
+        ((-45.5825, -22.53444),),
+        _wpm("20250706_202_141", ("Q3",)),
+        PICO_DOS_DIAS,
+    ),
+    ImagerySite(
+        "santiago-peldehue",
+        "Santiago Satellite Station",
+        ((-70.667, -33.151),),
+        _wpm("20250721_230_155", ("Q3",)),
+        SANTIAGO_PELDEHUE,
     ),
 )
 

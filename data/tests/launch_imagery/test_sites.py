@@ -1,3 +1,4 @@
+from collections import Counter, defaultdict
 from dataclasses import replace
 
 import numpy as np
@@ -5,6 +6,7 @@ import pytest
 
 from space_map_data.launch_imagery import sites
 from space_map_data.launch_imagery.grid import Box, enlarged
+from space_map_data.launch_imagery.structures import config
 
 LP = """\
 #Site Code Longitude Latitude Error
@@ -92,16 +94,22 @@ class TestSitesWithoutPad:
         assert guest.ids == ["masseys"]
         assert sites.Plan(guest).wide == sites.Plan(host).wide
 
-    def test_shares_no_tile_with_its_host(self, found):
+    def test_no_photos_beside_each_other_share_a_tile(self, found):
         def tiles(site: sites.ImagerySite) -> set[tuple[int, int]]:
             plan = sites.Plan(site)
             may, _ = plan.footprint(np.zeros(plan.wide.at(9).shape, bool))
             up = sites.BLOCK_LEVEL - sites.HOSTED_LEVEL
             return {(x >> up, y >> up) for x, y in plan.blocks(may).all}
 
-        host, guest = tiles(found["starbase"]), tiles(found["masseys"])
-        assert host and guest and len(guest) < len(host)
-        assert not host & guest
+        groups = defaultdict(list)
+        for site in found.values():
+            if site.photo:
+                groups[site.host or site.slug].append(site)
+        assert {"starbase", "siding-spring"} <= groups.keys()
+        for group in groups.values():
+            if len(group) > 1:
+                count = Counter(tile for site in group for tile in tiles(site))
+                assert max(count.values()) == 1, [site.slug for site in group]
 
     def test_one_without_a_host_has_its_own_ground(self, found):
         observatory = found["kitt-peak"]
@@ -238,3 +246,15 @@ def test_a_window_past_the_edge_repeats_the_last_pixel():
 
 def test_a_level_up_spans_the_gap_between_rows():
     assert sites.coarser({4: (0, 1), 5: (8, 9), 6: (8, 9)}) == {2: (0, 4), 3: (4, 4)}
+
+
+def test_no_ball_is_higher_over_its_roof_than_it_is_wide():
+    balls = [
+        ball
+        for structures in vars(config).values()
+        if isinstance(structures, config.Structures)
+        for ball in structures.radomes
+    ]
+    assert balls
+    for ball in balls:
+        assert 0 < ball.top - ball.roof - ball.wall <= ball.across, ball.building
