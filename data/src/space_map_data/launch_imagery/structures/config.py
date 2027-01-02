@@ -10027,6 +10027,8 @@ GUNMA_OBSERVATORY = Structures(
     unmapped_domes=(("Gunma, dome of 65 cm", 138.973552, 36.596906, 8.5),),
     gsi=True,
     hilly=True,
+    # Its shadow runs into the wood, which makes it too long: the usual height.
+    by_eye=(("0e83f93c-6f76-4f3e-b621-695e604de84d", 8),),
 )
 
 _KASHIMA_DISH = _dishes(
@@ -10110,8 +10112,8 @@ _OKINAWA_DISHES = _dishes(
     2023,
     0,
     (
-        ((127.901766, 26.498277), 18.4, 9.6, 0, 0),
-        ((127.900447, 26.498192), 10.4, 5.6, 0, 0),
+        ((127.901759, 26.498282), 18.4, 9.6, 0, 0),
+        ((127.900442, 26.498195), 10.4, 5.6, 0, 0),
     ),
 )
 
@@ -10123,23 +10125,32 @@ OKINAWA_STATION = Structures(
         Flight(
             2023,
             # Nobody says the day: the shadows are as long as then.
-            day="2023-10-20",
-            # The sun at 00:03 UTC there.
-            shadows=((127.902, 26.499, -1.409, 0.881),),
+            day="2023-10-18",
+            leans=(("Okinawa, ball 1", 0.09, -0.05),),
+            # The sun at 00:10 UTC there.
+            shadows=((127.902, 26.499, -1.31, 0.837),),
         ),
+    ),
+    # Gone in the photo, and one that is far larger than what stands there.
+    bare=(
+        "gsi-127.903715-26.499581",
+        "gsi-127.903627-26.499614",
+        "gsi-127.903738-26.499718",
+        "gsi-127.903492-26.499869",
+        "gsi-127.901615-26.498541",
     ),
     # Balls on legs, as high as their shadows are long.
     radomes=(
         Radome(
             "Okinawa, ball 1",
-            (127.903869, 26.499601),
+            (127.903859, 26.499602),
             across=14,
             top=14.6,
             roof=1,
         ),
         Radome(
             "Okinawa, ball 2",
-            (127.902606, 26.499375),
+            (127.902599, 26.499376),
             across=14,
             top=15.3,
             roof=1.7,
@@ -10149,12 +10160,14 @@ OKINAWA_STATION = Structures(
     models=_OKINAWA_DISHES.models,
     stood=_OKINAWA_DISHES.stood,
     unmapped_domes=(
-        ("Okinawa, ball 1", 127.903869, 26.499601, 9),
-        ("Okinawa, ball 2", 127.902606, 26.499375, 9),
+        ("Okinawa, ball 1", 127.903859, 26.499602, 9),
+        ("Okinawa, ball 2", 127.902599, 26.499376, 9),
         *_OKINAWA_DISHES.feet,
     ),
     gsi=True,
     hilly=True,
+    # Three storeys on the shore: its shadow runs into the trees.
+    by_eye=(("d9b9cbd4-89df-4f83-aa1a-2354b50e4204", 11),),
 )
 
 _IRIKI_DISH = _dishes(
@@ -10202,7 +10215,7 @@ _ISHIGAKIJIMA_DISH = _dishes(
     "VERA Ishigakijima",
     2015,
     0,
-    (((124.171, 24.412177), 20, 11, 126, 76),),
+    (((124.170992, 24.41218), 20, 11, 126, 76),),
 )
 
 VERA_ISHIGAKIJIMA = Structures(
@@ -10214,9 +10227,15 @@ VERA_ISHIGAKIJIMA = Structures(
             2015,
             # Nobody says the day: the shadows are as long as then.
             day="2015-09-08",
+            leans=(("VERA Ishigakijima, foot 1", 0, 0),),
             # The sun at 06:46 UTC there.
             shadows=((124.171, 24.4122, 1.074, 0.288),),
         ),
+    ),
+    moved=(
+        ("0d5e05a6-85dc-4009-bafa-68f5a14586df", 1.4, -0.9),
+        ("b3869cb3-929d-427f-ae05-600c0c4b02b2", 1.1, -1.7),
+        ("f6cea356-b979-4c2b-bf02-285aaea10c5d", 2.1, -2.2),
     ),
     cones=_ISHIGAKIJIMA_DISH.cones,
     models=_ISHIGAKIJIMA_DISH.models,
@@ -10235,14 +10254,16 @@ ISHIGAKIJIMA = Structures(
             2015,
             # As at the VERA station.
             day="2015-09-08",
+            leans=(("7f600e84-573f-4910-a48c-ab64cc92103c", 0, 0),),
             # The sun at 06:46 UTC there.
             shadows=((124.1393, 24.3733, 1.074, 0.288),),
         ),
     ),
+    moved=(("7f600e84-573f-4910-a48c-ab64cc92103c", 0, -1.2),),
     radomes=(
         # From its shadow, to 2 m.
         Radome(
-            "Ishigakijima, dome",
+            "7f600e84-573f-4910-a48c-ab64cc92103c",
             (124.139301, 24.373287),
             across=9.5,
             top=10.5,
@@ -10250,7 +10271,6 @@ ISHIGAKIJIMA = Structures(
             wall=1.2,
         ),
     ),
-    unmapped_domes=(("Ishigakijima, dome", 124.139301, 24.373287, 9.5),),
     gsi=True,
     hilly=True,
 )
@@ -10905,6 +10925,49 @@ DAO_VICTORIA = Structures(
     mapped=Box.of_tiles(14, 5147, 3773, 5153, 3777),
     flights=(Flight(2022, day="2022-10-01T22:00", orbit=True),),
     domes=True,
+)
+
+# They look up. The axis of the first is at the height that VLBI gives it over the ground
+# of ArcticDEM; the others are as the twins of Wettzell.
+_NY_ALESUND_DISHES = _dishes(
+    "Ny-Ålesund",
+    2020,
+    0,
+    (
+        ((11.869728, 78.929113), 20, 10.8, 0, 0),
+        ((11.85475, 78.943376), 13.2, 11.8, 0, 0),
+        ((11.855412, 78.942618), 13.2, 11.8, 0, 0),
+    ),
+)
+
+NY_ALESUND = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=NorthCap.of_tiles(14, 5030, 3897, 5035, 3901),
+    flights=(
+        Flight(
+            2020,
+            day="2020-09-13",
+            leans=(
+                ("Ny-Ålesund, foot 1", 0, 0),
+                ("Ny-Ålesund, foot 2", 0, 0),
+                ("Ny-Ålesund, foot 3", 0, 0),
+            ),
+            # The sun at 11:05 UTC there.
+            shadows=((11.86, 78.936, -0.06, 3.84),),
+        ),
+    ),
+    bare=(
+        # The dish of 20 m.
+        "59f62924-412c-4bfa-9ad8-d9d9e5f94080",
+        # The dishes of 13 m, the house and the passages between them as one.
+        "cbd25404-877d-49d6-9023-d1cfd559a3ff",
+    ),
+    cones=_NY_ALESUND_DISHES.cones,
+    models=_NY_ALESUND_DISHES.models,
+    stood=_NY_ALESUND_DISHES.stood,
+    unmapped_domes=_NY_ALESUND_DISHES.feet,
 )
 
 VISNJAN = Structures(

@@ -1,5 +1,6 @@
 """Polite requests for bytes: files, parts of them, and files in a zip archive."""
 
+import gc
 import io
 import os
 import struct
@@ -197,4 +198,6 @@ class _Remote(io.RawIOBase):
         content = fetched(self._client, self._url, (self._at, end))
         view[: len(content)] = content
         self._at = end
+        # An answer of httpx is in a cycle: a file would stay in memory as it is read.
+        gc.collect(0)
         return len(content)

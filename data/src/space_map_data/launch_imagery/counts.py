@@ -43,7 +43,7 @@ _MACS = (
 # Its pixels along one of those kept, which are finer than the tiles.
 _MERGED = 3
 # Bytes and rows that are read at once.
-_PART, _ROWS = 1 << 20, 600
+_PART, _ROWS = 1 << 20, 120
 
 _BANDS = 4
 # Metres that a pass can lie off the ground, and those around a site that are kept.

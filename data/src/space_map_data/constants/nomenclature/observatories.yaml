@@ -4413,8 +4413,8 @@
     - slug: ny-alesund-20m
       name: Ny-Ålesund 20 m Radio Telescope
       qid: Q40705275
-      lat: 78.92901
-      lon: 11.87067
+      lat: 78.92911
+      lon: 11.86973
       kind: radio
       aperture_m: 20
       sources:

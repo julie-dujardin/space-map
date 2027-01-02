@@ -35,6 +35,7 @@ from .structures.config import (
     AWARUA,
     BERGEDORF,
     BIG_BEAR,
+    BISEI,
     BOROWIEC,
     BOSQUE_ALEGRE,
     BRORFELDE,
@@ -50,6 +51,7 @@ from .structures.config import (
     CERRO_TOLOLO,
     CHAJNANTOR,
     CORDOBA_GROUND_STATION,
+    CORDOBA_OBSERVATORY,
     CTAO_SOUTH,
     DAO_VICTORIA,
     DAVID_DUNLAP,
@@ -72,6 +74,7 @@ from .structures.config import (
     GORNERGRAT,
     GREEN_BANK,
     GREENHILL,
+    GUNMA_OBSERVATORY,
     HALEAKALA,
     HARVARD_COLLEGE_OBSERVATORY,
     HAUTE_PROVENCE,
@@ -87,6 +90,7 @@ from .structures.config import (
     JAVALAMBRE,
     JHU_APL,
     JUNGFRAUJOCH,
+    KASHIMA_SPACE_TECHNOLOGY_CENTER,
     KATHERINE,
     KATSUURA,
     KIRUNA_STATION,
@@ -135,12 +139,14 @@ from .structures.config import (
     MOUNT_STROMLO,
     MOUNT_WILSON,
     NANCAY,
+    NAYORO_OBSERVATORY,
     NICE_OBSERVATORY,
     NISHI_HARIMA,
     NOBEYAMA,
     NOEMA,
     NORIKURA,
     NOTO_OBSERVATORY,
+    NY_ALESUND,
     OAK_RIDGE,
     OKAYAMA,
     ONDREJOV,
@@ -189,6 +195,7 @@ from .structures.config import (
     USNO_WASHINGTON,
     USUDA,
     VERA_IRIKI,
+    VERA_ISHIGAKIJIMA,
     VIENNA_OBSERVATORY,
     VILLAFRANCA,
     VIRGO,
@@ -2596,6 +2603,48 @@ _WITHOUT_PAD = (
         GOLDSTONE,
     ),
     ImagerySite(
+        "bisei",
+        "Bisei Spaceguard Center",
+        (
+            # The Spaceguard Center, then the Bisei Astronomical Observatory.
+            (133.54424, 34.67239),
+            (133.54525, 34.67183),
+        ),
+        _gsi(2022, ("Q4", "Q1")),
+        BISEI,
+        host="okayama-observatory",
+    ),
+    ImagerySite(
+        "gunma-observatory",
+        "Gunma Astronomical Observatory",
+        (
+            # The telescope of 1.5 m, then that of 65 cm.
+            (138.97316, 36.59675),
+            (138.97355, 36.59691),
+        ),
+        _gsi(2016, ("Q4",)),
+        GUNMA_OBSERVATORY,
+    ),
+    ImagerySite(
+        "kashima-space-technology-center",
+        "Kashima Space Technology Center",
+        (
+            # The offices, then the dish and the dome.
+            (140.66289, 35.95513),
+            (140.66306, 35.95387),
+            (140.66275, 35.95369),
+        ),
+        _gsi(2024, ("Q3", "Q4")),
+        KASHIMA_SPACE_TECHNOLOGY_CENTER,
+    ),
+    ImagerySite(
+        "nayoro-observatory",
+        "Nayoro Observatory",
+        ((142.48281, 44.37417),),
+        _gsi(2016, ("Q3",)),
+        NAYORO_OBSERVATORY,
+    ),
+    ImagerySite(
         "vera-iriki",
         "VERA Iriki Station",
         (
@@ -2605,6 +2654,15 @@ _WITHOUT_PAD = (
         ),
         _gsi(2023, ("Q2", "Q3")),
         VERA_IRIKI,
+    ),
+    ImagerySite(
+        "vera-ishigakijima",
+        "VERA Ishigakijima Station",
+        ((124.171, 24.41218),),
+        _gsi(2015, ("Q3",)),
+        VERA_ISHIGAKIJIMA,
+        # So that the two photos share no tile.
+        near_km=1.5,
     ),
     ImagerySite(
         "fucino",
@@ -2757,6 +2815,15 @@ _WITHOUT_PAD = (
         host="cordoba-ground-station",
     ),
     ImagerySite(
+        "cordoba-observatory",
+        "Argentine National Observatory",
+        ((-64.19877, -31.42),),
+        _GRAN_CORDOBA_2016,
+        CORDOBA_OBSERVATORY,
+        host="cordoba-ground-station",
+        near_km=1.5,
+    ),
+    ImagerySite(
         "itapetinga",
         "Itapetinga Radio Observatory",
         ((-46.5583, -23.18522),),
@@ -2849,6 +2916,19 @@ _WITHOUT_PAD = (
         near_km=1.5,
     ),
     ImagerySite(
+        "ny-alesund",
+        "Ny-Ålesund Geodetic Observatory",
+        (
+            # The old dish at Rabben, and the two new ones at Brandal.
+            (11.8697, 78.9291),
+            (11.855, 78.943),
+        ),
+        _MACS_2020,
+        NY_ALESUND,
+        # The photo ends 0.7 km east of Rabben.
+        near_km=1,
+    ),
+    ImagerySite(
         "visnjan",
         "Višnjan Observatory",
         ((13.74936, 45.29088),),
@@ -2880,6 +2960,7 @@ _WITHOUT_PAD = (
         MAURITIUS,
         near_km=1.5,
     ),
+    ImagerySite("jodrell-bank", "Jodrell Bank Observatory", ((-2.30714, 53.23625),)),
 )
 
 
