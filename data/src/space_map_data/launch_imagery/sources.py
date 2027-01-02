@@ -240,7 +240,11 @@ class Sources:
         return levels
 
     def sentinel(self, quarter: str, bands: tuple[str, ...] = COLOUR) -> np.ndarray:
-        return np.load(self._sentinel_path(quarter, bands), mmap_mode="r")
+        names = list(QUARTERS)
+        at = names.index(quarter)
+        while names[at][-2:] in self.site.cloudy:
+            at -= 1
+        return np.load(self._sentinel_path(names[at], bands), mmap_mode="r")
 
     def _sentinel_path(self, quarter: str, bands: tuple[str, ...]) -> Path:
         folder = self._folder.with_name(self.site.host or self.site.slug)

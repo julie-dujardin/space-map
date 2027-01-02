@@ -78,6 +78,7 @@ _LATER = {
     "shown",
     "lava",
     "cliffs",
+    "cloudy",
     "older_lidar",
     "day",
     "orbit",

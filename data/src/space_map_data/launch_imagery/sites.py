@@ -371,6 +371,9 @@ class ImagerySite:
     lava: bool = False
     # Whether its shade is so wide and deep that Sentinel-2 has it below zero.
     cliffs: bool = False
+    # The quarters, as "Q3", whose mosaic is mostly cloud: they have the ground of
+    # the one before.
+    cloudy: tuple[str, ...] = ()
 
     @property
     def wide_id(self) -> str:
@@ -3029,6 +3032,73 @@ _WITHOUT_PAD = (
         ),
     ),
     ImagerySite("skinakas", "Skinakas Observatory", ((24.8975, 35.2118),)),
+    ImagerySite("maspalomas", "Maspalomas Station", ((-15.6335, 27.76339),)),
+    ImagerySite("santa-maria-station", "Santa Maria Station", ((-25.136, 36.997),)),
+    ImagerySite(
+        "drao", "Dominion Radio Astrophysical Observatory", ((-119.62081, 49.32075),)
+    ),
+    ImagerySite("rothney", "Rothney Astrophysical Observatory", ((-114.291, 50.8684),)),
+    ImagerySite(
+        "poker-flat",
+        "Poker Flat Research Range",
+        (
+            (-147.46, 65.117),
+            (-147.5122, 64.976),  # Gilmore Creek
+            (-147.851, 64.8592),  # the Alaska Satellite Facility
+        ),
+    ),
+    ImagerySite(
+        "san-pedro-martir",
+        "National Astronomical Observatory of San Pedro Mártir",
+        ((-115.4637, 31.0439),),
+    ),
+    ImagerySite("tonantzintla", "Tonantzintla Observatory", ((-98.3151, 19.0315),)),
+    ImagerySite(
+        "large-millimeter-telescope",
+        "Large Millimeter Telescope",
+        (
+            (-97.31472, 18.98583),
+            (-97.30758, 18.99478),  # HAWC
+        ),
+    ),
+    ImagerySite("espacio-lejano", "Espacio Lejano Station", ((-70.1495, -38.1914),)),
+    ImagerySite(
+        "punta-arenas-station", "Punta Arenas Ground Station", ((-70.85, -52.93),)
+    ),
+    ImagerySite("hess", "High Energy Stereoscopic System", ((16.5, -23.27133),)),
+    ImagerySite(
+        "ghana-radio-observatory",
+        "Ghana Radio Astronomy Observatory",
+        ((-0.30514, 5.75028),),
+        cloudy=("Q3",),
+    ),
+    ImagerySite(
+        "kottamia", "Kottamia Astronomical Observatory", ((31.82778, 29.93402),)
+    ),
+    ImagerySite("oukaimeden", "Oukaïmeden Observatory", ((-7.86639, 31.20611),)),
+    ImagerySite(
+        "ascension-station", "Ascension Island Tracking Station", ((-14.3323, -7.9164),)
+    ),
+    ImagerySite(
+        "murchison",
+        "Murchison Radio-astronomy Observatory",
+        (
+            (116.637, -26.6973),
+            (116.60447, -26.71483),  # EDGES
+            (116.7494, -26.8385),  # SKA-Low
+        ),
+    ),
+    ImagerySite(
+        "carnarvon-station", "Carnarvon Tracking Station", ((113.721, -24.9042),)
+    ),
+    ImagerySite(
+        "new-norcia",
+        "New Norcia Station",
+        (
+            (116.191, -31.0482),
+            (115.71311, -31.35595),  # Zadko
+        ),
+    ),
 )
 
 

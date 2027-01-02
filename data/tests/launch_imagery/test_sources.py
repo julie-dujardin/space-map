@@ -165,6 +165,17 @@ class TestStructures:
         }
 
 
+class TestSentinel:
+    def test_a_cloudy_quarter_has_the_ground_of_the_last_clear_one(self, site):
+        cloudy = Sources(replace(site, cloudy=("Q3", "Q4")))
+        for quarter in sources.QUARTERS:
+            path = cloudy._sentinel_path(quarter, sources.COLOUR)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            np.save(path, int(quarter[-1]))
+        shown = {q[-2:]: int(cloudy.sentinel(q)) for q in sources.QUARTERS}
+        assert shown == {"Q1": 1, "Q2": 2, "Q3": 2, "Q4": 2}
+
+
 class TestSea:
     def test_mud_that_one_season_takes_for_land_is_sea(self, monkeypatch):
         files = Sources(ImagerySite("cape", "Cape", (PLACE,), None))
