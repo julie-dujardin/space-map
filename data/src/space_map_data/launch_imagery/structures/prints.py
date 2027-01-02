@@ -46,7 +46,7 @@ class Print:
     cell: float = 0
 
 
-_ESO = "https://www.eso.org/public"
+_ESO, _NOIRLAB = "https://www.eso.org/public", "https://noirlab.edu/public"
 
 PRINTS = {
     "Green Bank Telescope.glb": Print(
@@ -99,6 +99,57 @@ PRINTS = {
         foot=(0, 0, 0),
         # Its dish is 12 m across.
         metres=12 / 203,
+        # A site has dozens.
+        cell=0.25,
+    ),
+    "Gemini South.glb": Print(
+        "Gemini South",
+        f"{_NOIRLAB}/media/archives/models3d/model_3d_stl/GeminiSouthTelescope.stl",
+        f"{_NOIRLAB}/products/models3d/GeminiSouthTelescope/",
+        "NOIRLab/NSF/AURA",
+        "CC BY 4.0",
+        up=(0, 0, 1),
+        ahead=(0, 1, 0),
+        foot=(214.5, 184.5, 20.2),
+        # As wide as its mapped dome and building.
+        metres=0.51,
+        cell=0.4,
+    ),
+    "SOAR telescope.glb": Print(
+        "SOAR telescope",
+        f"{_NOIRLAB}/media/archives/models3d/model_3d_stl/SoarTelescope.stl",
+        f"{_NOIRLAB}/products/models3d/SoarTelescope/",
+        "NOIRLab/NSF/AURA",
+        "CC BY 4.0",
+        up=(0, 0, 1),
+        ahead=(0, 1, 0),
+        foot=(205, 182.3, 29.9),
+        # As wide as its mapped dome.
+        metres=0.43,
+    ),
+    "Vera C. Rubin Observatory.glb": Print(
+        "Vera C. Rubin Observatory",
+        f"{_NOIRLAB}/media/archives/models3d/model_3d_stl/RubinTelescope.stl",
+        f"{_NOIRLAB}/products/models3d/RubinTelescope/",
+        "NOIRLab/NSF/AURA",
+        "CC BY 4.0",
+        up=(0, 0, 1),
+        ahead=(0, 1, 0),
+        foot=(177.5, 276, 106),
+        # Its dome is 30 m across. It stands on a terrace over the rest of the building.
+        metres=0.46,
+    ),
+    "Víctor M. Blanco Telescope.glb": Print(
+        "Víctor M. Blanco Telescope",
+        f"{_NOIRLAB}/media/archives/models3d/model_3d_stl/BlancoTelescope_REVA.stl",
+        f"{_NOIRLAB}/products/models3d/BlancoTelescope_REVA/",
+        "NOIRLab/NSF/AURA",
+        "CC BY 4.0",
+        up=(0, 0, 1),
+        ahead=(0, 1, 0),
+        foot=(184, 185, 33.8),
+        # As wide as its mapped foot.
+        metres=0.535,
     ),
 }
 

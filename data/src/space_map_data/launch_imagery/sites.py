@@ -29,6 +29,7 @@ from .structures.config import (
     ANDERSON_MESA,
     APACHE_POINT,
     ARECIBO,
+    ASIAGO,
     AUSSAGUEL,
     AWARUA,
     BERGEDORF,
@@ -41,6 +42,7 @@ from .structures.config import (
     CANBERRA_DSCC,
     CAPE_CANAVERAL,
     CEBREROS,
+    CTAO_SOUTH,
     DAVID_DUNLAP,
     DWINGELOO,
     EFFELSBERG,
@@ -48,10 +50,13 @@ from .structures.config import (
     ESOC,
     ESRANGE,
     ESTEC,
+    EXTREMELY_LARGE_TELESCOPE,
     FIGL,
+    FUCINO,
     GARCHING,
     GEO600,
     GODDARD_GEOPHYSICAL_OBSERVATORY,
+    GOLDSTONE,
     GORNERGRAT,
     GREEN_BANK,
     HALEAKALA,
@@ -85,6 +90,7 @@ from .structures.config import (
     MAHIA,
     MALLORCA_OBSERVATORY,
     MASSEYS,
+    MATERA_OBSERVATORY,
     MAUNA_LOA,
     MAUNAKEA,
     MCDONALD,
@@ -93,8 +99,10 @@ from .structures.config import (
     MEUDON_OBSERVATORY,
     MITAKA,
     MIZUSAWA,
+    MOLONGLO,
     MONT_MEGANTIC,
     MONTSEC,
+    MOPRA,
     MOREHEAD_21M,
     MOUNT_GRAHAM,
     MOUNT_JOHN,
@@ -111,10 +119,14 @@ from .structures.config import (
     OKAYAMA,
     ONDREJOV,
     ONSALA,
+    OWENS_VALLEY,
     PALOMAR,
+    PARANAL,
     PARI,
     PARIS_OBSERVATORY,
+    PAUL_WILD,
     PIC_DU_MIDI,
+    PINO_TORINESE,
     REDU,
     ROQUE_DE_LOS_MUCHACHOS,
     SAGAMIHARA,
@@ -2252,6 +2264,18 @@ _WITHOUT_PAD = (
         near_km=1.5,
     ),
     ImagerySite(
+        "paranal",
+        "Paranal Observatory",
+        (
+            # The VLT, VISTA and SPECULOOS.
+            (-70.40417, -24.62722),
+            (-70.3975, -24.61583),
+            (-70.3906, -24.616),
+        ),
+        _wpm("20260113_232_144", ("Q1",)),
+        PARANAL,
+    ),
+    ImagerySite(
         "siding-spring",
         "Siding Spring Observatory",
         # The Anglo-Australian, that of 2.3 m, and the Schmidt.
@@ -2259,6 +2283,39 @@ _WITHOUT_PAD = (
         _nsw(2011, 0.5, ("Q2",)),
         SIDING_SPRING,
         near_km=1.5,
+    ),
+    ImagerySite(
+        "mopra",
+        "Mopra Telescope",
+        ((149.09963, -31.26781),),
+        _nsw(2011, 0.5, ("Q2",)),
+        MOPRA,
+        host="siding-spring",
+        near_km=1.2,
+    ),
+    ImagerySite(
+        "paul-wild",
+        "Paul Wild Observatory",
+        # The middle of the array, its sixth dish and its eastern end, then the
+        # interferometer.
+        (
+            (149.56444, -30.3129),
+            (149.51887, -30.3129),
+            (149.5785, -30.3129),
+            (149.54939, -30.32071),
+        ),
+        _nsw(2016, 0.5, ("Q2",)),
+        PAUL_WILD,
+        near_km=1.2,
+    ),
+    ImagerySite(
+        "molonglo",
+        "Molonglo Observatory Synthesis Telescope",
+        ((149.42468, -35.37072),),
+        _nsw(2013, 0.5, ("Q3",)),
+        MOLONGLO,
+        host="canberra-deep-space",
+        near_km=0.8,
     ),
     ImagerySite(
         "sardinia-radio-telescope",
@@ -2304,12 +2361,90 @@ _WITHOUT_PAD = (
         near_km=1.5,
     ),
     ImagerySite(
+        "asiago",
+        "Asiago Astrophysical Observatory",
+        # The Galileo, then the Copernico on Cima Ekar.
+        ((11.5264, 45.8665), (11.569001, 45.848598)),
+        _agea(2024, ("Q3",)),
+        ASIAGO,
+        near_km=1.5,
+    ),
+    ImagerySite(
+        "pino-torinese",
+        "Turin Astrophysical Observatory",
+        ((7.76513, 45.04129),),
+        _agea(2024, ("Q3",)),
+        PINO_TORINESE,
+        near_km=1.5,
+    ),
+    ImagerySite(
         "campo-imperatore",
         "Campo Imperatore Observatory",
         ((13.55788, 42.44416),),
         _agea(2022, ("Q2",)),
         CAMPO_IMPERATORE,
         near_km=1.5,
+    ),
+    ImagerySite(
+        "owens-valley",
+        "Owens Valley Radio Observatory",
+        (
+            (-118.28272, 37.23145),  # 40 m
+            (-118.28396, 37.23338),  # the DSA-110 and those of 10.4 m
+            (-118.27706, 37.23162),  # VLBA
+            (-118.29403, 37.23145),  # 27 m
+        ),
+        _naip(2024, 16, 0.6, ("Q3",)),
+        OWENS_VALLEY,
+    ),
+    ImagerySite(
+        "goldstone",
+        "Goldstone Deep Space Communications Complex",
+        (
+            (-116.88954, 35.4259),  # DSS-14
+            (-116.7945, 35.247),  # DSS-13
+            (-116.87479, 35.33988),  # DSS-24
+            (-116.87535, 35.3376),  # DSS-25
+            (-116.87301, 35.33568),  # DSS-26
+            (-116.87214, 35.33956),  # DSS-23
+            (-116.84941, 35.38947),  # DSS-11
+        ),
+        _naip(2024, 16, 0.6, ("Q2",)),
+        GOLDSTONE,
+    ),
+    ImagerySite(
+        "fucino",
+        "Fucino Space Centre",
+        ((13.60172, 41.97825),),
+        _agea(2022, ("Q2",)),
+        FUCINO,
+        host="campo-imperatore",
+        near_km=1.5,
+    ),
+    ImagerySite(
+        "matera-observatory",
+        "Giuseppe Colombo Centre for Space Geodesy",
+        # The dish of 20 m.
+        ((16.704016, 40.649523),),
+        _BASILICATA_2013,
+        MATERA_OBSERVATORY,
+        near_km=0.75,
+    ),
+    ImagerySite(
+        "extremely-large-telescope",
+        "Extremely Large Telescope",
+        ((-70.1916, -24.5893),),
+        _wpm("20260113_232_144", ("Q1",)),
+        EXTREMELY_LARGE_TELESCOPE,
+        host="paranal",
+    ),
+    ImagerySite(
+        "ctao-south",
+        "CTAO South",
+        ((-70.316, -24.683),),
+        _wpm("20260113_232_144", ("Q1",)),
+        CTAO_SOUTH,
+        host="paranal",
     ),
 )
 

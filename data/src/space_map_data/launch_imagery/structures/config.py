@@ -8910,6 +8910,8 @@ SODANKYLA = Structures(
             2024,
             # To some weeks, from the shadow of the dish.
             day="2024-07-15",
+            # Its rim is over the ring that it turns on.
+            leans=(("Sodankylä, foot 1", 0, 0),),
             # The sun at 6:30 UTC there.
             shadows=((26.6307, 67.36375, -1.53, 0.64),),
         ),
@@ -10247,4 +10249,413 @@ MATERA_OBSERVATORY = Structures(
     models=_MATERA_DISH.models,
     stood=_MATERA_DISH.stood,
     unmapped_domes=_MATERA_DISH.feet,
+)
+
+PIERRE_AUGER = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 10047, 11417, 10052, 11422),
+    flights=(
+        Flight(
+            2014,
+            # Nobody says the day: the poplars are yellow.
+            day="2014-05-10",
+            leans=(("4965d323-5270-4c16-8a25-c644cebd43e4", 0, 0),),
+            # The sun at 17:10 UTC there.
+            shadows=((-69.5849, -35.4634, 0.247, -1.346),),
+        ),
+    ),
+)
+
+EXTREMELY_LARGE_TELESCOPE = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 9991, 10426, 9998, 10433),
+    flights=(Flight(2026, day="2026-01-13T14:36", orbit=True),),
+    # The dome on its pier, with the figures of ESO.
+    radomes=(
+        Radome(
+            "121930cb-84a9-4c20-9e7a-85522752744c",
+            (-70.1916, -24.58928),
+            across=93,
+            top=80,
+            roof=11,
+        ),
+    ),
+)
+
+CHAJNANTOR = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 10210, 10278, 10225, 10292),
+    flights=(Flight(2026, day="2026-05-27T14:19", orbit=True),),
+    # APEX and the mapped antenna of ALMA.
+    bare=(
+        "4f9b3dd7-fa31-4360-8499-5cd4d80d8d8e",
+        "cdf8f94b-adb0-412b-905b-8fd0417da245",
+    ),
+    models=(
+        # ALMA's antennas of 12 m where the photo shows them, and APEX, one of their
+        # prototypes.
+        *(
+            Model("ALMA antenna.glb", lon, lat, None, 0, 1)
+            for lon, lat in (
+                (-67.760134, -23.027333),
+                (-67.759160, -23.005830),
+                (-67.758359, -23.025783),
+                (-67.758010, -23.028132),
+                (-67.757549, -23.031753),
+                (-67.757527, -23.029581),
+                (-67.756701, -23.024345),
+                (-67.756406, -23.029227),
+                (-67.756374, -23.027274),
+                (-67.755961, -23.029817),
+                (-67.755773, -23.028572),
+                (-67.755735, -23.030825),
+                (-67.755532, -23.032392),
+                (-67.755435, -23.029506),
+                (-67.755253, -23.027607),
+                (-67.755194, -23.028111),
+                (-67.755188, -23.029736),
+                (-67.755183, -23.030176),
+                (-67.755135, -23.028873),
+                (-67.755097, -23.026550),
+                (-67.755022, -23.027381),
+                (-67.754979, -23.029763),
+                (-67.754967, -23.028719),
+                (-67.754942, -23.028261),
+                (-67.754904, -23.027642),
+                (-67.754845, -23.030332),
+                (-67.754818, -23.028578),
+                (-67.754743, -23.029119),
+                (-67.754661, -23.029246),
+                (-67.754609, -23.028411),
+                (-67.754580, -23.029862),
+                (-67.754580, -23.029719),
+                (-67.754555, -23.028089),
+                (-67.754453, -23.030477),
+                (-67.754378, -23.029586),
+                (-67.754314, -23.028894),
+                (-67.754303, -23.028647),
+                (-67.754199, -23.029044),
+                (-67.754126, -23.025450),
+                (-67.754110, -23.029677),
+                (-67.754035, -23.029334),
+                (-67.753531, -23.028105),
+                (-67.753397, -23.030342),
+                (-67.753348, -23.029581),
+                (-67.752946, -23.027129),
+                (-67.752849, -23.032317),
+                (-67.752345, -23.030670),
+                (-67.752345, -23.029554),
+                (-67.751691, -23.027859),
+                (-67.751127, -23.022280),
+                (-67.750655, -23.026019),
+                (-67.750092, -23.033615),
+                (-67.747925, -23.028588),
+            )
+        ),
+        # Those of 7 m.
+        *(
+            Model("ALMA antenna.glb", lon, lat, None, 0, 7 / 12)
+            for lon, lat in (
+                (-67.755020, -23.027759),
+                (-67.755003, -23.027900),
+                (-67.754955, -23.028044),
+                (-67.754933, -23.027844),
+                (-67.754861, -23.027891),
+                (-67.754856, -23.028073),
+                (-67.754856, -23.027800),
+                (-67.754751, -23.027689),
+                (-67.754737, -23.027847),
+            )
+        ),
+    ),
+)
+
+CERRO_TOLOLO = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 9935, 10934, 9943, 10941),
+    flights=(Flight(2025, day="2025-11-17T14:38", orbit=True),),
+    bare=("d08f3495-b7d5-47b9-8859-9914939af5f2",),  # the Blanco Telescope, a model
+    models=(
+        Model("Víctor M. Blanco Telescope.glb", -70.806499, -30.169684, None, 90, 1),
+    ),
+)
+
+CERRO_PACHON = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 9940, 10940, 9949, 10948),
+    flights=(Flight(2025, day="2025-11-17T14:38", orbit=True),),
+    # Gemini South, SOAR and the Rubin Observatory, each with its building: models.
+    bare=(
+        "20dfdbbd-484a-45f8-8892-10caab013da3",
+        "13f3077f-132b-4df3-915f-871e348a956a",
+        "3de3f145-eaf0-46e8-ba13-6c09a02a019d",
+        "919f9cd7-5734-47a2-8f6f-30b8a6da1253",
+        "499aa7a9-53e0-4dcc-b239-7363198ee87a",
+        "c531a4c3-cc29-4262-82c5-26f4e2f654c9",
+    ),
+    unmapped_domes=(("Rubin Auxiliary Telescope", -70.74768, -30.2447, 9),),
+    # Turned as their buildings are on the map.
+    models=(
+        Model("Gemini South.glb", -70.736553, -30.240703, None, 270, 1),
+        Model("SOAR telescope.glb", -70.733531, -30.237789, None, 233, 1),
+        Model("Vera C. Rubin Observatory.glb", -70.749444, -30.244587, None, 238, 1),
+    ),
+)
+
+LA_SILLA = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 9941, 10828, 9954, 10858),
+    flights=(Flight(2026, day="2026-12-25T14:35", orbit=True),),
+    # The 3.6 m telescope and the NTT, with the figures of ESO.
+    radomes=(
+        Radome(
+            "5b1128cb-4bc0-4e30-9ce6-79b7209cdc86",
+            (-70.731712, -29.260982),
+            across=31.1,
+            top=41.2,
+            roof=25.6,
+        ),
+    ),
+    heights=(("5458ce07-933f-451a-be2a-191f88e8c054", 18),),
+)
+
+CTAO_SOUTH = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 9979, 10435, 9987, 10442),
+    flights=(Flight(2026, day="2026-01-13T14:36", orbit=True),),
+)
+
+EL_SAUCE = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 9939, 10962, 9946, 10969),
+    flights=(Flight(2025, day="2025-11-17T14:38", orbit=True),),
+)
+
+EL_LEONCITO = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 10072, 11082, 10080, 11089),
+    flights=(Flight(2024, day="2024-10-20T14:51", orbit=True),),
+)
+
+LLAMA = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 10329, 10390, 10336, 10397),
+    flights=(Flight(2026, day="2026-12-14T14:21", orbit=True),),
+    # Of the kind of ALMA's, 12 m across.
+    models=(Model("ALMA antenna.glb", -66.47537, -24.19209, None, 0, 1),),
+)
+
+IAR = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 11087, 11362, 11095, 11369),
+    flights=(Flight(2026, day="2026-12-22T13:40", orbit=True),),
+    bare=(
+        "3239379a-7a8c-4b87-9b9a-3fad333a0cf3",
+        "3bce1bcc-1716-416b-80e9-85e490afaef5",
+    ),
+    # Both are 30 m across and face up in the photo.
+    models=tuple(
+        Model(_DSN_34M, lon, lat, None, 0, 30 / 34)
+        for lon, lat in ((-58.139828, -34.866374), (-58.139826, -34.867449))
+    ),
+)
+
+CORDOBA_GROUND_STATION = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 10512, 11057, 10520, 11064),
+    flights=(Flight(2026, day="2026-04-30T14:02", orbit=True),),
+)
+
+BOSQUE_ALEGRE = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 10504, 11064, 10512, 11071),
+    flights=(Flight(2026, day="2026-04-30T14:02", orbit=True),),
+)
+
+ITAPETINGA = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 12142, 10298, 12149, 10305),
+    flights=(Flight(2026, day="2026-05-07T12:56", orbit=True),),
+)
+
+PICO_DOS_DIAS = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 12231, 10239, 12238, 10246),
+    flights=(Flight(2025, day="2025-07-06T13:11", orbit=True),),
+)
+
+SANTIAGO_PELDEHUE = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 9947, 11206, 9955, 11212),
+    flights=(Flight(2025, day="2025-07-21T14:41", orbit=True),),
+)
+
+SONEAR = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 12303, 10073, 12311, 10080),
+    flights=(Flight(2025, day="2025-09-11T13:05", orbit=True),),
+)
+
+HIDA = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 28877, 4888, 28885, 4895),
+    flights=(
+        Flight(
+            2017,
+            # Nobody says the day: red leaves, and the shadows of the towers.
+            day="2017-11-04",
+            leans=(
+                ("39efd0a1-7443-4b0f-bf8c-ed0bf63b1d3b", -0.07, -0.05),
+                ("438b3e25-c165-465f-95d0-1068e0f29708", -0.07, -0.05),
+            ),
+            # The sun at 04:33 UTC there.
+            shadows=((137.3052, 36.2521, 0.92, 1.37),),
+        ),
+    ),
+    # The magnetic field telescope, a frame of 15 m as published.
+    towers=(Tower("Hida, SMART", 15, (137.30544, 36.253282, 10), taper=0.6),),
+    bare=("5ac2eadf-38cf-4a4c-a4ea-c5983aa8be71",),
+    # The domeless solar telescope, as its shadow has it.
+    cones=(
+        Cone(
+            "Hida, solar tower",
+            (137.306431, 36.251625),
+            sides=16,
+            foot=9,
+            top=3,
+            start=3,
+            height=22,
+        ),
+    ),
+    unmapped_domes=(("Hida, solar tower", 137.306431, 36.251625, 9),),
+    # As high as their shadows are long.
+    radomes=(
+        # The refractor of 65 cm, whose dome is 15 m across, as published.
+        Radome(
+            "39efd0a1-7443-4b0f-bf8c-ed0bf63b1d3b",
+            (137.305196, 36.252043),
+            across=15,
+            top=22,
+            roof=13.5,
+            wall=1,
+        ),
+        # The reflector of 60 cm, on a tower of the offices.
+        Radome(
+            "438b3e25-c165-465f-95d0-1068e0f29708",
+            (137.304797, 36.252739),
+            across=7.5,
+            top=21,
+            roof=9.6,
+            wall=7.6,
+        ),
+        # The flare monitor.
+        Radome(
+            "a3827f0c-3baa-4b5f-94f4-2fddacf832dc",
+            (137.305032, 36.252551),
+            across=4,
+            top=7,
+            roof=4,
+            wall=1,
+        ),
+    ),
+    gsi=True,
+)
+
+NORIKURA = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 28900, 4901, 28908, 4908),
+    flights=(
+        Flight(
+            2021,
+            # Nobody says the day: leaves as green as in that of 2020, in September.
+            day="2021-09-08",
+            leans=(
+                ("694accac-24f9-445d-9743-57d67bbbb999", 0, 0),
+                ("93095da3-533b-4d77-b571-cc35ff9e09da", 0, 0.06),
+            ),
+            # Under clouds: nothing has a shadow.
+            shadows=((137.5525, 36.1168, 0, 0.05),),
+        ),
+    ),
+    moved=(("694accac-24f9-445d-9743-57d67bbbb999", -1.5, 0),),
+    # By their shadows of 2020, which fall on a slope: to some metres.
+    radomes=(
+        Radome(
+            "93095da3-533b-4d77-b571-cc35ff9e09da",
+            (137.552774, 36.116971),
+            across=13.3,
+            top=15,
+            roof=6,
+            wall=2.3,
+        ),
+        Radome(
+            "Norikura, west dome",
+            (137.55228, 36.116863),
+            across=7,
+            top=11,
+            roof=4,
+            wall=3.5,
+        ),
+    ),
+    unmapped_domes=(("Norikura, west dome", 137.55228, 36.116863, 8),),
+    gsi=True,
+)
+
+_TAKAHAGI_DISHES = _dishes(
+    "Takahagi",
+    2017,
+    0,
+    (
+        # That in Hitachi, then that in Takahagi, as high as their shadows are long.
+        ((140.692163, 36.697456), 32, 20, 138, 56),
+        ((140.694782, 36.698484), 32, 20, 211, 37),
+    ),
+)
+
+TAKAHAGI = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 29186, 4848, 29194, 4855),
+    flights=(
+        Flight(
+            2017,
+            # Nobody says the day: the shadows of the dishes, which could also be of
+            # early June.
+            day="2017-07-09",
+            leans=(
+                ("Takahagi, foot 1", 0, 0),
+                ("Takahagi, foot 2", 0, 0),
+            ),
+            # The sun at 00:40 UTC there.
+            shadows=((140.6935, 36.698, -0.545, 0.198),),
+        ),
+    ),
+    cones=_TAKAHAGI_DISHES.cones,
+    models=_TAKAHAGI_DISHES.models,
+    stood=_TAKAHAGI_DISHES.stood,
+    unmapped_domes=_TAKAHAGI_DISHES.feet,
+    gsi=True,
 )

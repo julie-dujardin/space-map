@@ -1935,8 +1935,8 @@
     - slug: alma
       name: Atacama Large Millimeter Array
       qid: Q725364
-      lat: -23.01928
-      lon: -67.75318
+      lat: -23.029
+      lon: -67.755
       kind: radio
       light: [millimetre]
       aperture_m: 12
@@ -1958,8 +1958,8 @@
     - slug: aste
       name: Atacama Submillimeter Telescope Experiment
       qid: Q742486
-      lat: -22.97139
-      lon: -67.70278
+      lat: -22.97155
+      lon: -67.70327
       kind: radio
       light: [millimetre]
       aperture_m: 10
@@ -1967,8 +1967,8 @@
     - slug: tao
       name: University of Tokyo Atacama Observatory
       qid: Q652811
-      lat: -22.98667
-      lon: -67.74222
+      lat: -22.98601
+      lon: -67.74227
       kind: optical
       light: [visible, infrared]
       under_construction: true
@@ -1978,8 +1978,8 @@
     - slug: act
       name: Atacama Cosmology Telescope
       qid: Q753067
-      lat: -22.95861
-      lon: -67.7875
+      lat: -22.95851
+      lon: -67.78786
       kind: radio
       light: [millimetre]
       aperture_m: 6
@@ -1988,24 +1988,24 @@
     - slug: fyst
       name: Fred Young Submillimeter Telescope
       qid: Q1055792
-      lat: -22.98592
-      lon: -67.74028
+      lat: -22.98536
+      lon: -67.7403
       kind: radio
       light: [millimetre]
       aperture_m: 6
     - slug: simons-observatory
       name: Simons Observatory
       qid: Q30339492
-      lat: -22.95861
-      lon: -67.7875
+      lat: -22.96003
+      lon: -67.78818
       kind: radio
       light: [millimetre]
       aperture_m: 6
     - slug: nanten2
       name: NANTEN2 Observatory
       qid: Q1959725
-      lat: -22.96972
-      lon: -67.70222
+      lat: -22.96984
+      lon: -67.70309
       kind: radio
       light: [millimetre]
       aperture_m: 4
@@ -2379,8 +2379,8 @@
     - slug: soar
       name: Southern Astrophysical Research Telescope
       qid: Q787525
-      lat: -30.238
-      lon: -70.73372
+      lat: -30.23779
+      lon: -70.73353
       kind: optical
       light: [visible, infrared]
       aperture_m: 4.1
@@ -2388,15 +2388,15 @@
     - slug: rubin-auxiliary-telescope
       name: Rubin Auxiliary Telescope
       qid: Q142539448
-      lat: -30.2448
-      lon: -70.74772
+      lat: -30.2447
+      lon: -70.74768
       kind: optical
       operators: [Q99534494, Q915217]
 - slug: el-sauce
   name: El Sauce Observatory
   type: observatory
-  lat: -30.4725
-  lon: -70.763
+  lat: -30.4707
+  lon: -70.76492
   country: CL
   mpc_sites: ["ATLAS Chile, Rio H"]
   sources:
@@ -2485,8 +2485,8 @@
 - slug: bosque-alegre
   name: Bosque Alegre Astrophysical Station
   type: observatory
-  lat: -31.5985
-  lon: -64.546
+  lat: -31.59836
+  lon: -64.54964
   country: AR
   mpc_code: "821"
   sources:
@@ -2513,8 +2513,8 @@
   name: Pico dos Dias Observatory
   type: observatory
   qid: Q938369
-  lat: -22.53444
-  lon: -45.5825
+  lat: -22.53487
+  lon: -45.58312
   country: BR
   opened: 1980
   mpc_code: "874"
@@ -5693,8 +5693,8 @@
   name: Hida Observatory
   type: observatory
   qid: Q11374919
-  lat: 36.25389
-  lon: 137.30514
+  lat: 36.2522
+  lon: 137.3051
   country: JP
   opened: 1968
   operators: [Q336264]
@@ -6823,8 +6823,8 @@
   name: Large Latin American Millimeter Array
   type: telescope
   qid: Q5015078
-  lat: -24.19206
-  lon: -66.47483
+  lat: -24.19209
+  lon: -66.47537
   country: AR
   kind: radio
   light: [millimetre]

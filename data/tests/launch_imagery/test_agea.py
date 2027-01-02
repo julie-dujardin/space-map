@@ -69,3 +69,24 @@ def test_the_layer_of_a_photo_without_infrared(photo, ground, layer):
     assert (colour[:3] == np.array([10, 20, 30])[:, None, None]).all()
     assert colour[3].all()
     assert not photo.has_infrared
+
+
+def test_basilicata_is_black_where_it_has_no_photo():
+    """Black in the east, and a black roof in the west."""
+    _, _, east, _ = MATERA.bounds
+    edge = (MATERA.bounds[0] + east) / 2
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked = request.url.params
+        left, _, right, _ = map(float, asked["BBOX"].split(","))
+        height, width = int(asked["HEIGHT"]), int(asked["WIDTH"])
+        pixels = np.full((height, width, 4), (10, 20, 30, 255), np.uint8)
+        pixels[:, np.linspace(left, right, width) > edge, :3] = 0
+        pixels[20:24, 20:24, :3] = 0
+        return _png(pixels)
+
+    photo = sites._BASILICATA_2013
+    (colour,) = aerial.reader(photo, _client(answer), MATERA)(MATERA)
+    middle = colour.shape[2] // 2
+    assert colour[3, :, : middle - 20].all()
+    assert not colour[3, :, middle + 20 :].any()

@@ -218,6 +218,8 @@ _WMS = {
 # Those that are read as JPEG, as that of the Netherlands has no PNG. They are white
 # where they have no photo.
 _OPAQUE = ORTHO_HR, PRINTEMPS, OMZ
+# Those whose PNG is black, and opaque, where they have no photo.
+_BLACK = (BASILICATA,)
 _TUSCANY = "https://www502.regione.toscana.it/wmsraster/com.rt.wms.RTmap/wms"
 _GEOPF = "https://data.geopf.fr"
 _ORTHO = "ORTHOIMAGERY.ORTHOPHOTOS"
@@ -1007,7 +1009,10 @@ def _windows(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box],
             "SRS": ground.crs,
             "FORMAT": "image/jpeg" if opaque else "image/png",
         }
-        return _pictures(client, url.format(photo.year), asked, box)
+        bands = _pictures(client, url.format(photo.year), asked, box)
+        if photo.collection in _BLACK:
+            bands[3, _empty((bands[:3] == 0).all(0))] = 0
+        return bands
 
     layers = [partial(shown, *layer) for layer in _WMS[photo.collection]]
     return _layered(photo, ground, *layers, opaque=opaque)
