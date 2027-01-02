@@ -13,6 +13,10 @@ _VIRGINIA, _ARIZONA = "America/New_York", "America/Phoenix"
 _CALIFORNIA, _NEW_MEXICO = "America/Los_Angeles", "America/Denver"
 _DSN_34M = "Deep Space Network 34-meter/Deep Space Network 34-meter.glb"
 
+# Square metres of a house in a village, and metres that it does not reach. Then
+# those that a hut can have, whatever its width.
+_HOUSE_M2, _HOUSE_M, _HUT_M = 600, 10, 8
+
 
 @dataclass(frozen=True)
 class Seams:
@@ -314,6 +318,9 @@ class Structures:
     mistaken: tuple[str, ...] = ()
     # Settlements of low houses under tall trees, whose crowns the lidar has.
     wooded: tuple[Box, ...] = ()
+    # Whether the lidar has trees where the photo has huts and new houses: see
+    # `most_m`.
+    overgrown: bool = False
     # Metres of the tallest tree in the lidar, where they are not the usual 25.
     tree_m: float = 0
     # Whether nothing was built or cleared around its buildings between the flights: a
@@ -355,6 +362,13 @@ class Structures:
     def given(self) -> dict[str, float]:
         """The metres of ``heights`` and ``by_eye``."""
         return dict((*self.heights, *self.by_eye))
+
+    def most_m(self, building: str, area: float) -> float:
+        """Metres from which the lidar has trees on the outline of a ``building`` of
+        ``area`` square metres. Those of ``heights`` are as high as they are."""
+        if not self.overgrown or area > _HOUSE_M2 or building in dict(self.heights):
+            return math.inf
+        return min(max(math.sqrt(area), _HUT_M), _HOUSE_M)
 
     @property
     def domed_parts(self) -> set[str]:
@@ -8872,9 +8886,14 @@ TUORLA = Structures(
             # To two weeks, from the shadows of the domes.
             day="2026-05-05",
             # The tower of the 1 m telescope.
-            leans=(("f1e5f491-62e7-4360-99ed-5f774db26ea5", 0, 0.3),),
-            # The sun at 12:00 UTC there.
-            shadows=((22.4455, 60.4162, 0.55, 0.92),),
+            leans=(
+                ("f1e5f491-62e7-4360-99ed-5f774db26ea5", 0, 0.3),
+                # The hall at the motorway, from the walls that the photo shows.
+                ("1e8893f8-8d31-45b1-abcf-1553683621e9", 0.08, 0.03),
+            ),
+            # The sun at 12:00 UTC, and 50 minutes before over the strip north of
+            # 60.425, which is halfway between the two.
+            shadows=((22.4455, 60.4162, 0.55, 0.92), (22.4455, 60.4338, 0.29, 0.95)),
         ),
     ),
     bare=(
@@ -8884,6 +8903,63 @@ TUORLA = Structures(
         "5cad0e52-ddc6-47da-9647-63b58b5b0992",
         "25d5a506-dcfa-47b8-886c-04ff156400d1",
         "6123d8dd-7943-41c0-b7be-4c4af61cb245",
+        "b9697790-efa0-42bb-9537-b9514e8cde4d",
+        # Houses that made way for the hall at the motorway.
+        "16346155-80ab-4457-858d-d81622bf36b0",
+        "6a39c4d2-bd8a-4377-9a33-5449495511ed",
+        "ea0c3fe5-6f16-478e-9d2d-514b6527fecf",
+    ),
+    # Those that are as high as the lidar has them, by their shadows.
+    heights=(
+        ("f1e5f491-62e7-4360-99ed-5f774db26ea5", 17.1),
+        ("502a460c-f967-4dd9-8976-0b171465a2d1", 11.1),
+        ("8360a1be-c575-4b18-9597-064d84af0626", 10.6),
+        ("223249ce-d296-404d-b15e-b37202d2bf1f", 9.6),
+        ("605fb623-b9fa-49b3-bd2d-35f57e6cd400", 8.6),
+        # Half under trees.
+        ("26e3a7c7-377d-4f24-9d3e-1551a8394cd7", 3.5),
+    ),
+    # From their shadows.
+    by_eye=(
+        ("1e8893f8-8d31-45b1-abcf-1553683621e9", 14),
+        ("Tuorla, white hall", 11),
+        ("48948083-0824-4c1f-9db8-ad96f59bcd89", 4.5),
+        ("449e5fec-cd92-4efa-9ffc-934d94f7b44c", 4.5),
+        ("da53799b-79e3-4190-804e-b28e30b2ac6c", 5),
+        ("6f0b7e7b-e070-42a2-8805-73f09e36cbcf", 4),
+        ("458cb12f-316d-45e0-a92e-9e6396b14c45", 4),
+        ("416dc2ed-929f-4fe6-9e74-1ebce2c5dc30", 5),
+        ("fd456dfd-d0b2-4e81-a2fe-5dc6cb446bcf", 5.5),
+        # Huts of 12 and 25 m² that have crowns on the map.
+        ("5110ab7a-0b7d-4852-99f7-435aafed0851", 4),
+        ("1053d9a5-fa23-4d7e-a908-87e9527f96e3", 3),
+    ),
+    # The map has it 65 m off.
+    traced=(
+        (
+            "1e8893f8-8d31-45b1-abcf-1553683621e9",
+            (
+                (22.442167, 60.427298),
+                (22.442310, 60.427026),
+                (22.441667, 60.426936),
+                (22.441749, 60.426757),
+                (22.439641, 60.426482),
+                (22.439398, 60.426941),
+                (22.439698, 60.427029),
+                (22.439786, 60.426988),
+            ),
+        ),
+    ),
+    unmapped_buildings=(
+        (
+            "Tuorla, white hall",
+            (
+                (22.441484, 60.426658),
+                (22.441684, 60.426259),
+                (22.440294, 60.426073),
+                (22.440083, 60.426480),
+            ),
+        ),
     ),
     # Parts of an outline with a wing.
     unmapped_domes=(
@@ -8892,6 +8968,7 @@ TUORLA = Structures(
     ),
     fitted=True,
     domes=True,
+    overgrown=True,
 )
 
 # The dish of 32 m, with its height from the lidar and its pose from the photo.
@@ -9856,6 +9933,7 @@ BISEI = Structures(
             2022,
             # Nobody says the day: the shadows are as long as then.
             day="2022-12-15",
+            leans=(("Bisei, dome of 1 m", -0.08, 0.04),),
             # The sun at 04:01 UTC there.
             shadows=((133.545, 34.672, 0.473, 1.642),),
         ),
@@ -9865,9 +9943,9 @@ BISEI = Structures(
         # The telescope of 1 m of the Spaceguard Center.
         Radome(
             "Bisei, dome of 1 m",
-            (133.544241, 34.672386),
-            across=7.9,
-            top=13,
+            (133.54424, 34.67238),
+            across=5.7,
+            top=12.3,
             roof=7,
             wall=2,
         ),
@@ -9875,13 +9953,13 @@ BISEI = Structures(
         Radome(
             "ea41a7f6-911e-4985-bfd0-7396a1fcd960",
             (133.545251, 34.671832),
-            across=6.8,
+            across=5.7,
             top=9.3,
             roof=5,
             wall=1,
         ),
     ),
-    unmapped_domes=(("Bisei, dome of 1 m", 133.544241, 34.672386, 7.9),),
+    unmapped_domes=(("Bisei, dome of 1 m", 133.54424, 34.67238, 7.9),),
     gsi=True,
     hilly=True,
 )
@@ -9895,6 +9973,11 @@ GUNMA_OBSERVATORY = Structures(
             2016,
             # Nobody says the day: the shadows are as long as then.
             day="2016-10-10",
+            # The towers beside the domes, which show their west walls.
+            leans=(
+                ("0f87b189-edd4-433a-98ad-290cc6a93a60", 0.08, 0.03),
+                ("75931663-380a-468f-bf5a-bca153593960", 0.04, 0.03),
+            ),
             # The sun at 03:40 UTC there.
             shadows=((138.9733, 36.597, 0.426, 0.955),),
         ),
@@ -9928,7 +10011,7 @@ _KASHIMA_DISH = _dishes(
     "Kashima",
     2024,
     0,
-    (((140.663056, 35.953866), 7.6, 7.3, 0, 0),),
+    (((140.663056, 35.953882), 7.6, 7.3, 0, 0),),
 )
 
 KASHIMA_SPACE_TECHNOLOGY_CENTER = Structures(
@@ -9939,16 +10022,17 @@ KASHIMA_SPACE_TECHNOLOGY_CENTER = Structures(
         Flight(
             2024,
             # Nobody says the day: the shadows are as long as then.
-            day="2024-10-05",
-            # The sun at 04:00 UTC there.
-            shadows=((140.663, 35.954, 0.578, 0.879),),
+            day="2024-09-21",
+            leans=(("Kashima, foot 1", 0, -0.2),),
+            # The sun at 04:10 UTC there.
+            shadows=((140.663, 35.954, 0.57, 0.71),),
         ),
     ),
     radomes=(
         # From its shadow, to 2 m.
         Radome(
             "gsi-140.662742-35.953697",
-            (140.662746, 35.953689),
+            (140.662753, 35.953694),
             across=8.4,
             top=9.2,
             roof=5,
@@ -10065,6 +10149,7 @@ VERA_IRIKI = Structures(
             2023,
             # Nobody says the day: the shadows are as long as then.
             day="2023-07-25",
+            leans=(("Iriki, foot 1", -0.1, 0),),
             # The sun at 07:43 UTC there.
             shadows=((130.44, 31.748, 1.631, -0.141),),
         ),
@@ -10074,7 +10159,7 @@ VERA_IRIKI = Structures(
         # The telescope of 1 m of Kagoshima University. From its shadow, to 2 m.
         Radome(
             "2fb9def4-69f2-49c7-bb50-f70aee1ce576",
-            (130.440391, 31.749093),
+            (130.440396, 31.749093),
             across=7.9,
             top=9,
             roof=3.2,
@@ -10686,6 +10771,14 @@ KATHERINE = Structures(
     models=(Model(_DSN_34M, 132.15241, -14.37545, None, 0, 12 / 34),),
 )
 
+ISLAND_LAGOON = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 28841, 11046, 28846, 11050),
+    flights=(Flight(2024, day="2024-10-02T01:06", orbit=True),),
+)
+
 SAN_MARCO = Structures(
     lidar=None,
     area=None,
@@ -10812,4 +10905,144 @@ LEARMONTH = Structures(
     # The photo and a block on each side.
     mapped=Box.of_tiles(14, 26767, 10212, 26772, 10216),
     flights=(Flight(2022, day="2022-08-14T03:02", orbit=True),),
+)
+
+ALCANTARA = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 12342, 8399, 12349, 8406),
+    flights=(Flight(2024, day="2024-12-17T13:26", orbit=True),),
+    # The mobile tower of the VLS, as high as the launch center says.
+    moved=(("2e82a2ae-580b-4ef9-be66-528c53c1cdc9", 8.5, 5.8),),
+    heights=(("2e82a2ae-580b-4ef9-be66-528c53c1cdc9", 33),),
+    # Slabs of its pad.
+    bare=(
+        "5a61fb92-9480-45f4-b09e-f1bdc0e30191",
+        "f4b2c142-43fc-4754-8277-8c6ee6fc9e71",
+    ),
+)
+
+KOUROU = Structures(
+    lidar=None,
+    area=None,
+    mapped=Box.of_tiles(14, 11571, 7705, 11587, 7721),
+    flights=(Flight(2023, day="2023-09-06T14:17", orbit=True),),
+    # The gantry of Ariane 6 is over the pad in the photo, and parked in the map.
+    moved=(("74700c4c-3ab9-4080-af1d-2fb372b1a8cf", 32.4, -141),),
+    unmapped_buildings=(
+        (
+            "Kourou, gantry of Vega",
+            (
+                (-52.774984, 5.236815),
+                (-52.774856, 5.236815),
+                (-52.774856, 5.237109),
+                (-52.774984, 5.237109),
+            ),
+        ),
+        (
+            "Kourou, gantry of Soyuz",
+            (
+                (-52.834561, 5.304344),
+                (-52.834408, 5.304344),
+                (-52.834408, 5.304606),
+                (-52.834561, 5.304606),
+            ),
+        ),
+    ),
+    # As published.
+    heights=(("Kourou, gantry of Vega", 50), ("Kourou, gantry of Soyuz", 53)),
+    water_towers=(
+        # Where the photo has them: the map is up to 20 m off.
+        WaterTower(
+            "Kourou, water tower of Ariane 6",
+            90,
+            place=(-52.790959, 5.266225),
+            tank=17,
+            pillar=True,
+        ),
+        WaterTower(
+            "Kourou, water tower of Ariane 5",
+            90,
+            place=(-52.76666, 5.240276),
+            tank=10,
+            pillar=True,
+        ),
+    ),
+    bare=(
+        # The rails of Vega's gantry, and the pad of Ariane 5 without its table.
+        "0717010d-c28d-4520-8021-f1ad4201297b",
+        "1cdacc1d-9411-4e06-affb-bf31e7147760",
+        "73b52e28-e1e0-473a-92d5-aea3be16de9b",
+        # The water tower of Ariane 5 once more.
+        "42da4934-500c-4f63-b400-017bf46f54cb",
+    ),
+    # The dish of 15 m of ESA's station.
+    models=(Model(_DSN_34M, -52.80465, 5.25147, None, 0, 15 / 34),),
+)
+
+_CORDOBA = "77b56af7-00ab-430f-b65b-e17ce33dca84"
+
+CORDOBA_OBSERVATORY = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 10538, 11049, 10543, 11054),
+    flights=(
+        Flight(
+            2016,
+            # Nobody says the day: the shadow of the lighthouse does, whose column is
+            # 90 m high.
+            day="2016-10-31",
+            leans=((_CORDOBA, 0, 0),),
+            # The sun at 13:35 UTC there.
+            shadows=((-64.18205, -31.42842, -0.722, -0.246),),
+        ),
+    ),
+    moved=((_CORDOBA, 0.6, -2.5),),
+    # Its four domes, as high as the shadow of the southern one says.
+    radomes=tuple(
+        Radome(_CORDOBA, place, across, top=7.9 + across / 2, roof=5.5, wall=2)
+        for place, across in (
+            ((-64.198972, -31.419943), 6.5),
+            ((-64.198604, -31.419943), 6.8),
+            ((-64.198784, -31.420076), 7.2),
+            ((-64.198599, -31.420068), 4.8),
+        )
+    ),
+    # From the shadow of its roof.
+    by_eye=((_CORDOBA, 5.5),),
+)
+
+ENTOTO = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 19914, 7360, 19918, 7365),
+    flights=(Flight(2025, day="2025-03-03T07:58", orbit=True),),
+    # The dish of 7.3 m.
+    bare=(
+        "b530cd68-a215-4014-8de8-8d3868adb62a",
+        "23c8af1b-c25a-4de5-ae9b-b3d5c0bb19bb",
+    ),
+    # The domes of both telescopes, where the photo has them and as wide.
+    moved=(
+        ("13f7b567-091f-42b2-a19a-a06278e8dfe7", 11, 0, 8),
+        ("b93189f1-a748-4943-8712-7bf33976f8bb", 11, 0, 8),
+    ),
+    # The dishes of the ground station, which face up in the photo.
+    models=tuple(
+        Model(_DSN_34M, lon, lat, None, 0, across / 34)
+        for lon, lat, across in (
+            (38.808064, 9.108916, 7.3),
+            (38.805315, 9.108769, 12),
+        )
+    ),
+)
+
+MAURITIUS = Structures(
+    lidar=None,
+    area=None,
+    # The photo and a block on each side.
+    mapped=Box.of_tiles(14, 21635, 10022, 21640, 10027),
+    flights=(Flight(2020, day="2020-08-12T06:35", orbit=True),),
 )

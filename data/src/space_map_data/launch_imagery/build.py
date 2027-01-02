@@ -75,6 +75,7 @@ _LATER = {
     "ground",
     "beside",
     "near_km",
+    "shown",
     "lava",
     "cliffs",
     "older_lidar",
@@ -123,6 +124,7 @@ _LATER = {
     "mistaken",
     "narrow",
     "joined",
+    "overgrown",
 }
 
 

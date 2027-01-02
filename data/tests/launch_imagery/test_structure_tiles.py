@@ -477,6 +477,15 @@ class TestBuildings:
         (thing,) = self._things(survey, land)
         assert thing.height < 17
 
+    def test_trees_over_a_hut_are_not_its_height(self, land):
+        """But a slim tower that the configuration names is as high as they are."""
+        rows = [_row(_square(100 * i, 200, 30), id=name) for i, name in enumerate("ab")]
+        survey = _Survey(rows, overgrown=True, heights=(("b", 20),))
+        survey.heights[:] = 20
+        hut, tower = (thing.height for thing in self._things(survey, land))
+        assert hut < 8
+        assert tower == pytest.approx(20, abs=0.3)
+
     def test_what_is_underground_is_left_out(self, land):
         rows = [_row(_square(-300, -300, 40), is_underground=True)]
         assert self._things(_Survey(rows), land) == []

@@ -94,6 +94,7 @@ from .sites import (
     GSI,
     GUGIK,
     IGN_ARGENTINA,
+    IGN_CORDOBA,
     LINZ,
     NAIP_HAWAII,
     NGS,
@@ -218,12 +219,15 @@ _WMS = {
     BASILICATA: ((_BASILICATA, "OI.OrthoimageCoverage"),),
     DGU: ((_CROATIA, "OI.OrthoimageCoverage"),),
     IGN_ARGENTINA: ((_ARGENTINA, "ortomosaicos_fotogrametria:malargue_{}"),),
+    IGN_CORDOBA: ((_ARGENTINA, "ortomosaicos_fotogrametria:gran_cordoba_{}"),),
 }
 # Those that are read as JPEG, as that of the Netherlands has no PNG. They are white
 # where they have no photo.
 _OPAQUE = ORTHO_HR, PRINTEMPS, OMZ
 # Those whose PNG is black, and opaque, where they have no photo.
 _BLACK = (BASILICATA,)
+# Those whose host now and then leaves out a part of a picture.
+_PATCHY = (IGN_CORDOBA,)
 _TUSCANY = "https://www502.regione.toscana.it/wmsraster/com.rt.wms.RTmap/wms"
 _GEOPF = "https://data.geopf.fr"
 _ORTHO = "ORTHOIMAGERY.ORTHOPHOTOS"
@@ -1014,6 +1018,12 @@ def _windows(photo: Photo, client: httpx.Client, ground: Box) -> Callable[[Box],
             "FORMAT": "image/jpeg" if opaque else "image/png",
         }
         bands = _pictures(client, url.format(photo.year), asked, box)
+        if photo.collection in _PATCHY:
+            for _ in range(_ATTEMPTS):
+                if (there := bands[3] > 0).all():
+                    break
+                again = _pictures(client, url.format(photo.year), asked, box)
+                bands = np.where(there, bands, again)
         if photo.collection in _BLACK:
             bands[3, _empty((bands[:3] == 0).all(0))] = 0
         return bands

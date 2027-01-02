@@ -72,6 +72,14 @@ def _coarse(image: np.ndarray, box: Box) -> np.ndarray:
     )
 
 
+def edges(image: np.ndarray, box: Box) -> np.ndarray:
+    """How much the light of ``image`` changes at each pixel of ``box``."""
+    light = blur(np.log1p(np.maximum(grey(image), 0)), 5 / box.metres)
+    return np.hypot(
+        cv2.Sobel(light, cv2.CV_32F, 1, 0), cv2.Sobel(light, cv2.CV_32F, 0, 1)
+    )
+
+
 def offset(
     photo: np.ndarray,
     seen: np.ndarray,
@@ -82,14 +90,7 @@ def offset(
     """Pixels east and south that put ``photo`` on ``ground``: the median of
     the windows that the photo fills, each off by ``most_m`` at most. None if it is
     like the ground in none of them, as a wood in leaf is not like its winter."""
-
-    def edges(image: np.ndarray) -> np.ndarray:
-        light = blur(np.log1p(np.maximum(grey(image), 0)), 5 / box.metres)
-        return np.hypot(
-            cv2.Sobel(light, cv2.CV_32F, 1, 0), cv2.Sobel(light, cv2.CV_32F, 0, 1)
-        )
-
-    ours, theirs = edges(photo), edges(ground)
+    ours, theirs = edges(photo, box), edges(ground, box)
     side = 512
     window = cv2.createHanningWindow((side, side), cv2.CV_32F)
     found = []

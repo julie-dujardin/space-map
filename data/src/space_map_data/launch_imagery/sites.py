@@ -44,11 +44,13 @@ from .structures.config import (
     CANOPUS_HILL,
     CAPE_CANAVERAL,
     CEBREROS,
+    CEDUNA,
     CERRO_PACHON,
     CERRO_TOLOLO,
     CHAJNANTOR,
     CORDOBA_GROUND_STATION,
     CTAO_SOUTH,
+    DAO_VICTORIA,
     DAVID_DUNLAP,
     DWINGELOO,
     EFFELSBERG,
@@ -72,14 +74,17 @@ from .structures.config import (
     HARVARD_COLLEGE_OBSERVATORY,
     HAUTE_PROVENCE,
     HAYSTACK,
+    HIDA,
     HIGASHI_HIROSHIMA,
     HONEYSUCKLE_CREEK,
     IAR,
+    INUVIK_STATION,
     IRBENE,
     ITAPETINGA,
     JAVALAMBRE,
     JHU_APL,
     JUNGFRAUJOCH,
+    KATHERINE,
     KIRUNA_STATION,
     KISO,
     KITT_PEAK,
@@ -87,6 +92,7 @@ from .structures.config import (
     KOKEE_PARK,
     LA_SAGRA,
     LA_SILLA,
+    LEARMONTH,
     LES_MAKES,
     LICK,
     LIGO_HANFORD,
@@ -128,6 +134,7 @@ from .structures.config import (
     NISHI_HARIMA,
     NOBEYAMA,
     NOEMA,
+    NORIKURA,
     NOTO_OBSERVATORY,
     OAK_RIDGE,
     OKAYAMA,
@@ -138,6 +145,7 @@ from .structures.config import (
     PARANAL,
     PARI,
     PARIS_OBSERVATORY,
+    PARKES,
     PAUL_WILD,
     PIC_DU_MIDI,
     PICO_DOS_DIAS,
@@ -146,6 +154,7 @@ from .structures.config import (
     REDU,
     ROQUE_DE_LOS_MUCHACHOS,
     SAGAMIHARA,
+    SAN_MARCO,
     SANTIAGO_PELDEHUE,
     SARDINIA_RADIO_TELESCOPE,
     SAUVERNY,
@@ -154,6 +163,7 @@ from .structures.config import (
     SIERRA_NEVADA,
     SNOLAB,
     SODANKYLA,
+    SONEAR,
     STARBASE,
     STOCKERT,
     TABLE_MOUNTAIN,
@@ -266,6 +276,7 @@ IGN_ARGENTINA = "ortomosaico-ign-ar"
 DGU = "dof5-hr"
 # What `counts` reads: the pass of a satellite and its zone follow the first.
 EARTHVIEW, MACS = "earthview", "macs-bayelva"
+IGN_CORDOBA = "ortomosaico-ign-ar-gran-cordoba"
 # The projects of Ontario, with the years of the service that has each.
 ONTARIO = {
     "ALGONQUIN2015": "2013to2017",
@@ -305,7 +316,7 @@ class Photo:
         spain, australia = (PNOA, PNOA_NEWEST), (ACT, NSW, TASMANIA, HOBART)
         north = NLS, GNWT, "ea-rgb"
         central = ESTRIE, BAVARIA, HESSE, CUZK, *BEV
-        south = AGEA, BASILICATA, IGN_ARGENTINA, DGU
+        south = AGEA, BASILICATA, IGN_ARGENTINA, IGN_CORDOBA, DGU
         others = (GSI, NGS, *central, *spain, *australia, *north, *south)
         return self.collection not in others
 
@@ -334,6 +345,8 @@ class ImagerySite:
     beside: tuple[tuple[float, float], ...] = ()
     # How far the photo goes from a place, where that is less than usual.
     near_km: float | None = None
+    # Those of its places that the photo is around, where that is not all of them.
+    shown: tuple[tuple[float, float], ...] = ()
     # Whether its ground is as dark as water: black lava, and the shade of cliffs.
     lava: bool = False
     # Whether its shade is so wide and deep that Sentinel-2 has it below zero.
@@ -901,6 +914,18 @@ _MALARGUE_2014 = Photo(
 )
 
 
+_GRAN_CORDOBA_2016 = replace(
+    _MALARGUE_2014,
+    collection=IGN_CORDOBA,
+    year=2016,
+    metres=0.2,
+    # Nobody says the day: the jacarandas are in bloom.
+    seasons=("Q4",),
+    attribution="Fuente: Instituto Geográfico Nacional de la República Argentina, 2016. "
+    "Edited by Space Map.",
+)
+
+
 def _ontario(project: str, year: int, metres: float, seasons: tuple[str, ...]) -> Photo:
     return Photo(
         collection=project,
@@ -1034,7 +1059,12 @@ class _Pictured:
     also: tuple[tuple[float, float], ...] = ()
     structures: Structures | None = None
     others: Photo | None = None
+    near_km: float | None = None
+    shown: tuple[tuple[float, float], ...] = ()
 
+
+# GCAT has them under another code of the same range.
+_SLC_6, _SLC_8 = (-120.6269, 34.5813), (-120.6324, 34.5764)
 
 _PICTURED = {
     "cape-canaveral": _Pictured(
@@ -1074,6 +1104,13 @@ _PICTURED = {
     ),
     "uchinoura": _Pictured(
         "Uchinoura Space Center", _gsi(2020, ("Q4",)), structures=UCHINOURA
+    ),
+    "san-marco": _Pictured(
+        "San Marco Launch Platform",
+        _wpm("20250226_098_117", ("Q1",), level="L2"),
+        # The ground station on the shore.
+        also=((40.1946, -2.9958),),
+        structures=SAN_MARCO,
     ),
     # Not Space Port Kii: the last photo of it is from before it was built.
 }
@@ -2342,6 +2379,14 @@ _WITHOUT_PAD = (
         near_km=1.5,
     ),
     ImagerySite(
+        "inuvik-station",
+        "Inuvik Satellite Station Facility",
+        ((-133.5491, 68.31952), (-133.55419, 68.31971), (-133.54387, 68.31828)),
+        _gnwt(2021, ("Q3",)),
+        INUVIK_STATION,
+        near_km=1.5,
+    ),
+    ImagerySite(
         "paranal",
         "Paranal Observatory",
         (
@@ -2397,6 +2442,15 @@ _WITHOUT_PAD = (
         _nsw(2011, 0.5, ("Q2",)),
         MOPRA,
         host="siding-spring",
+        near_km=1.2,
+    ),
+    ImagerySite(
+        "parkes",
+        "Parkes Observatory",
+        # The dishes of 64 and of 12 m.
+        ((148.26351, -32.99841), (148.26779, -32.99869)),
+        _nsw(2009, 0.1, ("Q2",)),
+        PARKES,
         near_km=1.2,
     ),
     ImagerySite(
@@ -2689,6 +2743,63 @@ _WITHOUT_PAD = (
         _wpm("20250721_230_155", ("Q3",)),
         SANTIAGO_PELDEHUE,
     ),
+    ImagerySite(
+        "sonear",
+        "SONEAR Observatory",
+        ((-44.785, -20.71),),
+        _wpm("20250911_201_139", ("Q3",)),
+        SONEAR,
+    ),
+    ImagerySite(
+        "hida",
+        "Hida Observatory",
+        ((137.3051, 36.2522),),
+        _gsi(2017, ("Q4",)),
+        HIDA,
+        host="kiso",
+    ),
+    ImagerySite(
+        "norikura",
+        "Norikura Solar Observatory",
+        ((137.55256, 36.11691),),
+        _gsi(2021, ("Q3",)),
+        NORIKURA,
+        host="hida",
+    ),
+    ImagerySite(
+        "ceduna",
+        "Ceduna Radio Observatory",
+        ((133.8098, -31.86771),),
+        _wpm("20241219_428_153", ("Q4",), level="L2"),
+        CEDUNA,
+        near_km=1.5,
+    ),
+    ImagerySite(
+        "katherine-radio-telescope",
+        "Katherine Radio Telescope",
+        ((132.15241, -14.37545),),
+        _wpm("20241009_436_131", ("Q4",), level="L2"),
+        KATHERINE,
+        near_km=1.5,
+    ),
+    ImagerySite(
+        "dao-victoria",
+        "Dominion Astrophysical Observatory",
+        ((-123.4183, 48.5198),),
+        _earthview("20221001_220030_SN29_10N", ("Q4",)),
+        DAO_VICTORIA,
+        # The pass ends 1.4 km west of it.
+        near_km=1.5,
+    ),
+    ImagerySite(
+        "learmonth",
+        "Learmonth Solar Observatory",
+        ((114.103, -22.2197),),
+        _earthview("20220814_030241_SN24_50S", ("Q3",)),
+        LEARMONTH,
+        # The pass ends 1.6 km east of it, over the sea.
+        near_km=1.5,
+    ),
 )
 
 
@@ -2759,6 +2870,8 @@ def imagery_sites() -> list[ImagerySite]:
                 own.photo if own else None,
                 own.structures if own else None,
                 own.others if own else None,
+                near_km=own.near_km if own else None,
+                shown=own.shown if own else (),
             )
         )
     for site in _WITHOUT_PAD:
@@ -2886,10 +2999,13 @@ class Plan:
                 spans[row] = max(parts, key=lambda part: part[1] - part[0])
         return {row: span for row, span in spans.items() if span[0] <= span[1]}
 
-    def near(self, box: Box) -> np.ndarray:
-        """How far each pixel of ``box`` is from the nearest place, in km."""
+    def near(
+        self, box: Box, places: tuple[tuple[float, float], ...] = ()
+    ) -> np.ndarray:
+        """How far each pixel of ``box`` is from the nearest of some ``places``, or of
+        all, in km."""
         near = np.full(box.shape, np.inf, np.float32)
-        for place in self.site.places:
+        for place in places or self.site.places:
             np.minimum(near, box.km_from(*place), out=near)
         return near
 
@@ -2899,7 +3015,7 @@ class Plan:
         the ground between them, and no far sea."""
         box = self.wide.at(9)
         pixel_km = box.metres / 1000
-        near = self.near(box)
+        near = self.near(box, self.site.shown)
         reach = self.site.near_km or _NEAR_KM
 
         def joined(km: float) -> np.ndarray:

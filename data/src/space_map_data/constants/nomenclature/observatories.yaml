@@ -2492,6 +2492,20 @@
   sources:
     position: set by hand
     mpc_code: "https://data.minorplanetcenter.net/api/obscodes"
+- slug: cordoba-observatory
+  name: Argentine National Observatory
+  type: observatory
+  qid: Q67665
+  lat: -31.42
+  lon: -64.19877
+  country: AR
+  opened: 1871
+  mpc_code: "822"
+  mpc_sites: [Cordoba]
+  operators: [Q1570489]
+  sources:
+    position: set by hand
+    mpc_code: "https://data.minorplanetcenter.net/api/obscodes"
 - slug: iar
   name: Argentine Institute of Radio Astronomy
   type: observatory
@@ -4695,8 +4709,8 @@
   name: Entoto Observatory and Research Center
   type: observatory
   qid: Q114069102
-  lat: 9.10835
-  lon: 38.80739
+  lat: 9.10935
+  lon: 38.80749
   country: ET
   opened: 2012
   operators: [Q53564732]

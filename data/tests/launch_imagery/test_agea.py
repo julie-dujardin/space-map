@@ -12,6 +12,7 @@ NOTO = Box.of_tiles(14, 17747, 4835, 17747, 4835)
 MATERA = Box.of_tiles(14, 17904, 4491, 17904, 4491)
 MALARGUE = Box.of_tiles(14, 10049, 11419, 10049, 11419)
 TICAN = Box.of_tiles(14, 17635, 4069, 17635, 4069)
+CORDOBA = Box.of_tiles(14, 10540, 11051, 10540, 11051)
 
 
 def _client(answer) -> httpx.Client:
@@ -56,6 +57,11 @@ def test_agea_has_its_rows_before_its_columns(monkeypatch):
             "ortomosaicos_fotogrametria:malargue_2014",
         ),
         (sites._DGU_2020, TICAN, "OI.OrthoimageCoverage"),
+        (
+            sites._GRAN_CORDOBA_2016,
+            CORDOBA,
+            "ortomosaicos_fotogrametria:gran_cordoba_2016",
+        ),
     ],
 )
 def test_the_layer_of_a_photo_without_infrared(photo, ground, layer):
@@ -71,6 +77,25 @@ def test_the_layer_of_a_photo_without_infrared(photo, ground, layer):
     assert (colour[:3] == np.array([10, 20, 30])[:, None, None]).all()
     assert colour[3].all()
     assert not photo.has_infrared
+
+
+def test_what_the_host_left_out_is_asked_for_again():
+    """The first picture of each window lacks a part."""
+    seen = set()
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked = request.url.params
+        size = int(asked["HEIGHT"]), int(asked["WIDTH"])
+        pixels = np.full((*size, 4), (10, 20, 30, 255), np.uint8)
+        if asked["BBOX"] not in seen:
+            pixels[100:300, 200:400] = 0
+        seen.add(asked["BBOX"])
+        return _png(pixels)
+
+    read = aerial.reader(sites._GRAN_CORDOBA_2016, _client(answer), CORDOBA)
+    (colour,) = read(CORDOBA)
+    assert (colour[:3] == np.array([10, 20, 30])[:, None, None]).all()
+    assert colour[3].all()
 
 
 def test_basilicata_is_black_where_it_has_no_photo():

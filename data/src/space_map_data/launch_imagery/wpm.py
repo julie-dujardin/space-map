@@ -3,15 +3,17 @@
 A scene has a panchromatic band of 2 m, and blue, green, red and near infrared of 8 m,
 each in a file of its own with the counts of the sensor. Each band sees the ground at
 another moment, so the colours lie up to 10 m off the panchromatic one, not everywhere
-as far. The whole scene lies off the ground, by up to 50 m in L4 and 90 m in L2, so it
-is moved onto Sentinel-2.
+as far. The whole scene lies off the ground, by up to 50 m in L4, so it is moved onto
+Sentinel-2. L2 knows no heights: on a mountain of 3000 m its colours are 26 m off and
+the scene 250 m, by other metres in each valley.
 """
 
 import json
 import logging
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
+from functools import partial
 from itertools import product
 from pathlib import Path
 from typing import IO
@@ -29,7 +31,7 @@ from scipy import ndimage
 from space_map_data.download.downloader import DownloadError
 
 from .grid import Box, blur, enlarged, shrunk, to_srgb
-from .photo import offset
+from .photo import edges, offset
 from .sites import BLOCK_LEVEL, WORK_LEVEL, WPM, Photo
 from .structures.fetch import fetched, remote
 
@@ -39,12 +41,15 @@ _STAC = "https://data.inpe.br/bdc/stac/v1/collections/CB4A-WPM-{}-DN-1/items"
 _BANDS = 5
 # Bytes that are read at once: the host gives 0.3 MB/s, and its files are in rows.
 _PART = 1 << 20
-# Metres that a scene can lie off the ground, and those around a site that are kept.
-_OFF_M, _AROUND_M = 150, 200
+# Metres that a scene can lie off the ground, and how many more are kept around a site.
+_OFF_M, _MORE_M = {"L4": 150, "L2": 300}, 50
+# The side of a window that says how far the heights of a place move a scene, in pixels
+# of `WORK_LEVEL`, the most metres, and those by which the quarters can differ.
+_NEAR, _RELIEF_M, _AGREE_M = 256, 50, 3
 
 # The side of a window that says how far a colour is off, in its pixels, and the least
 # likeness and the most metres that count.
-_SIDE, _ALIKE, _FAR_M = 192, 0.15, 20
+_SIDE, _ALIKE, _FAR_M = 192, 0.15, {"L4": 20, "L2": 40}
 # Pixels over which the light is levelled for that.
 _BROAD = 6
 # The blur of the colours, in pixels of the panchromatic band.
@@ -85,21 +90,31 @@ def reader(
     ``wide``."""
     ground = _bounds(wide, blocks)
     paths = [folder / f"BAND{band}.tif" for band in range(_BANDS)]
-    if force or not all(path.exists() and _covers(path, ground) for path in paths):
+    _, level = _named(photo)
+    most = _OFF_M[level]
+    if force or not all(
+        path.exists() and _covers(path, ground, most) for path in paths
+    ):
         _download(photo, client, paths, ground)
-    scene = _Scene(*paths)
+    scene = _Scene(*paths, far=_FAR_M[level])
     moves = {
         block: move
         for group in _groups(blocks)
         for move in [
-            off(scene.light, seasons, wide, _bounds(wide, group).at(WORK_LEVEL))
+            off(scene.light, seasons, wide, _bounds(wide, group).at(WORK_LEVEL), most)
         ]
         for block in group
     }
+    reliefs = {}
+    for group in _groups(blocks) if level == "L2" else []:
+        light = partial(scene.light, move=moves[group[0]])
+        part = _bounds(wide, group).at(WORK_LEVEL)
+        reliefs |= dict.fromkeys(group, _relief(light, seasons, wide, part))
 
     def read(tile: Box) -> list[np.ndarray]:
         box, coarse = tile.at(photo.level), tile.at(photo.edge_level)
-        colours, seen = scene.on(box, moves[tile.tiles()[:2]])
+        block = tile.tiles()[:2]
+        colours, seen = scene.on(box, moves[block], reliefs.get(block))
         red, green, blue, infrared = colours
         bands = [red * seen, green * seen, blue * seen, seen]
         step = box.shape[0] // coarse.shape[0]
@@ -141,9 +156,16 @@ def _around(ground: Box, file: rasterio.DatasetReader, metres: float) -> Window:
     return window.round_offsets().round_lengths()
 
 
-def _covers(path: Path, ground: Box) -> bool:
+def _named(photo: Photo) -> tuple[str, str]:
+    """The name of its scene, and its level."""
+    day, path, row, *other = photo.collection.removeprefix(f"{WPM}-").split("_")
+    level = other[0] if other else "L4"
+    return f"CBERS_4A_WPM_{day}_{path}_{row}_{level}", level
+
+
+def _covers(path: Path, ground: Box, metres: float) -> bool:
     with rasterio.open(path) as file:
-        window = _around(ground, file, _OFF_M)
+        window = _around(ground, file, metres)
         return (
             min(window.col_off, window.row_off) >= 0
             and window.col_off + window.width <= file.width
@@ -155,9 +177,8 @@ def _download(
     photo: Photo, client: httpx.Client, paths: list[Path], ground: Box
 ) -> None:
     """Fetch the rows of each band over ``ground``, and keep the site's part of them."""
-    day, path, row, *other = photo.collection.removeprefix(f"{WPM}-").split("_")
-    level = other[0] if other else "L4"
-    name = f"CBERS_4A_WPM_{day}_{path}_{row}_{level}"
+    name, level = _named(photo)
+    around = _OFF_M[level] + _MORE_M
     item = fetched(client, f"{_STAC.format(level)}/{name}")
     paths[0].parent.mkdir(parents=True, exist_ok=True)
     (paths[0].parent / "item.json").write_bytes(item)
@@ -173,7 +194,7 @@ def _download(
             rasterio.Env(GDAL_CACHEMAX=256, GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"),
             rasterio.open(link, opener=opened) as file,
         ):
-            window = _around(ground, file, _AROUND_M).crop(file.height, file.width)
+            window = _around(ground, file, around).crop(file.height, file.width)
             values = file.read(1, window=window)
             profile = {
                 "driver": "GTiff",
@@ -197,22 +218,25 @@ def _download(
 
 
 def off(
-    light: Callable[[Box], np.ndarray], seasons: list[np.ndarray], wide: Box, box: Box
+    light: Callable[[Box], np.ndarray],
+    seasons: list[np.ndarray],
+    wide: Box,
+    box: Box,
+    most: float = _OFF_M["L4"],
 ) -> tuple[float, float]:
     """Metres east and north from where a satellite has ``box`` to where ``seasons``
-    have it. ``light`` gives what it sees on a box: 1 is white, and 0 is no data."""
+    have it, ``most`` at most. ``light`` gives what it sees on a box: 1 is white, and 0
+    is no data."""
     moves = []
     for y0, x0 in product(
         *(range(*ends, _PIECE) for ends in ((box.y0, box.y1), (box.x0, box.x1)))
     ):
         x1, y1 = min(x0 + _PIECE, box.x1), min(y0 + _PIECE, box.y1)
         piece = replace(box, x0=x0, y0=y0, x1=x1, y1=y1)
-        seen, part = light(piece), piece.at(wide.level)
+        seen = light(piece)
         shown = np.dstack([to_srgb(seen)] * 3)
-        for season in seasons:
-            near = np.maximum(season[part.within(wide)], 0) / _REFLECTANCE
-            base = enlarged(to_srgb(near), part, piece)
-            if move := offset(shown, seen > 0, base, piece, _OFF_M):
+        for base in _bases(seasons, wide, piece):
+            if move := offset(shown, seen > 0, base, piece, most):
                 moves.append(move)
     if not moves:
         raise ValueError("the scene is like the ground of no quarter")
@@ -220,6 +244,84 @@ def off(
     east, north = east * box.metres * box.shrink, -south * box.metres
     log.info("the scene goes %.1f m east and %.1f m north", east, north)
     return round(float(east), 1), round(float(north), 1)
+
+
+def _bases(seasons: list[np.ndarray], wide: Box, box: Box) -> Iterator[np.ndarray]:
+    """Each of ``seasons`` on ``box``."""
+    part = box.at(wide.level)
+    for season in seasons:
+        near = np.maximum(season[part.within(wide)], 0) / _REFLECTANCE
+        yield enlarged(to_srgb(near), part, box)
+
+
+@dataclass(frozen=True)
+class _Relief:
+    """Pixels of ``box`` to the right and down that the heights still move a scene, in
+    windows of ``_NEAR`` at every half of it."""
+
+    box: Box
+    moves: np.ndarray
+
+    def laid(self, planes: np.ndarray, box: Box, pad: int) -> np.ndarray:
+        """``planes``, which have ``pad`` pixels around ``box``, where they belong."""
+        scale, half = 2 ** (box.level - self.box.level), _NEAR // 2
+        x, y = (
+            (np.arange(start, end, dtype=np.float32) + 0.5) / scale - own
+            for start, end, own in (
+                (box.x0, box.x1, self.box.x0),
+                (box.y0, box.y1, self.box.y0),
+            )
+        )
+        across, along = np.meshgrid(x / half - 1, y / half - 1)
+        moves = scale * cv2.remap(
+            self.moves, across, along, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE
+        )
+        rows, columns = np.indices(box.shape, np.float32) + pad
+        x, y = columns - moves[..., 0], rows - moves[..., 1]
+        return np.stack([cv2.remap(plane, x, y, cv2.INTER_CUBIC) for plane in planes])
+
+
+def _relief(
+    light: Callable[[Box], np.ndarray], seasons: list[np.ndarray], wide: Box, box: Box
+) -> _Relief:
+    """What is left on ``box`` of a scene that `off` has moved. The sides of a block are
+    whole windows, so blocks that come later do not shift those of the others."""
+    half = _NEAR // 2
+    rows, columns = (max(size // half - 1, 1) for size in box.shape)
+    window = cv2.createHanningWindow((_NEAR, _NEAR), cv2.CV_32F)
+    found = np.full((len(seasons), rows, columns, 2), np.nan, np.float32)
+    for row in range(rows):
+        top = box.y0 + row * half
+        strip = replace(box, y0=top, y1=top + _NEAR)
+        seen = light(strip)
+        ours = edges(np.dstack([to_srgb(seen)] * 3), box)
+        for season, base in enumerate(_bases(seasons, wide, strip)):
+            theirs = edges(base, box)
+            for column in range(columns):
+                part = np.s_[:, column * half : column * half + _NEAR]
+                if not seen[part].all():
+                    continue
+                left, alike = cv2.phaseCorrelate(ours[part], theirs[part], window)
+                if alike > _ALIKE and math.hypot(*left) * box.metres < _RELIEF_M:
+                    found[season, row, column] = left
+    moves = np.zeros((rows, columns, 2), np.float32)
+    some = np.isfinite(found[..., 0]).any(0)
+    moves[some] = np.nanmedian(found[:, some], 0)
+    # The waves of a sea are like those of one quarter by chance.
+    spread = np.hypot(*np.moveaxis(found - moves, -1, 0)) * box.metres
+    known = (spread < _AGREE_M).sum(0) >= min(2, len(seasons))
+    if known.any():
+        nearest = ndimage.distance_transform_edt(
+            ~known, return_distances=False, return_indices=True
+        )
+        moves = moves[tuple(nearest)]
+        right, down = (cv2.medianBlur(moves[..., axis].copy(), 3) for axis in (0, 1))
+        moves = np.dstack([blur(right, 0.7), blur(down, 0.7)])
+    else:
+        moves[:] = 0
+    metres = np.hypot(moves[..., 0], moves[..., 1]) * box.metres
+    log.info("its heights move it by up to %.1f m more", metres.max())
+    return _Relief(box, moves)
 
 
 @dataclass(frozen=True)
@@ -242,7 +344,17 @@ class _Band:
 class _Scene:
     """The ground of a site in a scene."""
 
-    def __init__(self, sharp: Path, blue: Path, green: Path, red: Path, infrared: Path):
+    def __init__(
+        self,
+        sharp: Path,
+        blue: Path,
+        green: Path,
+        red: Path,
+        infrared: Path,
+        far: float,
+    ):
+        """A colour lies ``far`` metres off the panchromatic band at most."""
+        self._far = far
         self._sharp = _Band.of(sharp)
         # In the order of a photo.
         self._colours = [_Band.of(path) for path in (red, green, blue, infrared)]
@@ -252,8 +364,9 @@ class _Scene:
         self._seen = cv2.morphologyEx(empty, cv2.MORPH_OPEN, square) == 0
         self._moves = [self._off(band) for band in self._colours]
 
-    def light(self, box: Box) -> np.ndarray:
-        """The panchromatic band on ``box``: 1 is white, and 0 is no data."""
+    def light(self, box: Box, move: tuple[float, float] = (0, 0)) -> np.ndarray:
+        """The panchromatic band on ``box``: 1 is white, and 0 is no data. It goes
+        ``move`` metres east and north."""
         sharp = self._sharp
         light = np.zeros(box.shape, np.float32)
         reproject(
@@ -261,7 +374,7 @@ class _Scene:
             * self._seen
             / (_WHITE * _MOST - sharp.black),
             light,
-            src_transform=sharp.transform,
+            src_transform=Affine.translation(*move) @ sharp.transform,
             src_crs=sharp.crs,
             dst_transform=box.transform,
             dst_crs=box.crs,
@@ -289,7 +402,7 @@ class _Scene:
             move, alike = cv2.phaseCorrelate(ours[part], theirs[part], window)
             moves[row, column] = move
             known[row, column] = (
-                alike > _ALIKE and math.hypot(*move) * band.transform.a < _FAR_M
+                alike > _ALIKE and math.hypot(*move) * band.transform.a < self._far
             )
         if not known.any():
             raise ValueError("a colour is nowhere like the panchromatic band")
@@ -316,10 +429,21 @@ class _Scene:
         return out
 
     def on(
-        self, box: Box, move: tuple[float, float] = (0, 0)
+        self,
+        box: Box,
+        move: tuple[float, float] = (0, 0),
+        relief: _Relief | None = None,
     ) -> tuple[np.ndarray, np.ndarray]:
         """Red, green, blue and near infrared on ``box``, 0..255, and where there is
-        data. The scene goes ``move`` metres east and north."""
+        data. The scene goes ``move`` metres east and north, and then by ``relief``."""
+        edge = math.ceil(_RELIEF_M / box.metres) + 2 if relief else 0
+        planes = self._planes(box.grown(edge), move)
+        if relief:
+            planes = relief.laid(planes, box, edge)
+        return to_srgb(np.clip(planes[:4], 0, 1)), (planes[4] > 0.99).astype(np.uint8)
+
+    def _planes(self, box: Box, move: tuple[float, float]) -> np.ndarray:
+        """Those of `on` as light, without relief."""
         sharp = self._sharp
         placed = Affine.translation(*move) @ sharp.transform
         west, south, east, north = transform_bounds(box.crs, sharp.crs, *box.bounds)
@@ -329,9 +453,9 @@ class _Scene:
         height, width = sharp.values.shape
         rows = np.arange(max(y0 - pad, 0), min(y1 + pad, height))
         columns = np.arange(max(x0 - pad, 0), min(x1 + pad, width))
-        shape = 4, *box.shape
+        out = np.zeros((5, *box.shape), np.float32)
         if not len(rows) or not len(columns):
-            return np.zeros(shape, np.float32), np.zeros(box.shape, np.uint8)
+            return out
         part = np.s_[rows[0] : rows[-1] + 1, columns[0] : columns[-1] + 1]
         light = np.maximum(sharp.values[part].astype(np.float32) - sharp.black, 1)
         gain = np.clip(light / blur(light, SOFT), *_GAINS)
@@ -341,7 +465,6 @@ class _Scene:
         )
         colours = _calmed(np.dstack(colours), light).transpose(2, 0, 1)
         planes = [*(colours * gain), infrared * gain, self._seen[part]]
-        out = np.zeros((5, *box.shape), np.float32)
         reproject(
             np.stack(planes).astype(np.float32),
             out,
@@ -351,7 +474,7 @@ class _Scene:
             dst_crs=box.crs,
             resampling=Resampling.cubic,
         )
-        return to_srgb(np.clip(out[:4], 0, 1)), (out[4] > 0.99).astype(np.uint8)
+        return out
 
     def _coloured(
         self,

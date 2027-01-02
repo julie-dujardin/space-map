@@ -367,7 +367,8 @@ class Buildings:
                 self._found["domes"] += 1
                 yield from self._domed(number, flat, foot, dome)
                 continue
-            roofs = [] if before else self._roofs(outline)
+            most = site.structures.most_m(row["id"], flat.area)
+            roofs = [] if before else self._roofs(outline, most)
             if not roofs:
                 # The map has the crowns there too.
                 known = row | {"height": None} if site.wooded[number] else row
@@ -574,9 +575,12 @@ class Buildings:
     def _heights(self) -> np.ndarray:
         return cv2.medianBlur(np.array(self.survey.heights), 3)
 
-    def _roofs(self, outline: Polygon) -> list[tuple[Polygon, float]]:
+    def _roofs(
+        self, outline: Polygon, most: float = math.inf
+    ) -> list[tuple[Polygon, float]]:
         """The flat roofs of a building, on the plane, with their heights; none
-        where the lidar has no such building."""
+        where the lidar has no such building, or only what is ``most`` metres high
+        or more."""
         around = self.survey.box
         cells = around.over(around.level, *outline.bounds).grown(2)
         if cells.overlap(around) != cells:
@@ -596,6 +600,9 @@ class Buildings:
         share = _NARROW if self.survey.site.structures.narrow else _OWN
         least_m2 = max(_OWN_M2, share * flat.area)
         tops = _tops(heights[inner], cell_m2, least_m2)
+        tops = tops[tops < most]
+        if not len(tops):
+            return []
         if len(tops) == 1:
             return [(flat, float(tops[0]))]
         steps = np.abs(cv2.medianBlur(heights, 5)[..., None] - tops)

@@ -329,8 +329,15 @@ class Survey:
         def make() -> np.ndarray:
             stands = (self.owner >= 0) & (self.heights > LEAST_M)
             count = len(self.site.buildings)
-            stood = np.bincount(self.owner[stands], minlength=count)
             shapes = [building["geometry"] for building in self.site.buildings]
+            if self.site.structures.overgrown:
+                m2 = shapely.area(shapes) * (self.box.metres / self.box.step) ** 2
+                most = [
+                    self.site.structures.most_m(row["id"], area * self.box.shrink)
+                    for row, area in zip(self.site.buildings, m2, strict=True)
+                ]
+                stands &= self.heights < np.array(most)[self.owner]
+            stood = np.bincount(self.owner[stands], minlength=count)
             shapes = shapely.clip_by_rect(shapes, *self.box.bounds)
             outlined = shapely.area(shapes) / self.box.step**2
             # Another outline can lie on a part of it.

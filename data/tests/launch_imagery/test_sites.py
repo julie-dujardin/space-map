@@ -46,6 +46,15 @@ def plan() -> sites.Plan:
     )
 
 
+def test_a_photo_can_be_around_some_places_alone(plan):
+    sea = np.zeros(plan.wide.at(9).shape, bool)
+    near = replace(plan.site, shown=plan.site.places[:1])
+    some, every = (one.footprint(sea)[0] for one in (sites.Plan(near), plan))
+    alone = replace(plan.site, places=plan.site.places[:1], ground=plan.site.places)
+    assert np.array_equal(some, sites.Plan(alone).footprint(sea)[0])
+    assert some.sum() < every.sum()
+
+
 class TestLaunchSites:
     def test_pads_that_share_tiles_are_one_site(self, found):
         # The pad that GCAT places badly is left out, the assembly building is in.

@@ -1,5 +1,10 @@
 """Tests of the scenes of CBERS-4A."""
 
+import math
+from functools import partial
+from pathlib import Path
+
+import cv2
 import httpx
 import numpy as np
 import pytest
@@ -11,7 +16,8 @@ from space_map_data.launch_imagery import wpm
 from space_map_data.launch_imagery.grid import Box, blur, enlarged, grey
 from space_map_data.launch_imagery.sites import _wpm
 
-PHOTO = _wpm("20260113_232_144", ("Q1",))
+SCENE = "20260113_232_144"
+PHOTO = _wpm(SCENE, ("Q1",))
 UTM = "EPSG:32719"
 # Four blocks by four.
 GROUND = Box.of_tiles(14, 9973, 10430, 9976, 10433)
@@ -33,7 +39,12 @@ def _land(east: np.ndarray, north: np.ndarray) -> np.ndarray:
 
 @pytest.fixture
 def folder(tmp_path):
-    """The bands of a scene that lies off the ground, with a red off the others."""
+    return _written(tmp_path)
+
+
+def _written(folder: Path, slope: float = 0) -> Path:
+    """The bands of a scene that lies off the ground, with a red off the others. Each
+    metre from the middle moves it east by ``slope`` more."""
     west, south, east, north = transform_bounds(GROUND.crs, UTM, *GROUND.bounds)
     west, north = west - 200, north + 200
     for band in range(5):
@@ -44,9 +55,10 @@ def folder(tmp_path):
         )
         off = np.add(OFF, RED_OFF) if band == 3 else OFF
         x, y = np.meshgrid(west + columns - off[0], north - rows - off[1])
+        x -= slope * (x - (west + east) / 2)
         counts = np.rint(150 + 800 * _land(x, y)).astype(np.int16)
         with rasterio.open(
-            tmp_path / f"BAND{band}.tif",
+            folder / f"BAND{band}.tif",
             "w",
             driver="GTiff",
             width=counts.shape[1],
@@ -58,7 +70,7 @@ def folder(tmp_path):
             nodata=0,
         ) as file:
             file.write(counts, 1)
-    return tmp_path
+    return folder
 
 
 def _sentinel() -> np.ndarray:
@@ -95,10 +107,45 @@ def test_a_scene_is_moved_onto_the_ground_with_all_its_colours(folder):
         assert like[0, 1] > 0.98
 
 
+def test_a_scene_that_knows_no_heights_is_moved_by_places(tmp_path, monkeypatch):
+    # By up to 14 m more at the sides of the ground.
+    _written(tmp_path, slope=0.008)
+    monkeypatch.setitem(wpm._OFF_M, "L2", 150)
+    photo = _wpm(SCENE, ("Q1",), level="L2")
+    season = _sentinel()
+    client = httpx.Client(transport=httpx.MockTransport(_refused))
+    blocks = [(x, y) for x in range(9973, 9977) for y in range(10430, 10434)]
+    read = wpm.reader(photo, client, tmp_path, blocks, [season], WIDE, force=False)
+    for column in (9973, 9976):
+        tile = GROUND.of_tiles(14, column, 10431, column, 10431)
+        box = tile.at(15)
+        green = blur(read(tile)[0][1].astype(np.float32), 3)
+        wanted = enlarged(grey(season.astype(np.float32)), WIDE, box)
+        (right, down), _ = cv2.phaseCorrelate(green, wanted.astype(np.float32))
+        assert math.hypot(right, down) * box.metres < 3
+
+
+def test_more_blocks_bend_a_scene_as_before(tmp_path):
+    _written(tmp_path, slope=0.008)
+    paths = [tmp_path / f"BAND{band}.tif" for band in range(5)]
+    light = partial(wpm._Scene(*paths, far=40).light, move=(8, -48))
+    few = [(x, y) for x in range(9974, 9977) for y in range(10431, 10434)]
+    more = [(x, y) for x in range(9973, 9977) for y in range(10430, 10434)]
+    small, large = (
+        wpm._relief(light, [_sentinel()], WIDE, wpm._bounds(WIDE, blocks).at(13))
+        for blocks in (few, more)
+    )
+    # A block has four windows more; at the edges each box goes by its own.
+    assert np.abs(large.moves).max() > 3
+    assert np.allclose(
+        small.moves[4:-4, 4:-4], large.moves[8:-4, 8:-4], rtol=0, atol=0.05
+    )
+
+
 def test_a_file_that_ends_before_the_ground_does_not_cover_it(folder):
     path = folder / "BAND0.tif"
-    assert wpm._covers(path, GROUND)
-    assert not wpm._covers(path, GROUND.at(11).grown(64))
+    assert wpm._covers(path, GROUND, 150)
+    assert not wpm._covers(path, GROUND.at(11).grown(64), 150)
 
 
 @pytest.mark.parametrize("level", ["L4", "L2"])
@@ -134,7 +181,7 @@ def test_only_the_site_is_kept_of_a_scene(folder, tmp_path, monkeypatch, level):
     ):
         window = whole.window(*part.bounds)
         assert np.array_equal(part.read(1), whole.read(1, window=window))
-    assert wpm._covers(out / "BAND4.tif", ground)
+    assert wpm._covers(out / "BAND4.tif", ground, wpm._OFF_M[level])
 
 
 def test_blocks_that_touch_are_placed_together():
